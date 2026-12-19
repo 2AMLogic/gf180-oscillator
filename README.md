@@ -64,7 +64,7 @@ and [DR-0001](spec/decision-records/DR-0001-target-spec.md).
 | Crystal and clock frequency | 16–32 MHz fundamental AT-cut, ESR ≤60 Ω, rated load 8–12 pF. Clock within ±100 ppm of the loaded fixture frequency | 8–48 MHz |
 | Small-signal motional-plane margin (`R_neg / ESR_max`) | ≥3.0× with 60 Ω maximum ESR | ≥5.0× |
 | Steady-state crystal drive | ≤100 µW in the motional resistance | ≤50 µW |
-| Startup to 90% of settled crystal swing | ≤2.0 ms on the nominal 24 MHz physical-Q fixture. Other qualification fixtures start and settle (within 1% of the converged swing) within 10 ms, checked on physical-Q transients | ≤1.0 ms on nominal fixture |
+| Startup to 90% of settled crystal swing | ≤2.0 ms on the nominal 24 MHz physical-Q fixture. Other qualification fixtures start and settle (within 1% of an independently determined, error-bounded steady-state swing and motional RMS current) within 10 ms, checked on physical-Q transients or on a shortcut calibrated for both time to 90% and time to settle. An unbounded reference leaves the verdict incomplete | ≤1.0 ms on nominal fixture |
 | Output duty and levels | 45–55% at 0.5 VDD into 50 fF, low ≤0.1 VDD and high ≥0.9 VDD | 48–52% |
 | Active supply current | ≤600 µA at nominal 24 MHz, tt, 25 °C, 3.30 V. Other enabled points ≤1.20 mA | ≤300 µA at nominal |
 | Standby, EN low | ≤1 µA and CLK_OUT ≤0.1 VDD | — |
