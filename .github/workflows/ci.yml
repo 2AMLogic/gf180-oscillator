@@ -1,0 +1,107 @@
+name: CI
+
+# Headless checks for the sim/ harness and this repo's toolchain pins. No
+# GF180 PDK, no xschem and no KLayout application binary is needed anywhere:
+# the harness is stdlib-only and the benches run an ideal crystal and an
+# ideal sustaining stage in ngspice.
+#
+# Four jobs, because they do not share a toolchain dependency:
+#
+#   unit-tests     hermetic: python3 only. The simulator benches skip here
+#                  (ngspice is not installed), which is what proves the
+#                  hermetic tests need no simulator.
+#   benches        installs ngspice and runs the behavioural BVD / Pierce
+#                  known-answer benches. OSC_REQUIRE_NGSPICE=1 turns their
+#                  skip into a failure, so a missing simulator can never
+#                  read as a pass.
+#   toolchain-pin  installs klt at the commit layout/toolchain.json pins and
+#                  checks the install against the pin (recorded commit,
+#                  required commands, signoff).
+#   reuse-check    scripts/reuse-check.py on the committed reuse.lock.json;
+#                  its exit status is the step's status.
+#
+# Nothing here is marked continue-on-error and no step swallows an exit
+# code: a failing check fails CI.
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only pull_request runs cancel an in-progress run of the same ref: an
+# obsolete PR revision has no value, while a started push or merge-group run
+# always finishes so its verdict is recorded.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit-tests:
+    name: sim/tests (hermetic, no simulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: python3 -m unittest discover -s sim/tests
+        run: python3 -m unittest discover -s sim/tests -t sim/tests -v
+
+  benches:
+    name: behavioural BVD / Pierce benches (ngspice, no PDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OSC_REQUIRE_NGSPICE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ngspice
+        # Unpinned: apt's ngspice tracks the runner's Ubuntu. The decks use
+        # long-standing features only (B sources, .ic / ic=, uic, wrdata).
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ngspice
+      - name: ngspice --version
+        run: ngspice --version
+      - name: sim/tests/test_benches.py
+        run: python3 -m unittest discover -s sim/tests -t sim/tests -p "test_benches.py" -v
+
+  toolchain-pin:
+    name: layout/toolchain.json pin (klt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install klt at the pinned commit
+        # The install URL is read from the validated pin, so this workflow
+        # carries no second copy of the commit to drift.
+        run: |
+          spec="$(python3 layout/toolchain_pin.py install-spec)"
+          test -n "$spec"
+          pip install "$spec"
+      - name: layout/toolchain_pin.py check
+        run: python3 layout/toolchain_pin.py check
+
+  reuse-check:
+    name: reuse.lock.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: scripts/reuse-check.py
+        run: python3 scripts/reuse-check.py .

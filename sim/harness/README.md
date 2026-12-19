@@ -27,6 +27,13 @@ re-derive it.
 | `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
 | `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together. |
+| `bvd.py` | **Block-specific** (`gf180-oscillator`). The Butterworth-Van Dyke crystal (`Bvd`), the behavioural Pierce sustaining stage (`PierceStage`), the Vittoz closed forms and the exact natural frequencies of the linearised loop. |
+| `measure.py` | **Block-specific.** Waveform and sweep extractors (interpolated crossings, whole-cycle RMS, growth rate, clock frequency and duty, drive power, `-R_neg`, `C_eff`, resonances) and the checks that return a `Verdict`. |
+| `spice.py` | **Block-specific.** PDK-free behavioural decks and the `wrdata` reader; shares the core's ngspice invocation rules. |
+
+The three block-specific modules are the layer this block adds for its
+crystal oscillator (see `sim/README.md`); they import nothing from the PDK
+and are unit-tested under `sim/tests/`.
 
 Every module's docstring opens with a `GENERIC CORE` paragraph (what it is
 safe to use unmodified) and, where one exists, an `EXTENSION POINT`

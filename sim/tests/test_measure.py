@@ -1,0 +1,222 @@
+"""Hermetic known-answer tests for the waveform and sweep extractors.
+
+No simulator: every waveform and sweep is SYNTHETIC, generated here from the
+Vittoz closed forms of ``sim/harness/bvd.py``, so the extractors in
+``measure.py`` are checked against answers that did not come from the
+extraction path. Each measured quantity must land within 1% of its reference,
+and every planted fault must turn the matching check red through the same
+extractors that pass it at the nominal operating point.
+"""
+
+from __future__ import annotations
+
+import math
+import unittest
+
+import _fixture as fx
+from harness import bvd, measure
+
+TOL = 0.01
+HIGH_ESR = 5.0
+
+
+def growing_sine(
+    sigma: float,
+    f: float,
+    cycles: int,
+    per_cycle: int = 120,
+    amplitude: float = 1e-3,
+    phase: float = 0.3,
+):
+    """``amplitude*exp(sigma*t)*cos(2*pi*f*t + phase)`` over ``cycles``
+    cycles, on a slightly irregular grid (every eleventh sample shifted by
+    half an interval) like a simulator's adaptive steps."""
+    t_end = cycles / f
+    count = cycles * per_cycle
+    t, y = [], []
+    for k in range(count + 1):
+        tk = t_end * (k + (0.5 if k % 11 == 5 else 0.0)) / count
+        t.append(tk)
+        y.append(amplitude * math.exp(sigma * tk) * math.cos(bvd.TAU * f * tk + phase))
+    return t, y
+
+
+def clocked_sine(
+    amplitude: float,
+    reference: float,
+    vdd: float,
+    f: float,
+    cycles: int = 40,
+    per_cycle: int = 400,
+    eps: float | None = None,
+):
+    """The behavioural buffer's output for a sinusoidal input of the given
+    amplitude with a DC ``reference`` added to it; the inverting buffer is
+    high for ``reference + amplitude*cos < 0``, a fraction
+    ``acos(reference/amplitude)/pi`` of each cycle."""
+    eps = (0.08 * amplitude) if eps is None else eps
+    t, y = [], []
+    period = 1.0 / f
+    for k in range(cycles * per_cycle + 1):
+        tk = period * k / per_cycle
+        v_in = reference + amplitude * math.cos(bvd.TAU * f * tk)
+        t.append(tk)
+        y.append(vdd / 2 - vdd / 2 * math.tanh(v_in / eps))
+    return t, y
+
+
+def sweep(fn, f_start: float, f_stop: float, npts: int = 4001):
+    freqs = [f_start + (f_stop - f_start) * i / (npts - 1) for i in range(npts)]
+    return freqs, [fn(f) for f in freqs]
+
+
+def crystal_sweep(xtal: bvd.Bvd):
+    return sweep(lambda f: xtal.impedance(1j * bvd.TAU * f), 0.98 * fx.F_S, 1.02 * fx.XTAL.f_p)
+
+
+def loop_sweep(xtal: bvd.Bvd, stage: bvd.PierceStage):
+    return sweep(
+        lambda f: bvd.loop_impedance(xtal, stage, 1j * bvd.TAU * f),
+        0.98 * fx.F_S,
+        fx.XTAL.f_p * 0.9999,
+    )
+
+
+def measured_loaded_resonance(xtal: bvd.Bvd, stage: bvd.PierceStage):
+    """The measurement path: loop sweep to ``f_L``, crystal sweep to
+    ``R_eff`` there, stage sweep to ``R_neg`` there."""
+    f_l, _ = measure.zero_reactance(*loop_sweep(xtal, stage))[0]
+    r_eff = measure.interpolate(*crystal_sweep(xtal), f_l).real
+    f_stage, z_stage = sweep(
+        lambda f: stage.impedance(1j * bvd.TAU * f), 0.98 * fx.F_S, fx.XTAL.f_p
+    )
+    r_neg = measure.neg_resistance(measure.interpolate(f_stage, z_stage, f_l))
+    return f_l, r_eff, r_neg
+
+
+class EnvelopeTests(unittest.TestCase):
+    def test_growth_rate_recovers_the_closed_form_sigma(self):
+        for margin in (fx.NOMINAL, fx.UNDER_GAIN):
+            sigma = fx.sigma_ref(margin)
+            t, y = growing_sine(sigma, fx.F_L, cycles=800 if margin > 1.0 else 1000)
+            fitted = measure.growth_rate(t, y, t_start=t[-1] * 0.05)
+            self.assertTrue(fx.within(fitted, sigma, TOL), (margin, fitted, sigma))
+
+    def test_e_folding_time_is_the_reciprocal(self):
+        sigma = fx.sigma_ref(fx.NOMINAL)
+        t, y = growing_sine(sigma, fx.F_L, cycles=800)
+        tau = 1.0 / measure.growth_rate(t, y)
+        r_neg = bvd.PierceStage(fx.NOMINAL * fx.GM_CRIT, fx.C_1, fx.C_2).r_neg(fx.F_L)
+        self.assertTrue(
+            fx.within(
+                tau,
+                2.0
+                * bvd.l_eff_form(fx.XTAL, fx.C_LOAD)
+                / (r_neg - bvd.r_eff_form(fx.XTAL, fx.C_LOAD)),
+                TOL,
+            )
+        )
+
+    def test_cycle_rms_of_a_sine(self):
+        t, y = growing_sine(0.0, fx.F_L, cycles=50, amplitude=2e-4)
+        self.assertTrue(fx.within(measure.rms_over_cycles(t, y), 2e-4 / math.sqrt(2.0), 1e-3))
+        self.assertGreaterEqual(len(measure.cycle_rms(t, y)), 49)
+
+    def test_drive_power(self):
+        i_rms = 60e-6 / math.sqrt(2.0)
+        self.assertTrue(
+            fx.within(measure.drive_power(i_rms, fx.R_M), 0.5 * (60e-6) ** 2 * fx.R_M, 1e-12)
+        )
+
+
+class ClockTests(unittest.TestCase):
+    def test_frequency_and_duty_from_interpolated_crossings(self):
+        reference = 0.25
+        duty = math.acos(reference) / math.pi
+        t, y = clocked_sine(1.0, reference, fx.V_DD, fx.F_L)
+        self.assertTrue(fx.within(measure.clock_frequency(t, y, fx.V_DD), fx.F_L, TOL))
+        self.assertTrue(fx.within(measure.clock_duty(t, y, fx.V_DD), duty, TOL))
+
+    def test_symmetric_input_gives_half_duty(self):
+        t, y = clocked_sine(1.0, 0.0, fx.V_DD, fx.F_L)
+        self.assertTrue(fx.within(measure.clock_duty(t, y, fx.V_DD), 0.5, TOL))
+
+    def test_phase_of_the_grid_does_not_matter(self):
+        t, y = clocked_sine(1.0, 0.25, fx.V_DD, fx.F_L, per_cycle=397)
+        shifted_t = [ti + 0.137e-9 for ti in t]
+        self.assertTrue(
+            fx.within(measure.clock_duty(shifted_t, y, fx.V_DD), math.acos(0.25) / math.pi, TOL)
+        )
+
+
+class SweepTests(unittest.TestCase):
+    def test_negative_resistance_and_c_eff_from_a_vittoz_sweep(self):
+        stage = bvd.PierceStage(fx.NOMINAL * fx.GM_CRIT, fx.C_1, fx.C_2)
+        f, z = sweep(lambda f: stage.impedance(1j * bvd.TAU * f), 0.9 * fx.F_S, 1.1 * fx.F_S, 201)
+        w = bvd.TAU * f[100]
+        self.assertTrue(
+            fx.within(measure.neg_resistance(z[100]), stage.g_m / (w * w * fx.C_1 * fx.C_2), 1e-6)
+        )
+        self.assertTrue(fx.within(measure.c_eff(f[100], z[100]), fx.C_LOAD, 1e-6))
+        self.assertEqual(measure.peak_neg_resistance(f, z), (f[0], measure.neg_resistance(z[0])))
+
+    def test_crystal_resonances(self):
+        found = measure.resonances(*crystal_sweep(fx.XTAL_PORT))
+        x_c0 = 1.0 / (bvd.TAU * fx.XTAL.f_p * fx.C_0)
+        self.assertTrue(fx.within(found["series"][0], fx.XTAL.f_s, TOL))
+        self.assertTrue(fx.within(found["series"][1], fx.R_M, TOL))
+        self.assertTrue(fx.within(found["parallel"][0], fx.XTAL.f_p, TOL))
+        self.assertTrue(fx.within(found["parallel"][1], x_c0 * x_c0 / fx.R_M, TOL))
+
+    def test_critical_transconductance_extracted_from_sweeps(self):
+        f_l, r_eff, _ = measured_loaded_resonance(fx.XTAL, bvd.PierceStage(1.0, fx.C_1, fx.C_2))
+        extracted = r_eff * (bvd.TAU * f_l) ** 2 * fx.C_1 * fx.C_2
+        self.assertTrue(fx.within(f_l, fx.F_L, TOL))
+        self.assertTrue(fx.within(extracted, fx.GM_CRIT, TOL), (extracted, fx.GM_CRIT))
+        self.assertTrue(fx.within(extracted, bvd.gm_crit_exact(fx.XTAL, fx.stage(1.0)), TOL))
+
+
+class PlantedNegativeControls(unittest.TestCase):
+    """Each fault through the same extractors, expecting the matching red."""
+
+    def startup_verdict(self, margin: float, xtal: bvd.Bvd):
+        stage = bvd.PierceStage(margin * fx.GM_CRIT, fx.C_1, fx.C_2)
+        _, r_eff, r_neg = measured_loaded_resonance(xtal, stage)
+        return measure.check_startup("startup", r_neg, r_eff)
+
+    def growth_verdict(self, margin: float, xtal: bvd.Bvd):
+        sigma = fx.sigma_ref(margin, xtal)
+        t, y = growing_sine(sigma, fx.F_L, cycles=800 if sigma > 0 else 1000)
+        return measure.check_growth("growth", measure.growth_rate(t, y, t_start=t[-1] * 0.05))
+
+    def test_nominal_point_passes(self):
+        self.assertTrue(self.startup_verdict(fx.NOMINAL, fx.XTAL).ok)
+        self.assertTrue(self.growth_verdict(fx.NOMINAL, fx.XTAL).ok)
+
+    def test_under_critical_gain_is_rejected(self):
+        self.assertFalse(self.startup_verdict(fx.UNDER_GAIN, fx.XTAL).ok)
+        self.assertFalse(self.growth_verdict(fx.UNDER_GAIN, fx.XTAL).ok)
+
+    def test_excessive_esr_is_rejected(self):
+        high = bvd.Bvd(HIGH_ESR * fx.R_M, fx.L_M, fx.C_M, fx.C_0, r_p=fx.XTAL_PORT.r_p)
+        self.assertFalse(self.startup_verdict(fx.NOMINAL, high).ok)
+        self.assertFalse(self.growth_verdict(fx.NOMINAL, high).ok)
+
+    def test_over_drive_fails_drive_level_and_swing(self):
+        for margin, clipped in ((fx.NOMINAL, False), (fx.OVER_DRIVE, True)):
+            swing = 4.0 / math.pi * fx.V_LIN * margin
+            t, i_m = growing_sine(0.0, fx.F_L, cycles=20, amplitude=fx.i_peak(margin), phase=0.0)
+            p_xtal = measure.drive_power(measure.rms_over_cycles(t, i_m), fx.R_M)
+            t, v_in = growing_sine(0.0, fx.F_L, cycles=20, amplitude=swing, phase=0.0)
+            self.assertEqual(measure.check_drive_level(p_xtal, fx.P_MAX).ok, not clipped)
+            self.assertEqual(
+                measure.check_swing("swing", t, v_in, -fx.V_WIN, fx.V_WIN).ok, not clipped
+            )
+
+    def test_duty_window(self):
+        self.assertTrue(measure.check_duty(0.5, 0.45, 0.55).ok)
+        self.assertFalse(measure.check_duty(1.0 - math.acos(0.25) / math.pi, 0.45, 0.55).ok)
+
+
+if __name__ == "__main__":
+    unittest.main()
