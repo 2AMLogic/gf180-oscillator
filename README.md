@@ -55,8 +55,10 @@ capacitors and a CMOS buffer. The board supplies the crystal and two additional
 capacitors selected for its rated load. Allow 1–3 pF for pad plus ESD per
 crystal pin. The limits below are design targets. The full specification gives
 the 24 MHz nominal and high-ESR fixtures, 45-point PVT matrix with independent
-MIM corners, 200-draw mismatch
-campaign and required failure controls. [Target specification](spec/target-spec.md)
+MIM corners, 200-draw mismatch campaign and required failure controls.
+Frequency pulling and crystal drive qualify only at fixtures measured in
+large-signal transients. Drive and active-current ceilings apply to bounded
+steady-state values. [Target specification](spec/target-spec.md)
 and [DR-0001](spec/decision-records/DR-0001-target-spec.md).
 
 | Parameter | Target | Stretch |
