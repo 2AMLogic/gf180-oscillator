@@ -54,7 +54,8 @@ The six-pin macro supplies its own bias, sustaining stage, two 8 pF load
 capacitors and a CMOS buffer. The board supplies the crystal and two additional
 capacitors selected for its rated load. Allow 1–3 pF for pad plus ESD per
 crystal pin. The limits below are design targets. The full specification gives
-the 24 MHz nominal and high-ESR fixtures, 45-point PVT matrix, 200-draw mismatch
+the 24 MHz nominal and high-ESR fixtures, 45-point PVT matrix with independent
+MIM corners, 200-draw mismatch
 campaign and required failure controls. [Target specification](spec/target-spec.md)
 and [DR-0001](spec/decision-records/DR-0001-target-spec.md).
 
@@ -64,7 +65,7 @@ and [DR-0001](spec/decision-records/DR-0001-target-spec.md).
 | Crystal and clock frequency | 16–32 MHz fundamental AT-cut, ESR ≤60 Ω, rated load 8–12 pF. Clock within ±100 ppm of the loaded fixture frequency | 8–48 MHz |
 | Small-signal motional-plane margin (`R_neg / ESR_max`) | ≥3.0× with 60 Ω maximum ESR | ≥5.0× |
 | Steady-state crystal drive | ≤100 µW in the motional resistance | ≤50 µW |
-| Startup to 90% of settled crystal swing | ≤2.0 ms on the nominal 24 MHz physical-Q fixture. Other qualification fixtures start and settle (within 1% of an independently determined, error-bounded steady-state swing and motional RMS current) within 10 ms, checked on physical-Q transients or on a shortcut calibrated for both time to 90% and time to settle. An unbounded reference leaves the verdict incomplete | ≤1.0 ms on nominal fixture |
+| Startup to 90% of settled crystal swing | ≤2.0 ms on the nominal 24 MHz fixture. Other qualification fixtures start and settle to within 1% of both error-bounded steady-state references (differential swing and motional RMS current) by 10 ms. Use physical-Q transients or a shortcut calibrated for both timings. If the bounds do not establish the verdict, report it as incomplete. | ≤1.0 ms on nominal fixture |
 | Output duty and levels | 45–55% at 0.5 VDD into 50 fF, low ≤0.1 VDD and high ≥0.9 VDD | 48–52% |
 | Active supply current | ≤600 µA at nominal 24 MHz, tt, 25 °C, 3.30 V. Other enabled points ≤1.20 mA | ≤300 µA at nominal |
 | Standby, EN low | ≤1 µA and CLK_OUT ≤0.1 VDD | — |
