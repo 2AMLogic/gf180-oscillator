@@ -30,8 +30,8 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Just opened, specification phase.** Nothing is designed yet, nothing has been
-taped out, and nothing has been measured.
+The oscillator targets are proposed for review. Schematic, layout and silicon
+measurements are pending.
 
 **Not being built yet:**
 - **Fractional-N PLL frequency multiplication or spread-spectrum synthesis.** This block is the standalone crystal reference oscillator (`gf180-pll` owns PLL synthesis).
@@ -48,18 +48,30 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using gf180mcu, not just this repo.
 
-## Target specification (DRAFT — engineering to ratify, see issue #1)
+## Proposed target specification
+
+The six-pin macro supplies its own bias, sustaining stage, two 8 pF load
+capacitors and a CMOS buffer. The board supplies the crystal and two additional
+capacitors selected for its rated load. Allow 1–3 pF for pad plus ESD per
+crystal pin. The limits below are design targets. The full specification gives
+the 24 MHz nominal and high-ESR fixtures, 45-point PVT matrix, 200-draw mismatch
+campaign and required failure controls. [Target specification](spec/target-spec.md)
+and [DR-0001](spec/decision-records/DR-0001-target-spec.md).
 
 | Parameter | Target | Stretch |
 |---|---|---|
 | Supply (`VDD`, 3.3 V CMOS domain) | 3.3 V ± 10% across `-40 °C` to `125 °C` | — |
-| Reference crystal frequency range | 16 MHz – 32 MHz parallel-resonant fundamental AT-cut crystal (`ESR <= 60 ohm`, `C_L = 8–12 pF`) | 8 MHz – 48 MHz |
-| Small-signal negative-resistance margin (`|-R_m| / ESR_max`) | ≥ 3.0× across all 45 PVT corners | ≥ 5.0× |
-| Steady-state crystal drive level (`P_xtal`) | ≤ 100 µW across all PVT corners | ≤ 50 µW |
-| Startup time to 90% steady-state swing (`Q`-verified / loss-scaled envelope) | ≤ 2.0 ms at nominal crystal `Q` | ≤ 1.0 ms |
-| Output CMOS clock duty cycle (`50% VDD`) | 45% – 55% into 50 fF load | 48% – 52% |
-| Active supply current (`24 MHz`, `tt`, `25 °C`, `3.3 V`) | ≤ 600 µA (standby `EN=0` ≤ 1 µA) | ≤ 300 µA |
-| Area | ≤ 0.030 mm² | ≤ 0.015 mm² |
+| Crystal and clock frequency | 16–32 MHz fundamental AT-cut, ESR ≤60 Ω, rated load 8–12 pF. Clock within ±100 ppm of the loaded fixture frequency | 8–48 MHz |
+| Small-signal motional-plane margin (`R_neg / ESR_max`) | ≥3.0× with 60 Ω maximum ESR | ≥5.0× |
+| Steady-state crystal drive | ≤100 µW in the motional resistance | ≤50 µW |
+| Startup to 90% of settled crystal swing | ≤2.0 ms on the nominal 24 MHz physical-Q fixture. Other qualification fixtures start and settle within 10 ms | ≤1.0 ms on nominal fixture |
+| Output duty and levels | 45–55% at 0.5 VDD into 50 fF, low ≤0.1 VDD and high ≥0.9 VDD | 48–52% |
+| Active supply current | ≤600 µA at nominal 24 MHz, tt, 25 °C, 3.30 V. Other enabled points ≤1.20 mA | ≤300 µA at nominal |
+| Standby, EN low | ≤1 µA and CLK_OUT ≤0.1 VDD | — |
+| SSB phase noise, nominal 24 MHz crystal | ≤−130 dBc/Hz at +10 kHz offset | — |
+| RMS period jitter, nominal 24 MHz crystal | ≤10 ps at CLK_OUT into 50 fF | — |
+| AREA, assembled macro boundary | ≤0.030 mm² | ≤0.015 mm² |
+| AREA-EFF, functional device footprint union / AREA | ≥40% | — |
 
 Issue #1 takes this target spec through review. A separate EE reviewer and a
 separate market reviewer, neither the author of the PR or of the design, read centrally pinned
