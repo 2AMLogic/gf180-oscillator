@@ -168,18 +168,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         pin = load_pin(args.pin)
-        try:
-            identity = installed_identity(args.klt)
-        except (OSError, ValueError) as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
-            print(f'install the pinned build: pip install "{pin["klt_install"]}"', file=sys.stderr)
-            return 1
     except PinError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     if args.command == "install-spec":
         print(pin["klt_install"])
         return 0
+    try:
+        identity = installed_identity(args.klt)
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        print(f'install the pinned build: pip install "{pin["klt_install"]}"', file=sys.stderr)
+        return 1
     errors = check(pin, identity)
     for error in errors:
         print(f"ERROR: {error}", file=sys.stderr)

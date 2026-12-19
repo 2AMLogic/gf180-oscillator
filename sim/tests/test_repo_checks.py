@@ -140,6 +140,35 @@ class ToolchainPinTests(unittest.TestCase):
             identity.update(change)
             self.assertEqual(len(self.tp.check(pin, identity)), 1, change)
 
+    def test_install_spec_needs_no_klt_and_only_a_valid_pin(self):
+        """CI resolves the install URL before any klt exists, so
+        ``install-spec`` must not probe the tool."""
+        no_tools = dict(os.environ, PATH=self.temp.name)
+        result = subprocess.run(
+            [sys.executable, str(REPO / "layout" / "toolchain_pin.py"), "install-spec"],
+            capture_output=True,
+            text=True,
+            env=no_tools,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), self.tp.load_pin(PIN_PATH)["klt_install"])
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(REPO / "layout" / "toolchain_pin.py"),
+                "install-spec",
+                "--pin",
+                "/dev/null",
+            ],
+            capture_output=True,
+            text=True,
+            env=no_tools,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+
     def test_malformed_pins_are_refused(self):
         path = Path(self.temp.name) / "pin.json"
         bad = [
