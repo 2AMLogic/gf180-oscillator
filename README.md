@@ -89,6 +89,8 @@ layout/        physical verification (DRC/LVS) + its tooling; artifact locations
 measurements/  silicon characterization (empty until tape-out)
 sim/           analog testbenches + PVT corner results
 spec/          ratified spec + decision records
+WORK_LOG.md    chronological record of merged PRs and closed issues (Guide-maintained)
+WORK_PLAN.md   backlog snapshot from label state (Guide-maintained)
 ```
 
 ## License
