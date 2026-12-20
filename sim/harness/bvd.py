@@ -74,7 +74,6 @@ Conventions (the DUT verification in later work reuses them unchanged):
 from __future__ import annotations
 
 import cmath
-import itertools
 import math
 from dataclasses import dataclass
 
@@ -320,35 +319,47 @@ def _pmul(a: list[float], b: list[float]) -> list[float]:
     return out
 
 
-def characteristic_polynomial(xtal: Bvd, stage: PierceStage) -> list[float]:
-    """det of the nodal-admittance matrix of the linearised loop, as
-    polynomial coefficients in ``s`` from the constant term up. Unknowns are
-    ``v(XIN)``, ``v(XOUT)``, the ``L_m``-``C_m`` junction voltage and the
-    motional current; the inductor enters as a branch equation."""
+def _characteristic_terms(xtal: Bvd, stage: PierceStage) -> tuple[list[float], list[float]]:
+    """Coefficients of the characteristic polynomial, affine in g_m.
+
+    Let D(s) = 1 + s*R_m*C_m + s²*L_m*C_m and C_sum = C_1 + C_2.
+    Clearing the motional admittance's denominator in the two-node
+    determinant gives
+
+        D(s) * [s*C_1*(G_o + s*C_2)
+                  + (G_f + G_p + s*C_0)*(g_m + G_o + s*C_sum)]
+            + s*C_m*(g_m + G_o + s*C_sum).
+
+    Return its constant and linear parts in g_m, each in ascending
+    powers of s. All coefficients are nonnegative for passive elements.
+    """
     g_f = 0.0 if stage.r_f is None else 1.0 / stage.r_f
     g_o = 0.0 if stage.r_o is None else 1.0 / stage.r_o
     g_p = 0.0 if xtal.r_p is None else 1.0 / xtal.r_p
-    c0, cm = xtal.c_0, xtal.c_m
-    rows = (
-        ([g_f + g_p, stage.c_1 + c0], [-g_f - g_p, -c0], [0.0], [1.0]),
-        ([stage.g_m - g_f - g_p, -c0], [g_f + g_o + g_p, c0 + stage.c_2 + cm], [0.0, -cm], [0.0]),
-        ([0.0], [0.0, -cm], [0.0, cm], [-1.0]),
-        ([1.0], [0.0], [-1.0], [-xtal.r_m, -xtal.l_m]),
+    g_parallel = g_f + g_p
+    c_sum = stage.c_1 + stage.c_2
+    d = [1.0, xtal.r_m * xtal.c_m, xtal.l_m * xtal.c_m]
+    base = _pmul(
+        d,
+        [
+            g_parallel * g_o,
+            (stage.c_1 + xtal.c_0) * g_o + g_parallel * c_sum,
+            stage.c_1 * stage.c_2 + xtal.c_0 * c_sum,
+        ],
     )
-    det = [0.0]
-    for perm in itertools.permutations(range(4)):
-        term = [1.0]
-        for i in range(4):
-            term = _pmul(term, rows[i][perm[i]])
-        inversions = sum(1 for i in range(4) for j in range(i + 1, 4) if perm[i] > perm[j])
-        sign = -1.0 if inversions % 2 else 1.0
-        padded = [0.0] * max(len(det), len(term))
-        for k, value in enumerate(det):
-            padded[k] += value
-        for k, value in enumerate(term):
-            padded[k] += sign * value
-        det = padded
-    return det
+    base[1] += xtal.c_m * g_o
+    base[2] += xtal.c_m * c_sum
+    per_gain = _pmul(d, [g_parallel, xtal.c_0, 0.0])
+    per_gain[1] += xtal.c_m
+    return base, per_gain
+
+
+def characteristic_polynomial(xtal: Bvd, stage: PierceStage) -> list[float]:
+    """Nodal-admittance determinant of the linearised loop, as polynomial
+    coefficients in s from the constant term up. The sign corresponds to
+    the branch-equation convention of the four-unknown nodal system."""
+    base, per_gain = _characteristic_terms(xtal, stage)
+    return [-(b + stage.g_m * m) for b, m in zip(base, per_gain)]
 
 
 def _poly_roots(coeffs: list[float]) -> list[complex]:
@@ -404,27 +415,82 @@ def natural_frequencies(xtal: Bvd, stage: PierceStage) -> list[complex]:
 
 
 def gm_crit_exact(xtal: Bvd, stage: PierceStage) -> float:
-    """The ``g_m`` at which the oscillation mode's real part crosses zero
-    (the stability boundary of the full linear model), by bisection on the
-    dominant natural frequency. ``stage.g_m`` is ignored."""
+    """First decay-to-growth crossing of the full linear model, in siemens.
 
-    def dominant(g_m: float) -> float:
-        return oscillation_mode(
-            natural_frequencies(xtal, PierceStage(g_m, stage.c_1, stage.c_2, stage.r_f, stage.r_o))
-        ).real
+    The quartic has positive coefficients (a0 may be zero for a DC pole).
+    Its Routh-Hurwitz determinant H = a3*a2*a1 - a4*a1² - a3²*a0
+    is negative exactly when an oscillatory pair grows. If a0 is zero,
+    the same test reduces to the stability criterion for the remaining cubic.
+    As the coefficients depend affinely on g_m and a4 is constant, H is
+    a cubic in gain. H is positive near zero gain (zero at g_m = 0 if
+    both DC paths are open), and the leading cubic coefficient is positive.
+    If growth is possible, the positive local
+    minimum of H is negative, bracketing the first crossing with zero gain.
+    This also handles bounded growth intervals. Raise ValueError when a
+    decay-to-growth threshold cannot be established. stage.g_m is ignored.
+    """
+    base, per_gain = _characteristic_terms(xtal, stage)
+    w_s = TAU * xtal.f_s
+    gain_scale = gm_crit_form(xtal, stage)
+    if not math.isfinite(gain_scale) or gain_scale <= 0.0:
+        raise ValueError("no reliable decay-to-growth gain scale")
+    # Work in dimensionless frequency and gain to keep the products scaled.
+    coefficients = [
+        [b * w_s**k, m * w_s**k * gain_scale] for k, (b, m) in enumerate(zip(base, per_gain))
+    ]
+    scale = max(max(pair) for pair in coefficients)
+    if not math.isfinite(scale) or scale <= 0.0:
+        raise ValueError("no reliable decay-to-growth polynomial scale")
+    coefficients = [[value / scale for value in pair] for pair in coefficients]
+    a0, a1, a2, a3, a4 = coefficients
+    positive = _pmul(_pmul(a3, a2), a1)
+    negative1 = _pmul(_pmul(a4, a1), a1)
+    negative2 = _pmul(_pmul(a3, a3), a0)
+    h = [math.fsum((p, -n1, -n2)) for p, n1, n2 in zip(positive, negative1, negative2)]
+    h_scale = max(abs(value) for value in h)
+    if h_scale == 0.0:
+        raise ValueError("no reliable decay-to-growth bracket in the characteristic polynomial")
+    h0, h1, h2, h3 = (value / h_scale for value in h)
+    if not ((h0 > 0.0 or (h0 == 0.0 and h1 > 0.0)) and h3 > 0.0):
+        raise ValueError("no reliable decay-to-growth bracket in the characteristic polynomial")
 
-    hi = 2.0 * gm_crit_form(xtal, stage)
-    for _ in range(60):
-        if dominant(hi) > 0:
-            break
-        hi *= 2.0
+    # Larger root of H' = 3*h3*g² + 2*h2*g + h1, using the
+    # cancellation-free form when h2 is nonnegative.
+    discriminant = h2 * h2 - 3.0 * h3 * h1
+    if discriminant <= 0.0:
+        raise ValueError("no decay-to-growth crossing")
+    root = math.sqrt(discriminant)
+    if h2 >= 0.0:
+        hi = -h1 / (h2 + root)
+    else:
+        hi = (root - h2) / (3.0 * h3)
+
+    if not math.isfinite(hi) or hi <= 0.0:
+        raise ValueError("no decay-to-growth crossing")
+
+    def hurwitz(gain: float) -> tuple[float, float]:
+        # Evaluate H from the coefficients themselves, avoiding the
+        # cancellation in its expanded gain polynomial near the boundary.
+        values = [b + m * gain for b, m in coefficients]
+        magnitude = max(values)
+        c0, c1, c2, c3, c4 = (value / magnitude for value in values)
+        p = c3 * c2 * c1
+        n1 = c4 * c1 * c1
+        n2 = c3 * c3 * c0
+        return math.fsum((p, -n1, -n2)), max(p, n1, n2)
+
+    # A tangency at H = 0 has no growing interval. Require a negative
+    # minimum resolved beyond rounding error in the three products.
+    minimum, product_scale = hurwitz(hi)
+    if not minimum < -8.0 * math.ulp(product_scale):
+        raise ValueError("no decay-to-growth crossing can be established")
     lo = 0.0
     for _ in range(200):
         mid = 0.5 * (lo + hi)
-        if dominant(mid) > 0:
+        if hurwitz(mid)[0] < 0.0:
             hi = mid
         else:
             lo = mid
         if hi - lo <= 1e-12 * hi:
-            break
-    return 0.5 * (lo + hi)
+            return 0.5 * (lo + hi) * gain_scale
+    raise ValueError("no converged decay-to-growth threshold")

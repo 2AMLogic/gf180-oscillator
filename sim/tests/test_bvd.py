@@ -116,10 +116,13 @@ class LoadedResonanceTests(unittest.TestCase):
             )
 
     def test_exact_root_satisfies_loop_impedance_zero(self):
-        stage = fx.stage_at(fx.NOMINAL)
-        mode = bvd.oscillation_mode(bvd.natural_frequencies(fx.XTAL, stage))
-        scale = abs(fx.XTAL.impedance(1j * mode.imag))
-        self.assertLess(abs(bvd.loop_impedance(fx.XTAL, stage, mode)), 1e-9 * scale)
+        for xtal, stage in (
+            (fx.XTAL, fx.stage_at(fx.NOMINAL)),
+            (fx.XTAL_PORT, fx.stage(0.0087, r_f=1044.0, r_o=100e3)),
+        ):
+            mode = bvd.oscillation_mode(bvd.natural_frequencies(xtal, stage))
+            scale = abs(xtal.impedance(1j * mode.imag))
+            self.assertLess(abs(bvd.loop_impedance(xtal, stage, mode)), 1e-9 * scale)
 
     def test_dc_path_resistors_do_not_move_the_references(self):
         ideal = bvd.oscillation_mode(
@@ -131,10 +134,30 @@ class LoadedResonanceTests(unittest.TestCase):
         self.assertLess(abs(ideal - with_dc) / abs(ideal), 1e-5)
 
     def test_exact_critical_transconductance_brackets_growth(self):
-        exact = bvd.gm_crit_exact(fx.XTAL, fx.stage(1.0))
-        for factor, grows in ((0.99, False), (1.01, True)):
-            mode = bvd.oscillation_mode(bvd.natural_frequencies(fx.XTAL, fx.stage(factor * exact)))
-            self.assertEqual(mode.real > 0.0, grows)
+        for r_f, r_o in ((fx.R_DC, fx.R_DC), (None, None)):
+            exact = bvd.gm_crit_exact(fx.XTAL, fx.stage(1.0, r_f=r_f, r_o=r_o))
+            for factor, grows in ((0.99, False), (1.01, True)):
+                stage = fx.stage(factor * exact, r_f=r_f, r_o=r_o)
+                mode = bvd.oscillation_mode(bvd.natural_frequencies(fx.XTAL, stage))
+                self.assertEqual(mode.real > 0.0, grows)
+
+    def test_exact_critical_transconductance_with_finite_feedback(self):
+        # Growth is confined to a narrow interval that a doubling search skips.
+        stage = fx.stage(1.0, r_f=1044.0)
+        exact = bvd.gm_crit_exact(fx.XTAL, stage)
+        # Independent bisection of the signed natural-mode growth between
+        # 8.0 and 8.7 mS gives this lower boundary.
+        self.assertTrue(fx.within(exact, 0.008114052362629198, 1e-8), exact)
+        for gm, grows in ((0.999 * exact, False), (1.001 * exact, True), (0.0092928, False)):
+            mode = bvd.oscillation_mode(
+                bvd.natural_frequencies(fx.XTAL, fx.stage(gm, r_f=stage.r_f))
+            )
+            self.assertEqual(mode.real > 0.0, grows, (gm, mode))
+
+    def test_exact_critical_transconductance_without_growth(self):
+        # Stronger feedback eliminates the unstable interval altogether.
+        with self.assertRaisesRegex(ValueError, "no.*decay-to-growth"):
+            bvd.gm_crit_exact(fx.XTAL, fx.stage(1.0, r_f=1000.0))
 
     def test_passive_loop_only_decays(self):
         mode = bvd.oscillation_mode(bvd.natural_frequencies(fx.XTAL, fx.stage(1e-12)))
