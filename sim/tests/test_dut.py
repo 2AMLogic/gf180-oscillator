@@ -9,6 +9,8 @@ and is skipped when none is found.
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import math
 import os
@@ -17,6 +19,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -103,11 +106,18 @@ class MotionalPlaneTests(unittest.TestCase):
         out = dut.analyze_ac(wrdata_text(freqs, zs), self.n)
         self.assertEqual(out["verdict"], "fail")
 
-    def test_no_root_is_an_error(self):
-        freqs = [self.n.f_s + k * 5.0 for k in range(11)]
-        zs = [complex(-10.0, -700.0)] * 11
-        out = dut.analyze_ac(wrdata_text(freqs, zs), self.n)
-        self.assertEqual(out["status"], "error")
+    def test_complete_no_root_fails_margin_and_broken_sweeps_are_errors(self):
+        freqs = [self.n.f_s + k * 5.0 for k in range(dut.AC_POINTS)]
+        text = wrdata_text(freqs, [complex(-10.0, -1e6)] * len(freqs))
+        out = dut.analyze_ac(text, self.n)
+        summary = dut.point_summary(out, {}, self.n, dut.NOMINAL)
+        self.assertEqual(summary["verdicts"]["margin"], "fail")
+        self.assertIsNone(summary["f_root_hz"])
+        rows = text.splitlines()
+        for broken in (rows[:-1], rows[:3] + rows[4:], [rows[1]] + rows[1:],
+                       ["bad row"] + rows[1:], [rows[0].replace("-10.0", "nan")] + rows[1:]):
+            with self.subTest(first=broken[0], length=len(broken)):
+                self.assertEqual(dut.analyze_ac("\n".join(broken), self.n)["status"], "error")
 
 
 def xtal_of(fixture: dut.Fixture) -> bvd.Bvd:
@@ -283,6 +293,35 @@ class DutReportingTests(unittest.TestCase):
         summary = dut.point_summary({"status": "error"}, {"status": "error"}, dut.FIXTURES["N"], dut.NOMINAL)
         self.assertTrue(all(v == "error" for v in summary["verdicts"].values()))
 
+    def test_analyze_rejects_wrong_supply_temperature_and_restored_deck(self):
+        condition = dut.Condition("ff", 25.0, 2.97)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            unit = dut.compose(root, [condition], {"N": dut.FIXTURES["N"]}, "pierce_osc_v1")[0]
+            (root / "units.json").write_text(json.dumps({"units": [unit], "dut": "pierce_osc_v1"}))
+            udir = root / unit["id"]
+            udir.mkdir()
+            path = root / unit["deck"]
+            original = path.read_bytes()
+            wrong = original.replace(b"vdd_val=2.97", b"vdd_val=3.30")
+            for executed, archived, vdd, temp, reason in (
+                (wrong, wrong, 3.30, 25, "simulated VDD"),
+                (wrong, original, 3.30, 25, "deck SHA-256"),
+                (original, original, 2.97, -40, "simulated temperatures"),
+            ):
+                with self.subTest(reason=reason):
+                    path.write_bytes(archived)
+                    report = {"units": [{"id": unit["id"], "deck": unit["deck"], "status": "pass",
+                                         "deck_sha256": hashlib.sha256(executed).hexdigest()}]}
+                    (root / "report.json").write_text(json.dumps(report))
+                    (udir / "stdout.bin").write_text(f"actual_vdd = {vdd}\nDoing analysis at TEMP = {temp} and TNOM = 27\n")
+                    with patch.object(dut.toolchain, "check", return_value=[]), patch.object(dut, "write_record") as write:
+                        with redirect_stderr(io.StringIO()) as err:
+                            code = dut.main(["analyze", tmp, "--decks", tmp, "--report", str(root / "report.json")])
+                        self.assertEqual(code, 2)
+                        self.assertIn(reason, err.getvalue())
+                        write.assert_not_called()
+
     def test_remote_missing_stamp_never_uses_local_version(self):
         with patch.object(dut, "pdk_stamp", return_value="local") as stamp:
             self.assertEqual(dut.reported_toolchain({"environment": {"engine_version": "47"}}, "batch"),
@@ -358,9 +397,14 @@ class DeckTests(unittest.TestCase):
         self.assertAlmostEqual(g["tstep"], f.t_cycle / 40)
         self.assertAlmostEqual(g["n_en"] * g["tstep"], dut.T_EN_FALL)
         self.assertEqual(g["n_blocks"], 57600)
-        self.assertIn(f"meas tran i_off AVG i(vdd) from={dut.T_EN_FALL + 10e-6!r}", deck)
+        measures = [line for line in deck.splitlines() if line.startswith("meas tran")]
+        self.assertEqual(len(measures), 4)
+        for line in measures:
+            lo, hi = line.split()[-2:]
+            self.assertAlmostEqual(float(lo.removeprefix("from=")), 0.002410005, places=14)
+            self.assertAlmostEqual(float(hi.removeprefix("to=")), 0.002510005, places=14)
         self.assertIn("setscale ts", deck)
-        self.assertIn("set wr_singlescale\nwrdata env.txt vd im", deck)
+        self.assertIn("set wr_singlescale\nwrdata env.txt vd im v(clk)\n", deck)
         self.assertNotIn("sum(", deck)
 
     def test_compose_and_request(self):
@@ -403,7 +447,7 @@ class ParseTests(unittest.TestCase):
             voltage = [math.sin(dut.TAU * time / period) for time in t]
             current = [math.sqrt(2) * 2e-3 * math.sin(dut.TAU * time / period) for time in t]
             path.write_text("".join(f"{x} {v} {i}\n" for x, v, i in zip(t, voltage, current)))
-            envelope = [c for _, c in dut.cycle_envelope(*dut.read_enabled_waveform(path))]
+            envelope = [c for _, c in dut.cycle_envelope(*dut.read_enabled_waveform(path)[:3])]
         fine = dut.per_cycle(t, voltage, current, [650e-6] * len(t))
         self.assertGreater(len(envelope), 1)
         for e, c in zip(envelope, fine, strict=True):
@@ -420,6 +464,59 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(out["status"], "no_oscillation")
         self.assertEqual(out["t90"]["deadline_s"], 0.010)
         self.assertEqual(out["t90"]["verdict"], "incomplete")
+
+    def test_frequency_uses_last_256_periods_and_needs_257_edges(self):
+        fixture = dut.FIXTURES["N"]
+        # Clock is twice as slow initially, then at exactly 24 MHz. Keep
+        # motional cycles uniform so the full steady-record path runs.
+        t = [k * fixture.t_cycle / 8 for k in range(520 * 8 + 1)]
+        im = [math.sin(dut.TAU * (k % 8) / 8 - 0.2) for k in range(len(t))]
+        for final_cycles in (256, 255):
+            with self.subTest(final_cycles=final_cycles):
+                start = (520 - final_cycles) * 8 - 2
+                clk = [float((k % 16) < 8) * 3.3 if final_cycles == 256 and k < start
+                       else float(k >= start and (k - start) % 8 < 4) * 3.3 for k in range(len(t))]
+                text = "".join(f"{x} {v} {x} {v} {x} {c} {x} 0.0004\n" for x, v, c in zip(t, im, clk))
+                out = dut.analyze_tran("i_off = 0", text, fixture, 3.3, True)
+                self.assertEqual(out["freq"]["verdict"], "incomplete")
+                if final_cycles == 256:
+                    self.assertAlmostEqual(out["freq"]["f_out_hz"] / dut.F_MARK, 1.0)
+                else:
+                    self.assertIsNone(out["freq"]["f_out_hz"])
+
+    def test_submillivolt_window_reports_observations_without_settled_verdicts(self):
+        fixture = dut.FIXTURES["H"]
+        t = [k * fixture.t_cycle / 32 for k in range(520 * 32 + 1)]
+        def row(k, x):
+            sine = math.sin(dut.TAU * (k % 32) / 32 - 0.1)
+            idd = 400e-6 if k >= 260 * 32 else 100e-6
+            return f"{x} {5e-6 * sine} {x} {1e-8 * sine} {x} 0 {x} {idd}\n"
+        out = dut.analyze_tran("i_off = 0", "".join(row(k, x) for k, x in enumerate(t)),
+                               fixture, 3.3, True)
+        point = dut.point_summary({}, out, fixture, dut.NOMINAL)
+        self.assertEqual(point["tran_status"], "no_oscillation")
+        self.assertEqual(point["motional_window_cycles"], 256)
+        self.assertAlmostEqual(point["i_act_uA"], 400)
+        self.assertAlmostEqual(point["vpp_v"] * 1e6, 10, places=2)
+        self.assertAlmostEqual(point["irms_a"] * 1e9, 7.05, delta=.02)
+        self.assertTrue(all(point["verdicts"][r] == "incomplete" for r in dut.ROWS if r != "margin"))
+
+    def test_first_clock_requires_33_consecutive_one_to_one_good_cycles(self):
+        # One unit of time per motional cycle. Output rises 1/4 cycle later.
+        t = [k / 64 for k in range(64 * 75)]
+        im = [math.sin(dut.TAU * (x - 0.1)) for x in t]
+        def clock(x, duty=.5, rate=1):
+            return 3.3 * (0 <= (x * rate - .25) % 1 < duty)
+        # 32 good cycles, then a bad duty cycle, then a full qualifying run.
+        clk = [clock(x, duty=.625 if 32.25 <= x < 33.25 else .5) for x in t]
+        out = dut.clock_start(t, clk, im, 3.3)
+        self.assertEqual(out["status"], "observed")
+        self.assertAlmostEqual(out["first_rise_s"], 33.25 - 1/128)
+        self.assertAlmostEqual(out["hold_end_s"] - out["first_rise_s"], 33)
+        for bad in ([clock(x, duty=.625) for x in t], [clock(x, rate=2) for x in t],
+                    [.66 + .6 * clock(x) for x in t], [0.] * len(t)):
+            self.assertEqual(dut.clock_start(t, bad, im, 3.3)["status"], "not_observed")
+        self.assertEqual(dut.clock_start(t, [], im, 3.3)["status"], "unmeasured")
 
     def test_missing_standby_measurement_is_an_error(self):
         out = dut.analyze_tran("ENV 0 0 0 0\n", "", dut.FIXTURES["N"], 3.3, True)

@@ -45,6 +45,20 @@ verdict needs both the stability check and an independently justified
 steady-state reference. The short first sweep cannot establish those
 references.
 
+The required KLT report binds each archived deck to the SHA-256 of the deck
+KLT ran. The analyzer checks the macro supply connections, ngspice's measured
+VDD, analysis temperatures and model sections for each condition. A coverage
+mismatch refuses the record. A complete AC sweep without a fundamental root
+fails MARGIN. A damaged or partial sweep is a collection error.
+
+FREQ uses the final 257 half-supply rising edges. The enabled export also
+contains CLK_OUT for the supplemental first cycle followed by 32 qualifying
+cycles. Each compressed enabled-clock table retains the per-cycle timing,
+levels and crossing counts used for this check. Standby measurements start 10 µs and end 110 µs after the falling
+EN half-supply crossing. The final 256 complete motional cycles (or all available
+if fewer) give observed swing, pooled RMS and mean supply current even at
+points without sustained oscillation.
+
 Before recording, `analyze` compares the run's PDK and simulator versions
 against `toolchain.json`. Remote runs require worker metadata in the report.
 Deliberate drift requires `--allow-toolchain-drift` and is recorded in the

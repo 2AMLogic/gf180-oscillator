@@ -27,8 +27,8 @@ Conventions (from spec/target-spec.md, pinned draft e51a57f):
   zero crossings of the motional current. The fine record is the last
   ``SS_CYCLES`` nominal periods before EN falls; the startup envelope is the per-cycle
   extreme of the differential crystal voltage and mean square motional
-  current over the whole enabled phase. EN then falls (10 ns) and the standby
-  window is measured 10-110 us later.
+  current over the whole enabled phase. EN then falls (10 ns). The standby
+  window starts 10 us and ends 110 us after the falling half-supply crossing.
 * **Grid.** ``CONDITIONS``: the nominal point plus the 24 combinations of
   ss/ff/sf/fs x -40/25/125 C x 2.97/3.63 V. ``tt`` maps to the installed
   ``typical`` MOS section; the resistor and MIM sections are the typical
@@ -42,6 +42,8 @@ batch fleet; ``klt_request`` builds the ``klt sim`` deck-list request.
 from __future__ import annotations
 
 import datetime as _dt
+import gzip
+import hashlib
 import os
 import json
 import math
@@ -51,6 +53,7 @@ from bisect import bisect_left, bisect_right
 from dataclasses import asdict, dataclass, replace
 from itertools import pairwise
 from pathlib import Path
+from typing import TextIO
 
 from . import measure, toolchain
 from .report import finalize_bundle, git_provenance, reserve_record_id
@@ -234,6 +237,9 @@ def ac_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[st
             "set numdgt=10",
             "set noaskquit",
             "set num_threads=1",
+            "op",
+            "let actual_vdd = v(vdd)",
+            "print actual_vdd",
             f"ac lin {AC_POINTS} {f1!r} {f2!r}",
             f"wrdata {OUT_NAME} re(v(xin,xout)) im(v(xin,xout))",
             ".endc",
@@ -259,7 +265,8 @@ def tran_geometry(fixture: Fixture) -> dict:
 def tran_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[str]) -> str:
     """Physical-Q enable transient, standby window and the per-cycle records."""
     g = tran_geometry(fixture)
-    lo, hi = T_EN_FALL + T_OFF_LO, T_EN_FALL + T_OFF_HI
+    en_half = T_EN_FALL + T_RAMP / 2
+    lo, hi = en_half + T_OFF_LO, en_half + T_OFF_HI
     netlist = [
         *header("tran", condition, fixture, dut),
         *model_lines(condition),
@@ -277,6 +284,9 @@ def tran_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[
         "set numdgt=10",
         "set noaskquit",
         "set num_threads=1",
+        "op",
+        "let actual_vdd = v(vdd)",
+        "print actual_vdd",
         f"tran {g['tstep']!r} {T_END!r} 0 {g['tmax']!r}",
         "let vd = v(xin,xout)",
         "let im = i(lm)",
@@ -289,7 +299,7 @@ def tran_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[
         "wrdata ss.txt vds ims clks ivs",
         "setscale time",
         "set wr_singlescale",
-        "wrdata env.txt vd im",
+        "wrdata env.txt vd im v(clk)",
         f"meas tran i_off AVG i(vdd) from={lo!r} to={hi!r}",
         f"meas tran i_off_max MAX i(vdd) from={lo!r} to={hi!r}",
         f"meas tran i_off_min MIN i(vdd) from={lo!r} to={hi!r}",
@@ -332,8 +342,6 @@ def compose(directory: Path, conditions: list[Condition], fixtures: dict[str, Fi
 
 def compose_esr_control(directory: Path, ac_bundle: Path, dut: str) -> dict:
     """Plant twice the largest positive R_neg seen over the recorded AC sweeps."""
-    import hashlib
-
     metadata = json.loads((ac_bundle / "record.json").read_text())
     candidate_sha = hashlib.sha256(("\n".join(load_dut(dut)) + "\n").encode()).hexdigest()
     if metadata.get("dut_sha256") != candidate_sha:
@@ -393,6 +401,8 @@ def motional_root(freqs: list[float], zs: list[complex], fixture: Fixture) -> tu
         w = TAU * freqs[k]
         return zs[k].imag + w * fixture.l_m - 1.0 / (w * fixture.c_m)
 
+    if freqs and g(0) == 0:
+        return freqs[0], zs[0]
     for k in range(1, len(freqs)):
         if g(k - 1) < 0.0 <= g(k):
             frac = -g(k - 1) / (g(k) - g(k - 1))
@@ -403,29 +413,40 @@ def motional_root(freqs: list[float], zs: list[complex], fixture: Fixture) -> tu
 
 def parse_columns(text: str, names: tuple[str, ...]) -> dict[str, list[float]]:
     """``wrdata`` of ``t, y1, t, y2, ...``: the shared scale and each vector."""
-    scale: list[float] = []
-    vectors: list[list[float]] = []
+    cols: dict[str, list[float]] = {name: [] for name in ("t", *names)}
     for line in text.splitlines():
-        parts = line.split()
-        if len(parts) < 2:
+        if not line.strip():
             continue
-        scale.append(float(parts[0]))
-        while len(vectors) < len(parts) // 2:
-            vectors.append([])
-        for k in range(len(parts) // 2):
-            vectors[k].append(float(parts[2 * k + 1]))
-    if len(vectors) != len(names):
-        raise ValueError(f"expected {len(names)} columns, found {len(vectors)}")
-    return {"t": scale, **dict(zip(names, vectors))}
+        row = list(map(float, line.split()))
+        if (len(row) != 2 * len(names) or not all(map(math.isfinite, row))
+                or any(scale != row[0] for scale in row[2::2])):
+            raise ValueError("invalid wrdata row or mismatched scales")
+        if cols["t"] and row[0] <= cols["t"][-1]:
+            raise ValueError("wrdata scale must increase")
+        cols["t"].append(row[0])
+        for name, value in zip(names, row[1::2]):
+            cols[name].append(value)
+    if not cols["t"]:
+        raise ValueError("empty wrdata table")
+    return cols
 
 
 def analyze_ac(text: str, fixture: Fixture) -> dict:
-    """``f_root, Re(Z_osc), R_neg`` and the MARGIN verdict from the sweep."""
-    cols = parse_columns(text, ("re", "im"))
+    """A complete fundamental sweep fails MARGIN if its root is absent."""
+    try:
+        cols = parse_columns(text, ("re", "im"))
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+    step = AC_SPAN / (AC_POINTS - 1)
+    if len(cols["t"]) != AC_POINTS or any(
+        not math.isclose(f, fixture.f_s + k * step, rel_tol=0, abs_tol=1e-3)
+        for k, f in enumerate(cols["t"])
+    ):
+        return {"status": "error", "message": "incomplete or unexpected AC frequency grid"}
     zs = [complex(a, b) for a, b in zip(cols["re"], cols["im"])]
     root = motional_root(cols["t"], zs, fixture)
     if root is None:
-        return {"status": "error", "message": "no motional-plane root in the sweep"}
+        return {"status": "no_root", "message": "no motional-plane root in the sweep", "verdict": "fail"}
     f, z = root
     r_neg = measure.neg_resistance(z)
     return {
@@ -527,28 +548,35 @@ def per_cycle(t: list[float], vd: list[float], im: list[float], ivdd: list[float
     return rows
 
 
-def read_enabled_waveform(path: Path) -> tuple[list[float], list[float], list[float]]:
-    """Read the ngspice shared-scale waveform up to EN fall."""
-    t, vd, im = [], [], []
+def read_enabled_waveform(path: Path) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Shared-scale samples through EN fall. Older exports omit CLK_OUT."""
+    t, vd, im, clk = [], [], [], []
     with path.open() as fh:
         for line in fh:
-            time, voltage, current = map(float, line.split())
+            time, voltage, current, *clock = map(float, line.split())
             if time > T_EN_FALL:
                 break
+            if len(clock) > 1 or (t and bool(clk) != bool(clock)):
+                raise ValueError("inconsistent CLK_OUT column in enabled waveform")
             t.append(time)
             vd.append(voltage)
             im.append(current)
-    return t, vd, im
+            clk.extend(clock)
+    return t, vd, im, clk
 
 
-def clock_cycles(t: list[float], clk: list[float], vdd: float) -> list[dict]:
+def clock_edges(t: list[float], clk: list[float], vdd: float) -> tuple[list[float], list[float]]:
+    return (measure.crossings(t, clk, 0.5 * vdd), measure.crossings(t, clk, 0.5 * vdd, rising=False))
+
+
+def clock_cycles(t: list[float], clk: list[float], vdd: float,
+                 edges: tuple[list[float], list[float]] | None = None) -> list[dict]:
     """Per clock cycle (rising 0.5 VDD crossing to the next): duty, low and
     high levels; a cycle without exactly one falling crossing is flagged."""
-    rises = measure.crossings(t, clk, 0.5 * vdd, rising=True)
-    falls = measure.crossings(t, clk, 0.5 * vdd, rising=False)
+    rises, falls = edges if edges is not None else clock_edges(t, clk, vdd)
     rows = []
     for ra, rb in pairwise(rises):
-        inner = [f for f in falls if ra < f < rb]
+        inner = falls[bisect_right(falls, ra):bisect_left(falls, rb)]
         k0, k1 = bisect_left(t, ra), bisect_right(t, rb)
         if k1 - k0 < 2 or len(inner) != 1:
             rows.append({"t_rise": ra, "period": rb - ra, "duty": None, "low": None, "high": None})
@@ -564,6 +592,48 @@ def clock_cycles(t: list[float], clk: list[float], vdd: float) -> list[dict]:
             }
         )
     return rows
+
+
+def clock_start(t: list[float], clk: list[float], im: list[float], vdd: float,
+                evidence: TextIO | None = None) -> dict:
+    """First clock cycle of a 33-cycle qualifying run, timed from EN ramp start."""
+    result = {"status": "unmeasured", "observed_until_s": t[-1] if clk else None,
+              "first_rise_s": None, "first_end_s": None,
+              "hold_end_s": None, "longest_run_cycles": 0}
+    if evidence is not None:
+        evidence.write("# rise_s period_s duty low_v high_v motional_cycle rises_in_cycle falls_in_cycle\n")
+    if not clk:
+        return result
+    rises, falls = clock_edges(t, clk, vdd)
+    cycles = clock_cycles(t, clk, vdd, (rises, falls))
+    motional = measure.crossings(t, im)
+    run = 0
+    previous = None
+    result["status"] = "not_observed"
+    for k, c in enumerate(cycles):
+        i = bisect_right(motional, c["t_rise"]) - 1
+        counts = [None, None]
+        if 0 <= i < len(motional) - 1:
+            counts = [bisect_left(edges, motional[i + 1]) - bisect_left(edges, motional[i])
+                      for edges in (rises, falls)]
+        if evidence is not None:
+            row = [c["t_rise"], c["period"], c["duty"], c["low"], c["high"], i, *counts]
+            evidence.write(" ".join(map(str, row)) + "\n")
+        good = (counts == [1, 1] and c["duty"] is not None
+                and LIMITS["duty"][0] <= c["duty"] <= LIMITS["duty"][1]
+                and c["low"] <= LIMITS["level"][0] * vdd and c["high"] >= LIMITS["level"][1] * vdd)
+        if not good:
+            run = 0
+            continue
+        run = run + 1 if previous == i - 1 else 1
+        previous = i
+        result["longest_run_cycles"] = max(result["longest_run_cycles"], run)
+        if run == HOLD_CYCLES + 1 and result["first_rise_s"] is None:
+            first = cycles[k - HOLD_CYCLES]
+            result.update(status="observed", first_rise_s=first["t_rise"],
+                          first_end_s=first["t_rise"] + first["period"],
+                          hold_end_s=c["t_rise"] + c["period"])
+    return result
 
 
 def _mean(values: list[float]) -> float:
@@ -704,6 +774,16 @@ def ceiling_verdict(lo: float, hi: float, limit: float, bounded: bool) -> str:
     return "fail" if lo > limit else "incomplete"
 
 
+def motional_window(cycles: list[dict]) -> dict:
+    """Observations over the final complete cycles, independent of settling."""
+    w = cycles[-WINDOW_CYCLES:]
+    elapsed = math.fsum(c["period"] for c in w)
+    irms = math.sqrt(math.fsum(c["irms"] ** 2 * c["period"] for c in w) / elapsed)
+    idd = math.fsum(c["idd"] * c["period"] for c in w) / elapsed
+    return {"cycles": len(w), "vpp_v": _mean([c["vpp"] for c in w]),
+            "irms_a": irms, "i_act_a": idd}
+
+
 def current_results(cycles: list[dict], fixture: Fixture, nominal: bool, stable: bool,
                     references: dict[str, tuple[float, float]] | None = None) -> tuple[dict, dict, dict]:
     """Use the same interval extractor and ceiling checks for DUTs and controls."""
@@ -711,10 +791,8 @@ def current_results(cycles: list[dict], fixture: Fixture, nominal: bool, stable:
     ref_i = reference_interval([c["irms"] for c in cycles], reference=references.get("irms"))
     ref_q = reference_interval([c["idd"] for c in cycles], reference=references.get("idd"),
                                nonnegative=False)
-    w = cycles[-WINDOW_CYCLES:]
-    elapsed = math.fsum(c["period"] for c in w)
-    irms = math.sqrt(math.fsum(c["irms"] ** 2 * c["period"] for c in w) / elapsed)
-    idd = math.fsum(c["idd"] * c["period"] for c in w) / elapsed
+    window = motional_window(cycles)
+    irms, idd = window["irms_a"], window["i_act_a"]
     ref_i["value"], ref_q["value"] = irms, idd
     p_lo = measure.drive_power(max(0.0, ref_i["lo"]), fixture.r_m)
     p_hi = measure.drive_power(ref_i["hi"], fixture.r_m)
@@ -815,9 +893,12 @@ def analyze_tran(log: str, ss_text: str, fixture: Fixture, vdd: float, nominal: 
         out["message"] = f"steady-state record unreadable: {exc}"
         return out
     cycles = per_cycle(cols["t"], cols["vd"], cols["im"], cols["idd"])
-    clocks = clock_cycles(cols["t"], cols["clk"], vdd)
+    rises, falls = clock_edges(cols["t"], cols["clk"], vdd)
+    clocks = clock_cycles(cols["t"], cols["clk"], vdd, (rises, falls))
     out["record_s"] = T_END
     out["envelope_vpp_last"] = envelope[-1]["v_max"] - envelope[-1]["v_min"] if envelope else None
+    if cycles:
+        out["motional_window"] = motional_window(cycles)
     sustained = (
         len(cycles) >= 2 * WINDOW_CYCLES - 8
         and 0.9 * fixture.t_cycle < _mean([c["period"] for c in cycles]) < 1.1 * fixture.t_cycle
@@ -837,8 +918,6 @@ def analyze_tran(log: str, ss_text: str, fixture: Fixture, vdd: float, nominal: 
     references = references or {}
     ref_v = reference_interval([c["vpp"] for c in cycles], reference=references.get("vpp"))
     # Each motional cycle must contain one rising and one falling output edge.
-    rises = measure.crossings(cols["t"], cols["clk"], 0.5 * vdd, rising=True)
-    falls = measure.crossings(cols["t"], cols["clk"], 0.5 * vdd, rising=False)
     one_to_one = all(
         bisect_left(edges, c["t_end"]) - bisect_left(edges, c["t_end"] - c["period"]) == 1
         for c in cycles[-2 * WINDOW_CYCLES:] for edges in (rises, falls)
@@ -850,11 +929,8 @@ def analyze_tran(log: str, ss_text: str, fixture: Fixture, vdd: float, nominal: 
     ref_i = refs["irms"]
     w = clocks[-WINDOW_CYCLES:]
     duties = [c["duty"] for c in w if c["duty"] is not None]
-    t0, t1 = cols["t"][0], cols["t"][-1]
-    try:
-        f_out = measure.clock_frequency(cols["t"], cols["clk"], vdd, t_start=t0, t_end=t1)
-    except ValueError:
-        f_out = None
+    f_out = (WINDOW_CYCLES / (rises[-1] - rises[-WINDOW_CYCLES - 1])
+             if len(rises) > WINDOW_CYCLES else None)
     pull = (f_out / F_MARK - 1.0) * 1e6 if f_out is not None else None
     startup = startup_result(envelope, ref_v, fixture, stab["ok"] and exact_timing)
     settle = settling_result(envelope, ref_v, ref_i, stab["ok"] and exact_timing, tail_bounded=tail_bounded)
@@ -868,7 +944,7 @@ def analyze_tran(log: str, ss_text: str, fixture: Fixture, vdd: float, nominal: 
         {
             "reference": {"vpp": ref_v, **refs},
             "stability": stab,
-            "freq": {"f_out_hz": f_out, "pull_ppm": pull, "verdict": "incomplete",
+            "freq": {"periods_used": WINDOW_CYCLES if f_out is not None else 0, "f_out_hz": f_out, "pull_ppm": pull, "verdict": "incomplete",
                      "trap_bias_ppm": trap_rule_bias_ppm(f_out, fixture) if f_out is not None else None,
                      "detail": "the transient period carries the trapezoidal-rule bias of the "
                                "T/40 step; the unbiased indicator is the AC motional-plane root "
@@ -985,6 +1061,7 @@ ROWS = ("margin", "freq", "p_xtal", "t90", "settle", "duty", "level", "i_act", "
 def point_summary(ac: dict, tran: dict, fixture: Fixture, condition: Condition) -> dict:
     """One flat, JSON-safe record per condition x fixture."""
     ref = tran.get("reference", {})
+    window = tran.get("motional_window", {})
     ac_verdict = ac.get("verdict", "error")
     tran_default = "error" if not tran or tran.get("status") == "error" else "incomplete"
     return {
@@ -1000,10 +1077,12 @@ def point_summary(ac: dict, tran: dict, fixture: Fixture, condition: Condition) 
         "pull_ppm": tran.get("pull_ppm", tran.get("freq", {}).get("pull_ppm")),
         "pull_ac_ppm": (ac["f_root_hz"] / F_MARK - 1.0) * 1e6 if ac.get("f_root_hz") else None,
         "trap_bias_ppm": tran.get("freq", {}).get("trap_bias_ppm"),
-        "vpp_v": ref.get("vpp", {}).get("value"),
+        "vpp_v": window.get("vpp_v"),
         "vpp_interval_v": [ref.get("vpp", {}).get("lo"), ref.get("vpp", {}).get("hi")],
-        "irms_a": ref.get("irms", {}).get("value"),
-        "p_xtal_uw": tran.get("p_xtal", {}).get("value_w", float("nan")) * 1e6 if tran.get("p_xtal") else None,
+        "irms_a": window.get("irms_a"),
+        "motional_window_cycles": window.get("cycles"),
+        "clock_start": tran.get("clock_start"),
+        "p_xtal_uw": measure.drive_power(window["irms_a"], fixture.r_m) * 1e6 if window else None,
         "p_xtal_interval_uw": ([tran["p_xtal"]["lo_w"] * 1e6, tran["p_xtal"]["hi_w"] * 1e6]
                                if tran.get("p_xtal") else None),
         "t90_s": tran.get("t90", {}).get("at_0p9_hi_s"),
@@ -1012,7 +1091,7 @@ def point_summary(ac: dict, tran: dict, fixture: Fixture, condition: Condition) 
         "duty_range": [tran.get("duty", {}).get("min"), tran.get("duty", {}).get("max")],
         "clk_low_max_v": tran.get("level", {}).get("low_max_v"),
         "clk_high_min_v": tran.get("level", {}).get("high_min_v"),
-        "i_act_uA": tran.get("i_act", {}).get("mean_a", float("nan")) * 1e6 if tran.get("i_act") else None,
+        "i_act_uA": window["i_act_a"] * 1e6 if window else None,
         "i_off_uA": tran.get("i_off", {}).get("mean_a", float("nan")) * 1e6 if tran.get("i_off") else None,
         "clk_off_max_v": tran.get("i_off", {}).get("clk_max_v"),
         "stability_ok": tran.get("stability", {}).get("ok"),
@@ -1063,7 +1142,9 @@ def render_markdown(record: dict) -> str:
         f"- **Transient**: EN-low operating point, 0.5 nA seed in the motional inductor, 10 ns EN",
         f"  ramp at t = 0, physical Q, {SAMPLES_PER_CYCLE} samples per cycle, trap rule with",
         f"  `tmax = T/{TMAX_PER_CYCLE}`. EN falls at {T_EN_FALL * 1e3:g} ms; standby window",
-        f"  {T_OFF_LO * 1e6:g}-{T_OFF_HI * 1e6:g} us later. Fine record: the last {SS_CYCLES} nominal periods",
+        f"  {T_OFF_LO * 1e6:g}–{T_OFF_HI * 1e6:g} µs after its falling half-supply crossing",
+        f"  ({(T_EN_FALL + T_RAMP / 2 + T_OFF_LO) * 1e3:.6f}–"
+        f"{(T_EN_FALL + T_RAMP / 2 + T_OFF_HI) * 1e3:.6f} ms). Fine record: the last {SS_CYCLES} nominal periods",
         f"  before EN falls (two adjacent {WINDOW_CYCLES}-cycle windows must agree within 0.1 %",
         "  in swing and RMS current and 1 ppm in period). The actual available complete",
         "  cycles per window and the stability outcome are reported below. Four 128-cycle",
@@ -1079,7 +1160,8 @@ def render_markdown(record: dict) -> str:
         "  the unobserved tail. Both startup and fine records use interpolated rising",
         "  motional-current zero crossings. No timing verdict is certified",
         f"  from this {T_EN_FALL * 1e3:g} ms enabled record without a justified reference.",
-        "- **FREQ**: the CLK_OUT period of the transient reads low by the trapezoidal rule's",
+        "- **FREQ** uses the last 257 rising CLK_OUT crossings at half-supply (256 periods).",
+        "  The CLK_OUT frequency of the transient reads low by the trapezoidal rule's",
         "  discrete-resonance bias of the T/40 step (about -2000 ppm; the trap-rule value is",
         "  tabulated per point as `trap_bias_ppm`), so the CLK pulling cannot decide the",
         "  +/-100 ppm row at this step and is `incomplete`; the AC motional-plane root",
@@ -1088,6 +1170,10 @@ def render_markdown(record: dict) -> str:
         "- **DRIVE**: `R_m I_m,rms^2` on the motional RMS interval. **I-ACT**: mean current of",
         "  the whole macro at the VDD feed over whole cycles. **DUTY / LEVEL**: per-cycle",
         "  0.5 VDD crossings of CLK_OUT into 50 fF. **I-OFF**: standby mean and CLK_OUT maximum.",
+        "",
+        "The collector verifies each archived deck against KLT’s executed SHA-256 and checks",
+        "ngspice’s operating-point VDD and analysis temperatures against the manifest.",
+        "VSS is SPICE ground at the macro instance. Each unit records the observed condition.",
         "",
         "## Fixtures",
         "",
@@ -1119,8 +1205,8 @@ def render_markdown(record: dict) -> str:
         lines += [
             f"### Fixture {fname}",
             "",
-            "| Condition | MOS | R_neg (ohm) | margin | AC-root pull (ppm) | CLK pull (ppm) | swing Vpp (V) | I_m,rms (mA) | P_xtal (uW) | t90 (ms) | settle (ms) | duty % | CLK low/high (V) | I-ACT (uA) | I-OFF (nA) | CLK_OFF max (V) | Stability (cycles/window, ΔVpp %, ΔRMS %, Δperiod ppm) | Verdicts |",
-            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|---|",
+            "| Condition | MOS | R_neg (ohm) | margin | AC-root pull (ppm) | CLK pull (ppm) | swing Vpp (V) | I_m,rms (mA) | P_xtal (uW) | t90 (ms) | settle (ms) | first qualifying clock rise (ms) | duty % | CLK low/high (V) | I-ACT (uA) | I-OFF (nA) | CLK_OFF max (V) | Stability (cycles/window, ΔVpp %, ΔRMS %, Δperiod ppm) | Verdicts |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|---|",
         ]
         for p in rows:
             v = p["verdicts"]
@@ -1136,11 +1222,14 @@ def render_markdown(record: dict) -> str:
                     f"{_fmt(st['irms']['rel_change'], '.2f', 100)}, "
                     f"{_fmt(st['period']['change_ppm'], '.1f')})"
                 )
+            clock = p.get("clock_start") or {}
+            clock_value = (_fmt(clock["first_rise_s"], ".6f", 1e3) if clock.get("status") == "observed"
+                           else "none observed" if clock.get("status") == "not_observed" else "unmeasured")
             lines.append(
                 f"| {p['condition']['id']} | {p['condition']['mos_section']} | {_fmt(p['r_neg_ohm'], '.1f')} | "
-                f"{_fmt(p['margin'], '.2f')} | {_fmt(p['pull_ac_ppm'], '+.1f')} | {_fmt(p['pull_ppm'], '+.0f')} | {_fmt(p['vpp_v'], '.3f')} | "
-                f"{_fmt(p['irms_a'], '.3f', 1e3)} | {_fmt(p['p_xtal_uw'], '.1f')} | {_fmt(p['t90_s'], '.3f', 1e3)} | "
-                f"{_fmt(p['settle_s'], '.3f', 1e3)} | {_fmt(p['duty'], '.2f', 100)} | "
+                f"{_fmt(p['margin'], '.2f')} | {_fmt(p['pull_ac_ppm'], '+.1f')} | {_fmt(p['pull_ppm'], '+.0f')} | {_fmt(p['vpp_v'], '.4g')} | "
+                f"{_fmt(p['irms_a'], '.4g', 1e3)} | {_fmt(p['p_xtal_uw'], '.1f')} | {_fmt(p['t90_s'], '.3f', 1e3)} | "
+                f"{_fmt(p['settle_s'], '.3f', 1e3)} | {clock_value} | {_fmt(p['duty'], '.2f', 100)} | "
                 f"{_fmt(p['clk_low_max_v'], '.3f')}/{_fmt(p['clk_high_min_v'], '.3f')} | {_fmt(p['i_act_uA'], '.0f')} | "
                 f"{_fmt(p['i_off_uA'], '.1f', 1e3)} | {_fmt(p['clk_off_max_v'], '.3f')} | {stability_label} | {marks} |"
             )
@@ -1148,6 +1237,11 @@ def render_markdown(record: dict) -> str:
     stability_passes = sum(p["stability_ok"] is True for p in points)
     lines += [
         f"Stability: {stability_passes}/{len(points)} points meet the adjacent-window check.",
+        "Swing, pooled RMS current and mean supply current are observations over up to the last",
+        "256 complete motional cycles, including sub-millivolt signals at points without sustained oscillation.",
+        "The supplemental clock time starts at enable and identifies the first rising edge of 33",
+        "consecutive complete cycles meeting duty, levels and 1:1 motional crossing requirements.",
+        "The enabled_clock_cycles.txt.gz tables retain every complete clock cycle and its motional crossing counts.",
         "Cycle counts in the stability column are motional/clock; changes are from window 1 to window 2.",
         "",
         "Verdict keys: MARGIN, FREQ, P_xtal (DRIVE), T90 (START 90 %), SETTLE, DUTY, LEVEL,",
@@ -1241,12 +1335,35 @@ def _read(path: Path) -> str:
     return path.read_text(errors="replace") if path.is_file() else ""
 
 
-def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture]) -> tuple[dict, list[Path]]:
+def verify_run(sim: dict, deck: bytes, log: str, condition: Condition) -> dict:
+    """Bind coverage to the submitted bytes and ngspice's actual bias and temperature."""
+    if sim.get("deck_sha256") != hashlib.sha256(deck).hexdigest():
+        raise ValueError("deck SHA-256 differs from the KLT execution report")
+    if sim.get("status") != "pass":
+        return {}
+    # VSS on this macro is SPICE ground. The ideal DC source holds the
+    # observed OP voltage at the same VDD pin throughout AC and transient.
+    lines = [line.strip().lower() for line in deck.decode().splitlines()]
+    if ("x1 vdd 0 xin xout en clk pierce_osc_v1" not in lines
+            or "vdd vdd 0 {vdd_val}" not in lines):
+        raise ValueError("unexpected macro supply connections")
+    actual_vdd = parse_measures(log).get("actual_vdd")
+    temps = [float(t) for t in re.findall(r"^Doing analysis at TEMP = (\S+)", log, re.MULTILINE)]
+    if actual_vdd is None or not math.isclose(actual_vdd, condition.vdd, rel_tol=0, abs_tol=1e-6):
+        raise ValueError(f"simulated VDD {actual_vdd} V differs from manifest {condition.vdd} V")
+    if not temps or any(t != condition.temp_c for t in temps):
+        raise ValueError(f"simulated temperatures {temps} differ from manifest {condition.temp_c} C")
+    libs = [line for line in lines if line.startswith(".lib ")]
+    if libs != [line.lower() for line in model_lines(condition) if line.startswith(".lib ")]:
+        raise ValueError("executed model sections differ from manifest")
+    return {"vdd_v": actual_vdd, "vss_v": 0.0, "temp_c": temps[-1]}
+
+
+def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: str) -> tuple[dict, list[Path]]:
     """Read one unit's evidence back: ``(summary or error, files to keep)``."""
     condition = next(c for c in CONDITIONS if c.id == unit["condition"])
     fixture = fixtures[unit["fixture"]]
     udir = outdir / unit["id"]
-    log = _read(udir / "stdout.bin") + "\n" + _read(udir / "stderr.bin")
     log_path = udir / "log_summary.txt"
     if udir.is_dir():
         log_path.write_text("\n".join(line for line in log.splitlines() if not line.startswith("ENV ")) + "\n")
@@ -1266,18 +1383,24 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture]) -> tupl
     if "env.txt" in unit["outputs"] and not waveform_path.is_file():
         return {"unit": unit["id"], "status": "error", "message": "missing enabled waveform"}, logs
     waveform = read_enabled_waveform(waveform_path) if waveform_path.is_file() else None
-    envelope = ([cycle for _, cycle in cycle_envelope(*waveform)] if waveform is not None
+    envelope = ([cycle for _, cycle in cycle_envelope(*waveform[:3])] if waveform is not None
                 else parse_envelope(log, tran_geometry(fixture)["tstep"]))
     result = {"unit": unit["id"], "kind": "tran", "fixture": fixture.name, "condition": condition.id,
               **analyze_tran(log, ss, fixture, condition.vdd, condition.nominal,
                              envelope=envelope if waveform is not None else None)}
+    keep = logs
+    if waveform is not None:
+        t, _, im, clk = waveform
+        clock_path = udir / "enabled_clock_cycles.txt.gz"
+        with gzip.open(clock_path, "wt", encoding="ascii") as fh:
+            result["clock_start"] = clock_start(t, clk, im, condition.vdd, fh)
+        keep.append(clock_path)
     if unit["kind"] == "esr_control":
-        control = esr_control_result(unit, envelope, parse_measures(log), condition.vdd, waveform)
+        control = esr_control_result(unit, envelope, parse_measures(log), condition.vdd, waveform[:3] if waveform else None)
         result.update({k: v for k, v in unit.items() if k not in ("_deck_dir", "id", "outputs", "deck")})
         result.update(control)
-    keep = logs
     if unit["kind"] == "esr_control" and waveform is not None:
-        t, vd, im = waveform
+        t, vd, im = waveform[:3]
         tab = udir / "control_windows.txt"
         duration = 32 * fixture.t_cycle
         with tab.open("w") as fh:
@@ -1317,11 +1440,10 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture]) -> tupl
 
 def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fixture], dut: str,
                  backend: str, pdk_version: str, ngspice: str, toolchain_summary: dict,
-                 *, supersedes: str = "", supersession_reason: str = "", report: dict | None = None) -> Path:
+                 *, decks: dict[str, bytes], supersedes: str = "", supersession_reason: str = "",
+                 report: dict | None = None) -> Path:
     """Append-only record: reserve an id, copy the kept evidence into the
     bundle, write the Markdown exclusively, finalize the bundle."""
-    import hashlib
-
     dut_text = "\n".join(load_dut(dut)) + "\n"
     git = git_provenance(REPO_ROOT)
     record_id, bundle = reserve_record_id(REPO_ROOT, EXPERIMENT_DIR, git=git)
@@ -1372,8 +1494,8 @@ def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fix
         "points": points,
     }
     (bundle / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
-    for unit in units:
-        (bundle / unit["deck"]).write_text(Path(unit["_deck_dir"], unit["deck"]).read_text())
+    for filename, data in decks.items():
+        (bundle / filename).write_bytes(data)
     text = render_markdown(record)
     path = EXPERIMENT_DIR / "records" / f"{record_id}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1409,7 +1531,7 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("analyze", help="collect a klt sim outdir into an append-only record")
     a.add_argument("outdir")
     a.add_argument("--decks", required=True, help="the compose --out directory holding the request")
-    a.add_argument("--report", default="", help="the klt report.json (for the environment block)")
+    a.add_argument("--report", required=True, help="KLT execution report with per-deck SHA-256 and toolchain")
     a.add_argument("--backend", default="batch")
     a.add_argument("--allow-toolchain-drift", action="store_true")
     a.add_argument("--supersedes", default="")
@@ -1435,8 +1557,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.esr_from:
             units.append(compose_esr_control(out, args.esr_from, args.dut))
         request = klt_request(units, backend=args.backend, max_workers=args.max_workers)
-        for unit in units:
-            unit["_deck_dir"] = str(out)
         request_path = out / "request.json"
         request_path.write_text(json.dumps(request, indent=1) + "\n")
         (out / "units.json").write_text(json.dumps({"dut": args.dut, "units": units}, indent=1) + "\n")
@@ -1448,7 +1568,7 @@ def main(argv: list[str] | None = None) -> int:
     fixtures = {n: FIXTURES[n] for n in names}
     if bool(args.supersedes) != bool(args.supersession_reason):
         parser.error("--supersedes and --supersession-reason must be provided together")
-    report = json.loads(Path(args.report).read_text()) if args.report else {}
+    report = json.loads(Path(args.report).read_text())
     backend = report.get("backend", args.backend)
     stamp, ngspice = reported_toolchain(report, backend)
     try:
@@ -1467,15 +1587,30 @@ def main(argv: list[str] | None = None) -> int:
     tc = toolchain.summary(drifts, pins, allowed=args.allow_toolchain_drift)
     results = []
     sim_units = {u["id"]: u for u in report.get("units", [])}
+    decks = {}
     for unit in units:
         sim = sim_units.get(unit["id"])
-        if report and (sim is None or sim.get("status") != "pass"):
+        udir = Path(args.outdir) / unit["id"]
+        log = _read(udir / "stdout.bin") + "\n" + _read(udir / "stderr.bin")
+        if sim is not None and (sim.get("status") == "pass" or sim.get("deck_sha256")):
+            try:
+                if sim.get("deck") != unit["deck"]:
+                    raise ValueError("KLT deck filename differs from manifest")
+                deck = (Path(args.decks) / unit["deck"]).read_bytes()
+                condition = next(c for c in CONDITIONS if c.id == unit["condition"])
+                observed = verify_run(sim, deck, log, condition)
+            except (OSError, ValueError) as exc:
+                print(f"{unit['id']}: coverage record refused: {exc}", file=sys.stderr)
+                return 2
+            decks[unit["deck"]] = deck
+        if sim is None or sim.get("status") != "pass":
             result = {"unit": unit["id"], "status": "error",
                       "message": f"KLT unit status: {sim.get('status') if sim else 'missing'}"}
             keep = []
         else:
             try:
-                result, keep = collect_unit(unit, Path(args.outdir), fixtures)
+                result, keep = collect_unit(unit, Path(args.outdir), fixtures, log)
+                result["observed_condition"] = observed
             except (OSError, ValueError) as exc:
                 result = {"unit": unit["id"], "status": "error", "message": str(exc)}
                 keep = []
@@ -1484,7 +1619,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{unit['id']}: {result.get('status')} {result.get('message', '')}")
     path = write_record(results, units, fixtures, dut, backend=backend, pdk_version=stamp,
                         ngspice=ngspice, toolchain_summary=tc, supersedes=args.supersedes,
-                        supersession_reason=args.supersession_reason, report=report)
+                        supersession_reason=args.supersession_reason, report=report, decks=decks)
     print(f"wrote {path}")
     return 0
 
