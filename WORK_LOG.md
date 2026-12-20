@@ -10,3 +10,8 @@ _None yet._
 
 ## Entries
 
+### 2026-12-20
+
+- **PR #9**: feat: add BVD Pierce harness extractors and headless CI
+- **Issue #2** (closed): Bootstrap ngspice BVD negative-resistance, drive-level, and startup verification harness and klt signoff CI
+
