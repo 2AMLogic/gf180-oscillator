@@ -1,0 +1,284 @@
+"""Simulator known-answer benches: the BVD fixture in ngspice, no PDK.
+
+Everything here runs the behavioural decks of ``sim/harness/spice.py`` and
+holds the extractors of ``measure.py`` against the references of
+``bvd.py`` at 1%:
+
+* 1-port AC sweeps of the crystal and of the active circuit at the XIN-XOUT
+  test plane: ``-R_neg``, ``C_eff``, the unloaded series / parallel
+  resonances and the loaded resonance with its ``R_eff``;
+* the start-up envelope: the transient growth rate against the AC-measured
+  ``R_neg`` closed form and against the exact natural frequency, for a
+  growing and a decaying point, and the critical transconductance recovered
+  from those two transients;
+* the steady state of the saturating stage: clock frequency and duty cycle,
+  ``I_m,rms``, ``P_xtal`` against the exact power balance of the same
+  waveform, and the drive-level / clipping / duty checks;
+* the negative controls through the same path: under-critical gain, excessive
+  ESR (both must refuse to start, in AC and in transient) and the
+  over-driven stage (flagged by drive level and clipping).
+
+The benches are skipped when ngspice is absent; ``OSC_REQUIRE_NGSPICE=1``
+turns that skip into a failure, which is how CI runs them.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import shutil
+import tempfile
+import unittest
+
+import _fixture as fx
+from harness import bvd, measure, spice
+
+TOL = 0.01
+HIGH_ESR = 5.0
+XTAL_HIGH_ESR = bvd.Bvd(HIGH_ESR * fx.R_M, fx.L_M, fx.C_M, fx.C_0, r_p=fx.XTAL_PORT.r_p)
+T_STEP = fx.T_L / 100.0
+T_MAX = fx.T_L / 200.0
+STEADY_WINDOW = 30e-6
+
+
+def setUpModule():
+    if os.environ.get("OSC_REQUIRE_NGSPICE") == "1" and shutil.which(spice.NGSPICE) is None:
+        raise RuntimeError("OSC_REQUIRE_NGSPICE=1 but ngspice is not on PATH")
+
+
+def ac_measurements(xtal: bvd.Bvd, stage: bvd.PierceStage, workdir: str):
+    """The measurement path in AC: crystal sweep and active-port sweep at the
+    XIN-XOUT plane, combined into the loop; ``(f_L, R_eff, R_neg, C_eff)``."""
+    sweep = (0.999 * fx.F_S, 0.999 * fx.XTAL.f_p, 4001)
+    f_x, z_x = spice.sweep_impedance(
+        spice.crystal_port_netlist(xtal), *sweep, workdir=workdir + "/xtal"
+    )
+    f_o, z_o = spice.sweep_impedance(
+        spice.active_port_netlist(stage), *sweep, workdir=workdir + "/stage"
+    )
+    f_l = measure.zero_reactance(f_x, [a + b for a, b in zip(z_x, z_o)])[0][0]
+    z_loop = measure.interpolate(f_o, z_o, f_l)
+    return (
+        f_l,
+        measure.interpolate(f_x, z_x, f_l).real,
+        measure.neg_resistance(z_loop),
+        measure.c_eff(f_l, z_loop),
+    )
+
+
+class BenchCase(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.work = tempfile.TemporaryDirectory(prefix="bvd-bench-")
+        cls.addClassCleanup(cls.work.cleanup)
+
+    def transient(self, netlist, tstop, vectors, tmax=T_MAX):
+        workdir = self.work.name + f"/run{len(os.listdir(self.work.name))}"
+        return spice.run_transient(netlist, tstop, T_STEP, tmax, vectors, workdir=workdir)
+
+    def startup(self, margin: float, xtal: bvd.Bvd, tstop: float):
+        stage = fx.stage_at(margin)
+        cols = self.transient(
+            spice.oscillator_netlist(xtal, stage, seed=1e-3), tstop, ["i(l.x1.lm)"]
+        )
+        sigma = measure.growth_rate(cols.scale, cols.vectors["v0"], t_start=0.05 * tstop)
+        return stage, sigma
+
+    def steady_state(self, margin: float):
+        stage = fx.stage_at(margin, v_lin=fx.V_LIN)
+        netlist = spice.oscillator_netlist(
+            fx.XTAL, stage, vdd=fx.V_DD, clock_eps=0.1 * fx.v_peak(margin), i_seed=fx.i_peak(margin)
+        )
+        cols = self.transient(
+            netlist, 230e-6, ["v(xin)", "v(xout)", "i(l.x1.lm)", "i(vsen)", "v(clk)"]
+        )
+        t = cols.scale
+        v_in, v_out, i_m, i_gm, clk = (cols.vectors[k] for k in ("v0", "v1", "v2", "v3", "v4"))
+        t0, t1 = t[-1] - STEADY_WINDOW, t[-1]
+        i_rms = measure.rms_over_cycles(t, i_m, t_start=t0, t_end=t1)
+        p_delivered = -measure.mean_over_cycles(
+            t, [a * b for a, b in zip(v_out, i_gm)], i_m, t_start=t0, t_end=t1
+        )
+        p_ro = measure.rms_over_cycles(t, v_out, t_start=t0, t_end=t1) ** 2 / fx.R_DC
+        p_rf = (
+            measure.rms_over_cycles(t, [a - b for a, b in zip(v_in, v_out)], t_start=t0, t_end=t1)
+            ** 2
+            / fx.R_DC
+        )
+        first = min(range(len(t)), key=lambda k: abs(t[k] - t0))
+        return {
+            "t": t[first:],
+            "v_in": v_in[first:],
+            "i_rms": i_rms,
+            "p_xtal": measure.drive_power(i_rms, fx.R_M),
+            "p_balance": p_delivered - p_ro - p_rf,
+            "f_clk": measure.clock_frequency(t, clk, fx.V_DD, t_start=t0, t_end=t1),
+            "duty": measure.clock_duty(t, clk, fx.V_DD, t_start=t0, t_end=t1),
+        }
+
+
+class AcSweepBenches(BenchCase):
+    def test_active_port_matches_the_closed_form(self):
+        for stage in (fx.stage_at(fx.NOMINAL), fx.stage_at(fx.NOMINAL, r_f=1e5, r_o=1e5)):
+            f_l, _, r_neg, c_eff = ac_measurements(fx.XTAL, stage, self.work.name)
+            self.assertTrue(fx.within(r_neg, stage.r_neg(f_l), TOL), (r_neg, stage.r_neg(f_l)))
+            self.assertTrue(fx.within(c_eff, fx.C_LOAD, TOL), (c_eff, fx.C_LOAD))
+
+    def test_crystal_resonances(self):
+        freqs, z = spice.sweep_impedance(
+            spice.crystal_port_netlist(fx.XTAL_PORT),
+            0.98 * fx.F_S,
+            1.02 * fx.XTAL.f_p,
+            4001,
+            workdir=self.work.name + "/xtal",
+        )
+        found = measure.resonances(freqs, z)
+        x_c0 = 1.0 / (bvd.TAU * fx.XTAL.f_p * fx.C_0)
+        self.assertTrue(fx.within(found["series"][0], fx.XTAL.f_s, TOL))
+        self.assertTrue(fx.within(found["series"][1], fx.R_M, TOL))
+        self.assertTrue(fx.within(found["parallel"][0], fx.XTAL.f_p, TOL))
+        self.assertTrue(fx.within(found["parallel"][1], x_c0 * x_c0 / fx.R_M, TOL))
+        self.assertTrue(
+            fx.within(z[0].imag, fx.XTAL_PORT.impedance(1j * bvd.TAU * freqs[0]).imag, TOL)
+        )
+
+    def test_loaded_resonance_and_margin(self):
+        for margin in (fx.NOMINAL, fx.UNDER_GAIN):
+            f_l, r_eff, r_neg, _ = ac_measurements(fx.XTAL, fx.stage_at(margin), self.work.name)
+            self.assertTrue(fx.within(f_l, bvd.f_load_form(fx.XTAL, fx.C_LOAD), TOL))
+            self.assertTrue(fx.within(r_eff, bvd.r_eff_form(fx.XTAL, fx.C_LOAD), TOL))
+            self.assertTrue(fx.within(r_neg / r_eff, margin, TOL), (r_neg / r_eff, margin))
+            self.assertEqual(measure.check_startup("startup", r_neg, r_eff).ok, margin >= 3.0)
+
+
+class StartUpBenches(BenchCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.growth = cls().startup(fx.NOMINAL, fx.XTAL, 90e-6)
+        cls.decay = cls().startup(fx.UNDER_GAIN, fx.XTAL, 160e-6)
+
+    def check_point(self, run, margin, xtal):
+        stage, sigma_fit = run
+        _, r_eff, r_neg, _ = ac_measurements(xtal, stage, self.work.name)
+        sigma_ref = bvd.growth_rate_form(r_neg, xtal, fx.C_LOAD)
+        sigma_exact = bvd.oscillation_mode(bvd.natural_frequencies(xtal, stage)).real
+        self.assertTrue(fx.within(sigma_fit, sigma_ref, TOL), (margin, sigma_fit, sigma_ref))
+        self.assertTrue(fx.within(sigma_fit, sigma_exact, TOL), (margin, sigma_fit, sigma_exact))
+        self.assertTrue(fx.within(1.0 / sigma_fit, 1.0 / sigma_ref, TOL))
+        self.assertEqual(measure.check_growth("growth", sigma_fit).ok, margin > 1.0)
+        self.assertEqual(measure.check_startup("startup", r_neg, r_eff).ok, margin >= 3.0)
+
+    def test_growth_and_decay_match_ac_and_closed_form(self):
+        self.check_point(self.growth, fx.NOMINAL, fx.XTAL)
+        self.check_point(self.decay, fx.UNDER_GAIN, fx.XTAL)
+
+    def test_critical_transconductance_from_two_transients(self):
+        (g_a, sigma_a), (g_b, sigma_b) = (
+            (self.growth[0].g_m, self.growth[1]),
+            (self.decay[0].g_m, self.decay[1]),
+        )
+        recovered = g_a - sigma_a * (g_b - g_a) / (sigma_b - sigma_a)
+        self.assertTrue(fx.within(recovered, fx.GM_CRIT, TOL), (recovered, fx.GM_CRIT))
+        self.assertTrue(fx.within(recovered, bvd.gm_crit_exact(fx.XTAL, fx.stage(1.0)), TOL))
+
+    def test_excessive_esr_refuses_to_start(self):
+        stage, sigma_fit = self.startup(fx.NOMINAL, XTAL_HIGH_ESR, 110e-6)
+        _, r_eff, r_neg, _ = ac_measurements(XTAL_HIGH_ESR, stage, self.work.name)
+        self.assertLess(r_neg, r_eff)
+        self.assertFalse(measure.check_startup("startup", r_neg, r_eff).ok)
+        self.assertTrue(
+            fx.within(sigma_fit, bvd.growth_rate_form(r_neg, XTAL_HIGH_ESR, fx.C_LOAD), TOL),
+            (sigma_fit, bvd.growth_rate_form(r_neg, XTAL_HIGH_ESR, fx.C_LOAD)),
+        )
+        self.assertFalse(measure.check_growth("growth", sigma_fit).ok)
+
+
+class SteadyStateBenches(BenchCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.nominal = cls().steady_state(fx.NOMINAL)
+        cls.over_driven = cls().steady_state(fx.OVER_DRIVE)
+
+    def test_clock_frequency_and_duty(self):
+        self.assertTrue(fx.within(self.nominal["f_clk"], fx.F_L, TOL))
+        self.assertTrue(fx.within(self.nominal["duty"], 0.5, TOL), self.nominal["duty"])
+        self.assertTrue(measure.check_duty(self.nominal["duty"], 0.45, 0.55).ok)
+
+    def test_drive_power_satisfies_the_power_balance(self):
+        for state in (self.nominal, self.over_driven):
+            self.assertTrue(
+                fx.within(state["p_xtal"], state["p_balance"], TOL),
+                (state["p_xtal"], state["p_balance"]),
+            )
+
+    def test_nominal_point_passes_the_checks(self):
+        self.assertTrue(measure.check_drive_level(self.nominal["p_xtal"], fx.P_MAX).ok)
+        self.assertTrue(
+            measure.check_swing(
+                "swing", self.nominal["t"], self.nominal["v_in"], -fx.V_WIN, fx.V_WIN
+            ).ok
+        )
+
+    def test_over_drive_is_flagged(self):
+        self.assertGreater(self.over_driven["p_xtal"], self.nominal["p_xtal"])
+        self.assertFalse(measure.check_drive_level(self.over_driven["p_xtal"], fx.P_MAX).ok)
+        self.assertFalse(
+            measure.check_swing(
+                "swing", self.over_driven["t"], self.over_driven["v_in"], -fx.V_WIN, fx.V_WIN
+            ).ok
+        )
+
+
+class ForcedKnownAnswers(BenchCase):
+    def test_crystal_current_under_a_known_drive(self):
+        """An ideal voltage source in the motional loop drives
+        ``I_m = V/R_m`` at ``f_s``. The step must satisfy
+        ``(2*pi*f_s*tmax)**2/12 << 1/Q``: the trapezoidal rule's frequency
+        warping detunes a driven high-Q resonance otherwise (3% at ``T/100``
+        for this Q = 400 crystal)."""
+        amp = 1e-3
+        netlist = [
+            XTAL_HIGH_ESR.subckt(),
+            "X1 xin xout xtal",
+            f"Vdrv xout 0 sin(0 {amp!r} {fx.F_S!r})",
+            "Vsense xin 0 dc 0",
+        ]
+        settle = 6.0 * 2.0 * fx.Q / HIGH_ESR / fx.W_S
+        cols = self.transient(netlist, settle + 20e-6, ["i(l.x1.lm)"], tmax=fx.T_L / 1000.0)
+        i_rms = measure.rms_over_cycles(
+            cols.scale, cols.vectors["v0"], t_start=cols.scale[-1] - 20e-6
+        )
+        expected = amp / (HIGH_ESR * fx.R_M) / math.sqrt(2.0)
+        self.assertTrue(fx.within(i_rms, expected, TOL), (i_rms, expected))
+        self.assertTrue(
+            fx.within(
+                measure.drive_power(i_rms, HIGH_ESR * fx.R_M), expected**2 * HIGH_ESR * fx.R_M, TOL
+            )
+        )
+
+    def test_clock_duty_from_an_offset_input(self):
+        reference = 0.25
+        netlist = [
+            f"Vref ref 0 dc {reference!r}",
+            f"Vdrv in ref sin(0 1 {fx.F_L!r})",
+            *spice.clock_buffer(fx.V_DD, 0.08, inp="in"),
+        ]
+        cols = self.transient(netlist, 40 / fx.F_L, ["v(clk)"], tmax=fx.T_L / 1000.0)
+        t, clk = cols.scale, cols.vectors["v0"]
+        self.assertTrue(fx.within(measure.clock_frequency(t, clk, fx.V_DD), fx.F_L, TOL))
+        self.assertTrue(
+            fx.within(measure.clock_duty(t, clk, fx.V_DD), math.acos(reference) / math.pi, TOL),
+            measure.clock_duty(t, clk, fx.V_DD),
+        )
+
+
+if not shutil.which(spice.NGSPICE):
+    for _name in ("AcSweepBenches", "StartUpBenches", "SteadyStateBenches", "ForcedKnownAnswers"):
+        globals()[_name].__unittest_skip__ = True
+        globals()[_name].__unittest_skip_why__ = "ngspice is not on PATH"
+    del _name
+
+if __name__ == "__main__":
+    unittest.main()

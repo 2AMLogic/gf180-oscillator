@@ -49,11 +49,25 @@
     "                         (klayout-tools' own pyproject.toml pins a",
     "                         floor of its own; recorded here so a drift",
     "                         in *this* repo's pin is visible next to",
-    "                         klt's)."
+    "                         klt's).",
+    "",
+    "PIN VERIFICATION (recorded 2026-12-19, issue #2). The paragraph above",
+    "calls these values placeholders; they are not: the pin below is the",
+    "verified one. `klt_install` @ c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
+    "was installed from that VCS URL and `klt version --format json` reported",
+    "git_commit c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2 (version",
+    "0.10.8.dev201+gc3e630d28f19, klayout 0.30.14, which satisfies",
+    "klayout_package_min) with `drc` and `signoff` among its commands.",
+    "`signoff` joined klt_required_commands because this repo's CI",
+    "(.github/workflows/ci.yml) installs the pin and checks the required",
+    "commands through layout/toolchain_pin.py, the one shared implementation",
+    "that paragraph asks for. This paragraph is appended, not edited into",
+    "the earlier one, per the append-only rule above."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klt_required_commands": [
-    "drc"
+    "drc",
+    "signoff"
   ],
   "klt_last_verified_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klayout_package_min": "klayout>=0.30"
