@@ -1,0 +1,25 @@
+{
+  "_comment": [
+    "Committed PDK defaults, read by sim/harness/pdk.py. Environment variables win",
+    "over this file, and sim/pdk.local.json (git-ignored) wins over both.",
+    "  name            drives the <NAME>_PDK_PATH override (GF180_PDK_PATH)",
+    "  default_variant gf180mcuD: the 6-metal flavour the spec names (nfet_03v3,",
+    "                  pfet_03v3, ppolyf_u_1k, cap_mim_2f0_m4m5)",
+    "  model_lib       the library whose sections the DUT benches load: MOS",
+    "                  typical|ff|ss|fs|sf (the spec's tt maps to typical),",
+    "                  res_typical and mimcap_typical for the first sweep",
+    "  design_include  the global switches (sw_stat_global, sw_stat_mismatch = 0:",
+    "                  no statistical variation) every model section references",
+    "The DUT decks of sim/harness/dut.py spell the same files through $PDK_ROOT so",
+    "they run on the batch fleet; sim/toolchain.json pins the open_pdks revision.",
+    "  search_roots    prepended to the built-in roots: the ciel store carries the",
+    "                  pinned open_pdks revision ahead of an older volare install"
+  ],
+  "name": "gf180",
+  "default_variant": "gf180mcuD",
+  "model_lib": "libs.tech/ngspice/sm141064.ngspice",
+  "design_include": "libs.tech/ngspice/design.ngspice",
+  "search_roots": [
+    "~/.ciel"
+  ]
+}

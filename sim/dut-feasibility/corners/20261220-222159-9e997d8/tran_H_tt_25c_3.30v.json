@@ -1,0 +1,21 @@
+{
+ "condition": "tt_25c_3.30v",
+ "envelope_cycles": 57600,
+ "envelope_vpp_last": 8.881879999999999e-06,
+ "fixture": "H",
+ "i_off": {
+  "clk_max_v": 1.23925e-09,
+  "max_a": 4.42612e-06,
+  "mean_a": 8.19867e-07,
+  "verdict": "pass"
+ },
+ "kind": "tran",
+ "message": "509 motional cycles in the last 512-cycle window, mean period 4.175e-08, mean swing 8.869e-06",
+ "record_s": 0.00252,
+ "status": "no_oscillation",
+ "t90": {
+  "detail": "no sustained oscillation within the 2.4 ms record",
+  "verdict": "fail"
+ },
+ "unit": "tran_H_tt_25c_3.30v"
+}
