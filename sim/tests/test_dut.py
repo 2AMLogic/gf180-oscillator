@@ -9,6 +9,7 @@ and is skipped when none is found.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -17,6 +18,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import _fixture as fx  # noqa: F401  (puts sim/ on sys.path)
 from harness import bvd, dut
@@ -126,16 +128,27 @@ class EnvelopeLogicTests(unittest.TestCase):
 
     def test_geometric_drift_gives_a_bounded_interval_containing_the_limit(self):
         values = [1.0 - 0.01 * 0.998 ** k for k in range(512)]
-        ref = dut.reference_interval(values)
+        ref = dut.reference_interval(values, geometric_tail=True)
         self.assertTrue(ref["bounded"])
         self.assertLessEqual(ref["lo"], 1.0)
         self.assertGreater(ref["hi"], 0.9999)
         self.assertLess(ref["half_width"], 0.01)
 
     def test_unresolved_drift_is_not_a_bound(self):
-        self.assertFalse(dut.reference_interval([1.0 + 1e-5 * k for k in range(512)])["bounded"])
+        self.assertFalse(dut.reference_interval([1.0 + 1e-5 * k for k in range(512)], geometric_tail=True)["bounded"])
         noise = [1.0 + 1e-6 * (-1) ** k for k in range(512)]
-        self.assertFalse(dut.reference_interval(noise)["bounded"])
+        self.assertFalse(dut.reference_interval(noise, geometric_tail=True)["bounded"])
+        # A slightly concave ramp has q just below one, unlike the exact
+        # linear control. A large tail estimate also must not certify a bound.
+        for factor in (0.99999, 0.999):
+            values = [1.0 - factor ** (k + 1) for k in range(512)]
+            ref = dut.reference_interval(values, geometric_tail=True)
+            self.assertFalse(ref["bounded"])
+            self.assertGreaterEqual(ref["lo"], 0)
+        # Even a convincingly geometric-looking record needs a justified tail.
+        self.assertFalse(dut.reference_interval([1.0 - 0.01 * 0.998 ** k for k in range(512)])["bounded"])
+        with self.assertRaises(ValueError):
+            dut.reference_interval([1.0] * 512, reference=(-1.0, 2.0))
 
     def test_insufficient_record_control(self):
         amp = [1.0 - math.exp(-((k + 1) * self.T) / 1e-3) for k in range(int(2.6e-3 / self.T))]
@@ -145,6 +158,12 @@ class EnvelopeLogicTests(unittest.TestCase):
         self.assertIsNone(dut.first_hold(self.envelope(short), "vpp", 0.9))
         longer = amp[: int(2.3032e-3 / self.T)]
         self.assertIsNone(dut.first_hold(self.envelope(longer), "vpp", 0.9))
+        exact = {"lo": 1.0, "hi": 1.0, "bounded": True}
+        n, h = dut.FIXTURES["N"], dut.FIXTURES["H"]
+        self.assertEqual(dut.startup_result(self.envelope(short), exact, n, True)["verdict"], "incomplete")
+        self.assertEqual(dut.startup_result(self.envelope(amp), exact, n, True)["verdict"], "fail")
+        self.assertEqual(dut.startup_result(self.envelope(amp), exact, h, True)["verdict"], "pass")
+        self.assertEqual(dut.startup_result(self.envelope(short), exact, h, True)["verdict"], "incomplete")
 
     def test_slow_settling_control(self):
         k = ((1.0 - 0.015 * math.exp(-1.5e-3 / 30e-3)) / 0.9 - 1.0) * math.exp(1.5e-3 / 0.08e-3)
@@ -154,9 +173,23 @@ class EnvelopeLogicTests(unittest.TestCase):
         t90 = dut.first_hold(env, "vpp", 0.9)
         self.assertAlmostEqual(t90, 1.5e-3, delta=3 * self.T)
         # within 1 % of the analytic reference 1 the last cycles still are not settled
-        self.assertIsNone(dut.first_settle(env, "vpp", 1.0 / 1.01, 1.0 / 0.99))
+        self.assertIsNone(dut.first_settle(env, "vpp", 0.99, 1.01))
         settled = dut.first_settle(env, "vpp", 0.98, 1.0 / 0.98)
         self.assertIsNotNone(settled)
+        exact = {"lo": 1.0, "hi": 1.0, "bounded": True}
+        # Include the deadline itself even when a float rounds to one cycle shy.
+        env.append({"t_end": 0.010, "vpp": amp[-1], "irms_sq": amp[-1] ** 2})
+        self.assertEqual(dut.settling_result(env, exact, exact, True)["verdict"], "fail")
+        wide = {"lo": 0.98, "hi": 1.02, "bounded": True}
+        on = self.envelope([0.1] + [1.0] * 99)
+        self.assertEqual(dut.settling_result(on, wide, exact, True, tail_bounded=True)["verdict"], "incomplete")
+        self.assertEqual(dut.settling_result(on, exact, exact, True)["verdict"], "incomplete")
+        self.assertEqual(dut.settling_result(on, exact, exact, False, tail_bounded=True)["verdict"], "incomplete")
+        self.assertEqual(dut.settling_result(on, exact, exact, True, tail_bounded=True),
+                         {"verdict": "pass", "t_s": 2 * self.T})
+        for row in on:
+            row["irms_sq"] = 0.5
+        self.assertEqual(dut.settling_result(on, exact, exact, True, tail_bounded=True)["verdict"], "incomplete")
 
     def test_trapezoidal_rule_frequency_bias_at_the_deck_step(self):
         n = dut.FIXTURES["N"]
@@ -175,6 +208,98 @@ class EnvelopeLogicTests(unittest.TestCase):
         self.assertEqual(dut.ceiling_verdict(101e-6, 120e-6, 100e-6, True), "fail")
         self.assertEqual(dut.ceiling_verdict(95e-6, 105e-6, 100e-6, True), "incomplete")
         self.assertEqual(dut.ceiling_verdict(10e-6, 20e-6, 100e-6, False), "incomplete")
+
+
+class CurrentControlTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.controls = dut.planted_current_controls()
+
+    def test_drive_across_profiles_and_overdrive_sine(self):
+        n = self.controls["profile_N"]["drive"]
+        h = self.controls["profile_H"]["drive"]
+        self.assertAlmostEqual(n["value_w"] * 1e6, 80.0)
+        self.assertAlmostEqual(h["value_w"] * 1e6, 117.6)
+        self.assertGreater(h["value_w"], n["value_w"])
+        self.assertEqual((n["verdict"], h["verdict"]), ("pass", "fail"))
+        over = self.controls["drive_240uW"]["drive"]
+        self.assertAlmostEqual(over["value_w"] * 1e6, 240, delta=0.02)
+        self.assertEqual(over["verdict"], "fail")
+
+    def test_slow_drift_is_incomplete_or_fails_with_exact_references(self):
+        for key, verdict in (("windows", "incomplete"), ("exact", "fail"), ("spanning", "incomplete")):
+            result = self.controls[f"slow_drift_{key}"]
+            self.assertTrue(result["stability_ok"])
+            self.assertAlmostEqual(result["drive"]["value_w"] * 1e6, 99.778, places=3)
+            self.assertAlmostEqual(result["active"]["mean_a"] * 1e6, 599.342, places=3)
+            self.assertEqual(result["drive"]["verdict"], verdict)
+            self.assertEqual(result["active"]["verdict"], verdict)
+        exact = self.controls["slow_drift_exact"]
+        self.assertAlmostEqual(exact["drive"]["lo_w"] * 1e6, 101)
+        self.assertAlmostEqual(exact["active"]["lo_a"] * 1e6, 603)
+
+    def test_planted_active_and_standby_current(self):
+        for name, expected in (("active_N", 650), ("active_H", 1300)):
+            active = self.controls[name]["active"]
+            self.assertAlmostEqual(active["mean_a"] * 1e6, expected)
+            self.assertEqual(active["verdict"], "fail")
+        self.assertEqual(self.controls["standby_leakage"]["verdict"], "fail")
+
+    def test_unstable_record_cannot_pass_even_with_reference(self):
+        n = dut.FIXTURES["N"]
+        data = [{"irms": 2e-3, "idd": 100e-6, "vpp": 1, "period": n.t_cycle}] * 510
+        stable = dut.stability(data)["ok"]
+        self.assertFalse(stable)
+        _, drive, active = dut.current_results(data, n, True, stable,
+                                                {"irms": (2e-3, 2e-3), "idd": (100e-6, 100e-6)})
+        self.assertEqual((drive["verdict"], active["verdict"]), ("incomplete", "incomplete"))
+
+
+class EsrControlTests(unittest.TestCase):
+    def test_decay_control_requires_noise_floor_and_no_clock(self):
+        tau = 100e-6
+        period = dut.FIXTURES["N"].t_cycle
+        start, end = 10e-6, 10e-6 + 10 * tau
+        unit = {"start_s": start, "end_s": end}
+        envelope = [{"t_end": t, "irms_sq": (1e-6 * math.exp(-(t - start) / tau)) ** 2}
+                    for t in (k * period for k in range(round(end / period) + 2))]
+        meas = {"control_clk_min": 0.0, "control_clk_max": 0.01}
+        self.assertEqual(dut.esr_control_result(unit, envelope, meas, 3.3)["verdict"], "pass")
+        meas["control_clk_max"] = 3.3
+        self.assertEqual(dut.esr_control_result(unit, envelope, meas, 3.3)["verdict"], "fail")
+        self.assertEqual(dut.esr_control_result(unit, envelope[:100], meas, 3.3)["verdict"], "incomplete")
+        meas["control_clk_max"] = 0.01
+        for row in envelope:
+            row["irms_sq"] = 1e-12
+        self.assertEqual(dut.esr_control_result(unit, envelope, meas, 3.3)["verdict"], "fail")
+
+
+class DutReportingTests(unittest.TestCase):
+    def test_no_oscillation_missing_rows_are_incomplete(self):
+        summary = dut.point_summary({"verdict": "fail", "status": "ok"},
+                                    {"status": "no_oscillation"}, dut.FIXTURES["H"], dut.NOMINAL)
+        self.assertEqual(summary["verdicts"]["margin"], "fail")
+        self.assertTrue(all(summary["verdicts"][r] == "incomplete" for r in dut.ROWS if r != "margin"))
+        summary = dut.point_summary({"status": "error"}, {"status": "error"}, dut.FIXTURES["N"], dut.NOMINAL)
+        self.assertTrue(all(v == "error" for v in summary["verdicts"].values()))
+
+    def test_remote_missing_stamp_never_uses_local_version(self):
+        with patch.object(dut, "pdk_stamp", return_value="local") as stamp:
+            self.assertEqual(dut.reported_toolchain({"environment": {"engine_version": "47"}}, "batch"),
+                             ("unknown", "47"))
+            stamp.assert_not_called()
+
+    def test_analyze_refuses_drift_before_collection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            (build / "units.json").write_text(json.dumps({"dut": "pierce_osc_v1", "units": []}))
+            report = build / "report.json"
+            report.write_text(json.dumps({"backend": "batch", "environment": {"engine_version": "46",
+                             "remote": {"worker_environment": {"pdk": {"version": "different"}}}}}))
+            with patch.object(dut, "collect_unit") as collect, patch.object(dut, "write_record") as write:
+                self.assertEqual(dut.main(["analyze", tmp, "--decks", tmp, "--report", str(report)]), 3)
+                collect.assert_not_called()
+                write.assert_not_called()
 
 
 class DeckTests(unittest.TestCase):
@@ -235,6 +360,7 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(g["n_blocks"], 57600)
         self.assertIn(f"meas tran i_off AVG i(vdd) from={dut.T_EN_FALL + 10e-6!r}", deck)
         self.assertIn("setscale ts", deck)
+        self.assertIn("set wr_singlescale\nwrdata env.txt vd im", deck)
         self.assertNotIn("sum(", deck)
 
     def test_compose_and_request(self):
@@ -249,7 +375,7 @@ class DeckTests(unittest.TestCase):
             self.assertEqual(request["options"]["max_workers"], 6)
             self.assertEqual([d["id"] for d in request["decks"]], [u["id"] for u in units])
             self.assertEqual(request["decks"][0]["outputs"], [dut.OUT_NAME])
-            self.assertEqual(request["decks"][1]["outputs"], ["ss.txt"])
+            self.assertEqual(request["decks"][1]["outputs"], ["ss.txt", "env.txt"])
 
 
 class ParseTests(unittest.TestCase):
@@ -268,6 +394,32 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(env[0]["irms_sq"], 1e-6)
         meas = dut.parse_measures(log)
         self.assertEqual(meas, {"i_off": -2e-07, "clk_off_max": 3e-03})
+
+    def test_waveform_envelope_and_fine_record_share_actual_crossings(self):
+        period = dut.FIXTURES["N"].t_cycle
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "env.txt"
+            t = [(k + 0.25) * period / 400 for k in range(1601)]
+            voltage = [math.sin(dut.TAU * time / period) for time in t]
+            current = [math.sqrt(2) * 2e-3 * math.sin(dut.TAU * time / period) for time in t]
+            path.write_text("".join(f"{x} {v} {i}\n" for x, v, i in zip(t, voltage, current)))
+            envelope = [c for _, c in dut.cycle_envelope(*dut.read_enabled_waveform(path))]
+        fine = dut.per_cycle(t, voltage, current, [650e-6] * len(t))
+        self.assertGreater(len(envelope), 1)
+        for e, c in zip(envelope, fine, strict=True):
+            self.assertAlmostEqual(e["t_end"], c["t_end"])
+            self.assertAlmostEqual(e["vpp"], 2.0, places=4)
+            self.assertAlmostEqual(math.sqrt(e["irms_sq"]), c["irms"])
+            self.assertAlmostEqual(c["idd"], 650e-6)
+        self.assertAlmostEqual(envelope[1]["t_end"] - envelope[0]["t_end"], period)
+
+    def test_h_no_oscillation_short_record_has_ten_ms_deadline(self):
+        text = "0 0 0 0 0 0 0 1e-6\n1e-9 0 1e-9 0 1e-9 0 1e-9 1e-6\n"
+        out = dut.analyze_tran("i_off = -2e-6\nclk_off_max = 0\n", text,
+                               dut.FIXTURES["H"], 3.3, True)
+        self.assertEqual(out["status"], "no_oscillation")
+        self.assertEqual(out["t90"]["deadline_s"], 0.010)
+        self.assertEqual(out["t90"]["verdict"], "incomplete")
 
     def test_missing_standby_measurement_is_an_error(self):
         out = dut.analyze_tran("ENV 0 0 0 0\n", "", dut.FIXTURES["N"], 3.3, True)

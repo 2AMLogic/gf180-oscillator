@@ -15,7 +15,7 @@ XIN–XOUT test plane and sign convention, the seed and the `measure.py`
 extractors. The conventions the DUT decks add are in the `dut.py` docstring.
 
 ```
-python3 -m harness.dut compose --fixtures N,H            # decks + klt sim request under dut-feasibility/_build/
+python3 -m harness.dut compose --fixtures N,H  # decks + klt sim request under dut-feasibility/_build/
 klt sim <build>/request.json --backend batch --wait-for-capacity 600 -o <outdir> --report-out <report>
 python3 -m harness.dut analyze <outdir> --decks <build> --report <report>
 ```
@@ -27,15 +27,33 @@ them verbatim on the batch fleet. The decks name the PDK through `$PDK_ROOT`.
 `analyze` reads each unit back and writes an append-only record under
 `dut-feasibility/records/<id>.md` with its evidence bundle in
 `dut-feasibility/corners/<id>/`: the decks, a JSON summary per unit, the
-per-cycle table of the 512-cycle steady-state window and the decimated
-per-cycle envelope of the enabled phase (the raw waveforms are not committed;
-the decks are deterministic and rerun them). Every measured value is reported
-against the proposed limit of `spec/target-spec.md` (draft `e51a57f`) with a
-`pass`, `fail` or `incomplete` verdict; a `fail` or `incomplete` is a measured
-miss or an undecided row, never a relaxed limit.
+per-cycle table of the fine window and the decimated envelope of the enabled
+phase, both cut at rising motional-current zero crossings. The fine record
+covers 520 nominal periods to leave 512 complete physical cycles available
+for stability and steady-window measurements. The decks also export raw
+waveforms for extraction, which are kept in scratch storage. Measurements are
+compared against the proposed limits of `spec/target-spec.md` (draft `e51a57f`) with a
+`pass`, `fail` or `incomplete` verdict. Simulator and collection failures are
+marked `error`.
 
-The grid is never run as a local loop: single units may run locally
-(`--backend local`, `PDK_ROOT` at the gf180mcu install) for a probe.
+To plant the high-ESR decay control, pass `--esr-from <previous AC evidence bundle>`
+to `compose`. This uses the largest measured negative resistance over the AC
+sweeps of the same candidate and includes an identifiable high-ESR unit in
+the request. The record also includes the known-answer DRIVE, I-ACT and I-OFF
+current controls. Window-only drift estimates are diagnostic. A settled
+verdict needs both the stability check and an independently justified
+steady-state reference. The short first sweep cannot establish those
+references.
+
+Before recording, `analyze` compares the run's PDK and simulator versions
+against `toolchain.json`. Remote runs require worker metadata in the report.
+Deliberate drift requires `--allow-toolchain-drift` and is recorded in the
+environment. Supply `--supersedes <record-id> --supersession-reason <reason>`
+when a new run corrects earlier evidence.
+
+KLT supports local probes (`--backend local`) or a local worker pool
+(`--backend local-parallel`) when the fleet is unavailable. Set `PDK_ROOT`
+to the verified gf180mcu install for local runs.
 
 ## Tests
 

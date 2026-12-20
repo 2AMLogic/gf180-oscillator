@@ -1,7 +1,7 @@
 {
   "_comment": [
-    "Toolchain the DUT benches run against, checked by sim/harness/toolchain.py",
-    "before a recorded run (issue #3). A drift is refused (exit 3) unless",
+    "Toolchain the DUT benches run against, checked using sim/harness/toolchain.py",
+    "by the DUT analyzer before writing a record. A drift is refused (exit 3) unless",
     "--allow-toolchain-drift is given.",
     "  pdk_version       the first line of the resolved gf180mcuD tree's SOURCES",
     "                     file, verbatim. The feasibility records of issue #3",
