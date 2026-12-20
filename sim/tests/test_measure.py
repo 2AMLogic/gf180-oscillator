@@ -122,6 +122,32 @@ class EnvelopeTests(unittest.TestCase):
         self.assertTrue(fx.within(measure.rms_over_cycles(t, y), 2e-4 / math.sqrt(2.0), 1e-3))
         self.assertGreaterEqual(len(measure.cycle_rms(t, y)), 49)
 
+    def test_cycle_integrals_with_exact_and_interpolated_boundaries(self):
+        t = list(range(9))
+        for y, mean_square, centre in (
+            ([-1, 0, 1, 0, -1, 0, 1, 0, -1], 1 / 3, 3.0),
+            ([-1, 1, 1, -1, -1, 1, 1, -1, -1], 2 / 3, 2.5),
+        ):
+            with self.subTest(y=y):
+                rms = measure.rms_over_cycles(t, y)
+                self.assertAlmostEqual(rms, math.sqrt(mean_square))
+                self.assertAlmostEqual(measure.drive_power(rms, 1.0), mean_square)
+                self.assertAlmostEqual(measure.mean_over_cycles(t, [1] * len(t), y), 1.0)
+                cycles = measure.cycle_rms(t, y)
+                self.assertEqual(len(cycles), 1)
+                self.assertEqual(cycles[0][0], centre)
+                self.assertAlmostEqual(cycles[0][1], math.sqrt(mean_square))
+
+    def test_flat_trace_has_no_whole_cycles(self):
+        t, y = [0, 1, 2], [1, 1, 1]
+        self.assertEqual(measure.cycle_rms(t, y), [])
+        with self.assertRaisesRegex(ValueError, "no whole cycle"):
+            measure.rms_over_cycles(t, y)
+        with self.assertRaisesRegex(ValueError, "no whole cycle"):
+            measure.mean_over_cycles(t, y, y)
+        with self.assertRaisesRegex(ValueError, "at least three whole cycles"):
+            measure.growth_rate(t, y)
+
     def test_drive_power(self):
         i_rms = 60e-6 / math.sqrt(2.0)
         self.assertTrue(
@@ -130,6 +156,27 @@ class EnvelopeTests(unittest.TestCase):
 
 
 class ClockTests(unittest.TestCase):
+    def test_threshold_touches_do_not_create_clock_edges(self):
+        for y in ([0, 1, 0, 0, 0, 1, 0, 0, 0], [0, 1, 1, 0, 0, 1, 1, 0, 0]):
+            with self.subTest(y=y):
+                t = list(range(len(y)))
+                self.assertEqual(measure.crossings(t, y, 1), [])
+                self.assertEqual(measure.crossings(t, y, 1, rising=False), [])
+                with self.assertRaisesRegex(ValueError, "two rising crossings"):
+                    measure.clock_frequency(t, y, 2)
+                with self.assertRaisesRegex(ValueError, "one whole clock cycle"):
+                    measure.clock_duty(t, y, 2)
+
+    def test_threshold_plateaus_cross_only_with_opposite_signs(self):
+        # Touches from below and above, real changes through two exact-level
+        # samples, and exact-level samples at an unbracketed endpoint.
+        y = [1, 0, 1, 1, 0, 1, 1, 2, 1, 1, 2, 1, 1, 0, 1, 1, 2, 1]
+        t = list(range(len(y)))
+        self.assertEqual(measure.crossings(t, y, 1), [5, 14])
+        self.assertEqual(measure.crossings(t, y, 1, rising=False), [11])
+        self.assertAlmostEqual(measure.clock_frequency(t, y, 2), 1 / 9)
+        self.assertAlmostEqual(measure.clock_duty(t, y, 2), 6 / 9)
+
     def test_frequency_and_duty_from_interpolated_crossings(self):
         reference = 0.25
         duty = math.acos(reference) / math.pi
@@ -160,6 +207,20 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(fx.within(measure.c_eff(f[100], z[100]), fx.C_LOAD, 1e-6))
         self.assertEqual(measure.peak_neg_resistance(f, z), (f[0], measure.neg_resistance(z[0])))
 
+    def test_reactance_touches_are_not_resonances(self):
+        for reactance in ([1, 0, 1], [-1, 0, 0, -1], [0, 1, 0], [0, 0, 0]):
+            with self.subTest(reactance=reactance):
+                f = list(range(1, len(reactance) + 1))
+                z = [complex(1, x) for x in reactance]
+                self.assertEqual(measure.zero_reactance(f, z), [])
+                self.assertEqual(measure.resonances(f, z), {})
+
+    def test_reactance_crossings_through_exact_zero_and_plateau(self):
+        f = list(range(1, 8))
+        z = [3 - 1j, 4 + 0j, 5 + 1j, 6 + 1j, 7 + 0j, 8 + 0j, 9 - 1j]
+        self.assertEqual(measure.zero_reactance(f, z), [(2, 4 + 0j), (5, 7 + 0j)])
+        self.assertEqual(measure.resonances(f, z), {"series": (2, 4), "parallel": (5, 7)})
+
     def test_crystal_resonances(self):
         found = measure.resonances(*crystal_sweep(fx.XTAL_PORT))
         x_c0 = 1.0 / (bvd.TAU * fx.XTAL.f_p * fx.C_0)
@@ -174,6 +235,28 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(fx.within(f_l, fx.F_L, TOL))
         self.assertTrue(fx.within(extracted, fx.GM_CRIT, TOL), (extracted, fx.GM_CRIT))
         self.assertTrue(fx.within(extracted, bvd.gm_crit_exact(fx.XTAL, fx.stage(1.0)), TOL))
+
+
+class SwingTests(unittest.TestCase):
+    def test_clipping_fraction_for_linear_segments(self):
+        for y, expected in (
+            ([-2, 2], 0.5),
+            ([2, -2], 0.5),
+            ([-2, 0], 0.5),
+            ([0, 2], 0.5),
+            ([-3, -2], 1.0),
+            ([1, 1], 0.0),
+            ([2, 2], 1.0),
+            ([-1, 1], 0.0),
+        ):
+            with self.subTest(y=y):
+                self.assertAlmostEqual(measure.outside_fraction([0, 1], y, -1, 1), expected)
+
+    def test_swing_verdict_for_ramps_through_both_limits(self):
+        for y in ([-2, 2], [2, -2]):
+            with self.subTest(y=y):
+                self.assertTrue(measure.check_swing("swing", [0, 1], y, -1, 1, 0.6).ok)
+                self.assertFalse(measure.check_swing("swing", [0, 1], y, -1, 1, 0.4).ok)
 
 
 class PlantedNegativeControls(unittest.TestCase):

@@ -33,7 +33,8 @@ verdict red, which is what the negative controls assert.
 from __future__ import annotations
 
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -50,19 +51,33 @@ class Verdict:
     detail: str
 
 
+def _crossing_points(t: list[float], y: list[float], level: float) -> Iterator[tuple[float, bool]]:
+    """Yield each crossing time and its direction, in sample order."""
+    previous = None
+    for i, value in enumerate(y):
+        b = value - level
+        if b == 0.0:
+            continue
+        if previous is not None:
+            a = y[previous] - level
+            if a < 0.0 < b or b < 0.0 < a:
+                if i == previous + 1:
+                    fraction = -a / (b - a)
+                    edge = t[previous] + fraction * (t[i] - t[previous])
+                else:
+                    # The intervening samples are exactly on the level.
+                    edge = t[previous + 1]
+                yield edge, b > a
+        previous = i
+
+
 def crossings(
     t: list[float], y: list[float], level: float = 0.0, rising: bool = True
 ) -> list[float]:
-    """Interpolated times where ``y`` crosses ``level`` in the given
-    direction. A sample exactly on ``level`` closes a crossing and never
-    opens the next one."""
-    out: list[float] = []
-    for i in range(1, len(t)):
-        a, b = y[i - 1] - level, y[i] - level
-        if (a < 0.0 <= b) if rising else (a > 0.0 >= b):
-            fraction = 1.0 if b == a else -a / (b - a)
-            out.append(t[i - 1] + fraction * (t[i] - t[i - 1]))
-    return out
+    """Interpolated times where the samples straddle the level in the given
+    direction. A run of exact-level samples counts once, at its first sample,
+    only when the enclosing samples are on opposite sides of the level."""
+    return [edge for edge, edge_rising in _crossing_points(t, y, level) if edge_rising == rising]
 
 
 def _integrate(t: list[float], y: list[float], ta: float, tb: float, square: bool) -> float:
@@ -72,27 +87,22 @@ def _integrate(t: list[float], y: list[float], ta: float, tb: float, square: boo
     def mean(u0: float, u1: float) -> float:
         return (u0 * u0 + u0 * u1 + u1 * u1) / 3.0 if square else 0.5 * (u0 + u1)
 
-    def part(i: int, tau: float) -> float:
-        return y[i - 1] + (y[i] - y[i - 1]) * (tau - t[i - 1]) / (t[i] - t[i - 1])
-
-    i = bisect_left(t, ta)
+    # Integrate between the interpolated endpoints and strictly interior
+    # samples. This also handles a window lying within one sample segment.
+    left, u0 = ta, interpolate(t, y, ta)
     total = 0.0
-    if t[i] > ta:
-        total += mean(part(i, ta), y[i]) * (t[i] - ta)
-        i += 1
-    j = bisect_left(t, tb)
-    while i < j:
-        total += mean(y[i - 1], y[i]) * (t[i] - t[i - 1])
-        i += 1
-    if tb > t[j - 1]:
-        total += mean(y[j - 1], part(j, tb)) * (tb - t[j - 1])
-    return total
+    for i in range(bisect_right(t, ta), bisect_left(t, tb)):
+        total += mean(u0, y[i]) * (t[i] - left)
+        left, u0 = t[i], y[i]
+    return total + mean(u0, interpolate(t, y, tb)) * (tb - left)
 
 
 def _cycle_windows(
     t: list[float], y: list[float], level: float, t_start: float | None, t_end: float | None
 ) -> list[tuple[float, float]]:
     edges = crossings(t, y, level, rising=True)
+    if len(edges) < 2:
+        return []
     t_start = edges[0] if t_start is None else t_start
     t_end = edges[-1] if t_end is None else t_end
     return [(ta, tb) for ta, tb in pairwise(edges) if ta >= t_start and tb <= t_end]
@@ -201,7 +211,8 @@ def clock_duty(
     t_start: float | None = None,
     t_end: float | None = None,
 ) -> float:
-    """Mean fraction of each cycle the clock spends above ``0.5*VDD``."""
+    """Mean high-time fraction from rising and falling ``0.5*VDD`` crossings
+    (using the first sample of any crossing plateau, as in ``crossings()``)."""
     rises = crossings(t, y, 0.5 * vdd, rising=True)
     falls = crossings(t, y, 0.5 * vdd, rising=False)
     duties: list[float] = []
@@ -227,13 +238,15 @@ def outside_fraction(t: list[float], y: list[float], lo: float, hi: float) -> fl
     with the leaving and entering times interpolated."""
     total = 0.0
     for i in range(1, len(t)):
-        inside0, inside1 = lo <= y[i - 1] <= hi, lo <= y[i] <= hi
-        if inside0 == inside1:
-            total += 0.0 if inside0 else t[i] - t[i - 1]
-            continue
-        boundary = (hi if y[i] > y[i - 1] else lo) if inside0 else (lo if y[i] > y[i - 1] else hi)
-        fraction = (boundary - y[i - 1]) / (y[i] - y[i - 1])
-        total += (t[i] - t[i - 1]) * ((1.0 - fraction) if inside0 else fraction)
+        low, high = sorted((y[i - 1], y[i]))
+        if low == high:
+            outside = float(not lo <= low <= hi)
+        else:
+            # A linear segment spends a fraction of its duration inside
+            # the window proportional to the overlap in value.
+            overlap = max(0.0, min(high, hi) - max(low, lo))
+            outside = 1.0 - overlap / (high - low)
+        total += (t[i] - t[i - 1]) * outside
     return total / (t[-1] - t[0])
 
 
@@ -259,15 +272,10 @@ def interpolate(freqs: list[float], values: list, f: float):
 
 
 def _zero_points(freqs: list[float], zs: list[complex]) -> list[tuple[float, complex, bool]]:
-    out: list[tuple[float, complex, bool]] = []
-    for i in range(1, len(freqs)):
-        a, b = zs[i - 1].imag, zs[i].imag
-        if a == 0.0:
-            out.append((freqs[i - 1], zs[i - 1], b > a))
-        elif a * b < 0.0:
-            f = freqs[i - 1] + (freqs[i] - freqs[i - 1]) * a / (a - b)
-            out.append((f, interpolate(freqs, zs, f), b > a))
-    return out
+    return [
+        (f, interpolate(freqs, zs, f), rising)
+        for f, rising in _crossing_points(freqs, [z.imag for z in zs], 0.0)
+    ]
 
 
 def zero_reactance(freqs: list[float], zs: list[complex]) -> list[tuple[float, complex]]:

@@ -20,7 +20,7 @@ Conventions (the DUT verification in later work reuses them unchanged):
       R_neg(f) = -Re(Z_osc(j*2*pi*f))          [positive magnitude]
 
   ``r_neg()`` reports that positive magnitude; the signed resistance is
-  ``-impedance(...).real``.
+  ``impedance(...).real``.
 * **Reactance to C_eff.** ``C_eff(f) = -1 / (2*pi*f * Im(Z(j*2*pi*f)))``: the
   series-equivalent capacitance of a capacitive reactance. ``C_eff`` is
   positive for a capacitive port, negative for an inductive one and diverges
