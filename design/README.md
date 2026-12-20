@@ -55,42 +55,54 @@ so `VREF` sits where the output can swing about equally either way
 stage is minimum-size so its Miller capacitance at XOUT stays far below the
 0.5 pF intrinsic allowance.
 
-### What the first feasibility sweep found
+### What the feasibility sweeps found
 
-Record `sim/dut-feasibility/records/20261220-222159-9e997d8.md` is the
-evidence (ngspice 47, gf180mcuD at open_pdks `f6eeac7`, batch fleet, 52
-decks). Measured against the proposed limits, nothing relaxed:
+Record `sim/dut-feasibility/records/20261220-230457-c617ec4.md` supersedes
+`20261220-222159-9e997d8`. The same candidate and 26 operating points ran on
+ngspice 47 and gf180mcuD at open_pdks `f6eeac7` with KLT's local-parallel backend
+(53 decks including the planted high-ESR control). All 26 AC outputs reproduce
+the original sweep byte for byte. The corrected extraction uses complete
+motional cycles and requires a justified steady-state reference plus the
+adjacent-window stability check.
 
-- **MARGIN misses the 3× floor at 14 of the 25 N points and at H.** `R_neg` is
-  170 Ω at N nominal (2.8×), 232 Ω at ff / −40 °C / 3.63 V (3.9×) and 118 Ω at
-  ss / 125 °C / 2.97 V (2.0×); H nominal is 69 Ω (1.15×). Drive and margin both
-  scale with `I_TAIL`, so this topology cannot buy margin with current without
-  spending it on the crystal.
-- **START is slow because the margin is thin.** The enable transient seeds the
-  tank with about 10 nA (the output slews in 0.4 µs, slow against 24 MHz) and
-  the e-folding time `(R_neg − R_m)/(2 L_m)` is about 180 µs at N nominal. The
-  90 % crossing lands at 2.29–2.39 ms, past the 2 ms deadline, at the 14 points
-  that reached it within the 2.4 ms record; at the other 11 the swing was still
-  0.03–1.5 Vpp when EN fell. H did not sustain oscillation within the record.
-- **DRIVE** is 0.3–123 µW where the amplitude had settled; 100 µW is exceeded
-  at ff / −40 °C / 3.63 V (123 µW) and fs / −40 °C / 3.63 V (119 µW). The
-  remaining points are `incomplete`: the amplitude was still growing at EN
-  fall, so the reference interval is not a bound.
+- **MARGIN misses the 3× floor at 17 of the 25 N points and at H.**
+  `R_neg` is 170 Ω at N nominal (2.83×), up to
+  232 Ω at ff / −40 °C / 3.63 V and down to
+  118 Ω at ss / 125 °C / 2.97 V. H nominal is
+  69 Ω (1.15×). Drive and margin both scale with
+  `I_TAIL`, so increasing current also increases crystal drive.
+- **START and SETTLE remain incomplete.** The nominal small-signal prediction
+  gives an e-folding time of about 180 µs, `2 L_m / (R_neg − R_m)`. None of
+  the 25 N points meets the final stability check or has a justified settled
+  reference in the 2.4 ms enabled record. The original analysis reported 16
+  provisional 90 % crossings at 2.29–2.39 ms. The nine points without such a
+  crossing had the largest measured swings (1.32–4.21 Vpp), because the
+  growing envelope missed the 32-cycle hold. Those provisional timings and
+  three premature settling passes are superseded. H showed no sustained
+  oscillation in 2.4 ms. Its 10 ms startup and settling deadlines remain
+  undecided. The planted 463.9 Ω ESR control validated decay
+  over ten predicted time constants (motional RMS 7.4 nA to
+  0.000355 nA, without a clock crossing in the observation window).
+- **DRIVE** has measured last-window values of 0.0–122.8 µW.
+  The observations exceed 100 µW at ff_-40c_3.63v (123 µW), fs_-40c_3.63v (118 µW). Every steady-state DRIVE
+  verdict is incomplete because the amplitude and its remaining drift
+  are unresolved. Nonnegative RMS endpoints and the shared power extractor
+  remove the four spurious low-drive failures of the original analysis.
 - **FREQ**: the motional-plane AC root sits +0.2…+2.1 ppm from 24 MHz at all
-  25 N points, so the crystal sees its marked load. The transient period reads
-  1.9–2.1 ‰ low, which is the trapezoidal rule's discrete-resonance bias at
-  the T/40 step (the predicted value is tabulated per point); the CLK pulling
-  cannot decide ±100 ppm at this step and is reported `incomplete`.
-- **DUTY** is 56–88 %: `MB1`'s trip point is below `VREF` and XOUT's swing is
+  25 N points. The transient period reads about 2 ‰ low due to the
+  trapezoidal rule's discrete-resonance bias at T/40 and cannot decide the
+  ±100 ppm target. FREQ is incomplete.
+- **DUTY** was measured at 56–88 % where clock crossings
+  were present. `MB1`'s trip point is below `VREF` and XOUT's swing is
   asymmetric about it. `MB1`'s PMOS needs to be about 2.5× wider and the
-  reference re-centred.
-- **I-ACT** is 297–556 µA mean (417 µA at N nominal, under the 600 µA limit),
-  `incomplete` wherever the amplitude was still growing. **I-OFF** fails:
-  0.8–83 µA flows in the 10–110 µs standby window (largest where the swing
-  was largest), while CLK_OUT stays at 0 V. The EN-low operating point is
-  1.2 nA, so the standby current is the decaying tank feeding the supply
-  through the stage after the enable pull-down; the next candidate needs a
-  clamp on XIN as well as XOUT.
+  reference re-centred. Settled duty and level remain incomplete.
+- **I-ACT** last-window mean current is 297–556 µA
+  (418 µA at N nominal). **I-OFF** measured
+  0.8–82.7 µA during the 10–110 µs standby window, with CLK_OUT
+  held low. The enabled state was still unresolved at EN fall, leaving
+  the settled I-ACT and I-OFF verdicts incomplete. The previous EN-low
+  operating point alone was 1.2 nA, consistent with a significant
+  contribution from the decaying tank after the enable pull-down.
 
 The next candidate needs an amplitude loop or a startup kick to decouple
 small-signal gain from steady-state drive, a re-centred buffer, a clamp on
