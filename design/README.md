@@ -57,12 +57,13 @@ stage is minimum-size so its Miller capacitance at XOUT stays far below the
 
 ### What the feasibility sweeps found
 
-Record `sim/dut-feasibility/records/20261220-230457-c617ec4.md` supersedes
-`20261220-222159-9e997d8`. The same candidate and 26 operating points ran on
+Record `sim/dut-feasibility/records/20261220-233207-0fb008f.md` supersedes
+`20261220-230457-c617ec4`. The same candidate and 26 operating points ran on
 ngspice 47 and gf180mcuD at open_pdks `f6eeac7` with KLT's local-parallel backend
 (53 decks including the planted high-ESR control). All 26 AC outputs reproduce
-the original sweep byte for byte. The corrected extraction uses complete
-motional cycles and requires a justified steady-state reference plus the
+the original sweep byte for byte. Each archived deck matches its KLT execution hash,
+and the observed supply and die temperature match the manifest. The extraction
+uses complete motional cycles and requires a justified steady-state reference plus the
 adjacent-window stability check.
 
 - **MARGIN misses the 3× floor at 17 of the 25 N points and at H.**
@@ -80,7 +81,9 @@ adjacent-window stability check.
   growing envelope missed the 32-cycle hold. Those provisional timings and
   three premature settling passes are superseded. H showed no sustained
   oscillation in 2.4 ms. Its 10 ms startup and settling deadlines remain
-  undecided. The planted 463.9 Ω ESR control validated decay
+  undecided. The final 256 H motional cycles measured 396.55 µA of supply
+  current, 8.89 µVpp differential swing and 8.06 nA motional RMS.
+  The planted 463.9 Ω ESR control validated decay
   over ten predicted time constants (motional RMS 7.4 nA to
   0.000355 nA, without a clock crossing in the observation window).
 - **DRIVE** has measured last-window values of 0.0–122.8 µW.
@@ -89,17 +92,20 @@ adjacent-window stability check.
   are unresolved. Nonnegative RMS endpoints and the shared power extractor
   remove the four spurious low-drive failures of the original analysis.
 - **FREQ**: the motional-plane AC root sits +0.2…+2.1 ppm from 24 MHz at all
-  25 N points. The transient period reads about 2 ‰ low due to the
+  25 N points. The transient frequency reads about 2 ‰ low due to the
   trapezoidal rule's discrete-resonance bias at T/40 and cannot decide the
-  ±100 ppm target. FREQ is incomplete.
+  ±100 ppm target. Nominal N measured −1,946.225 ppm over its final 256 clock
+  periods. FREQ is incomplete.
 - **DUTY** was measured at 56–88 % where clock crossings
   were present. `MB1`'s trip point is below `VREF` and XOUT's swing is
   asymmetric about it. `MB1`'s PMOS needs to be about 2.5× wider and the
-  reference re-centred. Settled duty and level remain incomplete.
+  reference re-centred. Settled duty and level remain incomplete. No point
+  produced 33 consecutive CLK_OUT cycles meeting duty, level and 1:1 crossing
+  requirements during enable.
 - **I-ACT** last-window mean current is 297–556 µA
   (418 µA at N nominal). **I-OFF** measured
-  0.8–82.7 µA during the 10–110 µs standby window, with CLK_OUT
-  held low. The enabled state was still unresolved at EN fall, leaving
+  0.8–82.7 µA from 10 µs through 110 µs after EN crossed half-supply on its
+  falling ramp, with CLK_OUT held low. The enabled state was still unresolved at EN fall, leaving
   the settled I-ACT and I-OFF verdicts incomplete. The previous EN-low
   operating point alone was 1.2 nA, consistent with a significant
   contribution from the decaying tank after the enable pull-down.

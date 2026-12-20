@@ -1,0 +1,48 @@
+{
+ "clock_start": {
+  "first_end_s": null,
+  "first_rise_s": null,
+  "hold_end_s": null,
+  "longest_run_cycles": 0,
+  "observed_until_s": 0.0024,
+  "status": "not_observed"
+ },
+ "condition": "tt_25c_3.30v",
+ "envelope_cycles": 57472,
+ "envelope_vpp_last": 8.901757681301182e-06,
+ "fixture": "H",
+ "i_off": {
+  "clk_max_v": 1.23925e-09,
+  "max_a": 4.42284e-06,
+  "mean_a": 8.19674e-07,
+  "verdict": "incomplete"
+ },
+ "kind": "tran",
+ "message": "517 motional cycles in the last 520-cycle window, mean period 4.175e-08, mean swing 8.869e-06",
+ "motional_window": {
+  "cycles": 256,
+  "i_act_a": 0.0003965540713976496,
+  "irms_a": 8.057678422983955e-09,
+  "vpp_v": 8.885516804384852e-06
+ },
+ "observed_condition": {
+  "temp_c": 25.0,
+  "vdd_v": 3.3,
+  "vss_v": 0.0
+ },
+ "record_s": 0.00252,
+ "simulation": {
+  "deck_sha256": "4cb9b060482f65361b1b3d3bf42e43f4c47249955f9d9897f57971f309a4bf6c",
+  "duration_s": 312.381,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "status": "no_oscillation",
+ "t90": {
+  "deadline_s": 0.01,
+  "detail": "no sustained oscillation or steady-state reference within the enabled record",
+  "verdict": "incomplete"
+ },
+ "unit": "tran_H_tt_25c_3.30v"
+}

@@ -1,0 +1,165 @@
+{
+ "clock_start": {
+  "first_end_s": null,
+  "first_rise_s": null,
+  "hold_end_s": null,
+  "longest_run_cycles": 0,
+  "observed_until_s": 0.0024,
+  "status": "not_observed"
+ },
+ "condition": "ff_25c_3.63v",
+ "duty": {
+  "cycles_without_crossing": 0,
+  "max": 0.6497094175021981,
+  "mean": 0.6293607994273228,
+  "min": 0.6082993015642661,
+  "one_to_one": true,
+  "verdict": "incomplete"
+ },
+ "envelope_cycles": 57477,
+ "envelope_vpp_last": 3.658242857420287,
+ "fixture": "N",
+ "freq": {
+  "detail": "the transient period carries the trapezoidal-rule bias of the T/40 step; the unbiased indicator is the AC motional-plane root (pull_ac_ppm)",
+  "f_out_hz": 23952208.8400176,
+  "periods_used": 256,
+  "pull_ppm": -1991.2983325999223,
+  "trap_bias_ppm": 2053.032498586127,
+  "verdict": "incomplete"
+ },
+ "i_act": {
+  "bounded": false,
+  "hi_a": 0.0006286160839701164,
+  "limit_a": 0.0012,
+  "lo_a": 0.00038646471636693744,
+  "mean_a": 0.0005102180762664746,
+  "verdict": "incomplete"
+ },
+ "i_off": {
+  "clk_max_v": 7.79641e-09,
+  "max_a": 0.000941179,
+  "mean_a": 5.41932e-05,
+  "verdict": "incomplete"
+ },
+ "kind": "tran",
+ "level": {
+  "high_min_v": 3.630425865,
+  "low_max_v": -0.00024485013008,
+  "verdict": "incomplete"
+ },
+ "motional_window": {
+  "cycles": 256,
+  "i_act_a": 0.0005102180762664746,
+  "irms_a": 0.0021487617829733336,
+  "vpp_v": 3.6460925703337654
+ },
+ "observed_condition": {
+  "temp_c": 25.0,
+  "vdd_v": 3.63,
+  "vss_v": 0.0
+ },
+ "p_xtal": {
+  "bounded": false,
+  "hi_w": 0.0001043134428528095,
+  "lo_w": 8.171544442321379e-05,
+  "value_w": 9.234354399933479e-05,
+  "verdict": "incomplete"
+ },
+ "record_s": 0.00252,
+ "reference": {
+  "idd": {
+   "bounded": false,
+   "d2": 3.4142843340968267e-06,
+   "d3": -5.3558180297788626e-06,
+   "drift_bound": 1.0711636059557725e-05,
+   "half_width": 0.00012107568380158946,
+   "hi": 0.0006286160839701164,
+   "lo": 0.00038646471636693744,
+   "ripple_std": 3.678801591401058e-05,
+   "source": "window estimate",
+   "value": 0.0005102180762664746,
+   "window_means": [
+    0.0005114109919245444,
+    0.0005094819338642089,
+    0.0005128962181983058,
+    0.0005075404001685269
+   ]
+  },
+  "irms": {
+   "bounded": false,
+   "d2": 8.069449276926731e-06,
+   "d3": 7.600645354531067e-06,
+   "drift_bound": 0.00012322808544378577,
+   "half_width": 0.00013122764459867287,
+   "hi": 0.002283784609511255,
+   "lo": 0.002021329320313909,
+   "ripple_std": 2.6665197182956937e-06,
+   "source": "window estimate",
+   "value": 0.0021487617829733336,
+   "window_means": [
+    0.0021277006212750186,
+    0.0021368868702811242,
+    0.002144956319558051,
+    0.002152556964912582
+   ]
+  },
+  "vpp": {
+   "bounded": false,
+   "d2": 0.013811581223815761,
+   "d3": 0.012994980271034517,
+   "drift_bound": 0.2067956345990379,
+   "half_width": 0.22059628454948488,
+   "hi": 3.8731863450187674,
+   "lo": 3.4319937759197976,
+   "ripple_std": 0.004600216650148958,
+   "source": "window estimate",
+   "value": 3.6460925703337654,
+   "window_means": [
+    3.610384238203803,
+    3.625783498974432,
+    3.639595080198248,
+    3.6525900604692825
+   ]
+  }
+ },
+ "settle": {
+  "t_s": null,
+  "verdict": "incomplete"
+ },
+ "simulation": {
+  "deck_sha256": "e1c30a7225b2bf1076c0452f75f640fc70d7fdf9a85167014fc5ab0b8b6d46d9",
+  "duration_s": 498.412,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "stability": {
+  "clock_window_cycles": 256,
+  "irms": {
+   "rel_change": 0.007720745084884178,
+   "w1": 0.002132293745778071,
+   "w2": 0.0021487566422353165
+  },
+  "ok": false,
+  "one_to_one": true,
+  "period": {
+   "change_ppm": 28.66099038180507,
+   "w1": 4.174860642331942e-08,
+   "w2": 4.174980297972657e-08
+  },
+  "vpp": {
+   "rel_change": 0.007741308040924451,
+   "w1": 3.6180838685891175,
+   "w2": 3.6460925703337654
+  },
+  "window_cycles": 256
+ },
+ "status": "ok",
+ "t90": {
+  "at_0p9_hi_s": null,
+  "at_0p9_lo_s": null,
+  "deadline_s": 0.002,
+  "verdict": "incomplete"
+ },
+ "unit": "tran_N_ff_25c_3.63v"
+}

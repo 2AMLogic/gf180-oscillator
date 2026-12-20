@@ -1,0 +1,61 @@
+{
+ "ac_bundle": "20261220-230457-c617ec4",
+ "clock_max_v": 3.63,
+ "clock_min_v": 3.63,
+ "clock_start": {
+  "first_end_s": null,
+  "first_rise_s": null,
+  "hold_end_s": null,
+  "longest_run_cycles": 0,
+  "observed_until_s": 0.0024,
+  "status": "not_observed"
+ },
+ "condition": "ff_-40c_3.63v",
+ "early_rms_a": 7.403107596433293e-09,
+ "end_s": 0.001125636056326926,
+ "envelope_cycles": 57476,
+ "envelope_vpp_last": 4.274500000047371e-15,
+ "fixture": "N",
+ "i_off": {
+  "clk_max_v": 1.80094e-09,
+  "max_a": 3.73278e-06,
+  "mean_a": 6.09141e-07,
+  "verdict": "incomplete"
+ },
+ "kind": "esr_control",
+ "late_rms_a": 3.5502861094386073e-13,
+ "message": "518 motional cycles in the last 520-cycle window, mean period 4.175e-08, mean swing 4.509e-15",
+ "motional_window": {
+  "cycles": 256,
+  "i_act_a": 0.0005313844742788271,
+  "irms_a": 1.2525815720421293e-18,
+  "vpp_v": 4.578147268366596e-15
+ },
+ "observed_condition": {
+  "temp_c": -40.0,
+  "vdd_v": 3.63,
+  "vss_v": 0.0
+ },
+ "observed_s": 0.001115636056326926,
+ "r_m_ohm": 463.88265132,
+ "r_neg_max_ohm": 231.94132566,
+ "record_s": 0.00252,
+ "simulation": {
+  "deck_sha256": "e28ef23f5cca5781fdcc5854ff250f422f38a090de5ff645f38314c8ee476c10",
+  "duration_s": 310.795,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "start_s": 1e-05,
+ "status": "no_oscillation",
+ "t90": {
+  "deadline_s": 0.002,
+  "detail": "no sustained oscillation or steady-state reference within the enabled record",
+  "verdict": "incomplete"
+ },
+ "tau_s": 0.00011156360563269259,
+ "timeout_s": 1800,
+ "unit": "control_esr_N_ff_-40c_3.63v",
+ "verdict": "pass"
+}

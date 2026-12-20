@@ -1,0 +1,165 @@
+{
+ "clock_start": {
+  "first_end_s": null,
+  "first_rise_s": null,
+  "hold_end_s": null,
+  "longest_run_cycles": 0,
+  "observed_until_s": 0.0024,
+  "status": "not_observed"
+ },
+ "condition": "sf_-40c_2.97v",
+ "duty": {
+  "cycles_without_crossing": 0,
+  "max": 0.7572792197975261,
+  "mean": 0.7444629718343843,
+  "min": 0.7238265506418142,
+  "one_to_one": true,
+  "verdict": "incomplete"
+ },
+ "envelope_cycles": 57474,
+ "envelope_vpp_last": 1.5656706388509458,
+ "fixture": "N",
+ "freq": {
+  "detail": "the transient period carries the trapezoidal-rule bias of the T/40 step; the unbiased indicator is the AC motional-plane root (pull_ac_ppm)",
+  "f_out_hz": 23950661.165400345,
+  "periods_used": 256,
+  "pull_ppm": -2055.7847749855805,
+  "trap_bias_ppm": 2052.7665397447327,
+  "verdict": "incomplete"
+ },
+ "i_act": {
+  "bounded": false,
+  "hi_a": 0.0003734685450474247,
+  "limit_a": 0.0012,
+  "lo_a": 0.00029431503498149835,
+  "mean_a": 0.00033361016792637373,
+  "verdict": "incomplete"
+ },
+ "i_off": {
+  "clk_max_v": 9.6282e-10,
+  "max_a": 0.000130626,
+  "mean_a": 2.7885e-06,
+  "verdict": "incomplete"
+ },
+ "kind": "tran",
+ "level": {
+  "high_min_v": 2.9700219768,
+  "low_max_v": 0.00013039852146,
+  "verdict": "incomplete"
+ },
+ "motional_window": {
+  "cycles": 256,
+  "i_act_a": 0.00033361016792637373,
+  "irms_a": 0.0009123854231587362,
+  "vpp_v": 1.5526792346111113
+ },
+ "observed_condition": {
+  "temp_c": -40.0,
+  "vdd_v": 2.97,
+  "vss_v": 0.0
+ },
+ "p_xtal": {
+  "bounded": false,
+  "hi_w": 2.934104227851788e-05,
+  "lo_w": 7.744230247741235e-06,
+  "value_w": 1.664894320785092e-05,
+  "verdict": "incomplete"
+ },
+ "record_s": 0.00252,
+ "reference": {
+  "idd": {
+   "bounded": false,
+   "d2": 1.200998976066015e-06,
+   "d3": 5.632081966876201e-07,
+   "drift_bound": 4.973472227448548e-07,
+   "half_width": 3.957675503296317e-05,
+   "hi": 0.0003734685450474247,
+   "lo": 0.00029431503498149835,
+   "ripple_std": 1.3026469270072772e-05,
+   "source": "window estimate",
+   "value": 0.00033361016792637373,
+   "window_means": [
+    0.0003323270098558512,
+    0.0003321275828417079,
+    0.0003333285818177739,
+    0.0003338917900144615
+   ]
+  },
+  "irms": {
+   "bounded": false,
+   "d2": 9.007560259124687e-06,
+   "d3": 8.741061604344716e-06,
+   "drift_bound": 0.0002867037285198774,
+   "half_width": 0.00029447802477790985,
+   "hi": 0.0012112192674845848,
+   "lo": 0.0006222632179287651,
+   "ripple_std": 2.5914320860108247e-06,
+   "source": "window estimate",
+   "value": 0.0009123854231587362,
+   "window_means": [
+    0.0008905357622688591,
+    0.0008989926208432056,
+    0.0009080001811023302,
+    0.000916741242706675
+   ]
+  },
+  "vpp": {
+   "bounded": false,
+   "d2": 0.015333663327168345,
+   "d3": 0.014816366793322544,
+   "drift_bound": 0.4243692168633559,
+   "half_width": 0.4376193422023609,
+   "hi": 1.9977067602101335,
+   "lo": 1.1224680758054117,
+   "ripple_std": 0.004416708446334954,
+   "source": "window estimate",
+   "value": 1.5526792346111113,
+   "window_means": [
+    1.515586531829402,
+    1.5299373878872817,
+    1.54527105121445,
+    1.5600874180077726
+   ]
+  }
+ },
+ "settle": {
+  "t_s": null,
+  "verdict": "incomplete"
+ },
+ "simulation": {
+  "deck_sha256": "54f94b3dd3279faf2b664fd92ec5397aceeabd06e256017b81cae69ca11a0a25",
+  "duration_s": 426.172,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "stability": {
+  "clock_window_cycles": 256,
+  "irms": {
+   "rel_change": 0.019677274207690266,
+   "w1": 0.0008947641915560323,
+   "w2": 0.0009123707119045026
+  },
+  "ok": false,
+  "one_to_one": true,
+  "period": {
+   "change_ppm": 9.213769121734261,
+   "w1": 4.175211612781612e-08,
+   "w2": 4.1752500822174465e-08
+  },
+  "vpp": {
+   "rel_change": 0.019646717964738717,
+   "w1": 1.5227619598583417,
+   "w2": 1.5526792346111113
+  },
+  "window_cycles": 256
+ },
+ "status": "ok",
+ "t90": {
+  "at_0p9_hi_s": null,
+  "at_0p9_lo_s": null,
+  "deadline_s": 0.002,
+  "verdict": "incomplete"
+ },
+ "unit": "tran_N_sf_-40c_2.97v"
+}
