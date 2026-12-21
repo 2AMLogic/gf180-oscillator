@@ -208,6 +208,10 @@ class PeriodJitterControls(unittest.TestCase):
     def test_noise_enabled_reads_the_deck(self):
         self.assertTrue(noise.noise_enabled(noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)))
         self.assertFalse(noise.noise_enabled("Vn n1 0 DC 0 TRNOISE(0 1e-9 0 0)\nV1 a 0 1"))
+        self.assertTrue(noise.noise_enabled(
+            "Ifl d 0 TRNOISE(0.0 4e-08 0.95 4.5e-08)\n.control\nunset notrnoise\ntran 1n 1u\n.endc"))
+        self.assertFalse(noise.noise_enabled(
+            "Ifl d 0 TRNOISE(0.0 4e-08 0.95 0)\n.control\ntran 1n 1u\n.endc"))
         self.assertFalse(noise.noise_enabled("V1 a 0 SIN(0 1 1e6)"))
         self.assertFalse(noise.noise_enabled("* Vn n1 0 DC 0 TRNOISE(1e-3 1e-9 0 0)"))
         disabled = self.NOISY + "\n.control\nset numdgt=10 notrnoise\ntran 1n 1u\n.endc"
@@ -372,7 +376,7 @@ class PhaseNoiseControls(unittest.TestCase):
 
 class DutNoiseDeck(unittest.TestCase):
     def test_deck_holds_en_adds_noise_and_filter(self):
-        deck = noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 1e-9, 1.3e-3)
+        deck = noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 0.7e-9, 1.3e-3)
         self.assertIn("VDD vdd 0 {vdd_val}", deck)
         self.assertIn("PWL(0 0 1e-08 {vdd_val} 0.0013 {vdd_val})", deck)
         self.assertIn("Cload clk 0 5e-14", deck)
@@ -393,6 +397,200 @@ class DutNoiseDeck(unittest.TestCase):
     def test_relative_change(self):
         self.assertAlmostEqual(noise.relative_change(10.0, 9.6), 0.04)
         self.assertLess(noise.relative_change(10.0, 9.6), noise.CONVERGENCE)
+
+
+class BreakpointCoincidence(unittest.TestCase):
+    """This ngspice build aborts a noise-enabled transient when a TRNOISE
+    interval boundary meets a PWL breakpoint; the decks refuse such intervals."""
+
+    def test_rule(self):
+        for nt in (1e-9, 0.5e-9, 2e-9, 5e-9, 0.2e-9):
+            self.assertTrue(noise.coincident_breakpoint(nt, dut.T_RAMP), nt)
+        self.assertTrue(noise.coincident_breakpoint(0.2e-9, dut.T_RELEASE))
+        self.assertTrue(noise.coincident_breakpoint(1e-9, 1.0))
+        for nt in (0.7e-9, 1.5e-9, 0.3e-9, 4e-9):
+            self.assertFalse(noise.coincident_breakpoint(nt, dut.T_RAMP), nt)
+            self.assertFalse(noise.coincident_breakpoint(nt, dut.T_RELEASE), nt)
+        with self.assertRaises(ValueError):
+            noise.coincident_breakpoint(0.0, dut.T_RAMP)
+
+    def test_dut_decks_refuse_a_coincident_interval(self):
+        lines = dut.load_dut()
+        fixture = dut.FIXTURES["N"]
+        for nt in (1e-9, 0.5e-9, 2e-9):
+            with self.subTest(nt=nt), self.assertRaisesRegex(ValueError, "breakpoint"):
+                noise.dut_noise_deck(dut.NOMINAL, fixture, lines, nt, 1.3e-3)
+        deck = noise.dut_noise_deck(dut.NOMINAL, fixture, lines, 0.7e-9, 1.3e-3)
+        self.assertTrue(noise.noise_enabled(deck))
+        windows = noise.settling_windows(12e-3, 1e-3, fixture)
+        with self.assertRaisesRegex(ValueError, "breakpoint"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 12e-3, 12.12e-3, windows, nt=1e-9)
+        settling = noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 12.0000005e-3, 12.1200005e-3, windows,
+                                           nt=4e-9, jit_cycles=noise.JIT_CYCLES)
+        self.assertTrue(noise.noise_enabled(settling))
+        self.assertNotIn("TRNOISE", noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 12e-3, 12.12e-3, windows))
+
+    def test_settling_deck_geometry(self):
+        fixture = dut.FIXTURES["N"]
+        windows = noise.settling_windows(12e-3, 1e-3, fixture)
+        self.assertEqual(len(windows), 12)
+        self.assertAlmostEqual(windows[0][1] - windows[0][0], 256 * fixture.t_cycle)
+        self.assertAlmostEqual(windows[-1][1], 12e-3)
+        deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 12e-3, 12.12e-3, windows)
+        self.assertIn("PWL(0 0 1e-08 {vdd_val} 0.012 {vdd_val} 0.01200001 0 0.01212 0)", deck)
+        self.assertIn("let vd = v(xin,xout)", deck.split("meas tran")[0])
+        self.assertIn("meas tran irms_0 RMS im from=", deck)
+        self.assertIn("meas tran vmax_11 MAX vd from=0.011989333333333333 to=0.012", deck)
+        self.assertIn("let vds = vd[11499200,11520000]", deck)
+        self.assertIn("wrdata ss.txt vds ims clks ivs", deck)
+        self.assertNotIn("wrdata env.txt", deck)
+        self.assertNotIn("clkf", deck)
+        with_jitter = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 12.0000005e-3, 12.1200005e-3,
+                                              windows, nt=4e-9, tmax_per_cycle=20, jit_cycles=noise.JIT_CYCLES)
+        self.assertIn("tran 1.0416666666666667e-09 0.0121200005 0 2.0833333333333334e-09", with_jitter)
+        self.assertIn("Eclkf clkf 0 nf 0 1", with_jitter)
+        self.assertIn("let clkj = v(clk)[11118000,11520000]", with_jitter)
+        self.assertIn("wrdata jit.txt clkj clkfj", with_jitter)
+
+    def test_settling_result_reads_the_run_back(self):
+        fixture = dut.FIXTURES["N"]
+        f0 = 1.0 / (fixture.t_cycle * (1.0 - 2050e-6))
+        n = 560 * dut.SAMPLES_PER_CYCLE
+        h = fixture.t_cycle / dut.SAMPLES_PER_CYCLE
+        t = [i * h for i in range(n)]
+        im = [2.7e-3 * math.sin(2 * math.pi * f0 * x) for x in t]
+        vd = [2.3 * math.sin(2 * math.pi * f0 * x + 0.3) for x in t]
+        clk = [3.3 if math.sin(2 * math.pi * f0 * x + 0.3) > 0.0 else 0.0 for x in t]
+        shifts = [0.5e-12 * (1 if k % 2 == 0 else -1) for k in range(noise.JIT_CYCLES + 2)]
+        tj, yj = _square_wave(f0, shifts, 3.3, 0.2e-9)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "ss.txt").write_text("".join(f"{a!r} {b!r} {c!r} {d!r} 4.01e-04\n" for a, b, c, d in zip(t, vd, im, clk)))
+            (work / "jit.txt").write_text("".join(f"{a!r} {b!r} {b!r}\n" for a, b in zip(tj, yj)))
+            log = "vmax_0 = 4.6241e+00 at= 9.9e-04\nvmin_0 = 2.2e-05 at= 9.9e-04\nirms_0 = 2.7283e-03 at= 9.9e-04\n"
+            deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 8.0000005e-3, 8.1200005e-3,
+                                           [(0.989e-3, 1e-3)], nt=4e-9, tmax_per_cycle=20, jit_cycles=noise.JIT_CYCLES)
+            result = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
+        self.assertEqual(result["trajectory"], [{"window": 0, "vpp": 4.6241 - 2.2e-05, "irms": 2.7283e-03}])
+        self.assertEqual(result["fine_record"]["cycles"], 560)
+        self.assertTrue(result["noise_enabled"])
+        self.assertAlmostEqual(result["clock"]["mean_period_s"], 1.0 / f0, delta=2e-11)
+        self.assertAlmostEqual(result["motional"]["irms_a"], 2.7e-3 / math.sqrt(2.0), delta=1e-5)
+        jitter = result["jitter"]
+        self.assertEqual(jitter["periods"], noise.CROSSINGS - 1)
+        self.assertAlmostEqual(jitter["rms_ps"], 1.0, delta=0.2)
+        self.assertEqual(jitter["status"], "pass")
+        self.assertEqual(jitter["export_samples"], len(tj))
+
+
+class DeviceNoiseCalibration(unittest.TestCase):
+    def test_read_device_noise_squares_the_amplitudes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "devn.txt"
+            path.write_text("1.0000000000e+02  2.0e-09  1.0e-09  1.5e-09\n"
+                            "head\n1.0000000000e+03  2.0e-10  1.0e-09  1.0e-10\n"
+                            "1.0000000000e+04  2.0e-11  1.0e-09  1.0e-11\n")
+            psd = noise.read_device_noise(path)
+        self.assertEqual(psd["f"], [1e2, 1e3, 1e4])
+        for measured, expected in zip(psd["thermal"] + psd["flicker"] + psd["total"],
+                                      [1e-18] * 3 + [2.25e-18, 1e-20, 1e-22] + [4e-18]):
+            self.assertAlmostEqual(measured, expected, delta=1e-34)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "devn.txt"
+            path.write_text("1.0 1 1 1\n")
+            with self.assertRaisesRegex(ValueError, "three frequencies"):
+                noise.read_device_noise(path)
+
+    def test_fit_flicker_recovers_the_power_law(self):
+        freqs = [10e0 ** (2 + k / 4) for k in range(21)]
+        psd = [4.587e-16 * f ** -0.95 for f in freqs]
+        fit = noise.fit_flicker(freqs, psd)
+        self.assertAlmostEqual(fit["a"] / 4.587e-16, 1.0, delta=1e-9)
+        self.assertAlmostEqual(fit["alpha"], 0.95, delta=1e-12)
+        self.assertLess(fit["log_residual"], 1e-14)
+        with self.assertRaises(ValueError):
+            noise.fit_flicker(freqs, psd[:-1])
+        with self.assertRaises(ValueError):
+            noise.fit_flicker(freqs, [0.0] * len(freqs))
+
+    def test_flicker_amplitude_from_the_measured_generator_level(self):
+        target = 8.2391e-21
+        namp = noise.flicker_namp(target, noise.DEVICE_F_REF, 0.95, 0.22106)
+        self.assertAlmostEqual(0.22106 * namp * namp * noise.DEVICE_F_REF ** -0.95, target, delta=1e-30)
+        self.assertAlmostEqual(noise.flicker_namp(4.0 * target, noise.DEVICE_F_REF, 0.95, 0.22106),
+                               2.0 * namp, delta=1e-25)
+
+    def test_source_decks(self):
+        probe = noise.flicker_probe_deck(0.95, 1e-6, 40e-9, 10e-3, 20e-9)
+        self.assertIn("Iprobe 0 n TRNOISE(0.0 4e-08 0.95 1e-06)", probe)
+        self.assertIn("Rn n 0 1", probe)
+        self.assertIn("tran 2e-08 0.01 0 5e-09", probe)
+        self.assertTrue(noise.noise_enabled(probe))
+        thermal = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, 0.0, 40e-9)
+        self.assertIn("Ind d 0 TRNOISE(1.43e-07 2e-09 0 0)", thermal)
+        self.assertNotIn("Ifl", thermal)
+        self.assertIn("Vd d 0 {vds_val}", thermal)
+        self.assertIn("Hs out 0 Vd 1", thermal)
+        self.assertIn("Rf out nf 1", thermal)
+        self.assertIn(f"Cf nf 0 {1.0 / (2.0 * math.pi * 1e6)!r}", thermal)
+        self.assertIn("wrdata devt.txt v(nf)", thermal)
+        both = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, 4.5e-8, 40e-9)
+        self.assertIn("Ifl d 0 TRNOISE(0.0 4e-08 0.95 4.5e-08)", both)
+        self.assertIn('.lib "' + dut.PDK_LIB + '/sm141064.ngspice" typical', both)
+
+    def test_generator_level_needs_ten_segments(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(noise, "run_deck"), \
+                patch.object(noise, "parse_wrdata", return_value=([0.0, 1e-9], [[0.0]])):
+            with self.assertRaisesRegex(ValueError, "too short"):
+                noise.flicker_gain(0.95, 40e-9, Path(tmp), f_ref=100e3)
+
+    def test_sense_response_is_undone(self):
+        self.assertAlmostEqual(noise.sense_response(1e3), 1.0, delta=1e-6)
+        self.assertAlmostEqual(noise.sense_response(1e6), 2.0)
+        self.assertAlmostEqual(noise.sense_response(1e7), 101.0)
+
+    def test_check_frequencies_use_their_own_segment(self):
+        self.assertEqual(noise.segments_for(1e5), 25_000)
+        self.assertEqual(noise.segments_for(1e7), 250)
+        self.assertEqual(noise.segments_for(1e11), 16)
+
+    def test_device_psd_of_white_noise(self):
+        fs = 1.0 / noise.DEVICE_EXPORT_STEP
+        rng = random.Random(3)
+        n = 400_000
+        t = [i / fs for i in range(n)]
+        y = [rng.gauss(0.0, 1e-3) for _ in range(n)]
+        psd = noise.device_psd(t, y, [1e4, 1e5, 1e6, 1e7])
+        self.assertNotIn(1e4, psd)
+        for frequency in (1e5, 1e6, 1e7):
+            self.assertAlmostEqual(psd[frequency] / (1e-6 * 2.0 / fs), 1.0, delta=0.4)
+        mean = sum(math.log(psd[f]) for f in psd) / len(psd)
+        self.assertAlmostEqual(math.exp(mean) / (1e-6 * 2.0 / fs), 1.0, delta=0.15)
+
+
+class ExportedGrid(unittest.TestCase):
+    def test_slow_drift_is_put_on_the_grid(self):
+        h, n = 2.6e-9, 2_000_000
+        t = [i * h + 4.2e-12 * (i / n) ** 2 for i in range(n)]
+        y = [math.sin(2.0 * math.pi * 1e5 * x) for x in t]
+        step = noise.uniform_step(t)
+        self.assertAlmostEqual(step, h + 4.2e-12 / (n - 1), delta=1e-22)
+        on_grid = noise.to_grid(t, y)
+        self.assertEqual(len(on_grid), n)
+        for i in (0, 1, n // 2, n - 2, n - 1):
+            self.assertAlmostEqual(on_grid[i], math.sin(2.0 * math.pi * 1e5 * i * step), delta=2e-7)
+        exact = [i * h for i in range(100)]
+        values = list(range(100))
+        self.assertIs(noise.to_grid(exact, values), values)
+        self.assertEqual(noise.to_grid(exact, list(range(100))), list(range(100)))
+        with self.assertRaises(ValueError):
+            noise.to_grid(exact, [0.0] * 99)
+
+    def test_drift_beyond_the_record_fraction_is_rejected(self):
+        h, n = 2.6e-9, 100_000
+        t = [i * h + 20e-12 * (i / n) ** 2 for i in range(n)]
+        with self.assertRaisesRegex(ValueError, "uniform"):
+            noise.uniform_step(t)
 
 
 if __name__ == "__main__":

@@ -247,3 +247,122 @@ print(len(t), row["noise_enabled"], row["s_phi"], row["l_dbc_hz"], row["status"]
 ```
 
 Run the tone bandwidth, planted PSD, harmonic and short-trace controls with `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.PhaseNoiseControls`. Run the ngspice controls with `PYTHONPATH=sim:sim/tests OSC_REQUIRE_NGSPICE=1 python3 -m unittest test_benches.NoiseControlBenches`. The automated enabled 1 MHz check uses 64 ms to reduce sampling variance. The full-length 24 MHz planted run, active-device transient calibration and DUT qualification remain pending under #6.
+
+## 8. Full-length 24 MHz planted-phase control — 2026-12-21
+
+This closes the "full-length 24 MHz planted run" item left by section 7. It supersedes nothing above. ngspice-47 (build dated 2026-12-07 11:16:27 UTC), single unit, local, seed 20261221, `planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, t_end)`; the transient noise is enabled, so `phase_row` can establish the row.
+
+| Record | Samples / step | Carrier (Hz) | Spectra / ENBW (Hz) | Sφ at +10 kHz (rad²/Hz) | L (dBc/Hz) | PHASE-NOISE |
+|---|---|---|---:|---:|---:|---|
+| 34 ms | 13,056,001 / 2.60417 ns | 23,999,999.9876 | 22 / 993.38 | 2.96663 × 10⁻¹² | −118.28766 | fail |
+| 64 ms | 24,576,001 / 2.60417 ns | 23,999,999.9944 | 42 / 993.38 | 2.79583 × 10⁻¹² | −118.54519 | fail |
+
+Both records pass the uniform-grid and sampling guards and the row check rejects them, as required. They read 1.5 to 1.7 dB above the planted −120 dBc/Hz, at the edge of the ±1.5 dB criterion; the standard error of a 22-spectrum estimate is 0.8 dB, of 42 spectra 0.5 dB, and the earlier 1 MHz simulator runs read −119.7 to −120.8 dBc/Hz (sections 6–7). The estimator is not the cause: the same hermetic control at 24 MHz (64 ms, 16 samples per cycle, 42 spectra, `test_noise._phased_clock`) reads **−119.74526 dBc/Hz** (Sφ = 2.12082 × 10⁻¹² rad²/Hz). The offset is therefore in the simulator record (TRNOISE at `NT` = 4 ns, or the behavioural source) and is unresolved; a simulator control on the 24 MHz carrier carries this +1.5 dB uncertainty.
+
+The exported time grid of the 34 ms record drifts from the ideal line by 4.2 ps in steps of 4.2 ps (1.2 × 10⁻¹⁰ relative) with 0.3 ps RMS per-sample jitter, which the section 6 uniform-grid check rejected at 1.7 × 10⁻³ of a step. `uniform_step` now accepts every sample within 1e-3 of a step, or 1e-9 of the record length when that is larger, of the line, and `to_grid` resamples the record onto it before demodulation (a phase-noise floor of about −200 dBc/Hz at 24 MHz).
+
+| Run | Simulation (s) | Measurement (s) | Generated deck SHA-256 | Recorded export SHA-256 |
+|---|---:|---:|---|---|
+| 34 ms | 305 | 74 | `b4bfcd0de7ab018ed99e4f664739eb9dc7bb2ffba52f1af7d5d6489cf57ad4ed` | `a8ae0ff87c85c481bea419927d8ac66dce3744691274ef23b1f38a1ea4b07fbb` |
+| 64 ms | 603 | 85 | `6d32b706257bc281ca58ac28284328a0afe9e15ea7f5527f717e669a5a190c77` | `6be45d7636703ac0eae341a9239bb4ffc1f081f43ce9db870a89ef87a4645a67` |
+
+The 34 ms run was executed before `uniform_step` was relaxed and measured afterwards from the retained export; its deck is byte-identical to `planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 34e-3)`. Reproduce either record from the repository root with ngspice-47 on `PATH` (about 5 min of simulation per 34 ms on a loaded host, then about 15 s of parsing and 60–70 s of demodulation per 10⁶ samples):
+
+```sh
+PYTHONPATH=sim python3 - <<'PYCODE'
+from pathlib import Path
+from harness import noise
+
+for name, stop in (("34ms", 34e-3), ("64ms", 64e-3)):
+    deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, stop)
+    work = Path("sim/noise-qualification/_build/planted24") / name
+    noise.run_deck(deck, work, "planted")
+    t, (clk,) = noise.parse_wrdata(work / "pn.txt")
+    row = noise.phase_row(t, clk, deck, 1.65)
+    print(len(t), noise.uniform_step(t), row["spectra"], row["enbw_hz"], row["s_phi"], row["l_dbc_hz"], row["status"])
+PYCODE
+```
+
+## 9. Engine behaviours found by the DUT noise decks — 2026-12-21
+
+All observed on this ngspice-47 build with the pinned GF180 models. Each is enforced or measured by `sim/harness/noise.py` and has a hermetic regression in `test_noise.py`.
+
+**Breakpoint coincidence aborts the transient.** With transient noise enabled, a `TRNOISE` interval boundary that meets a piecewise-linear breakpoint stops the run: the candidate deck with `NT` = 1 ns (or 0.5, 2, 5 ns) fails at the EN ramp end (10 ns) with `Timestep too small ... trouble with node "ven#branch"`, and with `NT` = 0.2 ns at the seed release (1 ns). `NT` = 0.7, 1.5, 0.3 or 4 ns, an EN source without the ramp, or `set notrnoise` run to completion. This is the "timestep too small at t = 100 ns" note of section 6. `check_noise_interval` refuses any deck whose interval divides a breakpoint (the generated decks use 8.0000005 ms, not 8 ms).
+
+**Export grid.** With `.options interp` the export is uniform at `TSTEP` only when the maximum timestep is at most `TSTEP/4`; otherwise the exported grid is irregular or limited to the solver steps (the deterministic settling deck at `T/20` exported 777,627 rows at 2.08 ns instead of 1.44 million at 1.04 ns and its `meas` windows failed). The exported times also drift from the ideal line (section 8).
+
+**Aliasing.** A source is flat only to `1/(2 NT)`. Exported below twice that bandwidth, its out-of-band noise folds into the record: a white source of 4 × 10⁻²¹ A²/Hz (`NA` = 1 µA, `NT` = 2 ns, 250 MHz) exported at 50 MS/s reads 3.9 × 10⁻²⁰ A²/Hz, ten times its PSD, for a current and a voltage source alike; into 1 kΩ the reading is 3.9 × 10⁻¹⁴ V²/Hz. The device-source deck therefore senses through a 1 MHz single pole (`sense_response` divides its power response back out). The DUT jitter deck exports at 2.4 GS/s after the 200 MHz measurement filter and is not affected.
+
+**The 1/f generator.** `TRNOISE(0 NT NALPHA NAMP)` with `NAMP` = 1 µA·Hz^½ at 100 kHz reads 5.4–9.3 × 10⁻¹⁸ A²/Hz for `NALPHA` of 0.95 and 1, at every `NT` from 2 ns to 200 ns, with a decade slope of 10–14 between 100 kHz and 1 MHz. Above 1 MHz it flattens into a white floor that grows as `NT` shrinks: at 10 MHz, 2.9 × 10⁻²⁰ (`NT` 40 ns, cutoff-limited), 8.4 × 10⁻²⁰ (10 ns) and 1.2 × 10⁻¹⁹ (2 ns) A²/Hz; the spectrum ends at `1/(2 NT)`. `NALPHA` = 0.95 and 0.9 give slopes of −0.93 and −0.90 per decade at about half and a third of the `NALPHA` = 1 level; `NALPHA` = 2 gives no output (10⁻⁴⁴ of the level). The level also varies between realizations: the same 10 ms probe (`NALPHA` 0.95, `NT` 40 ns) measured `k` = 0.458 and 0.245. The generator level is therefore measured by `flicker_gain` for each calibration; the total is compared with a ±3 dB tolerance, because a 6 ms record of the simulator test read +3.0 dB at 100 kHz (12 segments) while the 10 ms records of section 10 read −1.4 to +1.1 dB.
+
+**Every TRNOISE sample boundary damps a high-Q ring (restart damping).** This is the finding that blocks the DUT noise rows. The growth rate of the candidate's motional current in the first 50 µs after enable (nominal N, `tt`, 25 °C, 3.30 V, RMS of `i(Lm)` over 10 µs windows, trap rule, `tmax = T/40`):
+
+| Deck | Growth rate (s⁻¹) | Damping relative to the deterministic run (s⁻¹) |
+|---|---:|---:|
+| Deterministic | +5532 | — |
+| Motional-resistor noise, `NT` = 4 ns | −25454 | −30986 |
+| Motional-resistor noise, `NT` = 40 ns | +2437 | −3095 |
+| Motional-resistor noise, `NT` = 400 ns | +5221 | −311 |
+| Deterministic deck plus an unrelated `TRNOISE` RC (`NT` = 4 ns) | −25567 | −31099 |
+| Motional-resistor noise, `NT` = 4 ns, `tmax = T/80` | −1709 | −7241 |
+| Motional-resistor noise, `NT` = 4 ns, `tmax = T/160` | +3591 | −1941 |
+
+The damping is proportional to `1/NT` and to the square of `tmax`: each interval boundary costs the ring a fixed fraction δ = 1.24 × 10⁻⁴ of its amplitude at `tmax = T/40`, which is (ω₀ h)²/2 for one restart step h = tmax/10 ≈ 104 ps of the 24 MHz ring. It is global: an unrelated source damps the crystal identically. For this candidate the numerical decay δ/NT exceeds the physical growth rate for `NT` below 22 ns, so the noise-enabled transient cannot start, and for any `NT` it biases the amplitude dynamics like a series resistance 2 L_m δ/NT (80 Ω at 40 ns, 8 Ω at 400 ns against a negative resistance of 170 Ω).
+
+Consequence for the flow: an enabled transient of this candidate needs `NT` of at least about 2 µs for the growth-rate bias to stay below 1 % at `T/40`, which limits every injected noise source to a bandwidth of 250 kHz. That covers the motional resistor, whose noise the 246 Hz-wide resonance selects, but it cannot carry the wideband thermal and flicker noise of the active devices (a 200 MHz measurement bandwidth), and no deck with a small-`NT` source anywhere in it can oscillate. Active-device noise in the transient remains **unsupported on this engine**; the qualification of the DUT rows is incomplete for that reason and not only for the pending bias-dependent source of section 10.
+
+## 10. GF180 device noise: transient sources calibrated against the AC analysis — 2026-12-21
+
+This supersedes the "Active-device noise in the transient: not yet designed" row of section 3 as far as a fixed bias goes. `calibrate_device_noise` runs the AC `.noise` of one device at one bias (`device_noise_deck`), takes the thermal component `onoise.m1.id` (flat from 100 Hz to 10 MHz) and fits `onoise.m1.1overf` to `a f^-alpha`, measures the 1/f generator level, and injects two `TRNOISE` current sources across drain and source of the noiseless device in a transient: white `TRNOISE(NA 2e-9 0 0)` with `NA = sqrt(S_th / (2 NT))` and `TRNOISE(0 4e-08 alpha NAMP)`. The sensed supply current passes a 1 MHz low-pass and the reading is corrected for it. ngspice-47, `typical` section, 25 °C, W/L = 80/0.5 µm, 10 ms records at 50 MS/s, seed 20261221, single unit, local.
+
+| | `nfet_03v3` | `pfet_03v3` |
+|---|---:|---:|
+| Bias VGS / VDS (V) | 1.0 / 1.5 | −1.0 / −1.5 |
+| `gm` (S), `id` (A) | 6.4260 × 10⁻³, 1.1368 × 10⁻³ | 1.3173 × 10⁻³, 1.6376 × 10⁻⁴ |
+| AC thermal PSD (A²/Hz) | 8.2206 × 10⁻²³ | 1.6204 × 10⁻²³ |
+| AC flicker fit `a` (A²·Hz^(α−1)), α | 4.58698 × 10⁻¹⁶, 0.9500 | 1.27119 × 10⁻¹⁷, 1.1200 |
+| Generator level `k` (probe at 100 kHz) | 0.24525 | 3.40193 |
+| `NA` (A), `NAMP` (A) | 1.43358 × 10⁻⁷, 4.32474 × 10⁻⁸ | 6.36470 × 10⁻⁸, 1.93305 × 10⁻⁹ |
+| White source alone against AC thermal, 100 kHz / 1 MHz / 10 MHz (dB) | +0.10 / −0.19 / +0.63 | −0.38 / +0.34 / +0.51 |
+| Both sources against AC total, 10 kHz / 100 kHz / 1 MHz (dB) | — / −1.37 / +1.04 | — / +1.08 / +0.53 |
+| Both sources against AC total, 10 MHz (dB, flicker tail cut off) | −1.64 | +0.62 |
+| Result (`thermal_db` ≤ 1 dB, `flicker_db` ≤ 3 dB up to 5 MHz) | 0.63 / 1.37, **ok** | 0.51 / 1.08, **ok** |
+
+The 10 kHz reading needs ten 0.5 ms segments and is present only in records of at least 5 ms after the generator probe; it was absent in these 10 ms records because `device_psd` maps it to a 5 ms segment. The fit exponent of the PMOS (1.12) is the slope of the model's flicker component over 100 Hz to 10 MHz at this bias; the generator was driven with it and agrees. The PMOS flicker at this bias is only three times its thermal noise, so its flicker check is weaker.
+
+Deck and export fingerprints (SHA-256, first 16 digits): NMOS AC `386ca2f9b2b3fcdd`, generator probe `1f97d6ae1ea0772f`, white-only transient `cbadbb316e311542` (export `5825eab7cabc9e53`), both sources `74201e8fc79c1870` (export `58fb52b78055b193`); PMOS AC `63cce7983c3e63b6`, probe `eaf0b3bcddf91d96`, white-only `1a65a43dfc85caa8` (export `92171e9aa581f2ab`), both sources `cda4b853012b619e` (export `8c51c51e2a799219`). Each calibration took about 6 min on the loaded host. Reproduce from the repository root with `PDK_ROOT` set to the pinned install:
+
+```sh
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+import json
+from pathlib import Path
+from harness import noise
+
+for model, vgs, vds in (("nfet_03v3", 1.0, 1.5), ("pfet_03v3", -1.0, -1.5)):
+    result = noise.calibrate_device_noise(model, 80e-6, 0.5e-6, vgs, vds, 25.0, Path("sim/noise-qualification/_build/devcal"))
+    print(model, result["thermal_db"], result["flicker_db"], result["flicker_cutoff_db"], result["ok"])
+    print(json.dumps({f: round(c["db"], 2) for f, c in result["total_check"].items()}))
+PYCODE
+```
+
+`PYTHONPATH=sim:sim/tests OSC_REQUIRE_NGSPICE=1 PDK_ROOT=... python3 -m unittest test_benches.DeviceNoiseBenches` runs the generator level and a 6 ms NMOS calibration (100 kHz and 1 MHz). What this calibration does **not** cover: a bias-dependent source (the devices of the candidate switch through cutoff, subthreshold and triode; the period-averaged or instantaneous bias mapping is not built), the geometries other than 80/0.5 µm, the `fnoicor` switch, non-typical sections and temperatures, and — because of the restart damping of section 9 — the injection of these sources into the candidate's transient.
+
+## 11. Candidate settling at nominal N — 2026-12-21
+
+**Deterministic, 12 ms enabled: settled.** `dut_settling_deck(dut.NOMINAL, FIXTURES["N"], load_dut(), 12e-3, 12.12e-3, settling_windows(12e-3, 1e-3, N))` without `nt`: the feasibility transient of #3 (`tmax = T/40`, 40 samples per cycle, trap, 0.5 nA seed, 10 ns EN ramp, buffered CLK_OUT into 50 fF) with the enabled interval extended from 2.4 ms to 12 ms. Candidate `design/netlist/pierce_osc_v1.spice` at `e2578a7` (unchanged since PR #11; sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), ngspice-47, 27 min, single unit, local. Deck SHA-256 `87f6b9c81d2e4d92d30f855559b1e11fef282646005d15dc34b584396a5c33c7` and `ss.txt` SHA-256 `60900e766e43cd19574c6bd164eebfce4c62de6984957758a20a2e792d6f7c15`. The deck is the generator's first form: its `meas` windows named `v(xin,xout)` directly and failed, since corrected to a `let` vector, so the window trajectory is not part of this evidence; the transient card and the `ss.txt` export are those of the current generator. `dut.stability` on the last 512 motional cycles:
+
+| Quantity | Window 1 | Window 2 | Change | Limit |
+|---|---:|---:|---:|---:|
+| Mean swing Vpp (V) | 4.624164 | 4.624163 | −2.08 × 10⁻⁷ | 1 × 10⁻³ |
+| Mean motional RMS current (A) | 2.728344 × 10⁻³ | 2.728344 × 10⁻³ | +3.10 × 10⁻⁸ | 1 × 10⁻³ |
+| Mean clock period (s) | 4.17521161 × 10⁻⁸ | 4.17521174 × 10⁻⁸ | +0.031 ppm | 1 ppm |
+
+The archived 2.4 ms record (`20261220-233207-0fb008f`) reported `NO (256/256, 1.57, 1.57, -28.2)` at the same point. The candidate therefore reaches the adjacent-window stability of the draft at nominal N between 2.4 ms and 11.99 ms. The settling time itself was not measured (the trajectory windows of this run failed); from the 1.57 % per 10.7 µs of the archived record and the saturated swing a tanh model puts the 0.1 % band at about 4 ms. Observations over the last window, for #12: CLK_OUT 23.9508 MHz (−2050 ppm, the `T/40` trap-rule bias of the archived record), duty and levels not extracted, feed current 401 µA, drive level `R_m I_m,rms²` = 149 µW against the 100 µW row.
+
+**Noise-enabled, 8 ms enabled at `NT` = 4 ns: no oscillation.** The same deck with the motional-resistor source (`nt = 4e-9`, `tmax = T/20`, `jit_cycles = 10050`, 877 s, deck SHA-256 `765898e06fc6512302cc2775ea8a855ab5480f167ad096c8548f63aa1c1232bb`, `ss.txt` `88526b354d1d1e9bb5fad304cb2f234cb2059eefaacc9effdc7790ea728b4ce8`, `jit.txt` `a360c43c7a004c2285b8ed804f32a6daf60105709f558cb9ade9dfd3c61c1298`) kept the crystal at the thermal floor: every 256-cycle window from 1 ms to 8 ms read a swing of 3.3 × 10⁻⁸ to 8.7 × 10⁻⁸ V, CLK_OUT stayed at 3.3 V, and the 10,050-cycle jitter record is noise. Section 9 explains it: the restart damping of the 4 ns source (−31,000 s⁻¹) exceeds the growth rate. The T/40 repeats (1.5 ms, with and without the measurement filter) and the 60 µs ring records agree. The jitter row of that run is not evidence of the candidate.
+
+**What remains for the DUT rows.** A noise-enabled transient of the candidate on this engine can carry only the motional-resistor noise at `NT` of about 2 µs or more (250 kHz of noise bandwidth, 1 % growth-rate bias at `T/40`, or less at a finer `tmax`), and cannot carry the wideband active-device noise. A PHASE-NOISE run with that single source (45 ms at about 70 s/ms, then the 30.2 ms record) and its `NT`/`tmax` pair are feasible but would be a motional-noise-only result; the PERIOD-JITTER row, which the draft measures through a 200 MHz filter, needs the wideband buffer noise. Both DUT rows stay `incomplete`; the convergence pair is unrun.
+
+## 12. What remains unmeasured (supersedes section 5)
+
+The DUT PHASE-NOISE and PERIOD-JITTER rows and their timestep/bandwidth convergence pair; the bias-dependent active-device source and its injection (blocked by the restart damping of section 9); the settling time and the clock duty/level rows of the settled candidate; the +1.5 dB offset of the 24 MHz simulator phase control; all non-nominal P, M and G conditions (#8); `fnoicor`, non-typical sections, other geometries and temperatures of the device calibration; resistor (bias and feedback) thermal noise in the transient. The batch fleet refused the `klt sim` submission from this host (`batch-fleet-provision.sh launch failed: cannot tell whether ... is cancelled: its status.json could not be read (S3 error or access denial)`), so every run of sections 8–11 is a single local unit.

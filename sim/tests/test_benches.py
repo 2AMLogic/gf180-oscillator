@@ -31,6 +31,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from statistics import variance
+from unittest.mock import patch
 
 import _fixture as fx
 from harness import bvd, measure, noise, spice
@@ -356,6 +357,41 @@ class NoiseControlBenches(BenchCase):
         short = noise.jitter_row(t[:1000], clk[:1000], deck, 1.65)
         self.assertEqual(short["periods"], len(measure.crossings(t[:1000], clk[:1000], 1.65)) - 1)
         self.assertEqual(short["status"], "incomplete")
+
+
+def pdk_root() -> str | None:
+    """The installed gf180mcuD the device-noise benches need, or None."""
+    root = os.environ.get("PDK_ROOT", str(Path.home() / ".ciel"))
+    return root if (Path(root) / "gf180mcuD" / "SOURCES").is_file() else None
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE) and pdk_root(), "ngspice or gf180mcuD is not installed")
+class DeviceNoiseBenches(BenchCase):
+    """The calibrated GF180 transient noise sources against the AC analysis."""
+
+    def setUp(self):
+        self.env = patch.dict(os.environ, PDK_ROOT=pdk_root())
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_flicker_generator_level_is_measurable(self):
+        gain = noise.flicker_gain(0.95, noise.DEVICE_FLICKER_NT, Path(self.work.name) / "gain", t_end=6e-3)
+        self.assertGreater(gain["psd"], 0.0)
+        self.assertGreater(gain["k"], 0.0)
+
+    def test_device_sources_match_the_ac_noise(self):
+        # A 6 ms record checks 100 kHz and 1 MHz; 10 kHz needs ten 0.5 ms segments more.
+        result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0,
+                                              Path(self.work.name) / "cal", record_s=6e-3)
+        # Twelve segments at 100 kHz leave more than a decibel of scatter on
+        # that reading and the realization changes between runs; 1 MHz and
+        # 10 MHz have thousands.
+        self.assertAlmostEqual(result["nalpha"], 0.95, delta=0.01)
+        self.assertIn(1e5, result["total_check"])
+        for frequency in (1e6, 1e7):
+            self.assertLessEqual(abs(result["thermal_check"][frequency]["db"]), noise.DEVICE_THERMAL_TOL_DB, result)
+            self.assertLessEqual(abs(result["thermal_check"][1e5]["db"]), 3.0, result)
+        self.assertLessEqual(abs(result["total_check"][1e6]["db"]), 1.5, result)
 
 
 if not shutil.which(spice.NGSPICE):
