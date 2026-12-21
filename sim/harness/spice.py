@@ -151,6 +151,34 @@ def run_transient(
     return run_deck(deck, workdir, timeout_s)
 
 
+def run_batch(deck_path: Path, outputs: list[Path], timeout_s: float) -> str:
+    """Run one written deck and retain its log. Each expected export must be fresh."""
+    log_path = deck_path.with_suffix(".log")
+    previous = {p: p.stat().st_mtime_ns for p in outputs if p.is_file()}
+    try:
+        proc = subprocess.run(
+            [NGSPICE, "-b", deck_path.name],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            cwd=deck_path.parent,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise BenchError(f"ngspice not found on PATH: {exc}", "") from exc
+    log = proc.stdout + "\n" + proc.stderr
+    log_path.write_text(log)
+    first_error = next((line.strip() for line in log.splitlines() if _ERROR_RE.match(line)), "")
+    if proc.returncode not in ACCEPTED_EXIT_CODES or first_error:
+        reason = first_error or "batch run failed"
+        raise BenchError(f"ngspice exit {proc.returncode}: {reason} (log: {log_path})", log)
+    for path in outputs:
+        stat = path.stat() if path.is_file() else None
+        if stat is None or stat.st_size == 0 or stat.st_mtime_ns == previous.get(path):
+            raise BenchError(f"ngspice produced no new wrdata output at {path} (log: {log_path})", log)
+    return log
+
+
 def run_deck(
     deck: str, workdir: Path | str, timeout_s: int = DEFAULT_TIMEOUT_S, names: tuple[str, ...] = ()
 ) -> Columns:
@@ -162,27 +190,12 @@ def run_deck(
     deck_path = workdir / "bench.cir"
     log_path = workdir / "bench.log"
     deck_path.write_text(deck)
-    try:
-        proc = subprocess.run(
-            [NGSPICE, "-b", deck_path.name],
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            cwd=workdir,
-            check=False,
-        )
-    except FileNotFoundError as exc:
-        raise BenchError(f"ngspice not found on PATH: {exc}", "") from exc
-    log = proc.stdout + "\n" + proc.stderr
-    log_path.write_text(log)
-    first_error = next((line.strip() for line in log.splitlines() if _ERROR_RE.match(line)), "")
     out_path = workdir / OUT_NAME
-    if proc.returncode not in ACCEPTED_EXIT_CODES or first_error or not out_path.is_file():
+    try:
+        log = run_batch(deck_path, [out_path], timeout_s)
+    except BenchError:
         out_path.unlink(missing_ok=True)
-        raise BenchError(
-            f"ngspice exit {proc.returncode}: {first_error or 'no wrdata output'} (log: {log_path})",
-            log,
-        )
+        raise
     columns = parse_wrdata(out_path)
     if names:
         if len(names) != len(columns.vectors):

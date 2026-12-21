@@ -1,6 +1,6 @@
-# Noise-flow qualification record — 2026-12-21 (flow and controls; simulator evidence pending)
+# Noise-flow qualification record — 2026-12-21
 
-Status: **incomplete** (flow validated on the planted controls; simulator calibration and the DUT run are not yet recorded)
+**Qualification is incomplete.** The planted estimator controls and the simulator Johnson-noise calibration have been demonstrated. The simulator phase control, active-device noise coverage and DUT measurements are pending. Section 3 preserves the initial calibration result and the run that supersedes it.
 
 Contract: specification draft `e51a57f9da62018831ea4e4aaf22edb74a09bea8` (`spec/target-spec.md`, "Noise measurements" and the PHASE-NOISE / PERIOD-JITTER rows), permitted for #6 by operator ruling r45-d06 revision 2. Candidate: `design/netlist/pierce_osc_v1.spice` at `9485823` (the #3 candidate, PR #11). PDK: open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, gf180mcuD, `sm141064.ngspice` section `typical` for `tt`, `res_typical`, `mimcap_typical`.
 
@@ -30,7 +30,7 @@ Device-noise coverage in the transient is the open item. ngspice cannot inject B
 
 | Step | Implementation | Known answer |
 |---|---|---|
-| PHASE-NOISE | crossings → carrier; RF band-pass (`f0/2` to `f0`, four poles each) → mix to DC → block average at `f0/2` (nulls the `2 f0` image and even harmonics) → four-pole low-pass → decimate to 100 kHz → Hann periodograms of 1.5 ms (ENBW 1.000 kHz) → mean over the ±1 kHz bins and all segments; `L = 10 log10(S_phi/2)` | planted `S_phi = 2e-12 rad^2/Hz` on an ideal clock reads −120 dBc/Hz within the test tolerance and the row check fails it |
+| PHASE-NOISE | crossings → carrier; RF band-pass (`f0/2` to `f0`, four poles each) → mix to DC → average over half a carrier period (block rate and first null ≈ `2 f0`) → four-pole low-pass → decimate to 100 kHz → Hann periodograms of 1.5 ms (ENBW 1.000 kHz) → mean over the ±1 kHz bins and all segments; `L = 10 log10(S_phi/2)` | planted `S_phi = 2e-12 rad^2/Hz` on an ideal clock reads −120 dBc/Hz within the test tolerance and the row check fails it |
 | PERIOD-JITTER | exact single-pole 200 MHz response to the sampled CLK_OUT (also built from ideal elements in the deck) → 10,001 successive rising half-supply crossings → sample standard deviation (n−1) of the 10,000 adjacent periods, in ps | periods alternating ±20 ps about the mean read 20.0 ps and fail; ±2 ps passes; a noiseless record is incomplete |
 | qualification gate | the row stays `incomplete` unless ENBW ≤ 1 kHz with ≥ 20 independent spectra, or the record is noiseless (PSD below the demodulator floor) | a 3 ms record is incomplete |
 | convergence | `relative_change` between the (timestep, bandwidth) settings; ≤ 5 % required | unit-tested on the arithmetic only |
@@ -43,9 +43,9 @@ Limits of the flow recorded here:
 * The planted phase-noise control in the tests is carrier-independent and runs at 1 MHz with phase noise band-limited to `f0/4`. A phase-modulated clock whose phase-noise bandwidth approaches the carrier cannot be demodulated by any mixer (the lower sideband folds onto baseband, +3 dB); the real candidate is nowhere near that regime.
 * One boxcar decimation stage folds about 10 % of white phase noise from above its Nyquist into the band. This is inside the test tolerance and is noted for the campaign, where the record is long enough to use a sharper decimator if the bias matters.
 
-## 3. Simulator-run controls — pending
+## 3. Simulator-run controls
 
-Not recorded in this step. The decks exist (`johnson_deck`, `planted_phase_deck`, `device_noise_deck`, `dut_noise_deck`) and are unit-tested at the card level; the runs below must be executed and their outputs appended before any row is claimed.
+**Initial entry.** No simulator results were recorded in this step. The decks exist (`johnson_deck`, `planted_phase_deck`, `device_noise_deck`, `dut_noise_deck`) and are unit-tested at the card level; the runs below must be executed and their outputs appended before any row is claimed.
 
 | Control | Deck | Pass criterion | Status |
 |---|---|---|---|
@@ -53,6 +53,41 @@ Not recorded in this step. The decks exist (`johnson_deck`, `planted_phase_deck`
 | Planted PHASE-NOISE through the simulator | `planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)` | −120 dBc/Hz ± 1.5 dB, row check fails | pending |
 | GF180 device noise in AC | `device_noise_deck(model, w, l, vgs, vds, 25)` | component table shows `id` (thermal) and `1/f` (flicker) for `nfet_03v3` and `pfet_03v3` | pending |
 | Active-device noise in the transient | not yet designed | calibrated sources agree with the AC `.noise` of the same device at the same bias (thermal and flicker) | **open** — required for coverage; a missing required noise source leaves qualification incomplete |
+
+### Johnson calibration — measured 2026-12-21
+
+The first deck left one terminal of the source floating. Grounding its return and connecting its positive terminal to the resistor closed the RC loop. This run supersedes the pending Johnson row above. It uses only ideal R, C and a transient noise source.
+
+| Quantity | Measured | Thermal prediction at 298.15 K | Measured / predicted |
+|---|---:|---:|---:|
+| Capacitor sample variance | 4.02768 × 10⁻⁹ V² | 4.11640 × 10⁻⁹ V² (`kT/C`) | 0.978 |
+| Source PSD at 1 MHz | 1.76808 × 10⁻¹⁴ V²/Hz | 1.64656 × 10⁻¹⁴ V²/Hz (`4kTR`) | 1.074 |
+| Source PSD at 100 MHz | 1.40989 × 10⁻¹⁴ V²/Hz | 1.64656 × 10⁻¹⁴ V²/Hz (`4kTR`) | 0.856 |
+
+The run used ngspice-47 (build dated 2026-12-07 11:16:27 UTC), 1 MΩ, 1 pF, 25 °C, a 0.5 ns noise interval and 0.5 ns maximum timestep. The deck exported capacitor and source voltages on a uniform 0.25 ns grid with `linearize`. After discarding the first 5 RC time constants, the 5–400 µs window contained 1,580,001 samples. The variance was 2.2% below theory over 395 RC time constants. Both PSD frequencies fell on bin centers (250 kHz spacing). Across 98 non-overlapping Hann segments, the standard errors of the mean source PSD were 0.180 and 0.128 × 10⁻¹⁴ V²/Hz, respectively. Both readings were within two standard errors of `4kTR`.
+
+The segment record contains sample counts, capacitor means and sample variances, and the two source periodogram values. The last 12,001 samples enter the capacitor variance only. [Recorded segment measurements](johnson-20261221.csv)
+
+From the repository root, run the following with ngspice-47 on `PATH`. The deck sets seed 20261221. A second run with the identical deck and seed on this build measured 4.51079 × 10⁻⁹ V² on the capacitor and 1.46753 and 1.54656 × 10⁻¹⁴ V²/Hz at the two source frequencies. The waveform changed between runs. For this build the statistical agreement supersedes the sample-replay claim in section 1.
+
+```sh
+PYTHONPATH=sim python3 - <<'PYTHON'
+from bisect import bisect_left
+from pathlib import Path
+from statistics import variance
+from harness import noise
+
+work = Path("sim/noise-qualification/_build/johnson")
+deck = noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, seed=20261221)
+noise.run_deck(deck, work, "johnson")  # ngspice -b johnson.sp
+t, (capacitor, source) = noise.parse_wrdata(work / "ktc.txt")
+start = bisect_left(t, 5e-6)
+print(variance(capacitor[start:]))
+print(noise.voltage_psd(t[start:], source[start:], [1e6, 100e6], n_seg=16000))
+PYTHON
+```
+
+Generated `johnson.sp` SHA-256 `00b40e2a51057c7096e8cd9c232b675153d20631ec05f7aa818db6c4dd674a91`. Recorded `ktc.txt` SHA-256 `ce0b90f2ee06043c453d64a1f60c4edc5de1daf65a095f76b40c2415fd5a28e1`.
 
 ## 4. DUT run — pending
 
@@ -67,4 +102,4 @@ Phase-noise qualification additionally needs a 30 ms noise record (20 × 1.5 ms)
 
 ## 5. What remains unmeasured
 
-Everything in sections 3 and 4; all non-nominal P, M and G conditions (out of scope here, #8); the flicker-noise corner switch `fnoicor` (left at its default 0, as-extracted); buffer and bias-device noise in the transient.
+The pending controls in section 3 and the DUT run in section 4; all non-nominal P, M and G conditions (out of scope here, #8); the flicker-noise corner switch `fnoicor` (left at its default 0, as-extracted); buffer and bias-device noise in the transient.

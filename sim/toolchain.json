@@ -11,8 +11,8 @@
     "  python_min         a floor; the harness is stdlib-only.",
     "  noise              not a separate pin: the same ngspice is the noise engine",
     "                     (issue #6). It has no pss; transient noise is the",
-    "                     TRNOISE() source type (one-sided PSD 2*NA^2*NT, seeded",
-    "                     with setseed), and BSIM4 thermal/flicker noise exists only",
+    "                     TRNOISE() source type (low-frequency one-sided PSD",
+    "                     2*NA^2*NT), and BSIM4 thermal/flicker noise exists only",
     "                     in the AC .noise analysis. Xyce 7.10.0 (open source) has",
     "                     neither oscillator noise nor transient noise. See",
     "                     sim/noise-qualification/README.md."

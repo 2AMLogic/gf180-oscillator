@@ -76,8 +76,8 @@ pinned specification draft `e51a57f` (issue #6; record under
 `noise-qualification/`). ngspice-47 has no `pss` and open-source Xyce 7.10 has
 no oscillator or transient noise analysis, so both rows come from the
 noise-enabled transient ngspice does offer: `TRNOISE()` independent sources
-(Gaussian samples of RMS `NA` held `NT`, one-sided PSD `2 NA^2 NT`, seeded with
-`setseed`). PHASE-NOISE is the one-sided phase PSD of the CLK_OUT fundamental at
+(Gaussian samples of RMS `NA` spaced by `NT`, low-frequency one-sided PSD
+`2 NA^2 NT`). PHASE-NOISE is the one-sided phase PSD of the CLK_OUT fundamental at
 +10 kHz by demodulation (ENBW ≤ 1 kHz, ≥ 20 averaged spectra), reported as
 `L = 10 log10(S_phi/2)`; PERIOD-JITTER is the sample standard deviation of the
 10,000 periods between 10,001 interpolated rising half-supply crossings of the
@@ -91,4 +91,4 @@ mixer, filter response, numerical floor) are in the `noise.py` docstring.
 python3 -m unittest discover -s sim/tests -t sim/tests
 ```
 
-Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow). The simulator benches in `test_benches.py` run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).
+Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).

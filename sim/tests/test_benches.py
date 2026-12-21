@@ -29,9 +29,11 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
+from statistics import variance
 
 import _fixture as fx
-from harness import bvd, measure, spice
+from harness import bvd, measure, noise, spice
 
 TOL = 0.01
 HIGH_ESR = 5.0
@@ -272,6 +274,21 @@ class ForcedKnownAnswers(BenchCase):
             fx.within(measure.clock_duty(t, clk, fx.V_DD), math.acos(reference) / math.pi, TOL),
             measure.clock_duty(t, clk, fx.V_DD),
         )
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")
+class JohnsonNoiseBench(BenchCase):
+    def test_capacitor_variance_agrees_with_kt_over_c(self):
+        # 1,000 RC time constants and 20 noise samples per RC keep the deck
+        # small and the statistical scatter well inside the 25% tolerance.
+        directory = Path(self.work.name)
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0)
+        noise.run_deck(deck, directory, "johnson")
+        t, (cap, source) = noise.parse_wrdata(directory / "ktc.txt")
+        measured = variance(v for ti, v in zip(t, cap) if ti >= 0.5e-6)
+        expected = 1.380649e-23 * 298.15 / 1e-12
+        self.assertAlmostEqual(measured, expected, delta=0.25 * expected)
+        self.assertGreater(variance(source), measured)
 
 
 if not shutil.which(spice.NGSPICE):

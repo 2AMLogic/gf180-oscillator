@@ -3,10 +3,14 @@ pinned specification draft must come out at their known answers, and each row
 check must reject the control it was designed to reject."""
 import math
 import random
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import _fixture as fx  # noqa: F401  (puts sim/ on sys.path)
-from harness import dut, noise
+from harness import dut, noise, spice
 
 
 def _square_wave(f0: float, shifts: list[float], vdd: float, h: float) -> tuple[list[float], list[float]]:
@@ -70,8 +74,6 @@ class TrnoiseCalibration(unittest.TestCase):
         deck = noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)
         na = noise.trnoise_na(noise.thermal_psd(1e6, 25.0), 0.5e-9)
         self.assertIn(f"TRNOISE({na!r} 5e-10 0 0)", deck)
-        self.assertIn("Rn n2 n3 1000000.0", deck)
-        self.assertIn("Cn n3 0 1e-12", deck)
         self.assertIn("setseed", deck)
 
     def test_crystal_lines_add_motional_noise_in_series(self):
@@ -81,6 +83,37 @@ class TrnoiseCalibration(unittest.TestCase):
         self.assertIn("Vnrm n2 nrm DC 0 TRNOISE(", text)
         self.assertIn("Rm nrm xout 20.0", text)
         self.assertNotIn("Rm n2 xout", text)
+
+
+class VoltagePsd(unittest.TestCase):
+    def test_sub_bin_frequency_and_first_bin_share_the_same_power(self):
+        t = [i * 1e-10 for i in range(8192)]
+        bin_hz = 1e10 / 4096
+        y = [math.cos(2 * math.pi * bin_hz * ti) for ti in t]
+        psd = noise.voltage_psd(t, y, [1e6, bin_hz], 4096)
+        self.assertGreater(psd[bin_hz], 0)
+        self.assertEqual(psd[1e6], psd[bin_hz])
+
+    def test_incomplete_segment(self):
+        with self.assertRaisesRegex(ValueError, "full segment"):
+            noise.voltage_psd([0.0, 1.0], [0.0, 1.0], [0.25], 4)
+
+
+class NoiseDeckFailures(unittest.TestCase):
+    def test_failed_run_cannot_return_an_old_export(self):
+        deck = noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "ktc.txt").write_text("old export")
+            for code, diagnostic, expected in (
+                (1, "", "exit 1"), (0, "Error: transient failed", "transient failed"),
+                (0, "", "no new wrdata"),
+            ):
+                proc = subprocess.CompletedProcess([], code, "", diagnostic)
+                with self.subTest(code=code, diagnostic=diagnostic), patch.object(spice.subprocess, "run", return_value=proc):
+                    with self.assertRaisesRegex(spice.BenchError, expected) as caught:
+                        noise.run_deck(deck, directory, "johnson")
+                    self.assertEqual(caught.exception.log, (directory / "johnson.log").read_text())
 
 
 class MeasurementFilter(unittest.TestCase):
