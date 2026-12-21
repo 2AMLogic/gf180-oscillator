@@ -380,17 +380,19 @@ class DeviceNoiseBenches(BenchCase):
         self.assertGreater(gain["k"], 0.0)
 
     def test_device_sources_match_the_ac_noise(self):
-        # A 6 ms record checks 100 kHz and 1 MHz; 10 kHz needs ten 0.5 ms segments more.
+        # A 6 ms record checks 100 kHz and 1 MHz. The 10 kHz reading needs
+        # ten 5 ms segments (at least 50 ms).
         result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0,
                                               Path(self.work.name) / "cal", record_s=6e-3)
         # Twelve segments at 100 kHz leave more than a decibel of scatter on
-        # that reading and the realization changes between runs; 1 MHz and
-        # 10 MHz have thousands.
+        # that reading and the realization changes between runs. The 1 MHz
+        # check uses 120 segments.
         self.assertAlmostEqual(result["nalpha"], 0.95, delta=0.01)
+        self.assertNotIn(1e4, result["total_check"])
         self.assertIn(1e5, result["total_check"])
-        for frequency in (1e6, 1e7):
-            self.assertLessEqual(abs(result["thermal_check"][frequency]["db"]), noise.DEVICE_THERMAL_TOL_DB, result)
-            self.assertLessEqual(abs(result["thermal_check"][1e5]["db"]), 3.0, result)
+        self.assertIn(1e7, result["thermal_check"])  # Diagnostic due to aliasing.
+        self.assertLessEqual(abs(result["thermal_check"][1e6]["db"]), noise.DEVICE_THERMAL_TOL_DB, result)
+        self.assertLessEqual(abs(result["thermal_check"][1e5]["db"]), 3.0, result)
         self.assertLessEqual(abs(result["total_check"][1e6]["db"]), 1.5, result)
 
 

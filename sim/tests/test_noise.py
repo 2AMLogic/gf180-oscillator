@@ -383,8 +383,18 @@ class DutNoiseDeck(unittest.TestCase):
         self.assertIn("Vnrm n2 nrm DC 0 TRNOISE(", deck)
         self.assertIn("Eclkf clkf 0 nf 0 1", deck)
         self.assertIn('.lib "' + dut.PDK_LIB + '/sm141064.ngspice" typical', deck)
-        self.assertIn("wrdata clk.txt v(clk) v(clkf)", deck)
+        self.assertIn("linearize v(clk) v(clkf)\nwrdata clk.txt v(clk) v(clkf)", deck)
         self.assertNotIn("pss", deck)
+        step = dut.FIXTURES["N"].t_cycle / noise.EXPORT_PER_CYCLE
+        self.assertIn(f"tran {step!r} 0.0013 0 {step!r}", deck)
+
+    def test_dut_decks_reject_solver_steps_larger_than_the_export_step(self):
+        fixture = dut.FIXTURES["N"]
+        lines = dut.load_dut()
+        with self.assertRaisesRegex(ValueError, "maximum timestep.*export step"):
+            noise.dut_noise_deck(dut.NOMINAL, fixture, lines, 0.7e-9, 1.3e-3, tmax_per_cycle=40)
+        with self.assertRaisesRegex(ValueError, "maximum timestep.*export step"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 12e-3, 12.12e-3, [], tmax_per_cycle=20)
 
     def test_device_noise_deck_loads_pinned_section(self):
         deck = noise.device_noise_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0)
@@ -446,8 +456,8 @@ class BreakpointCoincidence(unittest.TestCase):
         self.assertNotIn("wrdata env.txt", deck)
         self.assertNotIn("clkf", deck)
         with_jitter = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 12.0000005e-3, 12.1200005e-3,
-                                              windows, nt=4e-9, tmax_per_cycle=20, jit_cycles=noise.JIT_CYCLES)
-        self.assertIn("tran 1.0416666666666667e-09 0.0121200005 0 2.0833333333333334e-09", with_jitter)
+                                              windows, nt=4e-9, tmax_per_cycle=40, jit_cycles=noise.JIT_CYCLES)
+        self.assertIn("tran 1.0416666666666667e-09 0.0121200005 0 1.0416666666666667e-09", with_jitter)
         self.assertIn("Eclkf clkf 0 nf 0 1", with_jitter)
         self.assertIn("let clkj = v(clk)[11118000,11520000]", with_jitter)
         self.assertIn("wrdata jit.txt clkj clkfj", with_jitter)
@@ -469,7 +479,7 @@ class BreakpointCoincidence(unittest.TestCase):
             (work / "jit.txt").write_text("".join(f"{a!r} {b!r} {b!r}\n" for a, b in zip(tj, yj)))
             log = "vmax_0 = 4.6241e+00 at= 9.9e-04\nvmin_0 = 2.2e-05 at= 9.9e-04\nirms_0 = 2.7283e-03 at= 9.9e-04\n"
             deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 8.0000005e-3, 8.1200005e-3,
-                                           [(0.989e-3, 1e-3)], nt=4e-9, tmax_per_cycle=20, jit_cycles=noise.JIT_CYCLES)
+                                           [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES)
             result = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
         self.assertEqual(result["trajectory"], [{"window": 0, "vpp": 4.6241 - 2.2e-05, "irms": 2.7283e-03}])
         self.assertEqual(result["fine_record"]["cycles"], 560)
@@ -550,9 +560,24 @@ class DeviceNoiseCalibration(unittest.TestCase):
         self.assertAlmostEqual(noise.sense_response(1e7), 101.0)
 
     def test_check_frequencies_use_their_own_segment(self):
+        self.assertEqual(noise.segments_for(1e4), 250_000)  # 5 ms at 50 MS/s
         self.assertEqual(noise.segments_for(1e5), 25_000)
         self.assertEqual(noise.segments_for(1e7), 250)
         self.assertEqual(noise.segments_for(1e11), 16)
+
+    def test_thermal_calibration_keeps_the_aliased_point_out_of_the_gate(self):
+        ac = {"f": [1e5, 1e6, 1e7], "thermal": [1e-21] * 3, "flicker": [1e-20, 1e-21, 1e-22]}
+        white = {1e5: 1.05e-21, 1e6: 1.1e-21, 1e7: 2e-21}
+        total = {1e5: 1.1e-20, 1e6: 2e-21, 1e7: 1.1e-21}
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(noise, "run_deck", return_value=(Path(tmp) / "devac.sp", "")), \
+                patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
+                patch.object(noise, "flicker_gain", return_value={"k": 1.0}), \
+                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]):
+            result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp))
+        self.assertAlmostEqual(result["thermal_db"], 10.0 * math.log10(1.1))
+        self.assertGreater(result["thermal_check"][1e7]["db"], noise.DEVICE_THERMAL_TOL_DB)
+        self.assertTrue(result["ok"])
 
     def test_device_psd_of_white_noise(self):
         fs = 1.0 / noise.DEVICE_EXPORT_STEP

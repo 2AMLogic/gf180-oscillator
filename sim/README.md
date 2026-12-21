@@ -101,15 +101,18 @@ observed period count. The generated transient controls explicitly enable
 TRNOISE with `unset notrnoise`. The [phase-noise calibration and example](noise-qualification/README.md#7-phase-noise-bandwidth-calibration-and-row-correction--2026-12-21)
 show how to reproduce these measurements.
 
-Engine rules the noise decks follow (each observed on ngspice-47 and recorded
-under `noise-qualification/`):
+Engine behavior observed on ngspice-47 and recorded under
+`noise-qualification/`:
 
 * A `TRNOISE` interval boundary must not meet a piecewise-linear breakpoint
   (EN ramp, seed release): the transient aborts with `timestep too small`.
   `check_noise_interval` refuses such a deck; choose an interval that does not
   divide the breakpoints.
-* The `interp` export grid is uniform only when the maximum timestep is at
-  most a quarter of the export step.
+* For the DUT decks, `check_export_grid` requires `tmax <= TSTEP`. The nominal
+  DUT runs exported at the requested spacing with equal steps, while larger
+  solver steps can leave missing rows. The noise deck defaults to `T/100`
+  for both steps and linearizes the exported clock signals onto that grid.
+  The settling deck defaults to `T/40` for both steps.
 * Export at more than twice the noise bandwidth after any measurement filter,
   or the out-of-band noise aliases into the record (a 250 MHz-wide source
   exported at 50 MS/s reads ten times its PSD).
@@ -130,10 +133,12 @@ GF180 devices only in the AC `.noise` analysis. `calibrate_device_noise`
 derives the transient sources of one device at one bias from that analysis —
 a white `TRNOISE` current source (`NA` from the thermal component, `NT` of
 2 ns) and a 1/f one (`NAMP` and `NALPHA` from the flicker fit at `DEVICE_NT`
-and `DEVICE_FLICKER_NT`) across drain and source — and verifies them in a
-transient against the AC total (`DEVICE_CHECKS`, 10 kHz to 10 MHz) through a
-known low-pass sense. It covers one bias; a bias-dependent source for the
-switching devices of the candidate is not yet built.
+and `DEVICE_FLICKER_NT`) across drain and source — and compares the transient
+with the AC analysis through a 1 MHz sense filter. The 10 kHz check needs
+ten 5 ms segments (at least 50 ms). The thermal tolerance applies through
+1 MHz and the AC total tolerance through 5 MHz. The 10 MHz readings are
+diagnostic because of residual thermal aliasing and the flicker cutoff.
+The calibration covers one bias.
 
 Candidate settling: `dut_settling_deck` holds EN until `t_en_fall`, measures
 the swing and motional RMS current in each window of `settling_windows` inside
