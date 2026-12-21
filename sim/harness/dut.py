@@ -250,9 +250,12 @@ def ac_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[st
     )
 
 
-def tran_geometry(fixture: Fixture, enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE) -> dict:
+def tran_geometry(fixture: Fixture, enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE,
+                  samples_per_cycle: int = SAMPLES_PER_CYCLE) -> dict:
     """Sample grid of the transient deck, shared by the deck and its reader."""
-    tstep = fixture.t_cycle / SAMPLES_PER_CYCLE
+    if samples_per_cycle < SAMPLES_PER_CYCLE:
+        raise ValueError(f"need at least {SAMPLES_PER_CYCLE} exported samples per cycle")
+    tstep = fixture.t_cycle / samples_per_cycle
     if not math.isfinite(enabled_s) or enabled_s <= SS_CYCLES * fixture.t_cycle or step_divisor < 1:
         raise ValueError("need an enabled interval longer than the fine window and a positive step divisor")
     n_en = math.floor(math.nextafter(enabled_s / tstep, math.inf))
@@ -260,8 +263,8 @@ def tran_geometry(fixture: Fixture, enabled_s: float = T_EN_FALL, step_divisor: 
         "tstep": tstep,
         "tmax": fixture.t_cycle / step_divisor,
         "n_en": n_en,
-        "ss": SS_CYCLES * SAMPLES_PER_CYCLE,
-        "n_blocks": n_en // SAMPLES_PER_CYCLE,
+        "ss": SS_CYCLES * samples_per_cycle,
+        "n_blocks": n_en // samples_per_cycle,
     }
 
 
@@ -275,9 +278,10 @@ def enable_source(enabled_s: float) -> str:
 
 
 def tran_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[str],
-              enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE) -> str:
+              enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE,
+              samples_per_cycle: int = SAMPLES_PER_CYCLE) -> str:
     """Physical-Q enable transient, standby window and the per-cycle records."""
-    g = tran_geometry(fixture, enabled_s, step_divisor)
+    g = tran_geometry(fixture, enabled_s, step_divisor, samples_per_cycle)
     end_s = record_end(enabled_s)
     en_half = enabled_s + T_RAMP / 2
     lo, hi = en_half + T_OFF_LO, en_half + T_OFF_HI
@@ -337,7 +341,8 @@ def tran_timeout(enabled_s: float, step_divisor: int) -> int:
 
 
 def compose(directory: Path, conditions: list[Condition], fixtures: dict[str, Fixture], dut: str,
-            enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE) -> list[dict]:
+            enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE,
+            samples_per_cycle: int = SAMPLES_PER_CYCLE) -> list[dict]:
     """Write the AC and transient decks of every condition x fixture; return
     the deck-list units for ``klt_request``."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -347,13 +352,13 @@ def compose(directory: Path, conditions: list[Condition], fixtures: dict[str, Fi
         for condition in conditions:
             for kind, deck in (
                 ("ac", ac_deck(condition, fixture, dut, dut_lines)),
-                ("tran", tran_deck(condition, fixture, dut, dut_lines, enabled_s, step_divisor)),
+                ("tran", tran_deck(condition, fixture, dut, dut_lines, enabled_s, step_divisor, samples_per_cycle)),
             ):
                 unit_id = f"{kind}_{fixture.name}_{condition.id}"
                 path = directory / f"{unit_id}.spice"
                 path.write_text(deck)
                 outputs = [OUT_NAME] if kind == "ac" else ["ss.txt", "env.txt"]
-                timing = {"enabled_s": enabled_s, "step_divisor": step_divisor} if kind == "tran" else {}
+                timing = {"enabled_s": enabled_s, "step_divisor": step_divisor, "samples_per_cycle": samples_per_cycle} if kind == "tran" else {}
                 units.append(
                     {**timing, "id": unit_id, "deck": path.name, "outputs": outputs,
                      "timeout_s": tran_timeout(enabled_s, step_divisor) if timing else 1800,
@@ -363,7 +368,8 @@ def compose(directory: Path, conditions: list[Condition], fixtures: dict[str, Fi
 
 
 def compose_esr_control(directory: Path, ac_bundle: Path, dut: str,
-                        enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE) -> dict:
+                        enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE,
+                        samples_per_cycle: int = SAMPLES_PER_CYCLE) -> dict:
     """Plant twice the largest positive R_neg seen over the recorded AC sweeps."""
     metadata = json.loads((ac_bundle / "record.json").read_text())
     candidate_sha = hashlib.sha256(("\n".join(load_dut(dut)) + "\n").encode()).hexdigest()
@@ -389,7 +395,7 @@ def compose_esr_control(directory: Path, ac_bundle: Path, dut: str,
     end = start + 10 * tau
     if end >= enabled_s:
         raise ValueError("ESR control needs a longer enabled record")
-    deck = tran_deck(condition, control, dut, load_dut(dut), enabled_s, step_divisor)
+    deck = tran_deck(condition, control, dut, load_dut(dut), enabled_s, step_divisor, samples_per_cycle)
     deck = deck.replace(".endc", f"meas tran control_clk_min MIN v(clk) from={start!r} to={end!r}\n"
                         f"meas tran control_clk_max MAX v(clk) from={start!r} to={end!r}\n.endc")
     unit_id = f"control_esr_{fixture.name}_{condition.id}"
@@ -397,7 +403,7 @@ def compose_esr_control(directory: Path, ac_bundle: Path, dut: str,
     path.write_text(deck)
     return {"id": unit_id, "deck": path.name, "outputs": ["ss.txt", "env.txt"],
             "timeout_s": tran_timeout(enabled_s, step_divisor),
-            "enabled_s": enabled_s, "step_divisor": step_divisor,
+            "enabled_s": enabled_s, "step_divisor": step_divisor, "samples_per_cycle": samples_per_cycle,
             "kind": "esr_control", "fixture": fixture.name, "condition": condition.id,
             "r_neg_max_ohm": r_neg, "r_m_ohm": control.r_m, "tau_s": tau,
             "start_s": start, "end_s": end, "ac_bundle": ac_bundle.name}
@@ -947,13 +953,34 @@ class FineWindow:
     clocks: list[dict]
     edges: tuple[list[float], list[float]]
     times: list[float]
+    supply_current: list[float]
 
     @classmethod
     def from_text(cls, text: str, vdd: float) -> FineWindow:
         cols = parse_columns(text, ("vd", "im", "clk", "idd"))
         cycles = per_cycle(cols["t"], cols["vd"], cols["im"], cols["idd"])
         edges = clock_edges(cols["t"], cols["clk"], vdd)
-        return cls(cycles, clock_cycles(cols["t"], cols["clk"], vdd, edges), edges, cols["t"])
+        return cls(cycles, clock_cycles(cols["t"], cols["clk"], vdd, edges), edges, cols["t"], cols["idd"])
+
+
+def current_export_phases(fine: FineWindow, samples_per_cycle: int) -> dict | None:
+    """Decimate a dense export at every phase onto the original T/40 grid.
+    Integrate the same 256 complete motional cycles at every phase.
+    """
+    stride, remainder = divmod(samples_per_cycle, SAMPLES_PER_CYCLE)
+    if stride < 2 or remainder or len(fine.times) < stride:
+        return None
+    t, idd = fine.times, fine.supply_current
+    common = [c for c in fine.cycles if t[stride - 1] <= c["t_end"] - c["period"]
+              and c["t_end"] <= t[-stride]][-WINDOW_CYCLES:]
+    if len(common) < WINDOW_CYCLES:
+        return None
+    start = common[0]["t_end"] - common[0]["period"]
+    end = common[-1]["t_end"]
+    def average(times, current):
+        return measure._integrate(times, current, start, end, False) / (end - start)
+    return {"start_s": start, "end_s": end, "cycles": len(common), "dense_mean_a": average(t, idd),
+            "t_over_40_mean_a_by_phase": [average(t[k::stride], idd[k::stride]) for k in range(stride)]}
 
 
 def clock_frequency(fine: FineWindow, fixture: Fixture, step_divisor: int) -> dict:
@@ -1245,8 +1272,9 @@ def render_markdown(record: dict) -> str:
         "  from XOUT, C_0 retained. `R_neg = -Re(Z_osc)` at the root of",
         "  `Im(Z_osc) + w L_m - 1/(w C_m) = 0`; limit `R_neg / 60 ohm >= 3`.",
         f"- **Transient**: EN-low operating point, 0.5 nA seed in the motional inductor, 10 ns EN",
-        f"  ramp at t = 0, physical Q, {SAMPLES_PER_CYCLE} exported samples per nominal period.",
-        *[f"  Maximum integration step T/{timing['step_divisor']}. EN falls at {timing['enabled_s'] * 1e3:g} ms. "
+        "  ramp at t = 0, physical Q.",
+        *[f"  {timing.get('samples_per_cycle', SAMPLES_PER_CYCLE)} exported samples per nominal period. "
+          f"Maximum integration step T/{timing['step_divisor']}. EN falls at {timing['enabled_s'] * 1e3:g} ms. "
           f"Standby is averaged at {(timing['enabled_s'] + T_RAMP/2 + T_OFF_LO) * 1e3:.6f}–"
           f"{(timing['enabled_s'] + T_RAMP/2 + T_OFF_HI) * 1e3:.6f} ms "
           "(10–110 µs after EN crosses half-supply on its falling ramp)."
@@ -1463,7 +1491,8 @@ def verify_run(sim: dict, deck: bytes, log: str, condition: Condition, dut: str,
         raise ValueError("executed crystal or loads differ from manifest")
     if unit["kind"] != "ac":
         enabled_s = unit.get("enabled_s", T_EN_FALL)
-        g = tran_geometry(fixture, enabled_s, unit.get("step_divisor", TMAX_PER_CYCLE))
+        g = tran_geometry(fixture, enabled_s, unit.get("step_divisor", TMAX_PER_CYCLE),
+                          unit.get("samples_per_cycle", SAMPLES_PER_CYCLE))
         command = f"tran {g['tstep']!r} {record_end(enabled_s)!r} 0 {g['tmax']!r}"
         if command not in lines or enable_source(enabled_s).lower() not in lines:
             raise ValueError("executed transient timing differs from manifest")
@@ -1510,7 +1539,7 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: st
     waveform = read_enabled_waveform(waveform_path, enabled_s) if waveform_path.is_file() else None
     if "enabled_s" in unit and waveform is not None:
         t = waveform[0]
-        step = fixture.t_cycle / SAMPLES_PER_CYCLE
+        step = fixture.t_cycle / unit.get("samples_per_cycle", SAMPLES_PER_CYCLE)
         if not t or t[0] > step or t[-1] < enabled_s - 1.01 * step:
             raise ValueError("enabled waveform does not cover the requested measurement interval")
         if fine is not None:
@@ -1523,6 +1552,8 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: st
               **analyze_tran(log, fine or ss, fixture, condition.vdd, condition.nominal,
                              enabled_s=enabled_s, step_divisor=step_divisor,
                              envelope=envelope if waveform is not None else None)}
+    if fine is not None and unit.get("samples_per_cycle", SAMPLES_PER_CYCLE) > SAMPLES_PER_CYCLE:
+        result["current_export_phases"] = current_export_phases(fine, unit["samples_per_cycle"])
     keep = logs
     if waveform is not None:
         t, _, im, clk = waveform
@@ -1611,8 +1642,9 @@ def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fix
         "date": _dt.datetime.now(_dt.timezone.utc).isoformat(),
         "dut": dut,
         "dut_sha256": hashlib.sha256(candidate).hexdigest(),
-        "transient_settings": [dict(enabled_s=t, step_divisor=d) for t, d in sorted({
-            (u.get("enabled_s", T_EN_FALL), u.get("step_divisor", TMAX_PER_CYCLE))
+        "transient_settings": [dict(enabled_s=t, step_divisor=d, samples_per_cycle=n) for t, d, n in sorted({
+            (u.get("enabled_s", T_EN_FALL), u.get("step_divisor", TMAX_PER_CYCLE),
+             u.get("samples_per_cycle", SAMPLES_PER_CYCLE))
             for u in units if u["kind"] == "tran"})],
         "pdk_version": pdk_version,
         "ngspice_version": ngspice,
@@ -1665,6 +1697,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default=str(EXPERIMENT_DIR / "_build"))
     p.add_argument("--dut", default="pierce_osc_v1")
     p.add_argument("--enabled-ms", type=float, default=T_EN_FALL * 1e3, help="time from enable ramp start to falling ramp start (ms)")
+    p.add_argument("--samples-per-cycle", type=int, default=SAMPLES_PER_CYCLE, help="samples per nominal period on the export grid")
     p.add_argument("--step-divisor", type=int, default=TMAX_PER_CYCLE, help="maximum integration step is one nominal period divided by this value")
     p.add_argument("--fixtures", default="N,H")
     p.add_argument("--conditions", default="nominal+24", help="nominal+24, nominal, or <mos>_<t>c_<v>v ids")
@@ -1696,10 +1729,10 @@ def main(argv: list[str] | None = None) -> int:
             conditions = [c for c in CONDITIONS if c.id in wanted]
         enabled_s = args.enabled_ms * 1e-3
         try:
-            tran_geometry(next(iter(fixtures.values())), enabled_s, args.step_divisor)
+            tran_geometry(next(iter(fixtures.values())), enabled_s, args.step_divisor, args.samples_per_cycle)
         except ValueError as exc:
             parser.error(str(exc))
-        timing = (enabled_s, args.step_divisor)
+        timing = (enabled_s, args.step_divisor, args.samples_per_cycle)
         if not args.full_grid and "H" in fixtures:
             units = compose(out, conditions, {"N": fixtures["N"]}, args.dut, *timing) if "N" in fixtures else []
             units += compose(out, [NOMINAL], {"H": fixtures["H"]}, args.dut, *timing)

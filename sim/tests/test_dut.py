@@ -426,6 +426,15 @@ class DeckTests(unittest.TestCase):
             wave.write_text("0.0024 1 0 0\n0.0101 1 0 0\n0.01010001 1 0 0\n")
             self.assertEqual(dut.read_enabled_waveform(wave, unit["enabled_s"])[0], [0.0024, 0.0101])
 
+    def test_dense_export_keeps_the_integration_step_and_fine_window_duration(self):
+        f = dut.FIXTURES["N"]
+        g = dut.tran_geometry(f, 0.0012, 160, 320)
+        self.assertAlmostEqual(g["tmax"], f.t_cycle / 160)
+        self.assertAlmostEqual(g["tstep"], f.t_cycle / 320)
+        self.assertAlmostEqual(g["ss"] * g["tstep"], dut.SS_CYCLES * f.t_cycle)
+        with self.assertRaises(ValueError):
+            dut.tran_geometry(f, 0.0012, 160, 20)
+
     def test_compose_and_request(self):
         with tempfile.TemporaryDirectory() as tmp:
             units = dut.compose(Path(tmp), [dut.NOMINAL], {"N": dut.FIXTURES["N"]}, "pierce_osc_v1")
@@ -522,6 +531,18 @@ class ParseTests(unittest.TestCase):
         self.assertAlmostEqual(point["vpp_v"] * 1e6, 10, places=2)
         self.assertAlmostEqual(point["irms_a"] * 1e9, 7.05, delta=.02)
         self.assertTrue(all(point["verdicts"][r] == "incomplete" for r in dut.ROWS if r != "margin"))
+
+    def test_export_phase_current_uses_identical_cycle_endpoints(self):
+        n = 258 * 80
+        times = [k / 80 for k in range(n)]
+        current = [0.001 + (-1)**k * 0.0003 for k in range(n)]
+        cycles = [dict(t_end=k, period=1.0) for k in range(1, 258)]
+        fine = dut.FineWindow(cycles, [], ([], []), times, current)
+        result = dut.current_export_phases(fine, 80)
+        self.assertEqual(result["end_s"] - result["start_s"], 256)
+        self.assertAlmostEqual(result["dense_mean_a"], 0.001)
+        for value, expected in zip(result["t_over_40_mean_a_by_phase"], (0.0013, 0.0007), strict=True):
+            self.assertAlmostEqual(value, expected)
 
     def test_observed_start_and_suffix_are_limited_to_the_record(self):
         envelope = [{"t_end": k * 1e-6, "vpp": min(1, k / 1000),
