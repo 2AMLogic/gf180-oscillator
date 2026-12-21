@@ -1,0 +1,70 @@
+# Noise-flow qualification record — 2026-12-21 (flow and controls; simulator evidence pending)
+
+Status: **incomplete** (flow validated on the planted controls; simulator calibration and the DUT run are not yet recorded)
+
+Contract: specification draft `e51a57f9da62018831ea4e4aaf22edb74a09bea8` (`spec/target-spec.md`, "Noise measurements" and the PHASE-NOISE / PERIOD-JITTER rows), permitted for #6 by operator ruling r45-d06 revision 2. Candidate: `design/netlist/pierce_osc_v1.spice` at `9485823` (the #3 candidate, PR #11). PDK: open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, gf180mcuD, `sm141064.ngspice` section `typical` for `tt`, `res_typical`, `mimcap_typical`.
+
+This record is append-only. Later records supersede rows by saying why; nothing here is deleted.
+
+## 1. Simulator capability survey (tool pins)
+
+Observed on this host (`loom-crew-6`) on 2026-12-21 with the fleet provisioner's installs.
+
+| Tool | Build | Autonomous oscillator noise | Noise-enabled transient | Device thermal / flicker noise | Verdict |
+|---|---|---|---|---|---|
+| ngspice | 47, created 2026-11-13, KLU, `~/.local/opt/ngspice-47p1` | none: `pss` is "no such command available" (EE review of #4); there is no `.trnoise` dot card either (`unimplemented dot command '.trnoise'`) | **yes**: `TRNOISE(NA NT NALPHA NAMP ...)` on independent V and I sources (manual §4.1.7, §11.3.11); Gaussian samples of RMS `NA` held `NT`, reproducible with `setseed` | BSIM4 (`level=54`, `version=4.5`, `tnoimod=0`, `noia/noib/noic`, `ef=0.95`) carries thermal and unified flicker noise, evaluated by the AC `.noise` analysis only — **not** in transient | selected for the transient flow |
+| Xyce | 7.10.0 serial open-source, `~/.local/opt/xyce-7.10.0` | none: `.NOISE` is the small-signal AC noise (Reference Guide `NOISE_Command.tex`); `src/AnalysisPKG` at `Release-7.10.0` has only `N_ANP_NOISE`, `N_ANP_HB`, `N_ANP_MPDE` | none (no transient-noise analysis in the 7.10 sources or User Guide) | BSIM4 stationary noise in AC `.NOISE` only | cannot supply either row |
+
+Consequence for the contract: neither installed engine has a periodic steady-state oscillator noise analysis, so PHASE-NOISE is measured by the alternative the draft allows, "a validated noise-enabled transient with phase demodulation", and PERIOD-JITTER from the same kind of transient. The simulator pin is the existing `ngspice_min_major` floor of 47 (`sim/toolchain.json`), mechanism `TRNOISE()`.
+
+Device-noise coverage in the transient is the open item. ngspice cannot inject BSIM4 noise in a transient, so the active devices need explicit calibrated sources (bias-dependent channel thermal and flicker noise derived from the models' AC noise). That calibration is **not** part of this record.
+
+### Engine behaviours the decks must respect (observed)
+
+* `TRNOISE` is a source type, not an analysis card. `setseed <n>` in the control block makes the sequence reproducible; `set notrnoise` switches all of them off.
+* This build refuses batch `.print noise` (`can't parse 'inoise'`) and a control-line `noise` whose plot is not selected; the sweep runs with `noise v(out) src dec ... 1`, and the spectrum is exported after `setplot noise1` (the integrated plot is left current otherwise).
+* `.temp` is honoured by ngspice. Xyce ignores it (`.options device temp=` instead) — relevant only if Xyce is ever added as a cross-check.
+* With `.options interp` the exported grid of this build is `TSTEP/50` (observed 1e-11 s for `TSTEP` = 5e-10 s), not `TSTEP`. `sim/harness/noise.py` exports through `interp`; the reading code must take the grid from the data, never from the card.
+
+## 2. Measurement flow (`sim/harness/noise.py`)
+
+| Step | Implementation | Known answer |
+|---|---|---|
+| PHASE-NOISE | crossings → carrier; RF band-pass (`f0/2` to `f0`, four poles each) → mix to DC → block average at `f0/2` (nulls the `2 f0` image and even harmonics) → four-pole low-pass → decimate to 100 kHz → Hann periodograms of 1.5 ms (ENBW 1.000 kHz) → mean over the ±1 kHz bins and all segments; `L = 10 log10(S_phi/2)` | planted `S_phi = 2e-12 rad^2/Hz` on an ideal clock reads −120 dBc/Hz within the test tolerance and the row check fails it |
+| PERIOD-JITTER | exact single-pole 200 MHz response to the sampled CLK_OUT (also built from ideal elements in the deck) → 10,001 successive rising half-supply crossings → sample standard deviation (n−1) of the 10,000 adjacent periods, in ps | periods alternating ±20 ps about the mean read 20.0 ps and fail; ±2 ps passes; a noiseless record is incomplete |
+| qualification gate | the row stays `incomplete` unless ENBW ≤ 1 kHz with ≥ 20 independent spectra, or the record is noiseless (PSD below the demodulator floor) | a 3 ms record is incomplete |
+| convergence | `relative_change` between the (timestep, bandwidth) settings; ≤ 5 % required | unit-tested on the arithmetic only |
+
+Tests: `python3 -m unittest discover -s sim/tests -t sim/tests` — 112 tests, 18 of them `test_noise.py` (hermetic, stdlib only, 7 s).
+
+Limits of the flow recorded here:
+
+* Demodulator numerical floor ≈ −167 dBc/Hz (double precision in the unwrap/detrend path). A record below −160 dBc/Hz is reported incomplete; the −130 dBc/Hz row has 37 dB of headroom.
+* The planted phase-noise control in the tests is carrier-independent and runs at 1 MHz with phase noise band-limited to `f0/4`. A phase-modulated clock whose phase-noise bandwidth approaches the carrier cannot be demodulated by any mixer (the lower sideband folds onto baseband, +3 dB); the real candidate is nowhere near that regime.
+* One boxcar decimation stage folds about 10 % of white phase noise from above its Nyquist into the band. This is inside the test tolerance and is noted for the campaign, where the record is long enough to use a sharper decimator if the bias matters.
+
+## 3. Simulator-run controls — pending
+
+Not recorded in this step. The decks exist (`johnson_deck`, `planted_phase_deck`, `device_noise_deck`, `dut_noise_deck`) and are unit-tested at the card level; the runs below must be executed and their outputs appended before any row is claimed.
+
+| Control | Deck | Pass criterion | Status |
+|---|---|---|---|
+| TRNOISE calibration (Johnson noise) | `johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25)` | capacitor variance `kT/C` = 4.11e-9 V²; source PSD `4kTR` = 1.655e-14 V²/Hz at 1 MHz and 100 MHz | **pending** — first attempt exported the random source correctly (samples within a few `NA`) but read 0 V on the capacitor node; deck to be corrected before recording |
+| Planted PHASE-NOISE through the simulator | `planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)` | −120 dBc/Hz ± 1.5 dB, row check fails | pending |
+| GF180 device noise in AC | `device_noise_deck(model, w, l, vgs, vds, 25)` | component table shows `id` (thermal) and `1/f` (flicker) for `nfet_03v3` and `pfet_03v3` | pending |
+| Active-device noise in the transient | not yet designed | calibrated sources agree with the AC `.noise` of the same device at the same bias (thermal and flicker) | **open** — required for coverage; a missing required noise source leaves qualification incomplete |
+
+## 4. DUT run — pending
+
+Nominal N fixture, `tt`, 25 °C, 3.30 V, buffered CLK_OUT into 50 fF, EN held at VDD, motional-resistor thermal noise as a `TRNOISE` source of PSD `4 k T R_m` in series with `R_m`, measurement filter on CLK_OUT. Deck: `noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), nt, t_end)`.
+
+No run is recorded. Two things must be shown before either row is reported from the DUT:
+
+1. **Settling.** The archived nominal N row (`sim/dut-feasibility/records/20261220-233207-0fb008f.md`) reports stability `NO (256/256, 1.57, 1.57, -28.2)` and incomplete settling at 2.4 ms enabled. The noise record needs a justified steady-state interval first (longer enabled interval and finer timestep, or the #12 candidate), and the netlist revision used must be written here.
+2. **Noise-source coverage.** Motional-resistor noise alone is not the contract: the active devices' thermal and flicker noise (sustaining stage and buffer) must be in the transient (section 3, last row).
+
+Phase-noise qualification additionally needs a 30 ms noise record (20 × 1.5 ms); the period-jitter record needs 10,001 crossings (≈ 417 µs at 24 MHz). Record bandwidth (`NT`), maximum timestep and the seed for each run, and the halved-timestep / doubled-bandwidth pair with its ≤ 5 % change.
+
+## 5. What remains unmeasured
+
+Everything in sections 3 and 4; all non-nominal P, M and G conditions (out of scope here, #8); the flicker-noise corner switch `fnoicor` (left at its default 0, as-extracted); buffer and bias-device noise in the transient.
