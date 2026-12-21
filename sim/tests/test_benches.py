@@ -29,9 +29,11 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
+from statistics import variance
 
 import _fixture as fx
-from harness import bvd, measure, spice
+from harness import bvd, measure, noise, spice
 
 TOL = 0.01
 HIGH_ESR = 5.0
@@ -272,6 +274,88 @@ class ForcedKnownAnswers(BenchCase):
             fx.within(measure.clock_duty(t, clk, fx.V_DD), math.acos(reference) / math.pi, TOL),
             measure.clock_duty(t, clk, fx.V_DD),
         )
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")
+class JohnsonNoiseBench(BenchCase):
+    def test_capacitor_variance_agrees_with_kt_over_c(self):
+        # 1,000 RC time constants and 20 noise samples per RC keep the deck
+        # small and the statistical scatter well inside the 25% tolerance.
+        directory = Path(self.work.name)
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0)
+        noise.run_deck(deck, directory, "johnson")
+        t, (cap, source) = noise.parse_wrdata(directory / "ktc.txt")
+        measured = variance(v for ti, v in zip(t, cap) if ti >= 0.5e-6)
+        expected = 1.380649e-23 * 298.15 / 1e-12
+        self.assertAlmostEqual(measured, expected, delta=0.25 * expected)
+        self.assertGreater(variance(source), measured)
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")
+class NoiseControlBenches(BenchCase):
+    def test_planted_phase_deck_has_sampling_margin(self):
+        directory = Path(self.work.name) / "24mhz"
+        deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 200e-6)
+        noise.run_deck(deck, directory, "planted")
+        t, (clk,) = noise.parse_wrdata(directory / "pn.txt")
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertAlmostEqual(row["carrier_hz"], 24e6, delta=1e3)
+        self.assertLess(noise.uniform_step(t) * row["carrier_hz"], 1 / 8)
+        self.assertFalse(row["spectra_qualified"])
+
+    def test_planted_phase_deck_through_full_measurement(self):
+        # Carrier-independent control at 1 MHz keeps the simulator export
+        # small. Use twice the recorded duration to reduce single-bin sampling
+        # variance: TRNOISE varies between runs even with a fixed seed.
+        directory = Path(self.work.name) / "1mhz"
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 64e-3)
+        noise.run_deck(deck, directory, "planted")
+        t, (clk,) = noise.parse_wrdata(directory / "pn.txt")
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertTrue(row["spectra_qualified"], row)
+        self.assertAlmostEqual(row["l_dbc_hz"], -120.0, delta=3.0)
+        self.assertTrue(row["noise_enabled"])
+        self.assertEqual(row["status"], "fail")
+
+    def test_disabled_transient_noise_cannot_pass_phase(self):
+        directory = Path(self.work.name) / "disabled-phase"
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 32e-3)
+        deck = (deck.replace("unset notrnoise", "set notrnoise")
+                .replace("+ V(np4)", "+ V(np4) + 1e-5*sin(2*pi*1e4*time)")
+                .replace("wrdata pn.txt v(out)", "wrdata pn.txt v(out) v(nk)"))
+        noise.run_deck(deck, directory, "disabled")
+        t, (clk, source) = noise.parse_wrdata(directory / "pn.txt")
+        self.assertTrue(all(v == 0.0 for v in source))
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertTrue(row["spectra_qualified"])
+        self.assertLess(row["l_dbc_hz"], noise.L_LIMIT)
+        self.assertGreater(row["l_dbc_hz"], noise.NUMERICAL_FLOOR)
+        self.assertFalse(row["noise_enabled"])
+        self.assertEqual(row["status"], "incomplete")
+
+    def test_disabled_transient_noise_cannot_pass_jitter(self):
+        directory = Path(self.work.name) / "disabled"
+        deck = "\n".join([
+            "* Disabled TRNOISE control",
+            "Vclk clkraw 0 SIN(1.65 1.65 24.001e6)",
+            "Vn clk clkraw DC 0 TRNOISE(1e-3 4e-9 0 0)",
+            *noise.filter_lines(),
+            ".options interp",
+            ".control", "set num_threads=1", "set wr_singlescale", "set numdgt=10",
+            "set notrnoise", "tran 1n 430u 0 0.5n",
+            "wrdata clk.txt v(clkf) v(clk,clkraw)", ".endc", ".end", "",
+        ])
+        noise.run_deck(deck, directory, "disabled")
+        t, (clk, source) = noise.parse_wrdata(directory / "clk.txt")
+        self.assertTrue(all(v == 0.0 for v in source))
+        row = noise.jitter_row(t, clk, deck, 1.65)
+        self.assertEqual(row["periods"], 10_000)
+        self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
+        self.assertFalse(row["noise_enabled"])
+        self.assertEqual(row["status"], "incomplete")
+        short = noise.jitter_row(t[:1000], clk[:1000], deck, 1.65)
+        self.assertEqual(short["periods"], len(measure.crossings(t[:1000], clk[:1000], 1.65)) - 1)
+        self.assertEqual(short["status"], "incomplete")
 
 
 if not shutil.which(spice.NGSPICE):

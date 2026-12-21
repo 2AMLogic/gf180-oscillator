@@ -1,0 +1,399 @@
+"""Noise measurement flow (sim/harness/noise.py): the planted controls of the
+pinned specification draft must come out at their known answers, and each row
+check must reject the control it was designed to reject."""
+import math
+import random
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import _fixture as fx  # noqa: F401  (puts sim/ on sys.path)
+from harness import dut, noise, spice
+
+
+def _edge_points(f0: float, shifts: list[float], vdd: float) -> tuple[list[float], list[float]]:
+    """Breakpoints of the trapezoidal clock. The input is piecewise linear, so
+    interpolating and filtering these points is exact, with no sampling grid."""
+    period = 1.0 / f0
+    t: list[float] = []
+    y: list[float] = []
+    level = 0.0
+    for k, shift in enumerate(shifts):
+        for at, direction in ((k * period + shift, 1.0), (k * period + shift + period / 2.0, -1.0)):
+            t.append(at)
+            y.append(level)
+            level += direction * vdd
+            t.append(at + 0.4e-9)
+            y.append(level)
+    return t, y
+
+
+def _square_wave(f0: float, shifts: list[float], vdd: float, h: float) -> tuple[list[float], list[float]]:
+    """Trapezoidal clock whose k-th rising edge is at ``k / f0 + shifts[k]``.
+    The ramps are linear, so interpolating the half-supply crossing is exact.
+    Edge shifts of +A and -A on alternate edges make the periods alternate by
+    2A about the mean; A = 10 ps is the specification's planted record."""
+    period = 1.0 / f0
+    ramp = 0.4e-9
+    points: list[tuple[float, float]] = [(0.0, 0.0)]
+    level = 0.0
+    for k, shift in enumerate(shifts):
+        for at, direction in ((k * period + shift, 1.0), (k * period + shift + period / 2.0, -1.0)):
+            points.append((at, level))
+            level += direction * vdd
+            points.append((at + ramp, level))
+    t: list[float] = []
+    y: list[float] = []
+    i = 0
+    time = 0.0
+    while time < points[-1][0]:
+        while i + 2 < len(points) and points[i + 1][0] <= time:
+            i += 1
+        t0, v0 = points[i]
+        t1, v1 = points[i + 1]
+        y.append(v0 if t1 <= t0 else v0 + (v1 - v0) * (time - t0) / (t1 - t0))
+        t.append(time)
+        time += h
+    return t, y
+
+
+def _phased_clock(f0: float, s_phi: float, t_end: float, vdd: float, seed: int,
+                  per_cycle: int = 40, noiseless: bool = False) -> tuple[list[float], list[float]]:
+    """Ideal clock with phase noise whose one-sided PSD is flat at ``s_phi`` up
+    to ``f0 / 4`` (a physical record: the phase-noise bandwidth is far below the
+    carrier, as it is for a crystal oscillator)."""
+    fs = f0 * per_cycle
+    n = int(t_end * fs)
+    rng = random.Random(seed)
+    sigma = 0.0 if noiseless else math.sqrt(s_phi * fs / 2.0)
+    dt = 1.0 / fs
+    a = math.exp(-2.0 * math.pi * (f0 / 4.0) * dt)
+    state = [0.0] * noise.POLES
+    t = [i * dt for i in range(n)]
+    y = []
+    for ti in t:
+        v = rng.gauss(0.0, sigma)
+        for j in range(noise.POLES):
+            state[j] = a * state[j] + (1.0 - a) * (v if j == 0 else state[j - 1])
+        y.append(vdd / 2.0 + vdd / 2.0 * math.sin(2.0 * math.pi * f0 * ti + state[-1]))
+    return t, y
+
+
+class TrnoiseCalibration(unittest.TestCase):
+    def test_roundtrip_and_thermal_psd(self):
+        self.assertAlmostEqual(noise.thermal_psd(20.0, 25.0), 3.29312e-19, delta=2e-23)
+        na = noise.trnoise_na(noise.thermal_psd(20.0, 25.0), 1e-9)
+        self.assertAlmostEqual(noise.trnoise_psd(na, 1e-9), noise.thermal_psd(20.0, 25.0))
+
+    def test_johnson_deck_carries_4ktr(self):
+        deck = noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)
+        na = noise.trnoise_na(noise.thermal_psd(1e6, 25.0), 0.5e-9)
+        self.assertIn(f"TRNOISE({na!r} 5e-10 0 0)", deck)
+        self.assertIn("setseed", deck)
+
+    def test_crystal_lines_add_motional_noise_in_series(self):
+        lines = noise.crystal_noise_lines(dut.FIXTURES["N"], 25.0, 1e-9)
+        text = "\n".join(lines)
+        self.assertIn("Lm xin n1", text)
+        self.assertIn("Vnrm n2 nrm DC 0 TRNOISE(", text)
+        self.assertIn("Rm nrm xout 20.0", text)
+        self.assertNotIn("Rm n2 xout", text)
+
+
+class VoltagePsd(unittest.TestCase):
+    def test_sub_bin_frequency_and_first_bin_share_the_same_power(self):
+        t = [i * 1e-10 for i in range(8192)]
+        bin_hz = 1e10 / 4096
+        y = [math.cos(2 * math.pi * bin_hz * ti) for ti in t]
+        psd = noise.voltage_psd(t, y, [1e6, bin_hz], 4096)
+        self.assertGreater(psd[bin_hz], 0)
+        self.assertEqual(psd[1e6], psd[bin_hz])
+
+    def test_incomplete_segment(self):
+        with self.assertRaisesRegex(ValueError, "full segment"):
+            noise.voltage_psd([0.0, 1.0], [0.0, 1.0], [0.25], 4)
+
+
+class NoiseDeckFailures(unittest.TestCase):
+    def test_failed_run_cannot_return_an_old_export(self):
+        deck = noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "ktc.txt").write_text("old export")
+            for code, diagnostic, expected in (
+                (1, "", "exit 1"), (0, "Error: transient failed", "transient failed"),
+                (0, "", "no new wrdata"),
+            ):
+                proc = subprocess.CompletedProcess([], code, "", diagnostic)
+                with self.subTest(code=code, diagnostic=diagnostic), patch.object(spice.subprocess, "run", return_value=proc):
+                    with self.assertRaisesRegex(spice.BenchError, expected) as caught:
+                        noise.run_deck(deck, directory, "johnson")
+                    self.assertEqual(caught.exception.log, (directory / "johnson.log").read_text())
+
+
+class MeasurementFilter(unittest.TestCase):
+    def test_single_pole_step_response(self):
+        h = 0.01e-9
+        t = [i * h for i in range(2000)]
+        y = [0.0 if x < 1e-9 else 1.0 for x in t]
+        out = noise.single_pole(t, y, noise.FILTER_FC)
+        tau = 1.0 / (2.0 * math.pi * noise.FILTER_FC)
+        self.assertAlmostEqual(out[1500], 1.0 - math.exp(-(t[1500] - 1e-9) / tau), delta=2e-3)
+        self.assertAlmostEqual(out[-1], 1.0, delta=1e-6)
+
+    def test_filter_lines_are_ideal_single_pole_at_200mhz(self):
+        lines = noise.filter_lines()
+        self.assertIn("Ein nin 0 clk 0 1", lines)
+        self.assertIn("Eclkf clkf 0 nf 0 1", lines)
+        c = float(next(l for l in lines if l.startswith("Cf")).split()[-1])
+        self.assertAlmostEqual(1.0 / (2.0 * math.pi * 1.0 * c), noise.FILTER_FC)
+
+
+class PeriodJitterControls(unittest.TestCase):
+    NOISY = "Vn n1 0 DC 0 TRNOISE(1e-3 1e-9 0 0)"
+
+    def measure(self, amplitude: float, count: int = noise.CROSSINGS, deck: str = NOISY) -> dict:
+        f0 = 24e6
+        shifts = [amplitude / 2.0 * (1 if k % 2 == 0 else -1) for k in range(count + 2)]
+        t, y = _edge_points(f0, shifts, 3.3)
+        return noise.jitter_row(t, noise.single_pole(t, y, noise.FILTER_FC), deck, 1.65)
+
+    def test_alternating_twenty_ps_record_fails(self):
+        result = self.measure(20e-12)
+        self.assertEqual(result["periods"], 10_000)
+        self.assertAlmostEqual(result["rms_ps"], 20.0, delta=0.5)
+        self.assertEqual(result["status"], "fail")
+
+    def test_two_ps_record_passes_with_full_period_count(self):
+        result = self.measure(2e-12)
+        self.assertEqual(result["periods"], 10_000)
+        self.assertAlmostEqual(result["rms_ps"], 2.0, delta=0.2)
+        self.assertEqual(result["status"], "pass")
+
+    def test_noiseless_record_is_incomplete(self):
+        result = self.measure(0.0)
+        self.assertLess(result["rms_ps"], noise.NOISELESS_PS)
+        self.assertEqual(result["status"], "incomplete")
+
+    def test_noiseless_off_grid_clock_is_incomplete(self):
+        """Interpolation error alone gives a nonzero RMS on a pure periodic clock;
+        a run without a noise source must not pass on it."""
+        f0, fs = 24.001e6, 2.4e9
+        n = int(10_100 / f0 * fs)
+        t = [i / fs for i in range(n)]
+        y = [1.65 + 1.65 * math.sin(2.0 * math.pi * f0 * x) for x in t]
+        row = noise.jitter_row(t, noise.single_pole(t, y, noise.FILTER_FC), "Vclk clk 0 SIN(1.65 1.65 24.001e6)", 1.65)
+        self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
+        self.assertFalse(row["noise_enabled"])
+        self.assertEqual(row["status"], "incomplete")
+
+    def test_short_record_is_incomplete(self):
+        result = self.measure(2e-12, count=1000)
+        self.assertEqual(result["periods"], 1001)
+        self.assertAlmostEqual(result["rms_ps"], 2.0, delta=0.2)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual(noise.check_period_jitter(2.0, 10_000, True), "pass")
+        self.assertEqual(noise.check_period_jitter(2.0, 10_000, False), "incomplete")
+
+    def test_records_without_two_periods_are_incomplete(self):
+        for crossings in range(3):
+            t, y = _edge_points(24e6, [0.0] * crossings, 3.3)
+            row = noise.jitter_row(t, y, self.NOISY, 1.65)
+            self.assertEqual(row["periods"], max(0, crossings - 1))
+            self.assertTrue(math.isnan(row["rms_ps"]))
+            self.assertEqual(row["status"], "incomplete")
+
+    def test_noise_enabled_reads_the_deck(self):
+        self.assertTrue(noise.noise_enabled(noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)))
+        self.assertFalse(noise.noise_enabled("Vn n1 0 DC 0 TRNOISE(0 1e-9 0 0)\nV1 a 0 1"))
+        self.assertFalse(noise.noise_enabled("V1 a 0 SIN(0 1 1e6)"))
+        self.assertFalse(noise.noise_enabled("* Vn n1 0 DC 0 TRNOISE(1e-3 1e-9 0 0)"))
+        disabled = self.NOISY + "\n.control\nset numdgt=10 notrnoise\ntran 1n 1u\n.endc"
+        self.assertFalse(noise.noise_enabled(disabled))
+        self.assertTrue(noise.noise_enabled(disabled.replace("tran", "unset notrnoise\ntran")))
+        self.assertFalse(noise.noise_enabled(disabled.replace(".endc", "unset notrnoise\n.endc")))
+
+    def test_noise_amplitudes_with_spice_suffixes(self):
+        for token, enabled in (("1m", True), (".25uV", True), ("2MEG", True), ("0m", False)):
+            with self.subTest(token=token):
+                self.assertEqual(noise.noise_enabled(self.NOISY.replace("1e-3", token)), enabled)
+
+    def test_missing_crossings_is_an_error(self):
+        with self.assertRaises(ValueError):
+            noise.rising_crossings([0.0, 1.0], [0.0, 1.0], 0.5, 10)
+
+    def test_filter_then_crossings_on_twenty_ps_record(self):
+        f0 = 24e6
+        shifts = [10e-12 * (1 if k % 2 == 0 else -1) for k in range(1003)]
+        t, y = _square_wave(f0, shifts, 3.3, 0.05e-9)
+        filtered = noise.single_pole(t, y, noise.FILTER_FC)
+        result = noise.period_jitter(noise.rising_crossings(t, filtered, 1.65, 1001))
+        self.assertAlmostEqual(result["rms_ps"], 20.0, delta=1.0)
+
+
+class PhaseNoiseControls(unittest.TestCase):
+    def test_planted_sphi_2e12_gives_minus_120_dbc_and_fails(self):
+        # Average more independent segments for the single-frequency white PSD.
+        t, y = _phased_clock(1e6, 2e-12, 128e-3, 3.3, seed=7)
+        result = noise.phase_noise(t, y, 1.65)
+        self.assertTrue(result["qualified"], result)
+        self.assertGreaterEqual(result["spectra"], 80)
+        self.assertEqual(result["bins"], 1)
+        self.assertLessEqual(result["enbw_hz"], 1e3 + 1e-6)
+        self.assertAlmostEqual(result["carrier_hz"], 1e6, delta=20.0)
+        self.assertAlmostEqual(result["l_dbc_hz"], -120.0, delta=1.5)
+        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "fail")
+
+    def test_noiseless_clock_is_incomplete(self):
+        t, y = _phased_clock(1e6, 0.0, 31e-3, 3.3, seed=7, noiseless=True)
+        result = noise.phase_noise(t, y, 1.65)
+        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "incomplete")
+
+    def test_short_record_stays_incomplete(self):
+        t, y = _phased_clock(1e6, 2e-12, 3e-3, 3.3, seed=7)
+        result = noise.phase_noise(t, y, 1.65)
+        self.assertFalse(result["qualified"])
+        self.assertLess(result["spectra"], 20)
+        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "incomplete")
+
+    def test_passing_level_passes(self):
+        self.assertEqual(noise.check_phase_noise(-135.0, True, enabled=True), "pass")
+        self.assertEqual(noise.check_phase_noise(-125.0, True, enabled=True), "fail")
+        self.assertEqual(noise.check_phase_noise(-135.0, False, enabled=True), "incomplete")
+        self.assertEqual(noise.check_phase_noise(-135.0, True), "incomplete")
+
+    def test_tone_power_calibrates_bandwidth_at_measurement_offset(self):
+        amplitude = 1e-4
+        fs = 20e6
+        t = [i / fs for i in range(int(32e-3 * fs))]
+        y = [1.65 + math.sin(2 * math.pi * 1e6 * x + amplitude * math.sin(2 * math.pi * noise.OFFSET * x))
+             for x in t]
+        result = noise.phase_noise(t, y, 1.65)
+        measured_enbw = (amplitude ** 2 / 2) / result["s_phi"]
+        self.assertTrue(result["qualified"])
+        self.assertGreaterEqual(result["spectra"], 20)
+        self.assertLessEqual(measured_enbw, noise.ENBW_MAX)
+        self.assertAlmostEqual(measured_enbw, result["enbw_hz"], delta=0.5)
+
+    def test_short_phase_row_without_measurable_carrier(self):
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 32e-3)
+        for count in (0, 1, 20, 40):
+            with self.subTest(count=count):
+                t = [i / 20e6 for i in range(count)]
+                y = [1.65 + math.sin(2 * math.pi * 1e6 * x) for x in t]
+                row = noise.phase_row(t, y, deck, 1.65)
+                self.assertTrue(row["noise_enabled"])
+                self.assertFalse(row["spectra_qualified"])
+                self.assertTrue(math.isnan(row["carrier_hz"]))
+                self.assertTrue(math.isnan(row["s_phi"]))
+                self.assertEqual(row["spectra"], 0)
+                self.assertEqual(row["status"], "incomplete")
+
+    def test_detuned_carrier_on_fixed_grid_keeps_the_image_out(self):
+        """A 20 MS/s grid gives 10 samples per half period only at 1.000 MHz; at
+        1.005 MHz the rounded block no longer nulls the -2 f0 mixer image."""
+        reference = None
+        for f0 in (1.000e6, 1.005e6):
+            fs = 20e6
+            t = [i / fs for i in range(int(32e-3 * fs))]
+            rng = random.Random(11)
+            a = math.exp(-2.0 * math.pi * 250e3 / fs)
+            state = [0.0] * noise.POLES
+            sigma = math.sqrt(2e-12 * fs / 2.0)
+            y = []
+            for x in t:
+                v = rng.gauss(0.0, sigma)
+                for j in range(noise.POLES):
+                    state[j] = a * state[j] + (1.0 - a) * (v if j == 0 else state[j - 1])
+                y.append(1.65 + 1.65 * math.sin(2.0 * math.pi * f0 * x + state[-1]))
+            result = noise.phase_noise(t, y, 1.65)
+            self.assertTrue(result["qualified"], result)
+            if reference is None:
+                reference = result["l_dbc_hz"]
+            self.assertAlmostEqual(result["l_dbc_hz"], reference, delta=1.5)
+        pure = [1.65 + 1.65 * math.sin(2.0 * math.pi * 1.005e6 * x) for x in t]
+        clean = noise.phase_noise(t, pure, 1.65)
+        self.assertEqual(noise.check_phase_noise(clean["l_dbc_hz"], clean["qualified"], enabled=True), "incomplete")
+
+    def test_detuned_harmonics_do_not_fold_to_measurement_offset(self):
+        # 4*f0 aliases to 10 kHz at the rounded 2 MHz block rate. Keep the
+        # fundamental and planted phase sequence identical in both records.
+        fs, f0 = 20e6, 1.0025e6
+        t = [i / fs for i in range(int(128e-3 * fs))]
+        rng = random.Random(11)
+        a = math.exp(-2.0 * math.pi * 250e3 / fs)
+        state = [0.0] * noise.POLES
+        theta = []
+        for x in t:
+            v = rng.gauss(0.0, math.sqrt(2e-14 * fs / 2.0))
+            for j in range(noise.POLES):
+                state[j] = a * state[j] + (1.0 - a) * (v if j == 0 else state[j - 1])
+            theta.append(2.0 * math.pi * f0 * x + state[-1])
+        reference = None
+        for third, fifth in ((0.0, 0.0), (0.1, 0.0), (0.1, 0.03)):
+            y = [1.65 + math.sin(p) + third * math.sin(3.0 * p) + fifth * math.sin(5.0 * p)
+                 for p in theta]
+            result = noise.phase_noise(t, y, 1.65)
+            self.assertTrue(result["qualified"], result)
+            self.assertAlmostEqual(result["l_dbc_hz"], -140.0, delta=1.5)
+            self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "pass")
+            if reference is None:
+                reference = result["l_dbc_hz"]
+            self.assertAlmostEqual(result["l_dbc_hz"], reference, delta=1.0)
+        pure = [1.65 + math.sin(p) + 0.1 * math.sin(3.0 * p) + 0.03 * math.sin(5.0 * p)
+                for p in (2.0 * math.pi * f0 * x for x in t)]
+        clean = noise.phase_noise(t, pure, 1.65)
+        self.assertTrue(clean["qualified"])
+        self.assertEqual(noise.check_phase_noise(clean["l_dbc_hz"], clean["qualified"], enabled=True), "incomplete")
+
+    def test_irregular_grid_is_rejected(self):
+        fs = 20e6
+        t = [i / fs + 0.1e-9 * math.sin(2.0 * math.pi * 10e3 * i / fs) for i in range(2000)]
+        y = [math.sin(2.0 * math.pi * 1e6 * x) for x in t]
+        with self.assertRaisesRegex(ValueError, "uniform"):
+            noise.phase_noise(t, y, 0.0)
+        with self.assertRaisesRegex(ValueError, "uniform"):
+            noise.voltage_psd(t, y, [1e6], 64)
+
+    def test_planted_phase_deck_exports_on_the_step_grid(self):
+        deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)
+        self.assertIn(".options interp", deck)
+
+    def test_planted_phase_deck_amplitude(self):
+        deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)
+        na = math.sqrt(2e-12 / (2.0 * 4e-9))
+        self.assertIn(f"TRNOISE({na!r} 4e-09 0 0)", deck)
+        self.assertIn("sin(2*pi*24000000.0*time + V(np4))", deck)
+        c = float(next(line for line in deck.splitlines() if line.startswith("Cpn0 ")).split()[-1])
+        self.assertAlmostEqual(1.0 / (2.0 * math.pi * c), 24e6 / 4.0)
+
+
+class DutNoiseDeck(unittest.TestCase):
+    def test_deck_holds_en_adds_noise_and_filter(self):
+        deck = noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 1e-9, 1.3e-3)
+        self.assertIn("VDD vdd 0 {vdd_val}", deck)
+        self.assertIn("PWL(0 0 1e-08 {vdd_val} 0.0013 {vdd_val})", deck)
+        self.assertIn("Cload clk 0 5e-14", deck)
+        self.assertIn("Vnrm n2 nrm DC 0 TRNOISE(", deck)
+        self.assertIn("Eclkf clkf 0 nf 0 1", deck)
+        self.assertIn('.lib "' + dut.PDK_LIB + '/sm141064.ngspice" typical', deck)
+        self.assertIn("wrdata clk.txt v(clk) v(clkf)", deck)
+        self.assertNotIn("pss", deck)
+
+    def test_device_noise_deck_loads_pinned_section(self):
+        deck = noise.device_noise_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0)
+        self.assertIn("M1 d g 0 0 nfet_03v3 w=8e-05 l=5e-07", deck)
+        self.assertIn("Hs out 0 Vd 1", deck)
+        self.assertIn("noise v(out) vd dec 4 1e2 1e7 1", deck)
+        self.assertIn("wrdata devn.txt onoise_spectrum onoise.m1.id onoise.m1.1overf", deck)
+        self.assertIn(".temp 25.0", deck)
+
+    def test_relative_change(self):
+        self.assertAlmostEqual(noise.relative_change(10.0, 9.6), 0.04)
+        self.assertLess(noise.relative_change(10.0, 9.6), noise.CONVERGENCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
