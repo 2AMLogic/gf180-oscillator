@@ -1,6 +1,7 @@
 """Noise measurement flow (sim/harness/noise.py): the planted controls of the
 pinned specification draft must come out at their known answers, and each row
 check must reject the control it was designed to reject."""
+import hashlib
 import math
 import random
 import subprocess
@@ -616,6 +617,122 @@ class ExportedGrid(unittest.TestCase):
         t = [i * h + 20e-12 * (i / n) ** 2 for i in range(n)]
         with self.assertRaisesRegex(ValueError, "uniform"):
             noise.uniform_step(t)
+
+
+class HeldNoiseSource(unittest.TestCase):
+    """The held B-source: white noise that restarts no integration."""
+
+    def _correlation(self, a: list[float], b: list[float]) -> float:
+        ma, mb = sum(a) / len(a), sum(b) / len(b)
+        return (sum((x - ma) * (y - mb) for x, y in zip(a, b))
+                / sum((x - ma) ** 2 for x in a) ** 0.5 / sum((y - mb) ** 2 for y in b) ** 0.5)
+
+    def test_expression_hashes_the_interval_index(self):
+        expression = noise.held_noise_expression(2.5e-9)
+        self.assertEqual(expression.count("floor(time/2.5e-09)"), 2 * noise.HELD_TERMS)
+        self.assertEqual(expression.count("-floor(sin("), noise.HELD_TERMS)
+        self.assertEqual(expression.count(f"*{noise.HELD_HASH[0][0]})*{noise.HELD_HASH[0][1]}"), 2)
+        self.assertTrue(expression.startswith(f"{noise.HELD_SCALE!r}*(("))
+        self.assertTrue(expression.endswith(f"-{noise.HELD_TERMS / 2.0!r})"))
+        self.assertNotIn("trnoise", expression.lower())
+        self.assertEqual(noise.held_noise_expression(1e-9, 1).count(f"*{noise.HELD_HASH[0][0]})*"), 0)
+        self.assertIn(f"*{noise.HELD_HASH[noise.HELD_TERMS][0]})*", noise.held_noise_expression(1e-9, 1))
+        with self.assertRaises(ValueError):
+            noise.held_noise_expression(0.0)
+        with self.assertRaises(ValueError):
+            noise.held_noise_expression(1e-9, noise.HELD_SOURCES)
+        with self.assertRaises(ValueError):
+            noise.white_noise(1e-3, 1e-9, "pwl")
+        self.assertEqual(noise.white_noise(1e-3, 4e-9), "TRNOISE(0.001 4e-09 0 0)")
+        self.assertTrue(noise.white_noise(1e-3, 4e-9, "held").startswith("0.001*1.7320508075688772*(("))
+
+    def test_reference_sequence_is_white_with_unit_variance(self):
+        n = 200_000
+        streams = [[noise.held_sample(k, s) for k in range(n)] for s in range(noise.HELD_SOURCES)]
+        for values in streams:
+            mean = sum(values) / n
+            var = sum((v - mean) ** 2 for v in values) / n
+            self.assertAlmostEqual(mean, 0.0, delta=0.02)
+            self.assertAlmostEqual(var, 1.0, delta=0.03)
+            self.assertLessEqual(max(abs(v) for v in values), noise.HELD_SCALE * noise.HELD_TERMS / 2.0)
+            for lag in (1, 2, 3, 5, 10, 50):
+                self.assertLess(abs(self._correlation(values[:-lag], values[lag:])), 0.02, lag)
+        for a in range(noise.HELD_SOURCES):
+            for b in range(a + 1, noise.HELD_SOURCES):
+                self.assertLess(abs(self._correlation(streams[a], streams[b])), 0.02)
+
+    def test_held_decks_carry_the_trnoise_amplitude(self):
+        fixture = dut.FIXTURES["N"]
+        na = noise.trnoise_na(noise.thermal_psd(fixture.r_m, 25.0), 2.5e-9)
+        crystal = noise.crystal_noise_lines(fixture, 25.0, 2.5e-9, "held")
+        self.assertNotIn("Vnrm", "\n".join(crystal))
+        self.assertIn(f"Bnrm n2 nrm V = {na!r}*{noise.held_noise_expression(2.5e-9)}", crystal)
+        self.assertEqual(crystal[:2] + crystal[4:], dut.crystal_lines(fixture)[:2] + dut.crystal_lines(fixture)[3:])
+        self.assertEqual(crystal[3], "Rm nrm xout 20.0")
+        johnson = noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, source="held")
+        self.assertNotIn("TRNOISE(", johnson)
+        self.assertIn("Bn n1 0 V = ", johnson)
+        dangling = noise.dangling_noise_lines(1e-3, 4e-9, "held", 1)
+        self.assertEqual(dangling[0], f"Bnrc nrc 0 V = 0.001*{noise.held_noise_expression(4e-9, 1)}")
+        self.assertEqual(noise.dangling_noise_lines(1e-3, 4e-9)[0], "Vnrc nrc 0 DC 0 TRNOISE(0.001 4e-09 0 0)")
+
+    def test_trnoise_decks_keep_their_fingerprints(self):
+        decks = {
+            noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, seed=20261221):
+                "e2b7c19e1aea2be20ea604ab762efe6e7e9768d19c1ed60f8d852da804c7674a",
+            noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 34e-3):
+                "b4bfcd0de7ab018ed99e4f664739eb9dc7bb2ffba52f1af7d5d6489cf57ad4ed",
+        }
+        for deck, digest in decks.items():
+            self.assertEqual(hashlib.sha256(deck.encode()).hexdigest(), digest)
+        planted = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 34e-3, source="held", extra_vectors=("v(nk)",))
+        self.assertIn("Bwn nk 0 V = ", planted)
+        self.assertIn("\nwrdata pn.txt v(out) v(nk)\n", planted)
+
+    def test_held_sources_are_noise_and_need_no_breakpoint_rule(self):
+        fixture = dut.FIXTURES["N"]
+        lines = dut.load_dut()
+        windows = noise.settling_windows(noise.RING_EN_FALL_S, noise.RING_WINDOW_S, fixture, 240)
+        self.assertEqual(len(windows), 5)
+        self.assertAlmostEqual(windows[-1][1], noise.RING_END_S)
+        held = noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                       nt=1e-8, source="held", jit_cycles=100)
+        self.assertTrue(noise.noise_enabled(held))
+        self.assertIn("source=held", held)
+        self.assertIn("jit.txt", held)
+        self.assertTrue(noise.noise_enabled(noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, source="held")))
+        self.assertTrue(noise.noise_enabled(
+            noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 34e-3, source="held")))
+        self.assertTrue(noise.noise_enabled(
+            noise.dut_noise_deck(dut.NOMINAL, fixture, lines, 1e-8, 1.3e-3, source="held")))
+        na = noise.trnoise_na(noise.thermal_psd(fixture.r_m, 25.0), 1e-8)
+        self.assertFalse(noise.noise_enabled(held.replace(f"V = {na!r}*", "V = 0.0*")))
+        self.assertFalse(noise.noise_enabled(
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                    jit_cycles=100)))
+        with self.assertRaisesRegex(ValueError, "breakpoint"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                    nt=1e-8, jit_cycles=100)
+        with self.assertRaisesRegex(ValueError, "breakpoint"):
+            noise.dut_noise_deck(dut.NOMINAL, fixture, lines, 1e-8, 1.3e-3)
+        dangling = noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                           nt=4e-9, source="held", dangling=True)
+        self.assertNotIn("Vnrm", dangling)
+        self.assertNotIn("Bnrm", dangling)
+        self.assertIn("Rm n2 xout 20.0", dangling)
+        self.assertIn("Bnrc nrc 0 V = ", dangling)
+
+    def test_growth_rate_is_the_log_slope_of_the_window_ends(self):
+        windows = noise.settling_windows(noise.RING_EN_FALL_S, noise.RING_WINDOW_S, dut.FIXTURES["N"], 240)
+        rate = 5443.093156132476
+        trajectory = [{"window": k, "irms": 0.5e-9 * math.exp(rate * hi)} for k, (_, hi) in enumerate(windows)]
+        self.assertAlmostEqual(noise.growth_rate(trajectory, windows), rate, delta=1e-6)
+        decay = [{"window": k, "irms": 0.5e-9 * math.exp(-25454.0 * hi)} for k, (_, hi) in enumerate(windows)]
+        self.assertAlmostEqual(noise.growth_rate(decay, windows), -25454.0, delta=1e-6)
+        with self.assertRaises(ValueError):
+            noise.growth_rate(trajectory[:1], windows)
+        with self.assertRaises(ValueError):
+            noise.growth_rate([{"irms": 0.0}] + trajectory[1:], windows)
 
 
 if __name__ == "__main__":

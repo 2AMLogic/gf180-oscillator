@@ -34,7 +34,7 @@ from statistics import variance
 from unittest.mock import patch
 
 import _fixture as fx
-from harness import bvd, measure, noise, spice
+from harness import bvd, dut, measure, noise, spice
 
 TOL = 0.01
 HIGH_ESR = 5.0
@@ -358,6 +358,21 @@ class NoiseControlBenches(BenchCase):
         self.assertEqual(short["periods"], len(measure.crossings(t[:1000], clk[:1000], 1.65)) - 1)
         self.assertEqual(short["status"], "incomplete")
 
+    def test_held_source_charges_the_capacitor_to_kt_over_c(self):
+        # The held B-source needs no breakpoint rule: 5 ns samples with a 5 ns
+        # maximum step meet the export grid exactly.
+        directory = Path(self.work.name) / "johnson-held"
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
+        self.assertNotIn("TRNOISE(", deck)
+        self.assertIn("Bn n1 0 V = ", deck)
+        noise.run_deck(deck, directory, "johnson")
+        t, (cap, source) = noise.parse_wrdata(directory / "ktc.txt")
+        measured = variance(v for ti, v in zip(t, cap) if ti >= 0.5e-6)
+        expected = 1.380649e-23 * 298.15 / 1e-12
+        self.assertAlmostEqual(measured, expected, delta=0.25 * expected)
+        self.assertGreater(variance(source), measured)
+        self.assertTrue(noise.noise_enabled(deck))
+
 
 def pdk_root() -> str | None:
     """The installed gf180mcuD the device-noise benches need, or None."""
@@ -394,6 +409,35 @@ class DeviceNoiseBenches(BenchCase):
         self.assertLessEqual(abs(result["thermal_check"][1e6]["db"]), noise.DEVICE_THERMAL_TOL_DB, result)
         self.assertLessEqual(abs(result["thermal_check"][1e5]["db"]), 3.0, result)
         self.assertLessEqual(abs(result["total_check"][1e6]["db"]), 1.5, result)
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE) and pdk_root(), "ngspice or gf180mcuD is not installed")
+class HeldNoiseRingBench(BenchCase):
+    """The candidate's seeded ring in its first 50 us: a noise source that
+    restarts the integration damps it, the held B-source does not."""
+
+    def setUp(self):
+        self.env = patch.dict(os.environ, PDK_ROOT=pdk_root())
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_held_noise_leaves_the_ring_growth_unchanged(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        work = Path(self.work.name)
+        deterministic = noise.ring_growth(dut.NOMINAL, fixture, lines, work / "det")
+        self.assertGreater(deterministic["rate_per_s"], 1000.0)
+        self.assertTrue(all(p["irms"] > 0.0 for p in deterministic["trajectory"]))
+        for nt in (4e-9, 2.5e-9):
+            for dangling in (True, False):
+                held = noise.ring_growth(dut.NOMINAL, fixture, lines, work / f"held-{nt}-{dangling}",
+                                         nt, "held", dangling=dangling)
+                if dangling:
+                    self.assertEqual(held["trajectory"], deterministic["trajectory"])
+                self.assertAlmostEqual(held["rate_per_s"] / deterministic["rate_per_s"], 1.0, delta=0.1)
+        # Same deck and interval with TRNOISE: the restart of every sample
+        # boundary exceeds the growth rate and the seed ring decays.
+        restart = noise.ring_growth(dut.NOMINAL, fixture, lines, work / "trnoise", 4e-9, dangling=True)
+        self.assertLess(restart["rate_per_s"], 0.0)
 
 
 if not shutil.which(spice.NGSPICE):

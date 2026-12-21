@@ -76,8 +76,12 @@ pinned specification draft `e51a57f` (issue #6; record under
 `noise-qualification/`). ngspice-47 has no `pss` and open-source Xyce 7.10 has
 no oscillator or transient noise analysis, so both rows come from the
 noise-enabled transient ngspice does offer: `TRNOISE()` independent sources
-(Gaussian samples of RMS `NA` spaced `NT`, low-frequency one-sided PSD
-`2 NA^2 NT`, flat to `1 / (2 NT)`). PHASE-NOISE is the one-sided phase PSD of
+(Gaussian samples of RMS `NA` spaced `NT` and joined linearly, low-frequency
+one-sided PSD `2 NA^2 NT`, flat to `1 / (2 NT)`), or the held behavioural
+source that every deck accepts instead with `source="held"`
+(`held_noise_expression`: a B-source hashing `floor(time / NT)`, same RMS and
+PSD as a zero-order hold, a reproducible sequence, and no integration
+restart). PHASE-NOISE is the one-sided phase PSD of
 the CLK_OUT fundamental at +10 kHz by demodulation (ENBW ≤ 1 kHz, ≥ 20 averaged
 spectra), reported as `L = 10 log10(S_phi/2)`; PERIOD-JITTER is the sample
 standard deviation of the 10,000 periods between 10,001 interpolated rising
@@ -126,7 +130,21 @@ Engine behavior observed on ngspice-47 and recorded under
   the N fixture, whatever deck the source is in. The candidate cannot start
   with `NT` below 22 ns and needs `NT` of about 2 µs to keep the growth-rate
   bias under 1 %, so only narrow-band noise (the motional resistor's) can be
-  injected into its transient on this engine.
+  injected into its transient on this engine — and an interval near the
+  carrier period puts a hold null on the carrier: a source held 40 ns shows
+  the sinc null (−28 dB) at 24 MHz. The held behavioural source has neither
+  limit: `ring_growth` measures the seeded ring's growth rate with the source
+  in an unconnected RC (`dangling=True`) or in the crystal, and the held
+  source leaves it unchanged at `NT` of 2.5 and 4 ns (`tmax = T/40`) where
+  `TRNOISE` at 4 ns turns it into a decay.
+* The 200 MHz measurement filter (the period-jitter row's, built by
+  `filter_lines`) changes the solver's step sequence and with it the
+  numerically biased steady state of the candidate at `T/40`: a deterministic
+  deck with the filter settles 0.013 % lower in swing and about 200 ppm
+  lower in period than without it, and its adjacent-window period changes by 15 ppm
+  where the filterless deck holds 0.03 ppm. The held motional noise changes
+  neither. The DUT noise deck carries the filter at `T/100`; its halved-
+  timestep pair is what bounds this contribution to the rows.
 
 Device noise: ngspice evaluates the BSIM4 thermal and flicker noise of the
 GF180 devices only in the AC `.noise` analysis. `calibrate_device_noise`
