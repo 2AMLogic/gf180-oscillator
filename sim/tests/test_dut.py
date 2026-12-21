@@ -534,6 +534,16 @@ class ParseTests(unittest.TestCase):
         self.assertLess(windows[0]["mean_irms_a"], 0.5)
         self.assertEqual(windows[-1]["cycles"], 256)
 
+    def test_deadline_suffix_constrains_but_does_not_certify_settling(self):
+        envelope = [{"t_end": t, "vpp": swing, "irms_sq": rms**2}
+                    for t, swing, rms in [(0.00998, 0.5, 0.5), (0.00999, 1, 2), (0.01001, 1.03, 2)]]
+        self.assertIsNone(dut.compatible_settling_reference(envelope[:2]))
+        ref = dut.compatible_settling_reference(envelope)
+        self.assertEqual(ref["cycles"], 2)
+        self.assertEqual(ref["first_end_s"], 0.00999)
+        self.assertEqual(ref["vpp_v"], [1.03 / 1.01, 1 / 0.99])
+        self.assertEqual(ref["irms_a"], [2 / 1.01, 2 / 0.99])
+
     def test_first_clock_requires_33_consecutive_one_to_one_good_cycles(self):
         # One unit of time per motional cycle. Output rises 1/4 cycle later.
         t = [k / 64 for k in range(64 * 75)]

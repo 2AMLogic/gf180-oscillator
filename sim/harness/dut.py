@@ -864,6 +864,25 @@ def startup_result(envelope: list[dict], ref: dict, fixture: Fixture, stable: bo
             "threshold_hi_v": hi, "threshold_lo_v": lo}
 
 
+def compatible_settling_reference(envelope: list[dict]) -> dict | None:
+    """References for which every measured sample since the 10 ms deadline
+    is in band. A reversed interval means no such reference exists.
+    """
+    deadline = LIMITS["settle"]
+    if not envelope or envelope[-1]["t_end"] < deadline:
+        return None
+    start = bisect_right([row["t_end"] for row in envelope], deadline) - 1
+    if start < 0:
+        return None
+    suffix = envelope[start:]
+    band = LIMITS["settle_band"]
+    bounds = {"first_end_s": suffix[0]["t_end"], "last_end_s": suffix[-1]["t_end"], "cycles": len(suffix)}
+    for key, exponent in (("vpp", 1), ("irms_sq", 0.5)):
+        samples = [row[key] ** exponent for row in suffix]
+        bounds["vpp_v" if key == "vpp" else "irms_a"] = [max(samples) / (1 + band), min(samples) / (1 - band)]
+    return bounds
+
+
 def settling_result(envelope: list[dict], ref_v: dict, ref_i: dict, stable: bool,
                     *, tail_bounded: bool = False) -> dict:
     """Intersect the acceptable sample bands for every admissible reference.
@@ -878,16 +897,14 @@ def settling_result(envelope: list[dict], ref_v: dict, ref_i: dict, stable: bool
         return result
     band = LIMITS["settle_band"]
     times = []
+    compatible = compatible_settling_reference(envelope)
     for key, ref, exponent in (("vpp", ref_v, 1), ("irms_sq", ref_i, 2)):
         lo, hi = ref["lo"], ref["hi"]
         # For every R in [L,U], (1-band)*R <= sample <= (1+band)*R.
         times.append(first_settle(envelope, key, ((1 - band) * hi) ** exponent,
                                   ((1 + band) * lo) ** exponent))
-        if envelope[-1]["t_end"] >= LIMITS["settle"]:
-            deadline_index = bisect_right([e["t_end"] for e in envelope], LIMITS["settle"]) - 1
-            suffix = [e[key] ** (1 / exponent) for e in envelope[max(0, deadline_index):]]
-            compatible_lo = max(suffix) / (1 + band)
-            compatible_hi = min(suffix) / (1 - band)
+        if compatible is not None:
+            compatible_lo, compatible_hi = compatible["vpp_v" if key == "vpp" else "irms_a"]
             if max(lo, compatible_lo) > min(hi, compatible_hi):
                 return {**result, "verdict": "fail"}
     if tail_bounded and all(t is not None for t in times):
@@ -918,7 +935,8 @@ def observed_envelope(envelope: list[dict], window: dict) -> dict:
     vpp, irms = window["vpp_v"], window["irms_a"]
     times = (first_settle(envelope, "vpp", (1 - band) * vpp, (1 + band) * vpp),
              first_settle(envelope, "irms_sq", ((1 - band) * irms) ** 2, ((1 + band) * irms) ** 2))
-    return {"checkpoints": checkpoints, "reference_source": "observed final motional window only",
+    return {"checkpoints": checkpoints, "compatible_since_deadline": compatible_settling_reference(envelope),
+            "reference_source": "observed final motional window only",
             "t90_s": first_hold(envelope, "vpp", 0.9 * vpp),
             "in_band_observed_suffix_s": max(times) if None not in times else None}
 
