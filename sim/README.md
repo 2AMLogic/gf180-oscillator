@@ -159,7 +159,22 @@ with the AC analysis through a 1 MHz sense filter. The 10 kHz check needs
 ten 5 ms segments (at least 50 ms). The thermal tolerance applies through
 1 MHz and the AC total tolerance through 5 MHz. The 10 MHz readings are
 diagnostic because of residual thermal aliasing and the flicker cutoff.
-The calibration covers one bias.
+The calibration covers one bias; `source="held"` selects the held white
+source (the 1/f source stays `TRNOISE`). Its white readings are those of the
+sequence on the record, so they are the same for every device.
+
+Switching-bias coverage: `switching_noise` exports every node the candidate's
+instances touch from a settled `dut_settling_deck` (`node_vectors`), samples
+the `(vgs, vds, vsb)` of each of the 25 instances over the last nominal
+period (`dut_devices`, `switching_biases`) and evaluates the AC `.noise` of
+each instance at each sample in one simulator process (`switching_noise_deck`).
+`switching_summary` gives the period-stationary source of an instance (the
+time-average of its cyclostationary noise), its peak-to-average thermal ratio
+and the share of the AC total that the two transient sources do not carry.
+The held source's level is read per stream, interval and record with
+`held_spectrum` (the sequence alone, relative to `2 NA^2 NT`) and
+`hold_power_db` (the zero-order hold); it is flat within ±0.2 dB from 24 MHz
+to 200 MHz and departs from nominal by up to −6.4 dB at +10 kHz.
 
 Candidate settling: `dut_settling_deck` holds EN until `t_en_fall`, measures
 the swing and motional RMS current in each window of `settling_windows` inside

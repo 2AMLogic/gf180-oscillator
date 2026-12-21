@@ -548,3 +548,170 @@ PYCODE
 ### What remains unmeasured (supersedes section 12)
 
 The DUT PHASE-NOISE and PERIOD-JITTER rows with their `T/100` / `T/200` convergence pair, including wideband source calibration and a bound on stream-dependent error; the step-pattern sensitivity that the 200 MHz measurement filter introduces into the DUT transient, deterministic or not (above), and the timestep at which it is below the rows; the bias-dependent active-device source for the candidate's geometries and switching biases, its injection through held sources, and the flicker generator's own level law (section 10 uses `TRNOISE` 1/f sources, whose realization scatter this section has shown for the white source); the resistor (bias and feedback) thermal noise; the settling time and the clock duty/level rows; all non-nominal P, M and G conditions (#8); `fnoicor`, non-typical sections, other geometries and temperatures of the device calibration. A 45 ms noise record at `T/100` is about 2 h on one local unit here and belongs on the batch fleet; the noise decks are not yet part of a `klt sim` request.
+
+## 14. Switching-bias device coverage and held-source bandwidth — 2026-12-21
+
+This entry advances criterion 3 of the issue: the AC noise of every MOS instance of the candidate at the biases of its settled trajectory, the level of the held source in the streams, intervals and record lengths the nominal DUT decks would use, and the held white source checked at the actual geometry and bias of the sustaining input device and of the output device. Criterion 4 is not met: the deterministic `T/100` baseline with the measurement filter did not finish on this host and no noise-enabled DUT run was made, so both DUT rows stay `incomplete`. ngspice-47, `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` at `fa28397` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), single local units on a host at a load average of about 50.
+
+### The settled trajectory and its biases
+
+`dut_settling_deck(dut.NOMINAL, FIXTURES["N"], load_dut(), 6.0e-3, 6.02e-3, [], node_vectors=<16 nodes>)`: the section 11 deterministic deck at `tmax = T/40`, with every node the candidate's 25 instances touch exported over the last 520 nominal periods (`nodes.txt`). 14 min. Deck SHA-256 `16790a705ab87b9c`, `ss.txt` `e53381f9bee519e0`, `nodes.txt` `be53d9444078fb86`. `dut.stability` on the last 512 motional cycles:
+
+| Quantity | Window 1 | Window 2 | Change | Limit |
+|---|---:|---:|---:|---:|
+| Mean swing Vpp (V) | 4.623936435 | 4.623944716 | +1.79e-06 | 1 × 10⁻³ |
+| Mean motional RMS current (A) | 2.728210e-03 | 2.728214e-03 | +1.51e-06 | 1 × 10⁻³ |
+| Mean clock period (s) | 4.1752199e-08 | 4.1752389e-08 | +4.55 ppm | 1 ppm |
+
+At 6 ms the amplitude and current are settled and the period is not (4.5 ppm between adjacent windows; 0.03 ppm at 12 ms in section 11), so this record is the trajectory of the settled swing, not a settled DUT. `switching_biases` takes the `(vgs, vds, vsb)` of each instance at the last 40 samples, one nominal period. Observations for #12: CLK_OUT 23.9508 MHz, duty 0.660 against the draft's 0.45 to 0.55, low maximum -0.048 V, high minimum 3.324 V; crystal swing 4.6239 Vpp, motional current 2.7282 mA RMS, feed current 400.1 µA.
+
+### AC noise of every instance at its switching biases
+
+`switching_noise_deck` puts the 25 instances, each on its own gate, drain, source and bulk bias sources with a noiseless 1 ohm transimpedance at its drain, in one deck, and one simulator process runs the AC `.noise` of each instance at each of its 40 samples (`alter`, `noise`, `wrdata`; 1,000 analyses, 3 min on this host, 0.07 s for six on an idle core). The bulk sits at 0 and the source at `vsb`, so the input pair is evaluated with its source 0.80 V above its bulk, as in the candidate. `dec 10` from 1 kHz to 100 MHz. Map deck SHA-256 `38b99519e74b4b80`. The period-stationary source of an instance (`switching_summary`) is the time-average over the period of its per-sample spectra; the peak-to-average ratio of the thermal PSD says how cyclostationary the instance is. `Other` is the share of the AC total that is neither the channel thermal (`.id`) nor the flicker (`.1overf`) component.
+
+| Instance | Model, W/L (µm) | Thermal, period average (A²/Hz) | Peak / average | Flicker at 10 kHz (A²/Hz) | Flicker corner (Hz) | α | Other |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `mdp1` | nfet 80/0.5 | 1.981 × 10⁻²³ | 1.83 | 5.921 × 10⁻²¹ | 4.03e+06 | 0.95 | 1e-12 |
+| `mdp2` | nfet 80/0.5 | 1.091 × 10⁻²² | 3.74 | 2.195 × 10⁻²¹ | 2.36e+05 | 0.95 | 4e-12 |
+| `mtail` | nfet 20/1.2 | 1.437 × 10⁻²³ | 1.01 | 3.145 × 10⁻²¹ | 2.91e+06 | 0.95 | 2e-12 |
+| `mlm` | pfet 40/1.2 | 6.604 × 10⁻²⁴ | 1.60 | 1.204 × 10⁻²² | 1.34e+05 | 1.12 | 3e-12 |
+| `mlr` | pfet 40/1.2 | 6.757 × 10⁻²⁴ | 1.73 | 7.031 × 10⁻²³ | 8.1e+04 | 1.12 | 2e-12 |
+| `miref` | pfet 8/1.2 | 1.376 × 10⁻²⁴ | 1.01 | 1.509 × 10⁻²³ | 8.49e+04 | 1.12 | 5e-12 |
+| `mref` | nfet 2/5 | 6.736 × 10⁻²⁵ | 1.01 | 1.941 × 10⁻²³ | 3.44e+05 | 0.95 | 3e-12 |
+| `mpbd` | pfet 8/1.2 | 1.376 × 10⁻²⁴ | 1.01 | 1.409 × 10⁻²³ | 7.98e+04 | 1.12 | 2e-12 |
+| `mnm` | nfet 2/1.2 | 1.275 × 10⁻²⁴ | 1.01 | 2.966 × 10⁻²² | 3.1e+06 | 0.95 | 6e-13 |
+| `mnbd` | nfet 2/1.2 | 1.276 × 10⁻²⁴ | 1.01 | 2.700 × 10⁻²² | 2.81e+06 | 0.95 | 1e-12 |
+| `menn` | nfet 5/0.5 | 3.575 × 10⁻²³ | 1.00 | 6.337 × 10⁻²³ | 1.83e+04 | 0.95 | 2e-12 |
+| `menp` | pfet 2/0.5 | 2.015 × 10⁻³⁴ | 1.00 | 4.110 × 10⁻⁴³ | 0.000174 | 1.12 | 1e-12 |
+| `menip` | pfet 2/0.5 | 2.120 × 10⁻³⁴ | 1.00 | 5.385 × 10⁻⁴³ | 0.000212 | 1.12 | 2e-12 |
+| `menin` | nfet 2/0.5 | 1.420 × 10⁻²³ | 1.00 | 6.706 × 10⁻²⁹ | 0.0248 | 0.95 | 6e-13 |
+| `mpdn` | nfet 2/0.5 | 4.046 × 10⁻³³ | 1.04 | 1.944 × 10⁻³⁹ | 0.00223 | 0.95 | 4e-12 |
+| `mb1n` | nfet 1.5/0.5 | 5.513 × 10⁻²⁴ | 1.82 | 5.501 × 10⁻²² | 1.27e+06 | 0.95 | 3e-12 |
+| `mb1p` | pfet 1.5/0.5 | 1.026 × 10⁻²⁴ | 2.60 | 8.734 × 10⁻²³ | 5.29e+05 | 1.12 | 2e-12 |
+| `mb2n` | nfet 2/0.5 | 4.545 × 10⁻²⁴ | 3.14 | 5.176 × 10⁻²² | 1.46e+06 | 0.95 | 1e-11 |
+| `mb2p` | pfet 5/0.5 | 7.428 × 10⁻²⁴ | 1.55 | 3.426 × 10⁻²³ | 3.92e+04 | 1.12 | 8e-12 |
+| `mnda` | pfet 8/0.5 | 2.832 × 10⁻³² | 36.19 | 4.705 × 10⁻³⁸ | 0.0691 | 1.12 | 8e-11 |
+| `mndb` | pfet 8/0.5 | 5.940 × 10⁻²⁴ | 3.27 | 1.553 × 10⁻²² | 1.84e+05 | 1.12 | 2e-12 |
+| `mndc` | nfet 4/0.5 | 2.863 × 10⁻²³ | 1.00 | 1.102 × 10⁻²² | 4.13e+04 | 0.95 | 4e-12 |
+| `mndd` | nfet 4/0.5 | 1.885 × 10⁻²³ | 1.53 | 3.499 × 10⁻²² | 2.16e+05 | 0.95 | 9e-12 |
+| `moutn` | nfet 8/0.5 | 1.860 × 10⁻²³ | 3.18 | 1.832 × 10⁻²¹ | 1.25e+06 | 0.95 | 7e-12 |
+| `moutp` | pfet 16/0.5 | 2.455 × 10⁻²³ | 1.54 | 1.073 × 10⁻²² | 3.73e+04 | 1.12 | 1e-11 |
+
+`Other` is below 1 × 10⁻⁴ of the total for every instance: the induced-gate and terminal-resistance components of the pinned BSIM4 models are zero at these biases, so the two transient sources of section 10 (white and 1/f) are a complete decomposition of the device noise. The bias devices (`mtail`, `miref`, `mref`, `mpbd`, `mnm`, `mnbd`, `menn`, `menin`, `mndc`) have peak-to-average ratios of 1.00 to 1.01: a stationary source is exact for them. The switching devices (`mdp2` 3.74, `mb2n` 3.14, `moutn` 3.18, `mndb` 3.27, `mb1p` 2.60, `mlr` 1.73) concentrate their noise in part of the period, and the period-stationary source is an approximation for them: it injects the same power at every phase of the carrier, whereas the device conducts in part of the period. The flicker of the sustaining stage is carried by the input pair (5.9 × 10⁻²¹ and 2.2 × 10⁻²¹ A²/Hz at 10 kHz against 2.0 × 10⁻²³ and 1.1 × 10⁻²² A²/Hz of thermal noise; corners 4.0 MHz and 236 kHz), and the bias diodes `mnm` and `mnbd` put 2.7 to 3.0 × 10⁻²² A²/Hz at 10 kHz into the tail node. The output stage `moutn` and `moutp` carries 1.8 × 10⁻²¹ and 1.1 × 10⁻²² A²/Hz of flicker at 10 kHz and 1.9 and 2.5 × 10⁻²³ A²/Hz of thermal noise.
+
+### The held source: streams, intervals and bandwidth
+
+**Source-only** (`held_spectrum`): the sequence of each stream at its native interval over the 30 ms window from 15 ms of a 45 ms record, the measurement window of a PHASE-NOISE run; each frequency is the mean Hann periodogram of detrended segments that place it at bin 25 (30 segments at +10 kHz). Error in dB relative to the nominal `2 NA² NT`, before the zero-order hold (`hold_power_db`, last two rows). In section 13 the simulator's realized sequence matched this calculation to 0.15 dB.
+
+| Hold interval | Stream | +10 kHz | 1 MHz | 24 MHz | 100 MHz | 200 MHz |
+|---|---:|---:|---:|---:|---:|---:|
+| 2.5 ns | 0 | -4.00 | -0.69 | -0.10 | +0.01 | +0.06 |
+| 2.5 ns | 1 | -1.63 | +0.02 | -0.02 | -0.07 | -0.05 |
+| 2.5 ns | 2 | -2.75 | -0.04 | +0.19 | -0.03 | +0.03 |
+| 2.5 ns | 3 | -2.19 | -0.52 | +0.03 | +0.03 | +0.04 |
+| 2.5 ns | hold (dB) | -0.00 | -0.00 | -0.05 | -0.91 | -3.92 |
+| 1.25 ns | 0 | +2.63 | +1.05 | +0.14 | -0.08 | +0.01 |
+| 1.25 ns | 1 | -0.57 | +0.44 | -0.03 | +0.03 | -0.04 |
+| 1.25 ns | 2 | -6.38 | +0.62 | +0.03 | -0.08 | -0.04 |
+| 1.25 ns | 3 | -5.90 | +0.33 | +0.06 | -0.08 | +0.00 |
+| 1.25 ns | hold (dB) | -0.00 | -0.00 | -0.01 | -0.22 | -0.91 |
+
+From 24 MHz to 200 MHz every stream is flat within ±0.2 dB at both intervals: a wideband source, such as the buffer noise of the PERIOD-JITTER row, needs no correction beyond the hold. At +10 kHz the sequence is 1.6 to 4.0 dB low at 2.5 ns and between +2.6 and −6.4 dB at 1.25 ns, and at 1 MHz it is −0.7 to +1.1 dB. This is the spectral structure of the hash over 10⁴ to 10⁶ samples, and it changes with the stream, the interval and the window. The ±1.5 dB calibration tolerance of section 13 does not hold at the offset. A PHASE-NOISE run must read the level of its crystal source at the offset for its own stream, interval and window and report the row with that correction, or use a source that is white to the tolerance; each deck of a convergence pair carries its own correction, since the interval changes between them. The correction is exact for a deterministic sequence but is a calibration of one realization, not a confidence interval.
+
+**End to end through the simulator**: `johnson_deck(1e6, 1e-12, nt, 1e-3, 25.0, source="held", stream, export_step = tmax = 0.25 ns)`, the section 3 deck exported at ten samples per 2.5 ns hold (five per 1.25 ns), 1 ms, `linearize`; 3.98 × 10⁶ samples after the first 5 µs; 1 min per run. Capacitor variance / `kT / C`, and source PSD / `4 kTR` at 1 MHz (bin 4 of 16,000; 61 segments) and at 50 to 200 MHz (bins 200 to 800 of 4,000; 249 segments, standard error about 0.3 dB).
+
+| Interval | Stream | `kT / C` | 1 MHz | 50 MHz | 100 MHz | 150 MHz | 200 MHz | Deck / export SHA-256 (first 16) |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 2.5 ns | 0 | 1.0325 | -0.30 | -0.40 | -0.99 | -1.91 | -3.64 | `68722a48dafb0d65` / `197a1974bc96705a` |
+| 2.5 ns | 1 | 0.9300 | +0.02 | -0.09 | -1.02 | -1.89 | -4.13 | `dfc8eee0cf44bc5d` / `119b5d5ed10f30ee` |
+| 2.5 ns | 2 | 0.9477 | +0.08 | -0.38 | -0.85 | -1.78 | -3.73 | `2562b29783d779e3` / `4061ca0430f37fbd` |
+| 2.5 ns | 3 | 0.9843 | +0.18 | -0.17 | -0.81 | -2.22 | -4.01 | `44a6fbe92abecf3d` / `a19beaa227abd8ac` |
+| 1.25 ns | 0 | 1.0004 | +0.39 | -0.06 | -0.18 | -0.48 | -0.91 | `2b8f37700d44d782` / `1cd93eb9522ee41c` |
+| 1.25 ns | 1 | 0.9399 | -0.47 | +0.12 | -0.31 | -0.45 | -0.86 | `e59771bbe376a166` / `d11f4fc95e37ec4f` |
+| 1.25 ns | 2 | 0.9807 | +0.22 | +0.10 | -0.29 | -0.77 | -0.83 | `923fce1a5f31bac2` / `eb70f619a42fdb4d` |
+| 1.25 ns | 3 | 1.0514 | +0.25 | -0.03 | -0.42 | -0.36 | -0.84 | `db3a3099c9a610ea` / `a15256d3ed96fce3` |
+| 2.5 ns | hold (dB) | — | −0.00 | −0.23 | −0.91 | −2.11 | −3.92 | |
+| 1.25 ns | hold (dB) | — | −0.00 | −0.06 | −0.23 | −0.51 | −0.91 | |
+
+The eight realizations average 0.98 ± 0.04 of `kT / C` and read the nominal PSD at 1 MHz within ±0.5 dB. From 50 to 200 MHz every stream follows the analytic zero-order hold within the segment scatter: −3.64 to −4.13 dB against −3.92 dB at 200 MHz and 2.5 ns, −0.83 to −0.91 dB against −0.91 dB at 1.25 ns. The hold roll-off of section 13 is therefore present in the waveform the DUT integrates, for every stream, and is bounded by `hold_power_db`. The `T/100` and `T/200` pair of the issue halves the interval from 2.5 to 1.25 ns and so raises the injected power at 200 MHz by 3.0 dB; that is the bandwidth doubling the convergence check compares.
+
+### The held white source at the actual geometries and biases
+
+`calibrate_device_noise(..., source="held", stream=0, record_s=20e-3)` at the cycle-mean bias of each instance in the trajectory above, `NT` = 2 ns, the 1/f source a `TRNOISE` generator at 40 ns (section 10). 40 segments at 100 kHz and 1 MHz (standard error about 0.5 dB); the 10 kHz check still needs 50 ms. The bulk is at the source in this deck, so the AC reference is that of the bias without the 0.80 V body effect of `mdp2` in the candidate; the check compares the injected sources with the AC analysis of the same deck.
+
+| | `mdp2` | `moutp` |
+|---|---:|---:|
+| Model, W/L (µm) | nfet 80/0.5 | pfet 16/0.5 |
+| Bias VGS / VDS (V), cycle mean | 1.0483 / 1.0499 | -2.2127 / -1.0875 |
+| `gm` (S), `id` (A) | 7.0507 × 10⁻³, 1.4381 × 10⁻³ | 9.0643 × 10⁻⁴, 8.6741 × 10⁻⁴ |
+| AC thermal PSD (A²/Hz) | 9.4714 × 10⁻²³ | 1.7482 × 10⁻²³ |
+| AC flicker fit `a` (A²·Hz^(α−1)), α | 5.5160 × 10⁻¹⁶, 0.95 | 1.7179 × 10⁻¹⁶, 1.12 |
+| `NA` (A), `NAMP` (A) | 1.5388 × 10⁻⁷, 3.868 × 10⁻⁸ | 6.6109 × 10⁻⁸, 7.194 × 10⁻⁹ |
+| White source against AC thermal, 100 kHz / 1 MHz / 10 MHz (dB) | -0.76 / +1.64 / +0.14 | -0.76 / +1.64 / +0.14 |
+| Both sources against AC total, 100 kHz / 1 MHz / 10 MHz (dB) | -2.51 / -0.38 / -2.17 | +1.22 / +1.36 / -0.10 |
+| `thermal_db` (limit 1 dB) / `flicker_db` (limit 3 dB), `ok` | 1.64 / 2.51, **False** | 1.64 / 1.36, **False** |
+| Fingerprints: AC / probe / white deck (export) / both deck (export) | `871cd73cfaf0fb55` / `248a203e935ba365` / `0ef8b2f944982e56` (`3d0ec28335feb649`) / `be480af9258ce076` (`08c85a82a29a221f`) | `b44abb371af97816` / `fec2424f38e0f53a` / `06adad2858a570b7` (`d680a62b5333e86e`) / `9e191de57ef29622` (`5f3663dd0df17a51`) |
+| Duration (s) | 348 | 260 |
+
+The white readings of the two devices are the same number because the white source is the same sequence scaled by its own `NA`: the check measures the sequence, not the device. `held_spectrum(0, 2e-9, 0, 20e-3, [1e5, 1e6, 1e7])` on the sequence alone gives −0.16, +0.99 and −0.13 dB at 100 kHz, 1 MHz and 10 MHz; the end-to-end readings differ from it by the segment scatter of the 50 MS/s sense path. The 1 MHz excess of +1.64 dB that fails the 1 dB tolerance is therefore the hash structure of the stream on this record, not the injection path: across drain and source, through the transimpedance and the sense filter, the held source delivers its own sequence spectrum, as the `kT / C` control and the 100 kHz and 10 MHz readings show. The flicker check passes for both geometries and biases (2.51 and 1.36 dB) with the `TRNOISE` 1/f generator. The ±1 dB white tolerance is met by this stream only where its sequence is white; a calibration of the held source must be per stream, interval and record, as above.
+
+### The `T/100` deterministic baseline with the filter: not finished
+
+`dut_settling_deck(dut.NOMINAL, FIXTURES["N"], load_dut(), 6e-3, 6.12e-3, settling_windows(6e-3, 1e-3, N), tmax_per_cycle=100, jit_cycles=10050)` (deck SHA-256 `f41bc20a643b67c3`), the filtered deterministic baseline that was to bound the numerical period wander at the noise deck's timestep, was terminated by `SIGTERM` (`ngspice exit -15`) twice on this host: after about 10 min at 2.608 ms and after 15 min at 3.030 ms of its 6.12 ms, at about 0.2 ms per minute. No `OOM` event was recorded in the session cgroup and the cause was not identified; another sweep's ngspice was running on the host. No `ss.txt` or `jit.txt` was produced, so there is no reading. The baseline remains unrun; at the observed rate it needs about 30 min on one unit, and the 45 ms noise record and its `T/200` pair remain out of reach of a single step here.
+
+### Reproduce
+
+From the repository root with ngspice-47 on `PATH` and `PDK_ROOT` at the pinned install. The trajectory takes 14 min, the map 3 min, the device calibrations 10 min, the Johnson table 8 min and the source-only table 10 min on this host.
+
+```sh
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+import json, math
+from bisect import bisect_left
+from pathlib import Path
+from statistics import variance
+from harness import dut, noise
+
+build = Path("sim/noise-qualification/_build")
+result = noise.switching_noise(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), build / "switching", 6.0e-3)
+print(result["settled"]["stability"]["period"]["change_ppm"])
+for dev in result["devices"]:
+    print(dev["name"], dev["thermal_psd"], dev["thermal_peak_ratio"], dev["flicker_at_offset"], dev["other_fraction"])
+
+freqs = [1e4, 1e6, 24e6, 1e8, 2e8]
+for nt in (2.5e-9, 1.25e-9):
+    for stream in range(noise.HELD_SOURCES):
+        level = noise.held_spectrum(stream, nt, 15e-3, 30e-3, freqs)
+        print(nt, stream, {f: round(10 * math.log10(p), 2) for f, p in level.items()},
+              {f: round(noise.hold_power_db(f, nt), 2) for f in freqs})
+    for stream in range(noise.HELD_SOURCES):
+        work = build / "rolloff" / f"{nt:g}_{stream}"
+        deck = noise.johnson_deck(1e6, 1e-12, nt, 1e-3, 25.0, source="held", stream=stream,
+                                  export_step=0.25e-9, tmax=0.25e-9)
+        noise.run_deck(deck, work, "ktc")
+        t, (cap, source) = noise.parse_wrdata(work / "ktc.txt")
+        start = bisect_left(t, 5e-6)
+        print(nt, stream, variance(cap[start:]) / (noise.K_B * (noise.T_ABS + 25.0) / 1e-12),
+              {f: round(10 * math.log10(p / noise.thermal_psd(1e6, 25.0)), 2) for f, p in
+               noise.voltage_psd(t[start:], source[start:], [1e6], 16000).items()},
+              {f: round(10 * math.log10(p / noise.thermal_psd(1e6, 25.0)), 2) for f, p in
+               noise.voltage_psd(t[start:], source[start:], [5e7, 1e8, 1.5e8, 2e8], 4000).items()})
+
+nodes = noise.dut_devices((build / "switching" / "trajectory" / "traj.sp").read_text())
+t, columns = noise.parse_wrdata(build / "switching" / "trajectory" / "nodes.txt")
+biases = noise.switching_biases(nodes, tuple(sorted({d[k] for d in nodes for k in "dgsb"} - {"0"})), t, columns)
+for name in ("mdp2", "moutp"):
+    dev = next(d for d in nodes if d["name"] == name)
+    points = biases[nodes.index(dev)]
+    vgs, vds = (sum(p[k] for p in points) / len(points) for k in (0, 1))
+    r = noise.calibrate_device_noise(dev["model"], dev["w"], dev["l"], vgs, vds, 25.0, build / "devcal",
+                                     record_s=20e-3, source="held", stream=0)
+    print(name, r["thermal_db"], r["flicker_db"], r["ok"], {f: round(c["db"], 2) for c in r["thermal_check"].values()})
+print({f: round(10 * math.log10(p), 2) for f, p in noise.held_spectrum(0, 2e-9, 0.0, 20e-3, [1e5, 1e6, 1e7]).items()})
+PYCODE
+```
+
+`PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.SwitchingNoiseCoverage test_noise.HeldNoiseSource` runs the hermetic checks (terminal resolution, bias sampling, map deck text, period average, hold response, the sequence spectrum, the deck overrides); with `OSC_REQUIRE_NGSPICE=1`, `test_benches.DeviceNoiseBenches.test_switching_noise_deck_matches_the_single_bias_deck` (about a second) checks the multi-bias deck against the single-device AC deck and the body effect of the sampled bulk.
+
+### What remains unmeasured (supersedes section 13)
+
+The DUT PHASE-NOISE and PERIOD-JITTER rows and their `T/100` / `T/200` convergence pair; the filtered deterministic `T/100` baseline (terminated twice, above) and the bound on the step-pattern period wander it was to give; a flicker source that can be injected into the DUT transient: the 1/f generator is a `TRNOISE` source and restarts the integration (section 9), and no held 1/f source exists, so the flicker levels of the table above, which dominate the sustaining stage below their corners, have no qualified injection path and the PHASE-NOISE row cannot be complete without one; the injection of the period-stationary white sources into the candidate, and the cyclostationary error of that approximation for the switching devices (peak-to-average 1.5 to 3.7); a held hash whose sequence is white to the ±1.5 dB tolerance at +10 kHz, or the per-deck level correction of the crystal source; the 10 kHz transient check of the device sources (50 ms record); the resistor (bias and feedback) thermal noise; the body effect in the device calibration deck; the settling time and the clock duty/level rows (duty 0.660 at 6 ms, for #12); all non-nominal P, M and G conditions (#8); `fnoicor`, non-typical sections and other temperatures. A 45 ms noise record at `T/100` is about 2 h on one unit and belongs on the batch fleet; the noise decks are still not part of a `klt sim` request.

@@ -416,6 +416,26 @@ class DeviceNoiseBenches(BenchCase):
         self.assertLessEqual(abs(result["thermal_check"][1e5]["db"]), 3.0, result)
         self.assertLessEqual(abs(result["total_check"][1e6]["db"]), 1.5, result)
 
+    def test_switching_noise_deck_matches_the_single_bias_deck(self):
+        # One instance at one bias in the multi-bias deck reads the same AC
+        # noise as the single-device deck of section 10 (one process, a second).
+        work = Path(self.work.name) / "switching"
+        device = {"model": "nfet_03v3", "w": 80e-6, "l": 0.5e-6, "m": 1.0}
+        sweep = noise.switching_noise_deck([device], [[(1.0, 1.5, 0.0), (1.0, 1.5, 0.8)]], 25.0,
+                                           fmin=1e2, fmax=1e7, per_decade=4)
+        noise.run_deck(sweep, work / "map", "map")
+        spectra = noise.read_switching_noise(work / "map", [device], [[(0, 0, 0)] * 2])
+        noise.run_deck(noise.device_noise_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0), work / "ac", "devac")
+        reference = noise.read_device_noise(work / "ac" / "devn.txt")
+        for key in ("f", "thermal", "flicker", "total"):
+            for value, expected in zip(spectra[0][0][key], reference[key]):
+                self.assertAlmostEqual(value / expected, 1.0, delta=1e-6, msg=key)
+        # The body effect of the sampled bulk: the same gate and drain bias
+        # with the source 0.8 V above the bulk changes the device's noise.
+        self.assertNotAlmostEqual(spectra[0][1]["thermal"][0] / spectra[0][0]["thermal"][0], 1.0, delta=0.05)
+        summary = noise.switching_summary(spectra[0])
+        self.assertLess(abs(summary["other_fraction"]), 1e-6)
+
 
 @unittest.skipUnless(shutil.which(spice.NGSPICE) and pdk_root(), "ngspice or gf180mcuD is not installed")
 class HeldNoiseRingBench(BenchCase):
