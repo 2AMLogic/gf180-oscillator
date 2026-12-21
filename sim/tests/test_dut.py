@@ -428,12 +428,14 @@ class DeckTests(unittest.TestCase):
 
     def test_dense_export_keeps_the_integration_step_and_fine_window_duration(self):
         f = dut.FIXTURES["N"]
-        g = dut.tran_geometry(f, 0.0012, 160, 320)
-        self.assertAlmostEqual(g["tmax"], f.t_cycle / 160)
-        self.assertAlmostEqual(g["tstep"], f.t_cycle / 320)
+        g = dut.tran_geometry(f, 0.0012, 320, 160)
+        self.assertAlmostEqual(g["tmax"], f.t_cycle / 320)
+        self.assertAlmostEqual(g["tstep"], f.t_cycle / 160)
         self.assertAlmostEqual(g["ss"] * g["tstep"], dut.SS_CYCLES * f.t_cycle)
         with self.assertRaises(ValueError):
             dut.tran_geometry(f, 0.0012, 160, 20)
+        with self.assertRaisesRegex(ValueError, "ngspice interp"):
+            dut.tran_geometry(f, 0.0012, 160, 320)
 
     def test_compose_and_request(self):
         with tempfile.TemporaryDirectory() as tmp:

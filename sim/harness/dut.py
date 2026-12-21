@@ -255,6 +255,11 @@ def tran_geometry(fixture: Fixture, enabled_s: float = T_EN_FALL, step_divisor: 
     """Sample grid of the transient deck, shared by the deck and its reader."""
     if samples_per_cycle < SAMPLES_PER_CYCLE:
         raise ValueError(f"need at least {SAMPLES_PER_CYCLE} exported samples per cycle")
+    # ngspice interp emits at most one output sample per accepted step.
+    # Larger steps leave the index-based final window outside the waveform.
+    if samples_per_cycle > step_divisor:
+        raise ValueError("ngspice interp requires the maximum integration step to fit the export interval "
+                         "(--step-divisor must be at least --samples-per-cycle)")
     tstep = fixture.t_cycle / samples_per_cycle
     if not math.isfinite(enabled_s) or enabled_s <= SS_CYCLES * fixture.t_cycle or step_divisor < 1:
         raise ValueError("need an enabled interval longer than the fine window and a positive step divisor")
@@ -1491,9 +1496,11 @@ def verify_run(sim: dict, deck: bytes, log: str, condition: Condition, dut: str,
         raise ValueError("executed crystal or loads differ from manifest")
     if unit["kind"] != "ac":
         enabled_s = unit.get("enabled_s", T_EN_FALL)
-        g = tran_geometry(fixture, enabled_s, unit.get("step_divisor", TMAX_PER_CYCLE),
-                          unit.get("samples_per_cycle", SAMPLES_PER_CYCLE))
-        command = f"tran {g['tstep']!r} {record_end(enabled_s)!r} 0 {g['tmax']!r}"
+        # Verify the settings that actually ran, including historical jobs
+        # whose output grid cannot cover the requested interval.
+        step = fixture.t_cycle / unit.get("samples_per_cycle", SAMPLES_PER_CYCLE)
+        tmax = fixture.t_cycle / unit.get("step_divisor", TMAX_PER_CYCLE)
+        command = f"tran {step!r} {record_end(enabled_s)!r} 0 {tmax!r}"
         if command not in lines or enable_source(enabled_s).lower() not in lines:
             raise ValueError("executed transient timing differs from manifest")
     if sim.get("status") != "pass":
@@ -1803,7 +1810,7 @@ def main(argv: list[str] | None = None) -> int:
                 result["observed_condition"] = observed
             except (OSError, ValueError) as exc:
                 result = {"unit": unit["id"], "status": "error", "message": str(exc)}
-                keep = []
+                keep = [p for p in (udir / "log_summary.txt", udir / "ss.txt") if p.is_file()]
         result["_keep"] = keep
         results.append(result)
         print(f"{unit['id']}: {result.get('status')} {result.get('message', '')}")

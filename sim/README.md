@@ -76,7 +76,9 @@ interval with `--enabled-ms` and the integration ceiling with
 `--step-divisor` (nominal period divided by this integer). The defaults
 reproduce v1's 2.4 ms enabled interval and T/40 ceiling. The export grid
 defaults to T/40. Use `--samples-per-cycle` to refine it independently of
-the integration step. For an integer multiple of 40 samples, the analyzer
+the integration step. With ngspice's `interp` export, the integration ceiling
+must fit inside one export interval (`--step-divisor >= --samples-per-cycle`).
+For an integer multiple of 40 samples, the analyzer
 also decimates the dense current waveform onto each possible T/40 sample
 phase and integrates identical motional cycles to expose sampling sensitivity.
 For example, from `sim/`, nominal H through its 10 ms deadline uses
