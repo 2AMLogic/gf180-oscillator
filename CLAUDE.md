@@ -35,6 +35,12 @@ designed and verified by AI agents — an **analog** block.
 
 Adapt the GF180MCU 3.3 V 45-corner PVT + 200-run mismatch Monte Carlo SPICE runner and signoff envelope structure from `2AMLogic/gf180-rcosc` and `2AMLogic/gf180-pll`, adding a Butterworth-Van Dyke (`L_m`, `C_m`, `R_m`, `C_0`) fixture library under `sim/`.
 
+## Direction
+
+Where this project is going, and what is next, is in [`ROADMAP.md`](ROADMAP.md).
+Read it before proposing or planning work. `WORK_PLAN.md` is a generated
+snapshot of the tracker, not direction.
+
 <!-- BEGIN LOOM ORCHESTRATION -->
 This repository uses [Loom](https://github.com/2AMLogic/loom) for AI-powered development orchestration — see the Loom repository for the full guide (roles, labels, worktrees, configuration). When installed, Loom also writes a locally-substituted copy of that guide to `.loom/CLAUDE.md`.
 
