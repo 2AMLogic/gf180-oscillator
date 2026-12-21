@@ -114,3 +114,74 @@ Phase-noise qualification additionally needs a 30 ms noise record (20 × 1.5 ms)
 ## 5. What remains unmeasured
 
 The pending controls in section 3 and the DUT run in section 4; all non-nominal P, M and G conditions (out of scope here, #8); the flicker-noise corner switch `fnoicor` (left at its default 0, as-extracted); buffer and bias-device noise in the transient.
+
+
+## 6. Harmonic rejection and simulator control verification — 2026-12-21
+
+This entry supersedes the mixer, planted phase export and jitter gate described in sections 2–3. Qualification of the nominal DUT remains incomplete (sections 4–5).
+
+The RF band-pass is followed by mixing to baseband, six cascaded low-pass poles at `f0/8` on the original uniform grid, and decimation to approximately two samples per carrier cycle. This suppresses detuned harmonics before they can alias into the +10 kHz measurement band. The four-pole second-stage anti-alias filter and decimation to approximately 100 kHz follow. The discrete filter power gains at the measurement offset are divided out. The estimator discards 40 time constants per low-pass stage before counting the independent spectra, so the 30 ms minimum is the usable duration after filter initialization. Harmonics that already alias onto the fundamental on the input grid cannot be separated by digital filtering; the input sample rate and the DUT convergence check still matter.
+
+The following deterministic controls use the same seeded phase modulation (`S_phi = 2e-14 rad²/Hz`, seed 11, four 250 kHz poles), a 1.0025 MHz carrier sampled at 20 MS/s for 32 ms, and 21 independent spectra at 1 kHz ENBW. The negative third and positive fifth harmonics mix to ±4f₀, which previously could fold to ±10 kHz.
+
+| Clock harmonics (relative to the fundamental) | L at +10 kHz (dBc/Hz) | PHASE-NOISE status |
+|---|---:|---|
+| Fundamental only | −140.73313 | pass |
+| Third 0.1 | −140.73310 | pass |
+| Third 0.1, fifth 0.03 | −140.73310 | pass |
+| Third 0.1, fifth 0.03, zero phase modulation | −239.20902 | incomplete |
+
+Reproduce with `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.PhaseNoiseControls.test_detuned_harmonics_do_not_fold_to_measurement_offset`.
+
+### Generated planted-phase deck
+
+The export now uses `TSTEP = 1/(16*f0)` with maximum internal step `min(NT, TSTEP/4)` to leave margin for the estimated carrier. The phase injection uses four buffered RC poles at `f0/4` (matching the hermetic planted control). The injected low-offset PSD stays approximately `2e-12 rad²/Hz`; the RC attenuation at 10 kHz is about 0.028 dB at the 1 MHz carrier. Band-limiting avoids the wideband image contribution noted in section 2.
+
+Measured with ngspice-47, build dated 2026-12-07 11:16:27 UTC, single unit, seed 20261221.
+
+| Nominal carrier | NT | Run length | Export samples / step | Estimated carrier | Spectra / ENBW | Sφ at +10 kHz (rad²/Hz) | L (dBc/Hz) | Status |
+|---|---:|---:|---|---:|---|---:|---:|---|
+| 24 MHz | 4 ns | 200 µs | 76,801 / 2.60417 ns | 24,000,002.28 Hz | 0 / 1 kHz | — | — | incomplete |
+| 1 MHz | 96 ns | 32 ms | 512,001 / 62.5 ns | 1,000,000.0012 Hz | 21 / 1 kHz | 1.67338 × 10⁻¹² | −120.77436 | fail |
+
+Both exports passed the uniform-grid and eight-samples-per-estimated-cycle guards. The 24 MHz run is a sampling smoke test. The 1 MHz full-length run demonstrates the carrier-independent simulator control within the ±1.5 dB criterion and fails the −130 dBc/Hz row as required. An earlier run of the same 1 MHz deck measured −119.67588 dBc/Hz. Because the noise waveform can vary even with the same seed, the simulator regression tolerates ±3 dB and checks the row status; the deterministic control retains the ±1.5 dB tolerance. The full-length 24 MHz planted run is still pending.
+
+Run from the repository root with ngspice-47 on PATH.
+
+```sh
+PYTHONPATH=sim python3 - <<'PYCODE'
+from pathlib import Path
+from harness import noise
+
+for name, f0, nt, stop in (
+    ("24mhz", 24e6, 4e-9, 200e-6),
+    ("1mhz", 1e6, 96e-9, 32e-3),
+):
+    work = Path("sim/noise-qualification/_build/review") / name
+    noise.run_deck(noise.planted_phase_deck(2e-12, f0, 3.3, nt, stop), work, "planted")
+    t, (clk,) = noise.parse_wrdata(work / "pn.txt")
+    row = noise.phase_noise(t, clk, 1.65)
+    print(len(t), noise.uniform_step(t), row)
+    print(noise.check_phase_noise(row["l_dbc_hz"], row["qualified"]))
+PYCODE
+```
+
+| Run | Generated deck SHA-256 | Recorded export SHA-256 |
+|---|---|---|
+| 24 MHz | `2603182790d6789bb2a5d3d2689743efbbbef0b62691975674c2a125651f3cd1` | `7b8e10e4689f3cecb27b4dc5bff7741a9cbc88844bdc6ffc35a99b9446703795` |
+| 1 MHz | `601f47f77c1bec3ba6e4b6955be3c597db0af0718716e53607b152461a34ab7a` | `a88ba9185b381b9b01fa2931bfd8b1c95f96f965d1dae5fe108eebc1fdbf2811` |
+
+### Disabled and short jitter records
+
+Generated transient controls explicitly unset ngspice's `notrnoise` flag. The jitter gate examines executable `set` and `unset` commands as of the transient in the straight-line control block, along with the nonzero TRNOISE source card. A short trace reports the available adjacent periods and `incomplete`; with fewer than two periods the sample standard deviation is undefined (NaN).
+
+The simulator negative control used the review's 24.001 MHz sine, series `TRNOISE(1e-3 4e-9 0 0)`, ideal 200 MHz measurement filter, `set notrnoise`, and `tran 1n 430u 0 0.5n` with `.options interp`. The export contained 430,001 samples, and the measured voltage across the noise source was exactly zero at every sample.
+
+| Record | Adjacent periods | Sample RMS jitter (ps) | Effective noise enabled | PERIOD-JITTER status |
+|---|---:|---:|---|---|
+| Full disabled trace | 10,000 | 0.45466 | false | incomplete |
+| First 1,000 samples | 22 | 0.47692 | false | incomplete |
+
+Deck SHA-256 `ab399060abe6af0a8e73dddb042d7509cb0d2b58e9d10663a048a72ceb773954`. Export SHA-256 `52e5e4e91261432377e5c9c064a6875d5169ed9945f3b383a50753750c74fbaa`.
+
+The simulator deck and both checks are reproduced by `PYTHONPATH=sim:sim/tests OSC_REQUIRE_NGSPICE=1 python3 -m unittest test_benches.NoiseControlBenches.test_disabled_transient_noise_cannot_pass_jitter`. The remaining jitter controls also exercise `jitter_row` with short, empty and single-period records and with the full planted ±2 ps and ±20 ps traces.

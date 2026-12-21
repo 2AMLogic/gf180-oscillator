@@ -82,8 +82,17 @@ noise-enabled transient ngspice does offer: `TRNOISE()` independent sources
 `L = 10 log10(S_phi/2)`; PERIOD-JITTER is the sample standard deviation of the
 10,000 periods between 10,001 interpolated rising half-supply crossings of the
 200 MHz single-pole filtered output. A record too short, or a noiseless one,
-leaves its row `incomplete`. The conventions (carrier, band-pass before the
-mixer, filter response, numerical floor) are in the `noise.py` docstring.
+leaves its row `incomplete`. The phase demodulator filters harmonics on the
+uniform input grid before downsampling and discards anti-alias filter
+initialization before counting the 1.5 ms spectra. Collect at least 30 ms of
+usable data after that initialization. The planted deck uses 16 export samples
+per nominal carrier period and band-limits the phase modulation to separate it from
+the mixer images. The DUT deck uses 100 export samples per nominal period.
+For jitter, `jitter_row` reports the observed period count on short records
+and checks the effective `notrnoise` setting when the generated straight-line
+deck executes its transient. The generated transient controls explicitly enable
+TRNOISE with `unset notrnoise`. The full measurement conventions are in the
+`noise.py` docstring and qualification record.
 
 ## Tests
 
@@ -91,4 +100,4 @@ mixer, filter response, numerical floor) are in the `noise.py` docstring.
 python3 -m unittest discover -s sim/tests -t sim/tests
 ```
 
-Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).
+Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE jitter check, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).

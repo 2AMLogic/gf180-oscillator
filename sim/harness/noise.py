@@ -25,9 +25,9 @@ Conventions this module fixes:
   the piecewise-linear input formed by the samples (:func:`single_pole`). The
   decks also build it from ideal elements (``filter_lines``) so the simulator
   applies it before the crossings are interpolated.
-* The phase PSD is one-sided, in rad^2/Hz. The demodulator samples at
-  ``SAMPLES_PER_CYCLE`` per carrier period, so the harmonics of the squared
-  clock alias to far outside the measurement band. A linear trend is removed
+* The phase PSD is one-sided, in rad^2/Hz. The demodulator rejects the
+  mixer images and clock harmonics on the input grid before reducing the
+  sample rate. A linear trend is removed
   from each segment's phase before windowing: a carrier estimate error is a
   frequency offset, not phase noise.
 * The ENBW condition is on the spectral estimate: a Hann periodogram of a
@@ -44,10 +44,9 @@ PSD ``2 * NA^2 * NT`` (:func:`trnoise_psd`), calibrated by
 the Johnson-noise ``kT / C`` control. Open-source Xyce 7.10 has neither
 oscillator noise nor a transient noise analysis.
 
-The demodulator's numerical floor is about -167 dBc/Hz (double precision in
-the unwrap/detrend path): a record below ``NUMERICAL_FLOOR`` is a noiseless
-transient for this flow and cannot establish the row. The -130 dBc/Hz row
-sits 37 dB above the floor.
+A record below the conservative numerical threshold ``NUMERICAL_FLOOR``
+cannot establish the phase-noise row. The anti-alias filter initialization
+interval is excluded before the independent measurement segments are counted.
 """
 from __future__ import annotations
 
@@ -77,7 +76,10 @@ HANN_ENBW = 1.5
 POLES = 4
 FD_FILTER = 0.3
 NOISELESS_PS = 1e-6
-SAMPLES_PER_CYCLE = 40
+MIX_POLES = 6
+MIX_FILTER = 0.125
+FILTER_SETTLE_TAU = 40
+PLANTED_EXPORT_PER_CYCLE = 16
 EXPORT_PER_CYCLE = 100
 NUMERICAL_FLOOR = -160.0
 SEED = 20261221
@@ -127,8 +129,8 @@ def period_jitter(edge_times: list[float]) -> dict:
     """Sample standard deviation of the adjacent periods, in ps."""
     periods = [b - a for a, b in itertools.pairwise(edge_times)]
     n = len(periods)
-    mean = sum(periods) / n
-    var = sum((p - mean) ** 2 for p in periods) / (n - 1)
+    mean = sum(periods) / n if n else float("nan")
+    var = sum((p - mean) ** 2 for p in periods) / (n - 1) if n >= 2 else float("nan")
     return {"periods": n, "mean_period_s": mean, "rms_ps": math.sqrt(var) * 1e12}
 
 
@@ -193,15 +195,14 @@ def _detrend(values: list[float]) -> list[float]:
 
 
 def _mix(t: list[float], y: list[float], carrier: float, t_ref: float, blocks: int) -> tuple[list[complex], float]:
-    """Complex envelope on a block-averaged grid; returns (samples, block rate).
+    """Complex envelope filtered on the input grid, then decimated.
 
-    The RF is first band-limited by ``POLES`` identical poles at the carrier
-    frequency. Mixing a real clock by ``exp(-j w0 t)`` shifts its
-    negative-frequency image to ``-2 f0``; without that band-limit the broadband
-    noise near ``3 f0`` folds the image onto baseband and doubles the phase
-    variance. The block average that follows has its nulls at multiples of the
-    block rate. Each block spans about half a carrier period, placing the
-    first null at approximately ``2 f0``, the image frequency."""
+    The RF band-pass reduces broadband noise around the clock harmonics.
+    Mixing moves the fundamental to DC and the other components to multiples
+    of the carrier, including -2 f0 and +/-4 f0. Reject all of them before
+    downsampling: rounding the half-period to whole samples would otherwise
+    fold detuned harmonics into the phase-noise measurement band.
+    """
     n = len(t)
     dt = uniform_step(t)
     if carrier * dt > 0.125 * (1.0 + 1e-9):
@@ -211,19 +212,12 @@ def _mix(t: list[float], y: list[float], carrier: float, t_ref: float, blocks: i
     phasor = cmath.exp(-2j * math.pi * carrier * (t[0] - t_ref))
     a_lp = math.exp(-2.0 * math.pi * carrier * dt)
     a_hp = math.exp(-2.0 * math.pi * (carrier / 2.0) * dt)
-    # Image notch: (1 - 2 cos(w) z^-1 + z^-2) with w = 2 * 2 pi f0 dt has its
-    # zeros exactly at the mixer image -2 f0, whatever the sample grid, so the
-    # block average below no longer has to place a null on it (the block length
-    # is rounded to whole samples). Divided by its DC gain, 2 - 2 cos(w).
-    c2 = 2.0 * math.cos(4.0 * math.pi * carrier * dt)
-    gain = 2.0 - c2
-    m1 = m2 = 0j
+    a_mix = math.exp(-2.0 * math.pi * MIX_FILTER * carrier * dt)
     hp = [0.0] * POLES
     hp_prev = [0.0] * POLES
     pre = [0.0] * POLES
+    baseband = [0j] * MIX_POLES
     out: list[complex] = []
-    acc = 0j
-    count = 0
     for k, value in enumerate(y):
         v = value - mean
         for j in range(POLES):
@@ -234,18 +228,11 @@ def _mix(t: list[float], y: list[float], carrier: float, t_ref: float, blocks: i
             pre[j] = a_lp * pre[j] + (1.0 - a_lp) * (v if j == 0 else pre[j - 1])
         m = pre[-1] * phasor
         phasor *= step
-        z = (m - c2 * m1 + m2) / gain
-        m2, m1 = m1, m
-        if k < 2:
-            continue
-        acc += z
-        count += 1
-        if count == blocks:
-            out.append(acc / blocks)
-            acc = 0j
-            count = 0
-    if count:
-        out.append(acc / count)
+        for j in range(MIX_POLES):
+            baseband[j] = a_mix * baseband[j] + (1.0 - a_mix) * m
+            m = baseband[j]
+        if (k + 1) % blocks == 0:
+            out.append(m)
     return out, 1.0 / (blocks * dt)
 
 
@@ -279,6 +266,11 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
             state[j] = alpha * state[j] + (1.0 - alpha) * (value if j == 0 else state[j - 1])
         if (k + 1) % dec == 0:
             decimated.append(state[-1])
+    # Exclude the initialization transient of both cascaded anti-alias
+    # filters. Forty time constants per stage settle even the six-pole mixer
+    # filter below the numerical phase floor.
+    settle_s = FILTER_SETTLE_TAU / (2.0 * math.pi) * (1.0 / (MIX_FILTER * carrier) + 1.0 / fc)
+    decimated = decimated[math.ceil(settle_s * fs):]
     n_seg = math.ceil(HANN_ENBW * fs / enbw_max)
     spectra = len(decimated) // n_seg
     result = {
@@ -299,7 +291,10 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
         for b in bins:
             accs[b] += psd[b]
     s_phi = sum(accs.values()) / (len(bins) * spectra)
-    s_phi *= (1.0 + (offset / fc) ** 2) ** POLES
+    # Correct the discrete one-pole power response for each anti-alias stage.
+    a_mix = math.exp(-2.0 * math.pi * MIX_FILTER * carrier * dt)
+    s_phi *= (1.0 + 4.0 * a_mix * (math.sin(math.pi * offset * dt) / (1.0 - a_mix)) ** 2) ** MIX_POLES
+    s_phi *= (1.0 + 4.0 * alpha * (math.sin(math.pi * offset / fb) / (1.0 - alpha)) ** 2) ** POLES
     result.update(
         s_phi=s_phi, l_dbc_hz=10.0 * math.log10(s_phi / 2.0), bins=len(bins),
         qualified=result["enbw_hz"] <= enbw_max * (1.0 + 1e-9) and spectra >= min_spectra,
@@ -333,8 +328,39 @@ def check_phase_noise(l_dbc_hz: float, qualified: bool, limit: float = L_LIMIT,
 
 
 def noise_enabled(deck: str) -> bool:
-    """True when the deck carries a ``TRNOISE`` source of nonzero amplitude."""
-    return any(float(m) > 0.0 for m in re.findall(r"TRNOISE\(\s*([^\s)]+)", deck, re.IGNORECASE))
+    """Effective TRNOISE setting for the transient in a straight-line deck.
+
+    Generated decks explicitly unset ngspice's global notrnoise flag before
+    executing tran. A set/unset in the control block takes effect in command
+    order; commands after the transient cannot retroactively change its noise.
+    """
+    has_source = False
+    disabled = False
+    transient_disabled = None
+    in_control = False
+    for raw in deck.splitlines():
+        line = re.split(r";|\s\$", raw, maxsplit=1)[0].strip().lower()
+        if not line or line.startswith("*"):
+            continue
+        fields = line.split()
+        command = fields[0]
+        if command == ".control":
+            in_control = True
+        elif command == ".endc":
+            in_control = False
+        elif in_control:
+            if command == "set" and re.search(r"\snotrnoise(?:\s|=|$)", line):
+                disabled = True
+            elif command == "unset" and ("notrnoise" in fields[1:] or "*" in fields[1:]):
+                disabled = False
+            elif command in ("tran", "run"):
+                transient_disabled = disabled
+        elif command.startswith(("v", "i")):
+            match = re.search(r"\btrnoise\(\s*([^\s)]+)", line)
+            if match and float(match[1]) > 0.0:
+                has_source = True
+    effective_disabled = disabled if transient_disabled is None else transient_disabled
+    return has_source and not effective_disabled
 
 
 def check_period_jitter(rms_ps: float, periods: int, enabled: bool, limit: float = JITTER_LIMIT * 1e12) -> str:
@@ -347,8 +373,13 @@ def check_period_jitter(rms_ps: float, periods: int, enabled: bool, limit: float
 
 
 def jitter_row(t: list[float], y: list[float], deck: str, level: float, limit: float = JITTER_LIMIT * 1e12) -> dict:
-    """PERIOD-JITTER of the (filtered) clock record from a run of ``deck``."""
-    result = period_jitter(rising_crossings(t, y, level))
+    """PERIOD-JITTER of the filtered clock from a straight-line transient deck.
+
+    Use the last 10,001 rising crossings when available. Shorter records
+    report their observed period count and remain incomplete.
+    """
+    edges = crossings(t, y, level, rising=True)
+    result = period_jitter(edges[-CROSSINGS:])
     result["noise_enabled"] = noise_enabled(deck)
     result["status"] = check_period_jitter(result["rms_ps"], result["periods"], result["noise_enabled"], limit)
     return result
@@ -387,7 +418,7 @@ def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float) -> list[
 def _control(extra: list[str], tran: str, exports: list[str], seed: int) -> list[str]:
     return [
         ".control", "set numdgt=10", "set noaskquit", "set num_threads=1",
-        "set wr_singlescale", f"setseed {seed}", *extra, f"tran {tran}", *exports, ".endc", ".end", "",
+        "set wr_singlescale", f"setseed {seed}", "unset notrnoise", *extra, f"tran {tran}", *exports, ".endc", ".end", "",
     ]
 
 
@@ -408,15 +439,31 @@ def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, see
 
 def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: float, seed: int = SEED) -> str:
     """The specification's planted PHASE-NOISE control: an ideal clock whose
-    phase is white noise of one-sided PSD ``s_phi``; the row check must fail it."""
+    phase has one-sided PSD ``s_phi`` well below the carrier. As in the hermetic
+    control, four poles at f0/4 band-limit the phase modulation before mixing,
+    so noise around twice the carrier cannot masquerade as baseband phase noise."""
     na = math.sqrt(s_phi / (2.0 * nt))
-    tstep = 1.0 / (8.0 * f0)
+    # Buffered unity-gain RC sections keep the planted phase PSD flat around
+    # the measurement offset without injecting wideband phase modulation.
+    c = 1.0 / (2.0 * math.pi * (f0 / 4.0))
+    phase_filter = []
+    for i in range(POLES):
+        inp = "nk" if i == 0 else f"np{i}"
+        phase_filter.extend([
+            f"Epn{i} nb{i} 0 {inp} 0 1",
+            f"Rpn{i} nb{i} np{i + 1} 1",
+            f"Cpn{i} np{i + 1} 0 {c!r}",
+        ])
+    # Leave margin for the carrier estimated from noisy, interpolated edges.
+    tstep = 1.0 / (PLANTED_EXPORT_PER_CYCLE * f0)
     return "\n".join([
         "* Planted white phase noise on an ideal clock -- GENERATED by sim/harness/noise.py",
         f"Vwn nk 0 DC 0 TRNOISE({na!r} {nt!r} 0 0)",
-        f"Bosc out 0 V = {vdd / 2!r} + {vdd / 2!r}*sin(2*pi*{f0!r}*time + V(nk))",
+        *phase_filter,
+        f"Bosc out 0 V = {vdd / 2!r} + {vdd / 2!r}*sin(2*pi*{f0!r}*time + V(np{POLES}))",
         ".options interp",
-        *_control([], f"{tstep!r} {t_end!r} 0 {nt!r}", ["wrdata pn.txt v(out)"], seed),
+        *_control([], f"{tstep!r} {t_end!r} 0 {min(nt, tstep / 4.0)!r}",
+                  ["wrdata pn.txt v(out)"], seed),
     ])
 
 
