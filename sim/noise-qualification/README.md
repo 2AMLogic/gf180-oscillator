@@ -715,3 +715,136 @@ PYCODE
 ### What remains unmeasured (supersedes section 13)
 
 The DUT PHASE-NOISE and PERIOD-JITTER rows and their `T/100` / `T/200` convergence pair; the filtered deterministic `T/100` baseline (terminated twice, above) and the bound on the step-pattern period wander it was to give; a flicker source that can be injected into the DUT transient: the 1/f generator is a `TRNOISE` source and restarts the integration (section 9), and no held 1/f source exists, so the flicker levels of the table above, which dominate the sustaining stage below their corners, have no qualified injection path and the PHASE-NOISE row cannot be complete without one; the injection of the period-stationary white sources into the candidate, and the cyclostationary error of that approximation for the switching devices (peak-to-average 1.5 to 3.7); a held hash whose sequence is white to the ±1.5 dB tolerance at +10 kHz, or the per-deck level correction of the crystal source; the 10 kHz transient check of the device sources (50 ms record); the resistor (bias and feedback) thermal noise; the body effect in the device calibration deck; the settling time and the clock duty/level rows (duty 0.660 at 6 ms, for #12); all non-nominal P, M and G conditions (#8); `fnoicor`, non-typical sections and other temperatures. A 45 ms noise record at `T/100` is about 2 h on one unit and belongs on the batch fleet; the noise decks are still not part of a `klt sim` request.
+
+## 15. Held 1/f network and the `T/100` deterministic baseline — 2026-12-21
+
+This entry takes up two items of section 14's "what remains unmeasured": a flicker source that can enter a noise-enabled transient, and the filtered deterministic baseline at the timestep of the noise deck. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`: no noise-enabled DUT run was made. ngspice-47 (build dated 2026-12-07), `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` at `fa28397` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), single local units on a host at load averages of 15 to 55.
+
+### The held 1/f network (`flicker="held"`)
+
+The 1/f generator of section 10 is a `TRNOISE` source: in a deck that carries it every sample boundary restarts the integration (section 9), and the generator has no documented level law and follows `NALPHA` only to about 1 MHz. The held network replaces it. The unit-variance held sequence of one stream passes through 67 first-order ideal RC low-pass sections whose poles are log-spaced, three per octave, from 39.06 Hz (`FLICKER_FMIN / 2^8`) to 163.8 MHz (`FLICKER_FMAX × 2^5`), and a B-source sums the sections in amplitude with gains proportional to `f_k^(−alpha/2)` (`flicker_sections`, `flicker_network_lines`). The sections share their input, so their responses add coherently: in the continuum the sum is `(ln r / |J|) f^(−alpha/2) J(alpha)` with `J = (π/2)(csc(πα/4) − j sec(πα/4))`, `|J|² = π² / sin²(πα/2)` and `r` the pole ratio, so the squared gains are `a (ln r)² / |J|²` times `f_k^(−alpha)` over the input PSD at the pole. The same network follows any exponent near 1, the 0.95 of the `nfet` and the 1.12 of the `pfet` flicker components among them; no generator level is measured, and the deck holds no `TRNOISE` source. `flicker_response_db` is the analytic deviation of the network's PSD from `a f^(−alpha)`:
+
+| Exponent | +10 kHz | 100 kHz | 1 MHz | 5 MHz | 10 MHz | 25 MHz | 50 MHz | Largest, +10 kHz to 5 MHz |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.95 | −0.22 | −0.17 | −0.35 | −0.73 | −1.01 | −1.62 | −2.42 | 0.73 |
+| 1.12 | −0.41 | −0.19 | −0.20 | −0.40 | −0.57 | −0.98 | −1.57 | 0.41 |
+
+The deviation is the tails the network lacks beyond its poles and is largest at the band edges. Above 5 MHz the network falls below the law and the white source carries the total: for the candidate's highest-corner instance (`mdp1`, 4.03 MHz, section 14) the two sources together read 0.40 dB below the AC total at 10 MHz, 0.25 dB at 25 MHz and 0.17 dB at 50 MHz. Two things the first decks got wrong are recorded because the next network will meet them. The sections must be summed in amplitude: a design that adds their powers reads +14 dB above the law. And an `.ic` line starts the 67 capacitors discharged: at the operating point they would otherwise all sit on the input, a step of 4.19 × 10⁻⁵ A per unit of it (the sum of the gains) that the 39 Hz pole takes milliseconds to forget; the first record's eighth-means ran 8.0 × 10⁻⁵, 1.6 × 10⁻⁵, 4.9 × 10⁻⁶, 1.4 × 10⁻⁶, 3.9 × 10⁻⁷ A.
+
+**The network alone through the simulator.** `flicker_network_probe_deck(4.587e-16, 0.95, 2e-9, 2e-3, 20e-9)`: the NMOS flicker fit of section 10, stream 0, the network into 1 ohm, `NT` = `tmax` = 2 ns, 2 ms exported at 50 MS/s; 135 s. RMS 9.82 × 10⁻⁸ A against 1.020 × 10⁻⁷ A from the integral of the analytic response; eighth means within ±6 × 10⁻⁸ A of zero. Deck SHA-256 `9f8686ffa406dd55`, export `75f12660c5d9b1cb`.
+
+| Frequency | Segments | PSD (A²/Hz) | Against the law (dB) | Analytic (dB) |
+|---|---:|---:|---:|---:|
+| 50 kHz | 2 | 1.671 × 10⁻²⁰ | +0.25 | −0.16 |
+| 100 kHz | 4 | 7.948 × 10⁻²¹ | −0.11 | −0.17 |
+| 200 kHz | 8 | 5.186 × 10⁻²¹ | +0.89 | −0.19 |
+| 500 kHz | 20 | 1.536 × 10⁻²¹ | −0.61 | −0.26 |
+| 1 MHz | 40 | 1.476 × 10⁻²¹ | +2.08 | −0.35 |
+| 2 MHz | 80 | 5.106 × 10⁻²² | +0.33 | −0.48 |
+| 5 MHz | 200 | 2.198 × 10⁻²² | +0.45 | −0.73 |
+| 10 MHz | 400 | 1.320 × 10⁻²² | +1.09 | −1.01 |
+
+The readings scatter by up to 2.4 dB about the analytic response, the scatter of a 1/f estimate over 2 to 400 segments; the 10 MHz reading also carries the network's output above 25 MHz folded by the 50 MS/s export, about 6 × 10⁻²³ A²/Hz of white floor. `test_benches.DeviceNoiseBenches.test_held_flicker_network_follows_its_law` runs this deck and holds the 1 and 2 MHz readings to the analytic values within 3 dB.
+
+### Both device sources held: 20 ms records at the section 10 biases
+
+`calibrate_device_noise(model, 80e-6, 0.5e-6, vgs, vds, 25.0, …, record_s=20e-3, source="held", stream=0, flicker="held")`: the white source on stream 0, the network on the stream after it (stream 1), the AC reference and the 1 MHz sense path of section 10, no generator probe. 1,000,001 samples per record; 1630 s (NMOS) and 1641 s (PMOS).
+
+| | `nfet_03v3` | `pfet_03v3` |
+|---|---:|---:|
+| Bias VGS / VDS (V) | 1.0 / 1.5 | −1.0 / −1.5 |
+| AC thermal PSD (A²/Hz); flicker fit `a`, α | 8.2206 × 10⁻²³; 4.5870 × 10⁻¹⁶, 0.9500 | 1.6204 × 10⁻²³; 1.2712 × 10⁻¹⁷, 1.1200 |
+| AC flicker at 100 kHz / 1 MHz / 10 MHz (A²/Hz) | 8.16 × 10⁻²¹ / 9.15 × 10⁻²² / 1.03 × 10⁻²² | 3.19 × 10⁻²³ / 2.42 × 10⁻²⁴ / 1.84 × 10⁻²⁵ |
+| Network deviation `flicker_ripple_db` (dB) | 0.73 | 0.41 |
+| Sequence level, white stream 0: 100 kHz / 1 MHz / 10 MHz (dB) | −0.16 / +0.99 / −0.13 | −0.16 / +0.99 / −0.13 |
+| White alone against AC thermal (dB) | −0.76 / +1.64 / +0.14 | −0.76 / +1.64 / +0.14 |
+| Sequence level, flicker stream 1 (dB) | +1.18 / −0.35 / −0.19 | +1.18 / −0.35 / −0.19 |
+| Both sources against AC total (dB) | +1.61 / −0.32 / −0.26 | +0.61 / +1.45 / +0.41 |
+| `thermal_db` (limit 1 dB) / `flicker_db` (limit 3 dB) | 1.64 / 1.61, **false** | 1.64 / 1.45, **false** |
+| Fingerprints: AC / white deck (export) / both deck (export) | `386ca2f9b2b3fcdd` / `7ae91f0fa502da02` (`cf81cd2f4f3dbbb8`) / `aee0ac7aef464ece` (`e746d2a81ef81428`) | `63cce7983c3e63b6` / `913fdd652c4aacab` (`5c2020ed308315d7`) / `959206c833196a1b` (`aae96f9c96e453a8`) |
+
+The flicker of both exponents is delivered: the NMOS total, 99 % flicker at 100 kHz and 92 % at 1 MHz, reads +1.61 and −0.32 dB, and the PMOS total +0.61 and +1.45 dB. The white readings are those of section 14 once more (stream 0 is +0.99 dB at 1 MHz on its own sequence), so `ok` is false for both through the 1 dB thermal tolerance and not through the flicker. The sequence levels are `held_spectrum` over the same 20 ms window; the transient readings differ from sequence level plus analytic response by −0.6 to +0.6 dB, the scatter of the sense path.
+
+### The +10 kHz check: the 50 ms record did not finish
+
+The 10 kHz reading needs ten 5 ms segments. `calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, …, record_s=50e-3, source="held", stream=2, flicker="held", flicker_stream=0)`: the white source on stream 2, whose sequence reads within ±0.3 dB of nominal from 100 kHz to 10 MHz on both windows below, and the network on stream 0, the only stream within 2 dB of nominal at +10 kHz. `held_spectrum` at 2 ns, in dB relative to nominal (a 20 ms record has fewer than ten segments at +10 kHz):
+
+| Window | Stream | +10 kHz | 100 kHz | 1 MHz | 10 MHz |
+|---|---:|---:|---:|---:|---:|
+| 20 ms from 0 | 0 | — | −0.16 | +0.99 | −0.13 |
+| | 1 | — | +1.18 | −0.35 | −0.19 |
+| | 2 | — | −0.09 | +0.15 | −0.09 |
+| | 3 | — | −1.23 | −0.48 | −0.01 |
+| 50 ms from 0 | 0 | +1.53 | +0.28 | +1.08 | −0.17 |
+| | 1 | −4.24 | +1.03 | −0.33 | −0.19 |
+| | 2 | −4.15 | −0.27 | +0.15 | −0.06 |
+| | 3 | +4.11 | −0.89 | −0.49 | −0.02 |
+
+The white half of the calibration finished: its 50 ms record (2,500,001 samples, deck SHA-256 `37aae9e5d8cc59fb`, export `8ff70580e88a544e`) reads −0.02, −0.07 and +0.15 dB against the AC thermal at 100 kHz, 1 MHz and 10 MHz over 100, 1,000 and 10,000 segments, so stream 2 meets the thermal tolerance through that band. At +10 kHz, over ten segments, it reads −9.96 dB, 6 dB below the −4.15 dB of its own sequence: the hash's structure at the offset differs between the 2.5 ms segments of the sequence estimate and the 5 ms segments of the sense path. The record with both sources, which carries the +10 kHz reading of the total, was killed by the 1800 s limit of `run_deck` after 34 minutes (`subprocess.TimeoutExpired`); a 50 ms record of the network and the device needs about 55 minutes on one unit here, and `calibrate_device_noise` now takes `timeout` for it. The +10 kHz transient check of the device sources is therefore still unmeasured, and the level of the held streams at the offset is the open problem of the PHASE-NOISE row: three of the four streams are 4 dB off nominal there, and the white source on the whitest of them reads 10 dB low in the simulator.
+
+### The `T/100` deterministic baseline with the filter: finished
+
+`dut_settling_deck(dut.NOMINAL, FIXTURES["N"], load_dut(), 6e-3, 6.12e-3, settling_windows(6e-3, 1e-3, N), tmax_per_cycle=100, jit_cycles=10050)`, the deck section 14 could not finish, ran to its end in 1850 s on one unit. Deck SHA-256 `f41bc20a643b67c32ac069d731d833914483c42613f800cac1a5cf640156b310`, `ss.txt` `629c49d08d4d0b9b55e9c639c434842bf2f331314cf13517f3cf5b579c4ad282`, `jit.txt` `76c638a05b3030f1d6009d980b849b29981f63c9a2a37d327e25ac452b4eff0b`. `dut.stability` on the last 512 motional cycles:
+
+| Quantity | Window 1 | Window 2 | Change | Limit |
+|---|---:|---:|---:|---:|
+| Mean swing Vpp (V) | 4.630969289 | 4.630929849 | −8.5 × 10⁻⁶ | 1 × 10⁻³ |
+| Mean motional RMS current (A) | 2.732317649 × 10⁻³ | 2.732316506 × 10⁻³ | −4.2 × 10⁻⁷ | 1 × 10⁻³ |
+| Mean motional period (s) | 4.168063578 × 10⁻⁸ | 4.167887634 × 10⁻⁸ | −42.2 ppm | 1 ppm |
+
+Amplitude and current are settled. The period criterion fails for the deterministic deck itself at `T/100`, as it did at `T/40` (15.4 ppm, section 13). CLK_OUT of the fine record: 23.99296 MHz (−293 ppm), duty 0.659, low maximum −0.020 V, high minimum 3.300 V; feed current 401.0 µA. The period bias of the trapezoidal rule on a harmonic at `h` per cycle is `(2πh)² / 12`: 2056 ppm at `T/40` and 329 ppm at `T/100`. That accounts for the 1760 ppm between the archived `T/40` frequency (23.9509 MHz) and this run's, and leaves a physical frequency about 36 ppm above 24 MHz for #12 to confirm at `T/200`.
+
+**Numerical period wander.** The deck is deterministic, so every deviation among its 10,000 adjacent periods is numerical: 12.87 ps RMS on the raw clock and 4.87 ps after the 200 MHz measurement filter, against 409.0 and 399.4 ps at `T/40` (section 13). The record is stationary: the standard deviation over each block of 500 periods is 12.7 to 13.1 ps raw and 4.80 to 4.93 ps filtered, with isolated excursions to ±31.2 ps and ±12.9 ps. The deviation is a slow wander, not cycle-to-cycle noise: the RMS of adjacent period differences is 1.41 ps raw and 0.74 ps filtered, and the means of ten blocks of 1,000 periods stay within ±0.06 ps of the record mean. The step pattern that the 0.8 ns filter pole imposes on the solver (section 13) modulates the period at the 5 to 13 ps level with a correlation time of many cycles, even at `T/100`.
+
+Consequences for the rows:
+
+1. The 419.6 ps of the held motional-noise deck in section 13 was this artifact at `T/40`, not jitter; a `T/40` deck cannot measure the PERIOD-JITTER row.
+2. At `T/100` the numerical wander is 49 % of the 10 ps limit in amplitude and 24 % of its power, so a noise-enabled `T/100` reading is complete only with its `T/200` pair. Between `T/40` and `T/100` the wander fell by 82 for a step ratio of 2.5; if it continues to fall with the fourth power of the step, or only with its square, the `T/200` deck carries 0.3 to 1.2 ps, and the pair bounds the rest.
+3. The 1 ppm adjacent-window period criterion is not met by a deck that carries the filter at either timestep (15 ppm, 46 ppm and 42 ppm against 0.03 ppm for the filterless `T/40` deck of section 11). The settling demonstration of a noise deck therefore has to come from a filterless twin at the same timestep, sources and seed, or from a timestep at which the wander is below the criterion. At `T/40` the filtered and filterless decks agree in swing to 2.1 × 10⁻⁵ and in motional current to 2.4 × 10⁻⁵ (section 13).
+
+### Reproduce
+
+From the repository root with ngspice-47 on `PATH` and `PDK_ROOT` at the pinned install. The network probe takes 2 min, each 20 ms calibration 27 min, the baseline 31 min and the 50 ms calibration, when its turn comes, about 60.
+
+```sh
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+import math
+from pathlib import Path
+from harness import dut, noise
+
+build = Path("sim/noise-qualification/_build")
+a, alpha = 4.587e-16, 0.95
+work = build / "heldflicker" / "probe"
+noise.run_deck(noise.flicker_network_probe_deck(a, alpha, 2e-9, 2e-3, 20e-9), work, "probe")
+t, (current,) = noise.parse_wrdata(work / "pf.txt")
+for f in (1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7):
+    psd = noise.voltage_psd(t, current, [f], noise.segments_for(f))[f]
+    print(f, 10 * math.log10(psd / (a * f ** -alpha)), noise.flicker_response_db(f, a, alpha, 2e-9))
+for model, vgs, vds in (("nfet_03v3", 1.0, 1.5), ("pfet_03v3", -1.0, -1.5)):
+    r = noise.calibrate_device_noise(model, 80e-6, 0.5e-6, vgs, vds, 25.0, build / "heldflicker" / "devcal",
+                                     record_s=20e-3, source="held", stream=0, flicker="held")
+    print(model, r["thermal_db"], r["flicker_db"], r["ok"], {f: round(c["db"], 2) for c in r["total_check"].values()})
+print(noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, build / "heldflicker" / "devcal50",
+                                   record_s=50e-3, source="held", stream=2, flicker="held", flicker_stream=0,
+                                   timeout=4000.0)["total_check"])
+
+fx = dut.FIXTURES["N"]
+work = build / "t100"
+deck = noise.dut_settling_deck(dut.NOMINAL, fx, dut.load_dut(), 6e-3, 6.12e-3, noise.settling_windows(6e-3, 1e-3, fx),
+                               tmax_per_cycle=100, jit_cycles=10050)
+path, log = noise.run_deck(deck, work, "base", 3300)
+print(noise.settling_result(log, work, deck, dut.NOMINAL, fx)["jitter"])
+t, (raw, filtered) = noise.parse_wrdata(work / "jit.txt")
+for y in (raw, filtered):
+    edges = noise.crossings(t, y, 1.65, rising=True)
+    periods = [(b - a) * 1e12 for a, b in zip(edges[-10001:], edges[-10000:])]
+    m = sum(periods) / len(periods)
+    print(math.sqrt(sum((p - m) ** 2 for p in periods) / (len(periods) - 1)))
+PYCODE
+```
+
+`PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.HeldFlickerSource` runs the hermetic checks (the law and its phase over the band, the continuum scale, the sections' time constants and the hold null, the deck lines, the calibration without a generator probe); with `OSC_REQUIRE_NGSPICE=1`, `test_benches.DeviceNoiseBenches.test_held_flicker_network_follows_its_law` runs the probe.
+
+### What remains unmeasured (supersedes section 14)
+
+The DUT PHASE-NOISE and PERIOD-JITTER rows and their `T/100` / `T/200` convergence pair; the `T/200` half of the deterministic baseline, which bounds the 4.87 ps wander of the `T/100` deck; the +10 kHz transient check of the device sources (the 50 ms record with both sources, above); the injection of the held white and 1/f sources into the candidate's deck (25 instances, each with its period-stationary thermal level and flicker fit from the table of section 14) and the cyclostationary error of that approximation for the switching devices (peak-to-average 1.5 to 3.7); the resistor (bias and feedback) thermal noise; a held hash whose sequence is white to the ±1.5 dB tolerance at +10 kHz in every stream (streams 1, 2 and 3 read −4.2, −4.2 and +4.1 dB there over 50 ms at 2 ns, stream 0 +1.5 dB), or the per-deck level correction of each source; the settling time and the clock duty/level rows (duty 0.659 at `T/100`, for #12); all non-nominal P, M and G conditions (#8); `fnoicor`, non-typical sections and other temperatures. The noise decks are still not part of a `klt sim` request.

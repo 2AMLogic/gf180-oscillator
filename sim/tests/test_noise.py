@@ -887,5 +887,123 @@ class HeldNoiseSource(unittest.TestCase):
                                      source="pwl")
 
 
+class HeldFlickerSource(unittest.TestCase):
+    """The held 1/f network: a f^-alpha law without a TRNOISE generator."""
+
+    A = 4.587e-16
+
+    def test_network_follows_the_law_over_its_band(self):
+        for alpha in (0.95, 1.12):
+            sections = noise.flicker_sections(self.A, alpha, 2e-9)
+            self.assertEqual(len(sections), 67)
+            self.assertAlmostEqual(sections[0][0], noise.FLICKER_FMIN * 2.0 ** -noise.FLICKER_LOW_OCTAVES)
+            self.assertLess(sections[-1][0] * 2e-9, 0.5)
+            for pole, gain, resistance, capacitance in sections:
+                self.assertAlmostEqual(resistance * capacitance, 1.0 / (2.0 * math.pi * pole))
+                self.assertEqual(capacitance, noise.FLICKER_CAPACITANCE)
+                self.assertGreater(gain, 0.0)
+            self.assertLessEqual(noise.flicker_ripple_db(self.A, alpha, 2e-9), noise.FLICKER_RIPPLE_DB)
+            for frequency in (noise.FLICKER_FMIN, 1e5, 1e6, noise.FLICKER_FMAX):
+                self.assertLess(abs(noise.flicker_response_db(frequency, self.A, alpha, 2e-9)), noise.FLICKER_RIPPLE_DB)
+            # Beyond the band the network falls below the law instead of following it.
+            self.assertLess(noise.flicker_response_db(10 * noise.FLICKER_FMAX, self.A, alpha, 2e-9), -1.0)
+            # The phase of the law, -alpha times a quarter turn, in mid-band.
+            response = noise.flicker_response(1e5, self.A, alpha, 2e-9)
+            phase = math.atan2(response.imag, response.real)
+            self.assertAlmostEqual(phase, -math.pi * alpha / 4, delta=0.05)
+        # The scale against the continuum: a dense network with wide margins.
+        dense = dict(per_octave=40, low_octaves=12)
+        for alpha in (0.95, 1.12):
+            deviation = noise.flicker_response_db(1e5, self.A, alpha, 2e-9, **dense)
+            self.assertGreater(deviation, -0.3)
+            self.assertLess(deviation, 0.05)
+        self.assertAlmostEqual(noise.flicker_response_db(1e5, self.A, 0.95, 2e-9),
+                               noise.flicker_response_db(1e5, 2 * self.A, 0.95, 2e-9))
+
+    def test_network_refuses_what_it_cannot_build(self):
+        for args in ((1e-16, 2.5, 2e-9), (0.0, 0.95, 2e-9), (1e-16, 0.95, 4e-9), (1e-16, 0.95, 2e-9, 1e3, 1e2)):
+            with self.assertRaises(ValueError):
+                noise.flicker_sections(*args)
+        for option in ({"per_octave": 0}, {"low_octaves": -1}, {"high_octaves": -1}):
+            with self.assertRaises(ValueError):
+                noise.flicker_sections(1e-16, 0.95, 2e-9, **option)
+        # A shorter hold admits the same network at the wider band.
+        self.assertGreater(len(noise.flicker_sections(1e-16, 0.95, 0.5e-9, fmax=25e6)), 67)
+        with self.assertRaises(ValueError):
+            noise.flicker_sections(1e-16, 0.95, 1e-9, fmax=25e6)
+
+    def test_network_lines_and_decks(self):
+        a, alpha = 4.587e-16, 0.95
+        sections = noise.flicker_sections(a, alpha, 2e-9)
+        lines = noise.flicker_network_lines("fl", "n", a, alpha, 2e-9, 1)
+        self.assertEqual(lines[0], f"Bflw flw 0 V = 1.0*{noise.held_noise_expression(2e-9, 1)}")
+        self.assertEqual(lines[1], f"Rfl0 flw fl0 {sections[0][2]!r}")
+        self.assertEqual(lines[2], "Cfl0 fl0 0 1e-09")
+        self.assertEqual(lines[2 + 2 * 66], f"Cfl66 fl66 0 1e-09")
+        self.assertEqual(lines[3 + 2 * 66],
+                         "Bfl n 0 I = " + "+".join(f"{gain!r}*v(fl{k})" for k, (_, gain, _, _) in enumerate(sections)))
+        self.assertEqual(lines[-1], ".ic " + " ".join(f"V(fl{k})=0" for k in range(67)))
+        probe = noise.flicker_network_probe_deck(a, alpha, 2e-9, 4e-3, 20e-9)
+        self.assertIn("Rn n 0 1", probe)
+        self.assertIn("tran 2e-08 0.004 0 2e-09", probe)
+        self.assertIn("wrdata pf.txt v(n)", probe)
+        self.assertNotIn("TRNOISE", probe)
+        self.assertTrue(noise.noise_enabled(probe))
+        both = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                        source="held", flicker="held", flicker_a=a)
+        self.assertNotIn("TRNOISE(", both)
+        self.assertIn("Bfl d 0 I = ", both)
+        self.assertIn(f"Bnd d 0 I = 1.43e-07*{noise.held_noise_expression(2e-9)}", both)
+        self.assertIn(f"Bflw flw 0 V = 1.0*{noise.held_noise_expression(2e-9, 1)}", both)
+        self.assertIn(".ic V(fl0)=0 ", both)
+        self.assertTrue(noise.noise_enabled(both))
+        chosen = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                          source="held", stream=2, flicker="held", flicker_a=a, flicker_stream=0)
+        self.assertIn(f"Bnd d 0 I = 1.43e-07*{noise.held_noise_expression(2e-9, 2)}", chosen)
+        self.assertIn(f"Bflw flw 0 V = 1.0*{noise.held_noise_expression(2e-9)}", chosen)
+        white = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                         source="held", flicker="held", flicker_a=0.0)
+        self.assertNotIn("Bfl", white)
+        self.assertNotIn(".ic", white)
+        with self.assertRaisesRegex(ValueError, "flicker_a"):
+            noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                     flicker="held")
+        with self.assertRaisesRegex(ValueError, "unknown flicker source"):
+            noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, 1e-6, 40e-9,
+                                     flicker="pwl")
+
+    def test_held_flicker_calibration_needs_no_generator_probe(self):
+        ac = {"f": [1e5, 1e6, 1e7], "thermal": [1e-21] * 3, "flicker": [1e-20, 1e-21, 1e-22]}
+        white = {1e5: 1.05e-21, 1e6: 1.1e-21}
+        total = {1e5: 1.1e-20, 1e6: 2e-21}
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(noise, "run_deck", return_value=(Path(tmp) / "devac.sp", "")) as run, \
+                patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
+                patch.object(noise, "flicker_gain") as gain, \
+                patch.object(noise, "held_spectrum", return_value={1e5: 0.8, 1e6: 1.25}) as spectrum, \
+                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]) as transient:
+            result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp),
+                                                  source="held", flicker="held", flicker_stream=3)
+            with self.assertRaisesRegex(ValueError, "unknown flicker source"):
+                noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp), flicker="pwl")
+        gain.assert_not_called()
+        self.assertIsNone(result["generator"])
+        self.assertIsNone(result["namp"])
+        self.assertEqual(result["flicker"], "held")
+        self.assertLessEqual(result["flicker_ripple_db"], noise.FLICKER_RIPPLE_DB)
+        deck = transient.call_args_list[1].args[0]
+        self.assertIn("Bfl d 0 I = ", deck)
+        self.assertIn(f"Bnd d 0 I = {result['na']!r}*{noise.held_noise_expression(2e-9)}", deck)
+        self.assertNotIn("Bfl", transient.call_args_list[0].args[0])
+        self.assertTrue(result["ok"])
+        # The level of each held stream over the record is reported with the
+        # readings: the white source keeps its stream, the network takes the one chosen.
+        self.assertEqual([call.args[0] for call in spectrum.call_args_list], [0, 3])
+        self.assertEqual(result["sequence_level"]["white"], {1e5: 10.0 * math.log10(0.8), 1e6: 10.0 * math.log10(1.25)})
+        self.assertEqual(result["sequence_level"]["flicker"], result["sequence_level"]["white"])
+        self.assertEqual(result["flicker_stream"], 3)
+        self.assertTrue(str(run.call_args_list[0].args[1]).endswith("_held0_heldflicker/ac"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -160,8 +160,26 @@ ten 5 ms segments (at least 50 ms). The thermal tolerance applies through
 1 MHz and the AC total tolerance through 5 MHz. The 10 MHz readings are
 diagnostic because of residual thermal aliasing and the flicker cutoff.
 The calibration covers one bias; `source="held"` selects the held white
-source (the 1/f source stays `TRNOISE`). Its white readings are those of the
-sequence on the record, so they are the same for every device.
+source and `flicker="held"` the held 1/f network, so that no `TRNOISE`
+source remains in the deck. Its white readings are those of the sequence on
+the record, so they are the same for every device.
+
+The held 1/f network (`flicker_network_lines`, `flicker_sections`): the unit
+variance held sequence of another stream through 67 first-order RC low-pass
+sections whose poles run from 39 Hz to 164 MHz, summed in amplitude with
+gains proportional to `f^-alpha/2`. The sum of such sections follows any
+`a f^-alpha` with alpha near 1 (the GF180 flicker exponents are 0.95 and
+1.12) without a measured generator level; `flicker_response_db` is its
+analytic deviation from the law and `flicker_ripple_db` the largest one over
+the band from +10 kHz to 5 MHz (within `FLICKER_RIPPLE_DB`, reached at the
+band edges; the law is held to 0.4 dB from +10 kHz to 1 MHz). The level of
+a held stream is not white at every offset (`held_spectrum`), so the
+calibration reports the level of each of its streams at the check
+frequencies over the record (`sequence_level`) and `flicker_stream` selects
+the network's. An `.ic` line starts the sections
+discharged, since the operating point would otherwise place the input on
+every capacitor. Above 5 MHz the network falls below the law and the white
+source carries the total.
 
 Switching-bias coverage: `switching_noise` exports every node the candidate's
 instances touch from a settled `dut_settling_deck` (`node_vectors`), samples
