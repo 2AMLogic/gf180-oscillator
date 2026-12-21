@@ -1,0 +1,29 @@
+{
+ "condition": "tt_25c_3.30v",
+ "envelope_cycles": 57472,
+ "envelope_vpp_last": 8.901757681301182e-06,
+ "fixture": "H",
+ "i_off": {
+  "clk_max_v": 1.23925e-09,
+  "max_a": 4.42612e-06,
+  "mean_a": 8.19867e-07,
+  "verdict": "incomplete"
+ },
+ "kind": "tran",
+ "message": "517 motional cycles in the last 520-cycle window, mean period 4.175e-08, mean swing 8.869e-06",
+ "record_s": 0.00252,
+ "simulation": {
+  "deck_sha256": "4eba8a632c773dfc6d485ded594318a998b63d8b42b3402178ffe41395c50d20",
+  "duration_s": 315.26,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "status": "no_oscillation",
+ "t90": {
+  "deadline_s": 0.01,
+  "detail": "no sustained oscillation or steady-state reference within the enabled record",
+  "verdict": "incomplete"
+ },
+ "unit": "tran_H_tt_25c_3.30v"
+}

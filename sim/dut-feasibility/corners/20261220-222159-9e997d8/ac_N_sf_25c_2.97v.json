@@ -1,0 +1,10 @@
+{
+ "f_root_hz": 24000015.7061035,
+ "kind": "ac",
+ "margin": 2.41232577571595,
+ "r_neg_ohm": 144.73954654295702,
+ "re_zosc_ohm": -144.73954654295702,
+ "status": "ok",
+ "unit": "ac_N_sf_25c_2.97v",
+ "verdict": "fail"
+}

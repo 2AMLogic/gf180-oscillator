@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "Toolchain the DUT benches run against, checked using sim/harness/toolchain.py",
+    "by the DUT analyzer before writing a record. A drift is refused (exit 3) unless",
+    "--allow-toolchain-drift is given.",
+    "  pdk_version       the first line of the resolved gf180mcuD tree's SOURCES",
+    "                     file, verbatim. The feasibility records of issue #3",
+    "                     were taken on an install at this revision.",
+    "  ngspice_min_major  a floor. 47 is the engine the records were taken on",
+    "                     (2026-12-20); an older ngspice is unverified here.",
+    "  python_min         a floor; the harness is stdlib-only."
+  ],
+  "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "ngspice_min_major": 47,
+  "python_min": "3.10"
+}

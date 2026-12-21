@@ -30,6 +30,7 @@ re-derive it.
 | `bvd.py` | **Block-specific** (`gf180-oscillator`). The Butterworth-Van Dyke crystal (`Bvd`), the behavioural Pierce sustaining stage (`PierceStage`), the Vittoz closed forms and the exact natural frequencies of the linearised loop. |
 | `measure.py` | **Block-specific.** Waveform and sweep extractors (interpolated crossings, whole-cycle RMS, growth rate, clock frequency and duty, drive power, `-R_neg`, `C_eff`, resonances) and the checks that return a `Verdict`. |
 | `spice.py` | **Block-specific.** PDK-free behavioural decks and the `wrdata` reader; shares the core's ngspice invocation rules. |
+| `dut.py` | **Block-specific** (issue #3). The transistor-level candidate's benches on gf180mcuD: the fixtures and grid of the spec draft, the motional-plane AC deck, the physical-Q enable transient with its per-cycle records, the `klt sim` deck-list request, the extractors that turn a unit's evidence into measured values and verdicts against the proposed limits, and the append-only feasibility record (`python3 -m harness.dut compose` / `analyze`). |
 
 The three block-specific modules are the layer this block adds for its
 crystal oscillator (see `sim/README.md`); they import nothing from the PDK

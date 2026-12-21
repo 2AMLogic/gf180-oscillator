@@ -1,0 +1,2730 @@
+{
+ "backend": "local-parallel",
+ "current_controls": {
+  "active_H": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0013,
+    "limit_a": 0.0012,
+    "lo_a": 0.0013,
+    "mean_a": 0.0013,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 5.9999999999999995e-05,
+    "lo_w": 5.9999999999999995e-05,
+    "value_w": 5.9999999999999995e-05,
+    "verdict": "pass"
+   }
+  },
+  "active_N": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.00065,
+    "limit_a": 0.0006,
+    "lo_a": 0.00065,
+    "mean_a": 0.00065,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 1.9999999999999998e-05,
+    "lo_w": 1.9999999999999998e-05,
+    "value_w": 1.9999999999999998e-05,
+    "verdict": "pass"
+   }
+  },
+  "drive_240uW": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0012,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00023999999999999998,
+    "lo_w": 0.00023999999999999998,
+    "value_w": 0.00023999013059853279,
+    "verdict": "fail"
+   }
+  },
+  "profile_H": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0012,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00011759999999999999,
+    "lo_w": 0.00011759999999999999,
+    "value_w": 0.00011759999999999999,
+    "verdict": "fail"
+   }
+  },
+  "profile_N": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0006,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 7.999999999999999e-05,
+    "lo_w": 7.999999999999999e-05,
+    "value_w": 7.999999999999999e-05,
+    "verdict": "pass"
+   }
+  },
+  "slow_drift_exact": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.000603,
+    "limit_a": 0.0006,
+    "lo_a": 0.000603,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.000101,
+    "lo_w": 0.000101,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "fail"
+   },
+   "stability_ok": true
+  },
+  "slow_drift_spanning": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.000604,
+    "limit_a": 0.0006,
+    "lo_a": 0.000599,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "incomplete"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00010200000000000001,
+    "lo_w": 9.899999999999998e-05,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "incomplete"
+   },
+   "stability_ok": true
+  },
+  "slow_drift_windows": {
+   "active": {
+    "bounded": false,
+    "hi_a": 0.0005993449359202148,
+    "limit_a": 0.0006,
+    "lo_a": 0.0005993393365562057,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "incomplete"
+   },
+   "drive": {
+    "bounded": false,
+    "hi_w": 9.977929471914561e-05,
+    "lo_w": 9.977743035707841e-05,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "incomplete"
+   },
+   "stability_ok": true
+  },
+  "standby_leakage": {
+   "clk_max_v": 0,
+   "max_a": 2e-06,
+   "mean_a": 2e-06,
+   "verdict": "fail"
+  }
+ },
+ "date": "2026-12-20T23:04:57.115835+00:00",
+ "dut": "pierce_osc_v1",
+ "dut_sha256": "e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74",
+ "esr_controls": [
+  {
+   "ac_bundle": "20261220-222159-9e997d8",
+   "clock_max_v": 3.63,
+   "clock_min_v": 3.63,
+   "condition": "ff_-40c_3.63v",
+   "early_rms_a": 7.403107596433293e-09,
+   "end_s": 0.001125636056326926,
+   "envelope_cycles": 57476,
+   "envelope_vpp_last": 4.274500000047371e-15,
+   "fixture": "N",
+   "i_off": {
+    "clk_max_v": 1.80094e-09,
+    "max_a": 3.73717e-06,
+    "mean_a": 6.09292e-07,
+    "verdict": "incomplete"
+   },
+   "kind": "esr_control",
+   "late_rms_a": 3.5502861094386073e-13,
+   "message": "518 motional cycles in the last 520-cycle window, mean period 4.175e-08, mean swing 4.509e-15",
+   "observed_s": 0.001115636056326926,
+   "r_m_ohm": 463.88265132,
+   "r_neg_max_ohm": 231.94132566,
+   "record_s": 0.00252,
+   "simulation": {
+    "deck_sha256": "5446957aadc0d4964b8956f253f041be7752fa5c6a4732dca782b4345036b4dc",
+    "duration_s": 308.008,
+    "engine_version": "47",
+    "exit_code": 0,
+    "status": "pass"
+   },
+   "start_s": 1e-05,
+   "status": "no_oscillation",
+   "t90": {
+    "deadline_s": 0.002,
+    "detail": "no sustained oscillation or steady-state reference within the enabled record",
+    "verdict": "incomplete"
+   },
+   "tau_s": 0.00011156360563269259,
+   "timeout_s": 1800,
+   "unit": "control_esr_N_ff_-40c_3.63v",
+   "verdict": "pass"
+  }
+ ],
+ "fixtures": {
+  "H": {
+   "c_0": 5e-12,
+   "c_ext": 1.3e-11,
+   "c_load_rated": 1.2e-11,
+   "c_m": 3.4e-15,
+   "c_pad": 3e-12,
+   "f_s": 23997600.0,
+   "l_m": 0.012936766099763469,
+   "leg_pf": 24.5,
+   "name": "H",
+   "q": 32510.388108233896,
+   "r_m": 60.0
+  },
+  "N": {
+   "c_0": 1.2e-12,
+   "c_ext": 9e-12,
+   "c_load_rated": 1e-11,
+   "c_m": 3.4e-15,
+   "c_pad": 2e-12,
+   "f_s": 23996358.0,
+   "l_m": 0.01293810529292808,
+   "leg_pf": 19.5,
+   "name": "N",
+   "q": 97536.21232849004,
+   "r_m": 20.0
+  }
+ },
+ "git": {
+  "branch": "feature/issue-3",
+  "commit": "c617ec475e6dc7347232c9ff4d2525651ae73f0a",
+  "dirty": false,
+  "short": "c617ec4"
+ },
+ "ngspice_version": "47",
+ "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+ "points": [
+  {
+   "ac": {
+    "f_root_hz": 24000021.38442407,
+    "kind": "ac",
+    "margin": 2.8315758276941736,
+    "r_neg_ohm": 169.89454966165042,
+    "re_zosc_ohm": -169.89454966165042,
+    "simulation": {
+     "deck_sha256": "41de9a969ef401320bd0ccecda64edc94c008b6d5e1da07ee17a99ede777416c",
+     "duration_s": 0.13,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_tt_25c_3.30v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": 3.3002726651,
+   "clk_low_max_v": -0.0019050276202,
+   "clk_off_max_v": 1.54581e-09,
+   "condition": {
+    "id": "tt_25c_3.30v",
+    "mos_section": "typical",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "tt",
+    "temp_c": 25.0,
+    "vdd": 3.3
+   },
+   "duty": 0.7591931129252808,
+   "duty_range": [
+    0.7468874808715583,
+    0.7874220199450085
+   ],
+   "f_out_hz": 23952381.517834663,
+   "f_root_hz": 24000021.38442407,
+   "fixture": "N",
+   "i_act_uA": 418.0504142896676,
+   "i_off_uA": 9.96439,
+   "irms_a": 0.0012973488183364416,
+   "margin": 2.8315758276941736,
+   "p_xtal_interval_uw": [
+    32.411565484303644,
+    35.47006445147444
+   ],
+   "p_xtal_uw": 33.662279128779225,
+   "pull_ac_ppm": 0.8910176696463878,
+   "pull_ppm": -1984.1034235557054,
+   "r_neg_ohm": 169.89454966165042,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.01573574590232145,
+     "w1": 0.0012772373251311142,
+     "w2": 0.001297335607136338
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -28.18154882994213,
+     "w1": 4.174909404279926e-08,
+     "w2": 4.174791748866689e-08
+    },
+    "vpp": {
+     "rel_change": 0.015686496127145594,
+     "w1": 2.1714523489059334,
+     "w2": 2.2055148277673275
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.0621733363396,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    2.164565332670843,
+    2.263705969709679
+   ],
+   "vpp_v": 2.2055148277673275
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000020.277381115,
+    "kind": "ac",
+    "margin": 2.6773156467873047,
+    "r_neg_ohm": 160.63893880723828,
+    "re_zosc_ohm": -160.63893880723828,
+    "simulation": {
+     "deck_sha256": "aced6a1eb47b2ff57543dbee347437764f3bc90199816d3f90de2cc75ca0af6f",
+     "duration_s": 0.186,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ss_-40c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 8.92764e-10,
+   "condition": {
+    "id": "ss_-40c_2.97v",
+    "mos_section": "ss",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ss",
+    "temp_c": -40.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000020.277381115,
+   "fixture": "N",
+   "i_act_uA": 296.78803672916735,
+   "i_off_uA": 1.70797,
+   "irms_a": 0.000771607474861089,
+   "margin": 2.6773156467873047,
+   "p_xtal_interval_uw": [
+    11.288293058204149,
+    12.814974836731402
+   ],
+   "p_xtal_uw": 11.907561905230123,
+   "pull_ac_ppm": 0.8448908797031862,
+   "pull_ppm": null,
+   "r_neg_ohm": 160.63893880723828,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.02275011164863199,
+     "w1": 0.0007544283191602032,
+     "w2": 0.0007715916476519876
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.022638125060416514,
+     "w1": 1.2840440908809432,
+     "w2": 1.3131124415933948
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.278701952008856,
+    1.3620222439374974
+   ],
+   "vpp_v": 1.3131124415933948
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000033.62115457,
+    "kind": "ac",
+    "margin": 3.3342092870322344,
+    "r_neg_ohm": 200.05255722193405,
+    "re_zosc_ohm": -200.05255722193405,
+    "simulation": {
+     "deck_sha256": "349dbfb0c9618642c8bbc6dae164a9c4d7b44b4a341e6af64f1cafb50389a273",
+     "duration_s": 0.111,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ss_-40c_3.63v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.6315382573,
+   "clk_low_max_v": -0.0015652279199,
+   "clk_off_max_v": 1.76795e-09,
+   "condition": {
+    "id": "ss_-40c_3.63v",
+    "mos_section": "ss",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ss",
+    "temp_c": -40.0,
+    "vdd": 3.63
+   },
+   "duty": 0.6079878001376977,
+   "duty_range": [
+    0.586973778804056,
+    0.6316235411066619
+   ],
+   "f_out_hz": 23952766.602075685,
+   "f_root_hz": 24000033.62115457,
+   "fixture": "N",
+   "i_act_uA": 421.99806258364,
+   "i_off_uA": 34.176,
+   "irms_a": 0.001940713676773662,
+   "margin": 3.3342092870322344,
+   "p_xtal_interval_uw": [
+    67.15091122359634,
+    84.64594457238017
+   ],
+   "p_xtal_uw": 75.32739150432691,
+   "pull_ac_ppm": 1.4008814404053993,
+   "pull_ppm": -1968.058246846427,
+   "r_neg_ohm": 200.05255722193405,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.008991533474371663,
+     "w1": 0.0019234127897753723,
+     "w2": 0.0019407072202596721
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": 135.40705049967275,
+     "w1": 4.17456712154921e-08,
+     "w2": 4.1751323873702516e-08
+    },
+    "vpp": {
+     "rel_change": 0.008913483695795355,
+     "w1": 3.2653690096633747,
+     "w2": 3.2944748230917646
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.128350991917,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    3.1484825099622737,
+    3.4540504535581276
+   ],
+   "vpp_v": 3.2944748230917646
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000011.95892429,
+    "kind": "ac",
+    "margin": 2.3319296912243517,
+    "r_neg_ohm": 139.9157814734611,
+    "re_zosc_ohm": -139.9157814734611,
+    "simulation": {
+     "deck_sha256": "54cb95ccaea3e269a5195ebbe9f038edfc2b7692e2df0cd9777dd2676ac4ec8b",
+     "duration_s": 0.149,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ss_25c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 1.04096e-09,
+   "condition": {
+    "id": "ss_25c_2.97v",
+    "mos_section": "ss",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ss",
+    "temp_c": 25.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000011.95892429,
+   "fixture": "N",
+   "i_act_uA": 300.5802477610295,
+   "i_off_uA": 0.821221,
+   "irms_a": 0.0001719790322997613,
+   "margin": 2.3319296912243517,
+   "p_xtal_interval_uw": [
+    0.5271743339699841,
+    0.6890407404194333
+   ],
+   "p_xtal_uw": 0.5915357510152469,
+   "pull_ac_ppm": 0.49828851200750535,
+   "pull_ppm": null,
+   "r_neg_ohm": 139.9157814734611,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.04821310281437354,
+     "w1": 0.00016405367778829041,
+     "w2": 0.00017196321462257337
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.04797895902287685,
+     "w1": 0.28307228040898724,
+     "w2": 0.29665379375124235
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    0.28015936571835187,
+    0.3200828788818063
+   ],
+   "vpp_v": 0.29665379375124235
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000020.87747746,
+    "kind": "ac",
+    "margin": 2.879907443038863,
+    "r_neg_ohm": 172.7944465823318,
+    "re_zosc_ohm": -172.7944465823318,
+    "simulation": {
+     "deck_sha256": "657233f71f0784aff89dab949bb9156a68e71f2630f4689ea68332c1cb5c91aa",
+     "duration_s": 0.161,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ss_25c_3.63v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": 3.6362245333,
+   "clk_low_max_v": -0.010680763592,
+   "clk_off_max_v": 2.51204e-09,
+   "condition": {
+    "id": "ss_25c_3.63v",
+    "mos_section": "ss",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ss",
+    "temp_c": 25.0,
+    "vdd": 3.63
+   },
+   "duty": 0.7574932462658084,
+   "duty_range": [
+    0.7495967578505198,
+    0.7748266588004156
+   ],
+   "f_out_hz": 23951043.752661344,
+   "f_root_hz": 24000020.87747746,
+   "fixture": "N",
+   "i_act_uA": 449.7864604140359,
+   "i_off_uA": 14.164100000000001,
+   "irms_a": 0.0014818666653844082,
+   "margin": 2.879907443038863,
+   "p_xtal_interval_uw": [
+    42.306196410464395,
+    46.27675101360305
+   ],
+   "p_xtal_uw": 43.918576279550116,
+   "pull_ac_ppm": 0.8698948941177065,
+   "pull_ppm": -2039.8436391106945,
+   "r_neg_ohm": 172.7944465823318,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.015054625495481493,
+     "w1": 0.0014598736662724094,
+     "w2": 0.001481851517588856
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -117.90340602609353,
+     "w1": 4.175526484770602e-08,
+     "w2": 4.175034175976095e-08
+    },
+    "vpp": {
+     "rel_change": 0.01496790859715543,
+     "w1": 2.481191512788038,
+     "w2": 2.5183297605634873
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2052.832283515604,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    2.4719208563560398,
+    2.5847523948669013
+   ],
+   "vpp_v": 2.5183297605634873
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000005.288922355,
+    "kind": "ac",
+    "margin": 1.9605018879263143,
+    "r_neg_ohm": 117.63011327557886,
+    "re_zosc_ohm": -117.63011327557886,
+    "simulation": {
+     "deck_sha256": "9b1df8004d3c9e84f1b8f7508b5e7f5bb53cf28207e0d276becc898b36bed95a",
+     "duration_s": 0.221,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ss_125c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 2.33627e-09,
+   "condition": {
+    "id": "ss_125c_2.97v",
+    "mos_section": "ss",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ss",
+    "temp_c": 125.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000005.288922355,
+   "fixture": "N",
+   "i_act_uA": 307.9098334883735,
+   "i_off_uA": 1.2020000000000002,
+   "irms_a": 1.778331383769201e-05,
+   "margin": 1.9605018879263143,
+   "p_xtal_interval_uw": [
+    0.00573587485470483,
+    0.007208972005518901
+   ],
+   "p_xtal_uw": 0.006324925020996962,
+   "pull_ac_ppm": 0.2203717648363579,
+   "pull_ppm": null,
+   "r_neg_ohm": 117.63011327557886,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.04088057007976788,
+     "w1": 1.7083731802393537e-05,
+     "w2": 1.7782124497565245e-05
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.04087950485329485,
+     "w1": 0.029268223595294837,
+     "w2": 0.03046469408380601
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    0.029013374176778538,
+    0.03252629531398827
+   ],
+   "vpp_v": 0.03046469408380601
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000010.173360575,
+    "kind": "ac",
+    "margin": 2.402552310263828,
+    "r_neg_ohm": 144.15313861582968,
+    "re_zosc_ohm": -144.15313861582968,
+    "simulation": {
+     "deck_sha256": "42c94ffa8bf130d1970bcb448b7cd99131ab22f969829666bbec2c2b20342351",
+     "duration_s": 0.155,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ss_125c_3.63v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 2.96442e-09,
+   "condition": {
+    "id": "ss_125c_3.63v",
+    "mos_section": "ss",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ss",
+    "temp_c": 125.0,
+    "vdd": 3.63
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000010.173360575,
+   "fixture": "N",
+   "i_act_uA": 424.8706854175991,
+   "i_off_uA": 1.8311,
+   "irms_a": 0.0004251436030564396,
+   "margin": 2.402552310263828,
+   "p_xtal_interval_uw": [
+    3.247803753148965,
+    4.168899891551409
+   ],
+   "p_xtal_uw": 3.614941664396229,
+   "pull_ac_ppm": 0.4238900239705856,
+   "pull_ppm": null,
+   "r_neg_ohm": 144.15313861582968,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.04510280176111473,
+     "w1": 0.00040676341398951734,
+     "w2": 0.0004251095836143608
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.04451057841866766,
+     "w1": 0.6991132104055837,
+     "w2": 0.730231143780868
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    0.6927158130774165,
+    0.7835375642890385
+   ],
+   "vpp_v": 0.730231143780868
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000033.383065257,
+    "kind": "ac",
+    "margin": 3.1607512350643194,
+    "r_neg_ohm": 189.64507410385917,
+    "re_zosc_ohm": -189.64507410385917,
+    "simulation": {
+     "deck_sha256": "4ed57a6f3a2fafbc59c56ea5ae1f655c50d18f1c59f06271fc2ef02063bbef22",
+     "duration_s": 0.181,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ff_-40c_2.97v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 2.9706971922,
+   "clk_low_max_v": -0.00013965014339,
+   "clk_off_max_v": 1.02983e-09,
+   "condition": {
+    "id": "ff_-40c_2.97v",
+    "mos_section": "ff",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ff",
+    "temp_c": -40.0,
+    "vdd": 2.97
+   },
+   "duty": 0.6037855310966316,
+   "duty_range": [
+    0.5829100903237119,
+    0.6242004795678862
+   ],
+   "f_out_hz": 23954846.12111919,
+   "f_root_hz": 24000033.383065257,
+   "fixture": "N",
+   "i_act_uA": 366.45525157191065,
+   "i_off_uA": 17.5502,
+   "irms_a": 0.0015277258587690628,
+   "margin": 3.1607512350643194,
+   "p_xtal_interval_uw": [
+    29.064312074802597,
+    68.99048716997356
+   ],
+   "p_xtal_uw": 46.67892599103341,
+   "pull_ac_ppm": 1.3909610523388238,
+   "pull_ppm": -1881.411620033746,
+   "r_neg_ohm": 189.64507410385917,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.00994772993444515,
+     "w1": 0.0015126719796407539,
+     "w2": 0.0015277196319736226
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -66.62339383227244,
+     "w1": 4.174734857402764e-08,
+     "w2": 4.174456722398214e-08
+    },
+    "vpp": {
+     "rel_change": 0.009841433814227963,
+     "w1": 2.5680741800214086,
+     "w2": 2.593347712094117
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.4857399194807,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.3733374138606391,
+    3.825785541902781
+   ],
+   "vpp_v": 2.593347712094117
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000051.545646258,
+    "kind": "ac",
+    "margin": 3.8644949389501724,
+    "r_neg_ohm": 231.86969633701034,
+    "re_zosc_ohm": -231.86969633701034,
+    "simulation": {
+     "deck_sha256": "711d15edac9bd1826742e82836c0666d4d5ed27338d134a1304199a5f21fe1e7",
+     "duration_s": 0.116,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ff_-40c_3.63v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.6499047205,
+   "clk_low_max_v": -0.010579426232,
+   "clk_off_max_v": 2.08661e-08,
+   "condition": {
+    "id": "ff_-40c_3.63v",
+    "mos_section": "ff",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ff",
+    "temp_c": -40.0,
+    "vdd": 3.63
+   },
+   "duty": 0.5843843245010709,
+   "duty_range": [
+    0.5742394876781332,
+    0.5998037762776158
+   ],
+   "f_out_hz": 23950302.552313432,
+   "f_root_hz": 24000051.545646258,
+   "fixture": "N",
+   "i_act_uA": 486.6159859510537,
+   "i_off_uA": 82.7183,
+   "irms_a": 0.0024783550595230985,
+   "margin": 3.8644949389501724,
+   "p_xtal_interval_uw": [
+    121.65656139112124,
+    124.54104129226725
+   ],
+   "p_xtal_uw": 122.84487602127483,
+   "pull_ac_ppm": 2.147735260749073,
+   "pull_ppm": -2070.72698694033,
+   "r_neg_ohm": 231.86969633701034,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.004122676021603552,
+     "w1": 0.0024681778549467,
+     "w2": 0.0024783533526063417
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -0.08456633332136126,
+     "w1": 4.175211127925045e-08,
+     "w2": 4.175210774842749e-08
+    },
+    "vpp": {
+     "rel_change": 0.004098844933858973,
+     "w1": 4.1894313965512175,
+     "w2": 4.206603226206721
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2052.704916657433,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    4.186313080188336,
+    4.235395312339817
+   ],
+   "vpp_v": 4.206603226206721
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000021.51060356,
+    "kind": "ac",
+    "margin": 2.755836726114417,
+    "r_neg_ohm": 165.35020356686502,
+    "re_zosc_ohm": -165.35020356686502,
+    "simulation": {
+     "deck_sha256": "ae261f436075ad78783bcd5a043502de5814e5abbf59c362b84f8eb3da1f3b08",
+     "duration_s": 0.23,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ff_25c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": 2.9700290643,
+   "clk_low_max_v": 0.0015468439797,
+   "clk_off_max_v": 1.82444e-09,
+   "condition": {
+    "id": "ff_25c_2.97v",
+    "mos_section": "ff",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ff",
+    "temp_c": 25.0,
+    "vdd": 2.97
+   },
+   "duty": 0.7883220243646675,
+   "duty_range": [
+    0.7732387902953733,
+    0.8108336617359
+   ],
+   "f_out_hz": 23953002.240701422,
+   "f_root_hz": 24000021.51060356,
+   "fixture": "N",
+   "i_act_uA": 393.7398191151034,
+   "i_off_uA": 5.84129,
+   "irms_a": 0.0010606917089811569,
+   "margin": 2.755836726114417,
+   "p_xtal_interval_uw": [
+    21.523256982803186,
+    23.915774514246085
+   ],
+   "p_xtal_uw": 22.501338030027345,
+   "pull_ac_ppm": 0.8962751483210241,
+   "pull_ppm": -1958.239970774045,
+   "r_neg_ohm": 165.35020356686502,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.018143544618951166,
+     "w1": 0.0010417752328187944,
+     "w2": 0.0010606767282383604
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -72.00495900915533,
+     "w1": 4.17511577678175e-08,
+     "w2": 4.1748151477413845e-08
+    },
+    "vpp": {
+     "rel_change": 0.017884369283227383,
+     "w1": 1.772094535734919,
+     "w2": 1.8037873288167916
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.168846587239,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.7648441359867908,
+    1.858734653415302
+   ],
+   "vpp_v": 1.8037873288167916
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000034.144237496,
+    "kind": "ac",
+    "margin": 3.345287493089461,
+    "r_neg_ohm": 200.71724958536768,
+    "re_zosc_ohm": -200.71724958536768,
+    "simulation": {
+     "deck_sha256": "4e1aa01d1386564050b04a9ce93e0cba3fbe898108fae1e27ff6ca79393bf422",
+     "duration_s": 0.119,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ff_25c_3.63v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.630425865,
+   "clk_low_max_v": -0.00024485013008,
+   "clk_off_max_v": 7.79641e-09,
+   "condition": {
+    "id": "ff_25c_3.63v",
+    "mos_section": "ff",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ff",
+    "temp_c": 25.0,
+    "vdd": 3.63
+   },
+   "duty": 0.6293607994273228,
+   "duty_range": [
+    0.6082993015642661,
+    0.6497094175021981
+   ],
+   "f_out_hz": 23953014.472136695,
+   "f_root_hz": 24000034.144237496,
+   "fixture": "N",
+   "i_act_uA": 510.21807626647455,
+   "i_off_uA": 54.194199999999995,
+   "irms_a": 0.0021487617829733336,
+   "margin": 3.345287493089461,
+   "p_xtal_interval_uw": [
+    81.7154444232138,
+    104.3134428528095
+   ],
+   "p_xtal_uw": 92.34354399933478,
+   "pull_ac_ppm": 1.422676562334857,
+   "pull_ppm": -1957.7303276376856,
+   "r_neg_ohm": 200.71724958536768,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.007720745084884178,
+     "w1": 0.002132293745778071,
+     "w2": 0.0021487566422353165
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": 28.66099038180507,
+     "w1": 4.174860642331942e-08,
+     "w2": 4.174980297972657e-08
+    },
+    "vpp": {
+     "rel_change": 0.007741308040924451,
+     "w1": 3.6180838685891175,
+     "w2": 3.6460925703337654
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.1709486275586,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    3.4319937759197976,
+    3.8731863450187674
+   ],
+   "vpp_v": 3.6460925703337654
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000011.343052167,
+    "kind": "ac",
+    "margin": 2.321165218712375,
+    "r_neg_ohm": 139.2699131227425,
+    "re_zosc_ohm": -139.2699131227425,
+    "simulation": {
+     "deck_sha256": "84c281828bee4f05686304fd765687ee998d777e1cbc8bcf7bb7d84abd02d289",
+     "duration_s": 0.158,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ff_125c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 3.17113e-08,
+   "condition": {
+    "id": "ff_125c_2.97v",
+    "mos_section": "ff",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ff",
+    "temp_c": 125.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000011.343052167,
+   "fixture": "N",
+   "i_act_uA": 366.67295300893977,
+   "i_off_uA": 1.3221800000000001,
+   "irms_a": 0.0001979433851084108,
+   "margin": 2.321165218712375,
+   "p_xtal_interval_uw": [
+    0.698738265345242,
+    0.9122055852471826
+   ],
+   "p_xtal_uw": 0.7836316741635325,
+   "pull_ac_ppm": 0.472627173619955,
+   "pull_ppm": null,
+   "r_neg_ohm": 139.2699131227425,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.04799182077305709,
+     "w1": 0.00018886153169529277,
+     "w2": 0.0001979253404753383
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.04776437316252654,
+     "w1": 0.3257680275658368,
+     "w2": 0.34132813319891164
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    0.3224319099925106,
+    0.3681688990884856
+   ],
+   "vpp_v": 0.34132813319891164
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000019.207207054,
+    "kind": "ac",
+    "margin": 2.8014154372718076,
+    "r_neg_ohm": 168.08492623630846,
+    "re_zosc_ohm": -168.08492623630846,
+    "simulation": {
+     "deck_sha256": "390783a09578fff65635dc92cb8d6efc8ea54a03a03cb2b9076b0d80bf2ccb4c",
+     "duration_s": 0.343,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_ff_125c_3.63v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": 3.6320741254,
+   "clk_low_max_v": 0.0045778535654,
+   "clk_off_max_v": 3.35322e-08,
+   "condition": {
+    "id": "ff_125c_3.63v",
+    "mos_section": "ff",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "ff",
+    "temp_c": 125.0,
+    "vdd": 3.63
+   },
+   "duty": 0.8800377457725697,
+   "duty_range": [
+    0.8518160062784902,
+    0.9005056162441447
+   ],
+   "f_out_hz": 23952513.266372528,
+   "f_root_hz": 24000019.207207054,
+   "fixture": "N",
+   "i_act_uA": 555.8619571196888,
+   "i_off_uA": 14.4422,
+   "irms_a": 0.0013787269906087825,
+   "margin": 2.8014154372718076,
+   "p_xtal_interval_uw": [
+    23.518248453760084,
+    56.83504514834576
+   ],
+   "p_xtal_uw": 38.017762292663,
+   "pull_ac_ppm": 0.800300293812839,
+   "pull_ppm": -1978.6139011446214,
+   "r_neg_ohm": 168.08492623630846,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.01922320366524809,
+     "w1": 0.0013527036191182129,
+     "w2": 0.0013787069162872405
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -43.37418218545445,
+     "w1": 4.1751322298117896e-08,
+     "w2": 4.1749511368658054e-08
+    },
+    "vpp": {
+     "rel_change": 0.0190354372219835,
+     "w1": 2.2960461844845286,
+     "w2": 2.3397524274880586
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.084814519268,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.832140338566711,
+    2.8688101798496946
+   ],
+   "vpp_v": 2.3397524274880586
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000024.895079806,
+    "kind": "ac",
+    "margin": 2.7670083858818133,
+    "r_neg_ohm": 166.0205031529088,
+    "re_zosc_ohm": -166.0205031529088,
+    "simulation": {
+     "deck_sha256": "e88959e2f2b2ac0d05cbfc9fc7c30d28a5819ce490615bdc4d29d4cbc8a8e589",
+     "duration_s": 0.196,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_sf_-40c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": 2.9700219768,
+   "clk_low_max_v": 0.00013039852146,
+   "clk_off_max_v": 9.6282e-10,
+   "condition": {
+    "id": "sf_-40c_2.97v",
+    "mos_section": "sf",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "sf",
+    "temp_c": -40.0,
+    "vdd": 2.97
+   },
+   "duty": 0.7444629718343843,
+   "duty_range": [
+    0.7238265506418142,
+    0.7572792197975261
+   ],
+   "f_out_hz": 23951272.52382484,
+   "f_root_hz": 24000024.895079806,
+   "fixture": "N",
+   "i_act_uA": 333.6101679263737,
+   "i_off_uA": 2.79356,
+   "irms_a": 0.0009123854231587362,
+   "margin": 2.7670083858818133,
+   "p_xtal_interval_uw": [
+    7.744230247741235,
+    29.341042278517882
+   ],
+   "p_xtal_uw": 16.64894320785092,
+   "pull_ac_ppm": 1.0372949919013053,
+   "pull_ppm": -2030.3115072982657,
+   "r_neg_ohm": 166.0205031529088,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.019677274207690266,
+     "w1": 0.0008947641915560323,
+     "w2": 0.0009123707119045026
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": 9.213769121734261,
+     "w1": 4.175211612781612e-08,
+     "w2": 4.1752500822174465e-08
+    },
+    "vpp": {
+     "rel_change": 0.019646717964738717,
+     "w1": 1.5227619598583417,
+     "w2": 1.5526792346111113
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2052.871596044836,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.1224680758054117,
+    1.9977067602101335
+   ],
+   "vpp_v": 1.5526792346111113
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000039.12084518,
+    "kind": "ac",
+    "margin": 3.433324017406457,
+    "r_neg_ohm": 205.99944104438742,
+    "re_zosc_ohm": -205.99944104438742,
+    "simulation": {
+     "deck_sha256": "febff27f6ebb756f1bc84d99c699eb2492b508a14ddf72a4fba45560e91461e0",
+     "duration_s": 0.123,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_sf_-40c_3.63v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.6336778037,
+   "clk_low_max_v": -0.0037769790993,
+   "clk_off_max_v": 4.34425e-09,
+   "condition": {
+    "id": "sf_-40c_3.63v",
+    "mos_section": "sf",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "sf",
+    "temp_c": -40.0,
+    "vdd": 3.63
+   },
+   "duty": 0.5615342766050732,
+   "duty_range": [
+    0.5398107448980638,
+    0.5822020224140008
+   ],
+   "f_out_hz": 23953764.61163517,
+   "f_root_hz": 24000039.12084518,
+   "fixture": "N",
+   "i_act_uA": 449.7560715169339,
+   "i_off_uA": 44.737100000000005,
+   "irms_a": 0.0020907170736076657,
+   "margin": 3.433324017406457,
+   "p_xtal_interval_uw": [
+    85.8583877780302,
+    89.67347939840833
+   ],
+   "p_xtal_uw": 87.42195763749203,
+   "pull_ac_ppm": 1.6300352159159814,
+   "pull_ppm": -1926.4745152012263,
+   "r_neg_ohm": 205.99944104438742,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.007740965323226538,
+     "w1": 0.002074651964492583,
+     "w2": 0.0020907117734074838
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -36.51849383321206,
+     "w1": 4.174859432390947e-08,
+     "w2": 4.174706972812511e-08
+    },
+    "vpp": {
+     "rel_change": 0.0077041654822144635,
+     "w1": 3.519888268015197,
+     "w2": 3.5470060697108914
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.2998663409517,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    3.013120827955448,
+    4.094226076225188
+   ],
+   "vpp_v": 3.5470060697108914
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000015.7061035,
+    "kind": "ac",
+    "margin": 2.41232577571595,
+    "r_neg_ohm": 144.73954654295702,
+    "re_zosc_ohm": -144.73954654295702,
+    "simulation": {
+     "deck_sha256": "55fcdd7aea7a0335e53dd0ec866961c82a0588b33f5b7df6accf8f97db3890e2",
+     "duration_s": 0.257,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_sf_25c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 1.11409e-09,
+   "condition": {
+    "id": "sf_25c_2.97v",
+    "mos_section": "sf",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "sf",
+    "temp_c": 25.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000015.7061035,
+   "fixture": "N",
+   "i_act_uA": 318.9893407554146,
+   "i_off_uA": 0.892301,
+   "irms_a": 0.0002519517442212074,
+   "margin": 2.41232577571595,
+   "p_xtal_interval_uw": [
+    1.133690199933955,
+    1.4752964823991361
+   ],
+   "p_xtal_uw": 1.2695936283221743,
+   "pull_ac_ppm": 0.6544209791847777,
+   "pull_ppm": null,
+   "r_neg_ohm": 144.73954654295702,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.0475384540804089,
+     "w1": 0.00024049648046943898,
+     "w2": 0.00025192931136273537
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.04705791613859831,
+     "w1": 0.41488888284665454,
+     "w2": 0.43441268910248915
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    0.4107864936315727,
+    0.4679778030460301
+   ],
+   "vpp_v": 0.43441268910248915
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000025.49365002,
+    "kind": "ac",
+    "margin": 2.9702178510811454,
+    "r_neg_ohm": 178.21307106486873,
+    "re_zosc_ohm": -178.21307106486873,
+    "simulation": {
+     "deck_sha256": "70f716f24b3fc2731ce0a19611cd5390985d3141636cdd7598529d426aae6394",
+     "duration_s": 0.252,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_sf_25c_3.63v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": 3.6311671495,
+   "clk_low_max_v": 0.00047442446443,
+   "clk_off_max_v": 3.15472e-09,
+   "condition": {
+    "id": "sf_25c_3.63v",
+    "mos_section": "sf",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "sf",
+    "temp_c": 25.0,
+    "vdd": 3.63
+   },
+   "duty": 0.658529066563095,
+   "duty_range": [
+    0.638644101537722,
+    0.6810856165091254
+   ],
+   "f_out_hz": 23951875.53525991,
+   "f_root_hz": 24000025.49365002,
+   "fixture": "N",
+   "i_act_uA": 467.14246481832527,
+   "i_off_uA": 21.5066,
+   "irms_a": 0.0016644165500744367,
+   "margin": 2.9702178510811454,
+   "p_xtal_interval_uw": [
+    53.842348041591144,
+    57.64733179175695
+   ],
+   "p_xtal_uw": 55.4056490432338,
+   "pull_ac_ppm": 1.0622354174039117,
+   "pull_ppm": -2005.1860308371029,
+   "r_neg_ohm": 178.21307106486873,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.012075527653979573,
+     "w1": 0.0016445478114011543,
+     "w2": 0.0016644065939760205
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -97.40428383668551,
+     "w1": 4.1753377798898534e-08,
+     "w2": 4.174931084103627e-08
+    },
+    "vpp": {
+     "rel_change": 0.011944078059006052,
+     "w1": 2.792984836326694,
+     "w2": 2.8263444652294
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2052.975220644626,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    2.786351854664142,
+    2.882765402939059
+   ],
+   "vpp_v": 2.8263444652294
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000008.023716226,
+    "kind": "ac",
+    "margin": 2.0314028152723247,
+    "r_neg_ohm": 121.88416891633949,
+    "re_zosc_ohm": -121.88416891633949,
+    "simulation": {
+     "deck_sha256": "088bea5979b3df9ef3e317711378e00e86383e8a4c8dcef96598309f99e9c47e",
+     "duration_s": 0.263,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_sf_125c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 2.1194e-08,
+   "condition": {
+    "id": "sf_125c_2.97v",
+    "mos_section": "sf",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "sf",
+    "temp_c": 125.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000008.023716226,
+   "fixture": "N",
+   "i_act_uA": 321.8127360625261,
+   "i_off_uA": 1.22131,
+   "irms_a": 2.7359434732394042e-05,
+   "margin": 2.0314028152723247,
+   "p_xtal_interval_uw": [
+    0.01351771958906483,
+    0.01715657820172048
+   ],
+   "p_xtal_uw": 0.014970773377522588,
+   "pull_ac_ppm": 0.3343215093654095,
+   "pull_ppm": null,
+   "r_neg_ohm": 121.88416891633949,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.04267898903384423,
+     "w1": 2.623764769263991e-05,
+     "w2": 2.735744397078796e-05
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.042676039719808996,
+     "w1": 0.045044964236257146,
+     "w2": 0.04696730491918103
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    0.04463323068085851,
+    0.05028270400335936
+   ],
+   "vpp_v": 0.04696730491918103
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000013.856534883,
+    "kind": "ac",
+    "margin": 2.484422747322183,
+    "r_neg_ohm": 149.06536483933098,
+    "re_zosc_ohm": -149.06536483933098,
+    "simulation": {
+     "deck_sha256": "009697ab3cadd2c9d83e3376fe1b711fcd4b7365c8ca11e9dd1395989a5e8350",
+     "duration_s": 0.277,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_sf_125c_3.63v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 2.10021e-08,
+   "condition": {
+    "id": "sf_125c_3.63v",
+    "mos_section": "sf",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "sf",
+    "temp_c": 125.0,
+    "vdd": 3.63
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000013.856534883,
+   "fixture": "N",
+   "i_act_uA": 448.8611789376656,
+   "i_off_uA": 2.57333,
+   "irms_a": 0.0006174287258852365,
+   "margin": 2.484422747322183,
+   "p_xtal_interval_uw": [
+    6.950618372257465,
+    8.633369466635308
+   ],
+   "p_xtal_uw": 7.6243646309653315,
+   "pull_ac_ppm": 0.5773556202015584,
+   "pull_ppm": null,
+   "r_neg_ohm": 149.06536483933098,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.039271831462128426,
+     "w1": 0.0005940615755853827,
+     "w2": 0.0006173914616598984
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.038592359537276785,
+     "w1": 1.0167496947676018,
+     "w2": 1.0559884645474895
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.009117775640082,
+    1.1226159168898608
+   ],
+   "vpp_v": 1.0559884645474895
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000028.116447467,
+    "kind": "ac",
+    "margin": 3.064604804743549,
+    "r_neg_ohm": 183.87628828461294,
+    "re_zosc_ohm": -183.87628828461294,
+    "simulation": {
+     "deck_sha256": "029c2869cd4934f30a34d798b6d0e7547ad1780972bdf63f46bccfb205885e58",
+     "duration_s": 0.257,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_fs_-40c_2.97v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 2.9713343101,
+   "clk_low_max_v": -0.026391689339,
+   "clk_off_max_v": 1.39542e-09,
+   "condition": {
+    "id": "fs_-40c_2.97v",
+    "mos_section": "fs",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "fs",
+    "temp_c": -40.0,
+    "vdd": 2.97
+   },
+   "duty": 0.6688555446357247,
+   "duty_range": [
+    0.6656385563953345,
+    0.6715267822223003
+   ],
+   "f_out_hz": 23953299.41674332,
+   "f_root_hz": 24000028.116447467,
+   "fixture": "N",
+   "i_act_uA": 346.82187410026626,
+   "i_off_uA": 11.963000000000001,
+   "irms_a": 0.0013824732494885385,
+   "margin": 3.064604804743549,
+   "p_xtal_interval_uw": [
+    37.16175104904645,
+    39.74023827727459
+   ],
+   "p_xtal_uw": 38.224645711027975,
+   "pull_ac_ppm": 1.1715186445382386,
+   "pull_ppm": -1945.857635694992,
+   "r_neg_ohm": 183.87628828461294,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.011401621634056522,
+     "w1": 0.0013668807835708176,
+     "w2": 0.0013824654410839548
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": 1.392372501543573,
+     "w1": 4.1746884629277915e-08,
+     "w2": 4.17469427564921e-08
+    },
+    "vpp": {
+     "rel_change": 0.011306333354807603,
+     "w1": 2.3223579730877053,
+     "w2": 2.34861532650063
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.2199182483614,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    2.315840126170621,
+    2.394516659020238
+   ],
+   "vpp_v": 2.34861532650063
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000045.29002287,
+    "kind": "ac",
+    "margin": 3.7589289647114734,
+    "r_neg_ohm": 225.5357378826884,
+    "re_zosc_ohm": -225.5357378826884,
+    "simulation": {
+     "deck_sha256": "accd3677e51a83567e85584d4ae8bd8bfa6f501bcba6a1a1da04293d1c08f56a",
+     "duration_s": 0.203,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_fs_-40c_3.63v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.6350276125,
+   "clk_low_max_v": -1.4555895006e-05,
+   "clk_off_max_v": 1.60558e-08,
+   "condition": {
+    "id": "fs_-40c_3.63v",
+    "mos_section": "fs",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "fs",
+    "temp_c": -40.0,
+    "vdd": 3.63
+   },
+   "duty": 0.6100410041708686,
+   "duty_range": [
+    0.5885161248977493,
+    0.6305768196106815
+   ],
+   "f_out_hz": 23955075.572699282,
+   "f_root_hz": 24000045.29002287,
+   "fixture": "N",
+   "i_act_uA": 469.3444149329836,
+   "i_off_uA": 75.3972,
+   "irms_a": 0.0024331855543642043,
+   "margin": 3.7589289647114734,
+   "p_xtal_interval_uw": [
+    112.39482921620716,
+    125.12703683442554
+   ],
+   "p_xtal_uw": 118.4078388393328,
+   "pull_ac_ppm": 1.887084286167351,
+   "pull_ppm": -1871.8511375298563,
+   "r_neg_ohm": 225.5357378826884,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.004828568458340265,
+     "w1": 0.002421490787662666,
+     "w2": 0.0024331831217021356
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": 16.058767721028495,
+     "w1": 4.174421346718201e-08,
+     "w2": 4.174488382780978e-08
+    },
+    "vpp": {
+     "rel_change": 0.004730677408844514,
+     "w1": 4.109883009458829,
+     "w2": 4.12932554016467
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2053.5251756945704,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    3.934080027592259,
+    4.334011986612023
+   ],
+   "vpp_v": 4.12932554016467
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000017.06687948,
+    "kind": "ac",
+    "margin": 2.667106936081204,
+    "r_neg_ohm": 160.02641616487224,
+    "re_zosc_ohm": -160.02641616487224,
+    "simulation": {
+     "deck_sha256": "77c788c08d25176f5c875b16527d963a26f9dc611c2aa6402bb7269ec9abe8f8",
+     "duration_s": 0.116,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_fs_25c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 9.70316e-10,
+   "condition": {
+    "id": "fs_25c_2.97v",
+    "mos_section": "fs",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "fs",
+    "temp_c": 25.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000017.06687948,
+   "fixture": "N",
+   "i_act_uA": 345.6252083432084,
+   "i_off_uA": 3.40462,
+   "irms_a": 0.0008840262108538035,
+   "margin": 2.667106936081204,
+   "p_xtal_interval_uw": [
+    14.820528085630052,
+    16.81608113832176
+   ],
+   "p_xtal_uw": 15.630046829530668,
+   "pull_ac_ppm": 0.7111199784581856,
+   "pull_ppm": null,
+   "r_neg_ohm": 160.02641616487224,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.02265369189860994,
+     "w1": 0.0008644257935681753,
+     "w2": 0.0008840082291648801
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.02254701218250944,
+     "w1": 1.470406454349089,
+     "w2": 1.5035597265885383
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.4643142195230578,
+    1.5593415447866712
+   ],
+   "vpp_v": 1.5035597265885383
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000028.98758462,
+    "kind": "ac",
+    "margin": 3.2492702383811216,
+    "r_neg_ohm": 194.9562143028673,
+    "re_zosc_ohm": -194.9562143028673,
+    "simulation": {
+     "deck_sha256": "1fd2272575cee0c7f6d6fcf91841699633d3f9c9b402319a11a941559cd4f478",
+     "duration_s": 0.619,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_fs_25c_3.63v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.633271202,
+   "clk_low_max_v": -0.0092528574238,
+   "clk_off_max_v": 4.90835e-09,
+   "condition": {
+    "id": "fs_25c_3.63v",
+    "mos_section": "fs",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "fs",
+    "temp_c": 25.0,
+    "vdd": 3.63
+   },
+   "duty": 0.6644087293954448,
+   "duty_range": [
+    0.6494165646291455,
+    0.6742323292338116
+   ],
+   "f_out_hz": 23950669.19524094,
+   "f_root_hz": 24000028.98758462,
+   "fixture": "N",
+   "i_act_uA": 487.2762282541688,
+   "i_off_uA": 45.135400000000004,
+   "irms_a": 0.002047941013195496,
+   "margin": 3.2492702383811216,
+   "p_xtal_interval_uw": [
+    82.16574001307976,
+    86.34784547649643
+   ],
+   "p_xtal_uw": 83.8812478705639,
+   "pull_ac_ppm": 1.2078160258610637,
+   "pull_ppm": -2055.4501982941174,
+   "r_neg_ohm": 194.9562143028673,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 0.008508553155507524,
+     "w1": 0.0020306566802733386,
+     "w2": 0.0020479346305780307
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": -92.2006179978159,
+     "w1": 4.175532873733955e-08,
+     "w2": 4.1751478870225266e-08
+    },
+    "vpp": {
+     "rel_change": 0.008531040693836209,
+     "w1": 3.443438204699928,
+     "w2": 3.4728143161509335
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2052.767919581422,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    3.4370328929775025,
+    3.523652288223127
+   ],
+   "vpp_v": 3.4728143161509335
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000007.99433288,
+    "kind": "ac",
+    "margin": 2.2413982364038523,
+    "r_neg_ohm": 134.48389418423113,
+    "re_zosc_ohm": -134.48389418423113,
+    "simulation": {
+     "deck_sha256": "6401a64b42cfe800729d36d9d744f95563c79419337f6500f1d6412acf7b3e64",
+     "duration_s": 0.206,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_fs_125c_2.97v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 2.25404e-09,
+   "condition": {
+    "id": "fs_125c_2.97v",
+    "mos_section": "fs",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "fs",
+    "temp_c": 125.0,
+    "vdd": 2.97
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000007.99433288,
+   "fixture": "N",
+   "i_act_uA": 347.6268949553822,
+   "i_off_uA": 1.22641,
+   "irms_a": 0.0001290229696427886,
+   "margin": 2.2413982364038523,
+   "p_xtal_interval_uw": [
+    0.2973528680968736,
+    0.3867839795599963
+   ],
+   "p_xtal_uw": 0.332938533908879,
+   "pull_ac_ppm": 0.33309720337548754,
+   "pull_ppm": null,
+   "r_neg_ohm": 134.48389418423113,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.04724784005247248,
+     "w1": 0.00012319102354728273,
+     "w2": 0.0001290115333237451
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.047158272758007456,
+     "w1": 0.2122368116924722,
+     "w2": 0.22224553314755566
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    0.21007546186453413,
+    0.2395311597177613
+   ],
+   "vpp_v": 0.22224553314755566
+  },
+  {
+   "ac": {
+    "f_root_hz": 24000015.127630472,
+    "kind": "ac",
+    "margin": 2.7145077465917433,
+    "r_neg_ohm": 162.8704647955046,
+    "re_zosc_ohm": -162.8704647955046,
+    "simulation": {
+     "deck_sha256": "d0898e4516741cad4f6a86ae5ab7edcee18919399dbbff86444c861d20f83e94",
+     "duration_s": 0.316,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_fs_125c_3.63v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 4.96413e-09,
+   "condition": {
+    "id": "fs_125c_3.63v",
+    "mos_section": "fs",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "fs",
+    "temp_c": 125.0,
+    "vdd": 3.63
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 24000015.127630472,
+   "fixture": "N",
+   "i_act_uA": 476.91632268081474,
+   "i_off_uA": 8.79018,
+   "irms_a": 0.0011649510900565926,
+   "margin": 2.7145077465917433,
+   "p_xtal_interval_uw": [
+    25.693817657422827,
+    29.266226718351263
+   ],
+   "p_xtal_uw": 27.142220844480864,
+   "pull_ac_ppm": 0.6303179362898703,
+   "pull_ppm": null,
+   "r_neg_ohm": 162.8704647955046,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 0,
+    "irms": {
+     "rel_change": 0.023367460956381633,
+     "w1": 0.0011383261280801102,
+     "w2": 0.0011649259194336512
+    },
+    "ok": false,
+    "one_to_one": false,
+    "period": {
+     "change_ppm": null,
+     "w1": null,
+     "w2": null
+    },
+    "vpp": {
+     "rel_change": 0.02314109797357818,
+     "w1": 1.9348115817872078,
+     "w2": 1.9795852461617593
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.926599623400112,
+    2.0548914353366228
+   ],
+   "vpp_v": 1.9795852461617593
+  },
+  {
+   "ac": {
+    "f_root_hz": 23999955.591457583,
+    "kind": "ac",
+    "margin": 1.1491106838876333,
+    "r_neg_ohm": 68.94664103325799,
+    "re_zosc_ohm": -68.94664103325799,
+    "simulation": {
+     "deck_sha256": "fa1089d181d55c4cdefe6424107b905208635f8fb9db5f80559425044f100e46",
+     "duration_s": 0.166,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_H_tt_25c_3.30v",
+    "verdict": "fail"
+   },
+   "clk_high_min_v": null,
+   "clk_low_max_v": null,
+   "clk_off_max_v": 1.23925e-09,
+   "condition": {
+    "id": "tt_25c_3.30v",
+    "mos_section": "typical",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "tt",
+    "temp_c": 25.0,
+    "vdd": 3.3
+   },
+   "duty": null,
+   "duty_range": [
+    null,
+    null
+   ],
+   "f_out_hz": null,
+   "f_root_hz": 23999955.591457583,
+   "fixture": "H",
+   "i_act_uA": null,
+   "i_off_uA": 0.819867,
+   "irms_a": null,
+   "margin": 1.1491106838876333,
+   "p_xtal_interval_uw": null,
+   "p_xtal_uw": null,
+   "pull_ac_ppm": -1.8503559340299347,
+   "pull_ppm": null,
+   "r_neg_ohm": 68.94664103325799,
+   "settle_s": null,
+   "stability": null,
+   "stability_ok": null,
+   "t90_s": null,
+   "tran_message": "517 motional cycles in the last 520-cycle window, mean period 4.175e-08, mean swing 8.869e-06",
+   "tran_status": "no_oscillation",
+   "trap_bias_ppm": null,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "fail",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    null,
+    null
+   ],
+   "vpp_v": null
+  }
+ ],
+ "record_id": "20261220-230457-c617ec4",
+ "simulation_environment": {
+  "engine": "ngspice",
+  "engine_host": "local",
+  "engine_version": "47",
+  "klt_version": "0.9.2.dev111+g978f7464fae1",
+  "max_workers": 16
+ },
+ "supersedes": "20261220-222159-9e997d8",
+ "supersession_reason": "The earlier window extrapolation could produce negative swing/RMS bounds, false DRIVE failures, and premature SETTLE passes. This rerun uses complete motional cycles, corrected interval checks and stability gating, and adds the missing current and high-ESR controls. The candidate, PVT grid, physical-Q parameters of the DUT fixtures, and proposed target limits are identical. The batch provisioner was unavailable. The local worker's /tmp was full, so a tmpfile wrapper directed ngspice temporary storage to worktree scratch.",
+ "title": "pierce_osc_v1, N and H fixtures, 26 conditions",
+ "toolchain": {
+  "conforms": true,
+  "drift": [],
+  "drift_allowed": false,
+  "pinned": true,
+  "pins": {
+   "ngspice_min_major": 47,
+   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+   "python_min": "3.10"
+  }
+ }
+}

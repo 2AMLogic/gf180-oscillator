@@ -1,0 +1,17 @@
+{
+ "f_root_hz": 24000033.383065257,
+ "kind": "ac",
+ "margin": 3.1607512350643194,
+ "r_neg_ohm": 189.64507410385917,
+ "re_zosc_ohm": -189.64507410385917,
+ "simulation": {
+  "deck_sha256": "4ed57a6f3a2fafbc59c56ea5ae1f655c50d18f1c59f06271fc2ef02063bbef22",
+  "duration_s": 0.181,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "status": "ok",
+ "unit": "ac_N_ff_-40c_2.97v",
+ "verdict": "pass"
+}

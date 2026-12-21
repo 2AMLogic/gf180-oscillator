@@ -1,0 +1,131 @@
+{
+ "condition": "ss_125c_2.97v",
+ "duty": {
+  "cycles_without_crossing": 0,
+  "max": null,
+  "mean": null,
+  "min": null,
+  "verdict": "fail"
+ },
+ "envelope_cycles": 57600,
+ "envelope_vpp_last": 0.031034100000000002,
+ "fixture": "N",
+ "freq": {
+  "detail": "the transient period carries the trapezoidal-rule bias of the T/40 step; the unbiased indicator is the AC motional-plane root (pull_ac_ppm)",
+  "f_out_hz": NaN,
+  "pull_ppm": NaN,
+  "trap_bias_ppm": NaN,
+  "verdict": "incomplete"
+ },
+ "i_act": {
+  "hi_a": 0.00030794632968914347,
+  "limit_a": 0.0012,
+  "lo_a": 0.0003078737960020426,
+  "mean_a": 0.00030791006284559304,
+  "verdict": "incomplete"
+ },
+ "i_off": {
+  "clk_max_v": 2.33627e-09,
+  "max_a": 7.48377e-06,
+  "mean_a": 1.202e-06,
+  "verdict": "fail"
+ },
+ "kind": "tran",
+ "level": {
+  "high_min_v": null,
+  "low_max_v": null,
+  "verdict": "fail"
+ },
+ "p_xtal": {
+  "hi_w": 7.2032891157574345e-09,
+  "lo_w": 5.73522864183245e-09,
+  "value_w": 6.448369863424122e-09,
+  "verdict": "incomplete"
+ },
+ "record_s": 0.00252,
+ "reference": {
+  "idd": {
+   "bounded": false,
+   "d2": 2.436987990963105e-10,
+   "d3": 7.45278198963778e-10,
+   "drift_bound": 1.490556397927556e-09,
+   "half_width": 3.626684355043261e-08,
+   "hi": 0.00030794632968914347,
+   "lo": 0.0003078737960020426,
+   "ripple_std": 1.1592095717501684e-08,
+   "value": 0.00030791006284559304,
+   "window_means": [
+    0.000307909716245376,
+    0.000307909073868595,
+    0.0003079093175673941,
+    0.00030791006284559304
+   ]
+  },
+  "irms": {
+   "bounded": false,
+   "d2": 3.4643457965791077e-07,
+   "d3": 3.533837256021405e-07,
+   "drift_bound": 7.06767451204281e-07,
+   "half_width": 1.0219837418183487e-06,
+   "hi": 1.897799925671491e-05,
+   "lo": 1.6934031773078215e-05,
+   "ripple_std": 1.0507209687135589e-07,
+   "value": 1.7956015514896563e-05,
+   "window_means": [
+    1.6916579405939357e-05,
+    1.7256197209636512e-05,
+    1.7602631789294423e-05,
+    1.7956015514896563e-05
+   ]
+  },
+  "vpp": {
+   "bounded": false,
+   "d2": 0.0005934916014797287,
+   "d3": 0.000605418613775166,
+   "drift_bound": 0.001210837227550332,
+   "half_width": 0.0017508619991537713,
+   "hi": 0.03251346581963838,
+   "lo": 0.029011741821330844,
+   "ripple_std": 0.00018000825720114642,
+   "value": 0.030762603820484614,
+   "window_means": [
+    0.028981856330977347,
+    0.02956369360522972,
+    0.030157185206709448,
+    0.030762603820484614
+   ]
+  }
+ },
+ "settle": {
+  "detail": "observed within the 2.52 ms record",
+  "t_s": null,
+  "verdict": "incomplete"
+ },
+ "stability": {
+  "irms": {
+   "rel_change": 0.04071767149025536,
+   "w1": 1.7087734217101628e-05,
+   "w2": 1.7783506965466368e-05
+  },
+  "ok": false,
+  "period": {
+   "change_ppm": -0.006912786256446592,
+   "w1": 4.1752190514515946e-08,
+   "w2": 4.175219022589198e-08
+  },
+  "vpp": {
+   "rel_change": 0.04071660136501223,
+   "w1": 0.02927508072632883,
+   "w2": 0.030467062518191312
+  }
+ },
+ "status": "ok",
+ "t90": {
+  "at_0p9_hi_s": 0.0023844166666666666,
+  "at_0p9_lo_s": 0.002353916666666667,
+  "threshold_hi_v": 0.029262119237674546,
+  "threshold_lo_v": 0.026110567639197762,
+  "verdict": "incomplete"
+ },
+ "unit": "tran_N_ss_125c_2.97v"
+}
