@@ -76,27 +76,77 @@ pinned specification draft `e51a57f` (issue #6; record under
 `noise-qualification/`). ngspice-47 has no `pss` and open-source Xyce 7.10 has
 no oscillator or transient noise analysis, so both rows come from the
 noise-enabled transient ngspice does offer: `TRNOISE()` independent sources
-(Gaussian samples of RMS `NA` spaced by `NT`, low-frequency one-sided PSD
-`2 NA^2 NT`). PHASE-NOISE is the one-sided phase PSD of the CLK_OUT fundamental at
-+10 kHz by demodulation (ENBW ≤ 1 kHz, ≥ 20 averaged spectra), reported as
-`L = 10 log10(S_phi/2)`; PERIOD-JITTER is the sample standard deviation of the
-10,000 periods between 10,001 interpolated rising half-supply crossings of the
-200 MHz single-pole filtered output. A record too short, or a noiseless one,
-leaves its row `incomplete`. The phase demodulator filters harmonics on the
-uniform input grid before downsampling and discards anti-alias filter
-initialization. Each non-overlapping Hann segment contributes one density at
-exactly +10 kHz. At a 100 kHz demodulated sample rate, collect at least 30.2 ms
-of usable data for 20 segments of 1.51 ms each. The planted deck uses 16 export
-samples per nominal carrier period and band-limits the phase modulation to
-separate it from the mixer images. The DUT deck uses 100 export samples per nominal period.
-Use `phase_row(t, clk, deck, level)` for PHASE-NOISE and
-`jitter_row(t, filtered_clk, deck, level)` for PERIOD-JITTER. Both return a
-`status` that accounts for the effective `notrnoise` setting at the transient.
-A phase trace with too few crossings to measure the carrier returns zero spectra
-and an incomplete status. A short jitter trace reports the observed period count.
-The generated transient controls explicitly enable TRNOISE with `unset notrnoise`.
-The [phase-noise calibration and example](noise-qualification/README.md#7-phase-noise-bandwidth-calibration-and-row-correction--2026-12-21)
+(Gaussian samples of RMS `NA` spaced `NT`, low-frequency one-sided PSD
+`2 NA^2 NT`, flat to `1 / (2 NT)`). PHASE-NOISE is the one-sided phase PSD of
+the CLK_OUT fundamental at +10 kHz by demodulation (ENBW ≤ 1 kHz, ≥ 20 averaged
+spectra), reported as `L = 10 log10(S_phi/2)`; PERIOD-JITTER is the sample
+standard deviation of the 10,000 periods between 10,001 interpolated rising
+half-supply crossings of the 200 MHz single-pole filtered output. A record too
+short, or a noiseless one, leaves its row `incomplete`. The phase demodulator
+filters harmonics on the uniform input grid before downsampling and discards
+anti-alias filter initialization. Each non-overlapping Hann segment contributes
+one density at exactly +10 kHz. At a 100 kHz demodulated sample rate, collect
+at least 30.2 ms of usable data for 20 segments of 1.51 ms each. The planted
+deck uses 16 export samples per nominal carrier period and band-limits the
+phase modulation to separate it from the mixer images. The DUT deck uses 100
+export samples per nominal period. An exported record is accepted when every
+sample lies on the ideal uniform grid to within 1e-3 of a step or 1e-9 of the
+record (the rounded export times and this build's slow grid drift) and is put
+on that grid before it is demodulated. Use `phase_row(t, clk, deck, level)` for
+PHASE-NOISE and `jitter_row(t, filtered_clk, deck, level)` for PERIOD-JITTER.
+Both return a `status` that accounts for the effective `notrnoise` setting at
+the transient. A phase trace with too few crossings to measure the carrier
+returns zero spectra and an incomplete status. A short jitter trace reports the
+observed period count. The generated transient controls explicitly enable
+TRNOISE with `unset notrnoise`. The [phase-noise calibration and example](noise-qualification/README.md#7-phase-noise-bandwidth-calibration-and-row-correction--2026-12-21)
 show how to reproduce these measurements.
+
+Engine behavior observed on ngspice-47 and recorded under
+`noise-qualification/`:
+
+* A `TRNOISE` interval boundary must not meet a piecewise-linear breakpoint
+  (EN ramp, seed release): the transient aborts with `timestep too small`.
+  `check_noise_interval` refuses such a deck; choose an interval that does not
+  divide the breakpoints.
+* For the DUT decks, `check_export_grid` requires `tmax <= TSTEP`. The nominal
+  DUT runs exported at the requested spacing with equal steps, while larger
+  solver steps can leave missing rows. The noise deck defaults to `T/100`
+  for both steps and linearizes the exported clock signals onto that grid.
+  The settling deck defaults to `T/40` for both steps.
+* Export at more than twice the noise bandwidth after any measurement filter,
+  or the out-of-band noise aliases into the record (a 250 MHz-wide source
+  exported at 50 MS/s reads ten times its PSD).
+* The `1/f` term `TRNOISE(0 NT NALPHA NAMP)` follows `NALPHA` only up to about
+  1 MHz and then flattens into a white floor that grows as `NT` shrinks;
+  `NALPHA` of 2 yields no output. Its level is measured (`flicker_gain`), not
+  derived.
+* Every `TRNOISE` sample boundary restarts the integration and costs a
+  high-Q ring a fixed fraction of its amplitude (1.24e-4 at `tmax = T/40`,
+  scaling with `tmax^2`): a numerical decay of `1.24e-4 / NT` per second for
+  the N fixture, whatever deck the source is in. The candidate cannot start
+  with `NT` below 22 ns and needs `NT` of about 2 µs to keep the growth-rate
+  bias under 1 %, so only narrow-band noise (the motional resistor's) can be
+  injected into its transient on this engine.
+
+Device noise: ngspice evaluates the BSIM4 thermal and flicker noise of the
+GF180 devices only in the AC `.noise` analysis. `calibrate_device_noise`
+derives the transient sources of one device at one bias from that analysis —
+a white `TRNOISE` current source (`NA` from the thermal component, `NT` of
+2 ns) and a 1/f one (`NAMP` and `NALPHA` from the flicker fit at `DEVICE_NT`
+and `DEVICE_FLICKER_NT`) across drain and source — and compares the transient
+with the AC analysis through a 1 MHz sense filter. The 10 kHz check needs
+ten 5 ms segments (at least 50 ms). The thermal tolerance applies through
+1 MHz and the AC total tolerance through 5 MHz. The 10 MHz readings are
+diagnostic because of residual thermal aliasing and the flicker cutoff.
+The calibration covers one bias.
+
+Candidate settling: `dut_settling_deck` holds EN until `t_en_fall`, measures
+the swing and motional RMS current in each window of `settling_windows` inside
+the simulator and exports the fine record of the last 520 nominal periods
+(`ss.txt`); with `jit_cycles` it adds the measurement filter and exports the
+last cycles of CLK_OUT and the filtered clock (`jit.txt`). `settling_result`
+reads it back: trajectory, `dut.stability`, the clock of the last window and
+the jitter row.
 
 ## Tests
 
@@ -104,4 +154,4 @@ show how to reproduce these measurements.
 python3 -m unittest discover -s sim/tests -t sim/tests
 ```
 
-Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).
+Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow, the breakpoint guard and the device-source parameter derivation). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. The GF180 PDK is needed by `test_dut.py`'s `DutPdkBench` (one AC deck of the candidate) and `test_benches.py`'s `DeviceNoiseBenches` (the 1/f generator level and the device-source calibration, about a minute); both skip without an install at `PDK_ROOT` or `~/.ciel`.
