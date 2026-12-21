@@ -114,3 +114,22 @@ The next candidate needs an amplitude loop or a startup kick to decouple
 small-signal gain from steady-state drive, a re-centred buffer, a clamp on
 both crystal pins in standby, and a finer transient step (the FREQ row needs
 the trap-rule bias well under 100 ppm, i.e. `tmax ≤ T/400`).
+
+## Candidate v2
+
+`netlist/pierce_osc_v2.spice` retains the six-pin interface, the nominal
+8 pF MIM on each leg and the 1 MΩ poly feedback resistor. The only
+models it instantiates are the same four gf180mcuD device types as v1.
+
+| Block | Sizing and tradeoff |
+|---|---|
+| Sustaining gain | The NMOS is 96/0.5 µm. Two 96/0.5 µm PMOS devices in parallel add transconductance. A 12/0.5 µm diode-connected PMOS and 96-square poly bias resistor supply the PMOS gate bias through 100 squares. The 40 × 40 µm MIM couples XIN to that gate. Separate DC biases allow both devices to contribute AC gain at lower current than a rail-to-rail inverter self-biased at its trip point. The extra input capacitance and phase shift are included in the AC bench. |
+| Drive limiting | Opposing 40/0.28 µm diode-connected NMOS devices bridge the crystal pins. Their gate-source voltages are zero at the enabled DC bias. As the differential swing grows, one channel conducts on each polarity and dissipates tank energy. This gives startup gain and large-signal damping separate sizing controls. The added devices also load the motional port capacitively. |
+| Clock sensing | A 6/0.5 µm NMOS and 12/0.5 µm PMOS share the two gain-stage gate biases, each at 1/16 of its gain-stage width. The intended sense threshold thus tracks the bias established through the feedback resistor. The final 5/12 µm inverter supplies the 50 fF clock load. Drain voltage, slew and waveform asymmetry still affect the half-supply duty. |
+| Disable | EN opens the bias return and resets both the PMOS bias and the sense output to VDD. Two 24/0.28 µm NMOS devices discharge XIN and XOUT independently. The tank can continue delivering energy after disable. Standby therefore uses the VDD feed and clock measured during the EN-referenced interval. |
+
+A nominal DC sizing sweep with 80, 96 and 120 squares in the bias resistor
+gave H margin of 3.97×, 3.68× and 3.32× and enabled operating-point
+supply current of 552, 466 and 378 µA, respectively. The 96-square choice
+keeps headroom against both the H margin floor and the N current limit
+before switching losses. The transient records measure actual enabled power.

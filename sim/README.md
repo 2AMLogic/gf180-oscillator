@@ -69,6 +69,31 @@ KLT supports local probes (`--backend local`) or a local worker pool
 (`--backend local-parallel`) when the fleet is unavailable. Set `PDK_ROOT`
 to the verified gf180mcu install for local runs.
 
+### Revision and time-step sweeps
+
+Select the name of the six-pin subcircuit with `--dut`. Set the enabled
+interval with `--enabled-ms` and the integration ceiling with
+`--step-divisor` (nominal period divided by this integer). The defaults
+reproduce v1's 2.4 ms enabled interval and T/40 ceiling. The export grid
+stays at T/40 so all step-refinement runs use the same crossing extractor.
+For example, from `sim/`, nominal H through its 10 ms deadline uses
+
+```sh
+python3 -m harness.dut compose --dut pierce_osc_v2 --fixtures H \
+    --conditions nominal --enabled-ms 10.1 --step-divisor 40
+```
+
+Each new bundle includes the KLT request, execution report, unit manifest
+and executed decks. The record gives commands to replay those decks.
+The collector checks the embedded candidate, crystal, loads, integration
+step and enable timing. The unit JSON reports the frequency interval due
+to locating two half-supply edges on the export grid. Step refinement
+separately tests integration error. The `observed_envelope` checkpoints
+track mean swing and RMS over 256-cycle windows at increasing times.
+The 90% crossing and the start of the observed 1% suffix in this object
+use the last observed window as a provisional reference. The graded timing
+rows require a bound on the remaining drift.
+
 ## Tests
 
 ```
