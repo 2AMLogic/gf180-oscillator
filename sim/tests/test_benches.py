@@ -361,17 +361,23 @@ class NoiseControlBenches(BenchCase):
     def test_held_source_charges_the_capacitor_to_kt_over_c(self):
         # The held B-source needs no breakpoint rule: 5 ns samples with a 5 ns
         # maximum step meet the export grid exactly.
-        directory = Path(self.work.name) / "johnson-held"
         deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
         self.assertNotIn("TRNOISE(", deck)
         self.assertIn("Bn n1 0 V = ", deck)
-        noise.run_deck(deck, directory, "johnson")
-        t, (cap, source) = noise.parse_wrdata(directory / "ktc.txt")
-        measured = variance(v for ti, v in zip(t, cap) if ti >= 0.5e-6)
         expected = 1.380649e-23 * 298.15 / 1e-12
-        self.assertAlmostEqual(measured, expected, delta=0.25 * expected)
-        self.assertGreater(variance(source), measured)
-        self.assertTrue(noise.noise_enabled(deck))
+        variances = []
+        for flag in ("unset", "set"):
+            with self.subTest(flag=flag):
+                directory = Path(self.work.name) / f"johnson-held-{flag}"
+                configured = deck.replace("unset notrnoise", f"{flag} notrnoise")
+                noise.run_deck(configured, directory, "johnson")
+                t, (cap, source) = noise.parse_wrdata(directory / "ktc.txt")
+                measured = variance(v for ti, v in zip(t, cap) if ti >= 0.5e-6)
+                self.assertAlmostEqual(measured, expected, delta=0.25 * expected)
+                self.assertGreater(variance(source), measured)
+                self.assertTrue(noise.noise_enabled(configured))
+                variances.append((measured, variance(source)))
+        self.assertEqual(variances[0], variances[1])
 
 
 def pdk_root() -> str | None:

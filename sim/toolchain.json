@@ -13,8 +13,9 @@
     "                     (issue #6). It has no pss; transient noise is the",
     "                     TRNOISE() source type (low-frequency one-sided PSD",
     "                     2*NA^2*NT) or the held behavioural B-source of",
-    "                     harness/noise.py (same PSD, no integration restart,",
-    "                     reproducible), and BSIM4 thermal/flicker noise exists only",
+    "                     harness/noise.py (nominal low-frequency normalization,",
+    "                     zero-order hold, reproducible correlated sequence, no",
+    "                     restart in the ring control). BSIM4 thermal/flicker noise exists only",
     "                     in the AC .noise analysis. Xyce 7.10.0 (open source) has",
     "                     neither oscillator noise nor transient noise. See",
     "                     sim/noise-qualification/README.md."

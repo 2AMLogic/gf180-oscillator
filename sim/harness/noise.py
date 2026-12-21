@@ -42,13 +42,13 @@ Its noise-enabled transient is the ``TRNOISE(NA NT ...)`` independent source:
 Gaussian samples of RMS ``NA`` spaced ``NT`` and joined linearly, with
 low-frequency one-sided PSD ``2 * NA^2 * NT`` (:func:`trnoise_psd`),
 calibrated by the Johnson-noise ``kT / C`` control, or the held behavioural
-source of the same RMS and PSD (:func:`held_noise_expression`), which
+source with the same nominal low-frequency normalization (:func:`held_noise_expression`), which
 restarts no integration. Open-source Xyce 7.10 has neither
 oscillator noise nor a transient noise analysis.
 
 A record below the conservative numerical threshold ``NUMERICAL_FLOOR``
 cannot establish the phase-noise row. The anti-alias filter initialization
-interval is excluded before the independent measurement segments are counted.
+interval is excluded before the non-overlapping measurement segments are counted.
 
 Engine behavior observed on ngspice-47:
 
@@ -60,8 +60,10 @@ Engine behavior observed on ngspice-47:
   larger solver steps can leave missing rows. The exported times still
   drift slowly from the ideal grid, which :func:`uniform_step` tolerates and
   :func:`to_grid` removes.
-* The white noise of a source is flat to ``1 / (2 NT)`` and aliases into a
-  record exported below twice that bandwidth.
+* The hold shapes the spectrum before export. For independent white samples
+  the held source has a sinc-squared power response and the linear
+  interpolation of ``TRNOISE`` has a sinc-to-the-fourth power response.
+  Out-of-band noise can alias into the exported record.
 * The ``1/f`` term ``TRNOISE(0 NT NALPHA NAMP)`` follows ``NALPHA`` only up to
   about 1 MHz and then flattens into a white floor that grows as ``NT``
   shrinks; ``NALPHA`` of 2 yields no output. Its level is measured
@@ -71,14 +73,11 @@ Engine behavior observed on ngspice-47:
   proportional to ``tmax^2``): a numerical decay of ``1.24e-4 / NT`` per
   second for the N fixture, from any source in the deck. The candidate needs
   ``NT`` of about 2 us to keep the growth-rate bias under 1 %, and an
-  interval near the carrier period puts the hold's spectral null on the
-  carrier (28 dB down at 24 MHz for ``NT`` of 40 ns).
+  interval near the carrier period attenuates the source at the carrier.
 * The held behavioural source (``source="held"``, :func:`held_noise_expression`)
-  avoids both limits: its value is a pure function of ``time``, so no sample
-  boundary is a breakpoint and the ring's growth is bit-identical to the
-  deterministic deck (:func:`ring_growth`). Its sequence is reproducible,
-  where this build's ``TRNOISE`` changes between runs of the same seed and its
-  level varies between realizations.
+  avoids restart damping. In the disconnected-source test its ring trajectory
+  matches the deterministic deck (:func:`ring_growth`). Its reproducible
+  sequence has long-lag correlations (noise qualification record, section 13).
 
 The device noise of the candidate is not evaluated by ngspice in a transient.
 :func:`calibrate_device_noise` derives ``TRNOISE`` current sources for one
@@ -125,9 +124,8 @@ SEED = 20261221
 # Held behavioural noise ("held" source): a B-source whose value is a hash of
 # the index of the current NT interval, so the sample changes without a
 # breakpoint and the integration is never restarted (see
-# ``held_noise_expression``). Each stream sums HELD_TERMS incommensurate sine
-# hashes, so the amplitude distribution has unit variance and excess kurtosis
-# -0.3; several sources in one deck take different streams.
+# ``held_noise_expression``). Each stream sums HELD_TERMS sine hashes and
+# is scaled for unit variance under the independent-uniform approximation.
 HELD_TERMS = 4
 # ``(c, m)`` of each term ``frac(sin(n c) m)``, ``n`` the interval index.
 HELD_HASH = (
@@ -178,14 +176,14 @@ def held_sample(n: int, stream: int = 0) -> float:
 
 
 def held_noise_expression(nt: float, stream: int = 0) -> str:
-    """Unit-variance white noise held for ``nt`` seconds, as a B-source
-    expression of ``time``: the sum of ``HELD_TERMS`` uniform 0..1 hashes of
+    """A deterministic noise sequence held for ``nt`` seconds, as a B-source
+    expression of ``time``: the sum of ``HELD_TERMS`` fractional hashes of
     the index of the current interval, ``floor(time / nt)``. The value is a
     pure function of time, so the sample changes do not set breakpoints and
     the integration is never restarted, unlike ``TRNOISE``. The sequence is
-    reproducible for a given simulator build. Scaled by ``trnoise_na`` it has
-    the same one-sided PSD ``2 NA^2 NT`` as the ``TRNOISE`` source, flat to
-    ``1 / (2 NT)``."""
+    reproducible for a given simulator build. The nominal low-frequency
+    one-sided PSD is ``2 NA^2 NT`` for independent unit-variance samples.
+    The hold multiplies the sequence spectrum by ``(sin(pi*f*nt)/(pi*f*nt))^2``."""
     if not nt > 0.0 or not math.isfinite(nt):
         raise ValueError("the hold interval must be positive and finite")
     if not 0 <= stream < HELD_SOURCES:
@@ -368,8 +366,8 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
                 enbw_max: float = ENBW_MAX, min_spectra: int = MIN_SPECTRA) -> dict:
     """One-sided phase PSD of the fundamental at ``offset`` by demodulation.
 
-    ``spectra`` is the number of independent (non-overlapping) segments
-    averaged. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
+    ``spectra`` counts non-overlapping segments. Their statistical independence
+    depends on the source. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
     fewer than ``min_spectra`` segments fit; the row then stays incomplete.
     """
     if len(t) != len(y):
@@ -458,17 +456,19 @@ def check_phase_noise(l_dbc_hz: float, qualified: bool, limit: float = L_LIMIT,
     return "pass" if l_dbc_hz <= limit else "fail"
 
 
-def noise_enabled(deck: str) -> bool:
-    """Effective TRNOISE setting for the transient in a straight-line deck.
+def _row_excitation(deck: str) -> tuple[bool, bool]:
+    """Return (noise enabled on measured circuit, eligible for a row).
 
     Generated decks explicitly unset ngspice's global notrnoise flag before
     executing tran. A set/unset in the control block takes effect in command
     order; commands after the transient cannot retroactively change its noise.
     """
-    has_source = False
+    trnoise_sources: set[str] = set()
+    held_sources: set[str] = set()
     disabled = False
     transient_disabled = None
     in_control = False
+    has_dut = False
     for raw in deck.splitlines():
         line = re.split(r";|\s\$", raw, maxsplit=1)[0].strip().lower()
         if not line or line.startswith("*"):
@@ -486,7 +486,12 @@ def noise_enabled(deck: str) -> bool:
                 disabled = False
             elif command in ("tran", "run"):
                 transient_disabled = disabled
-        elif command[0] in "vib":
+        elif command.startswith("x") and fields[-1] == "pierce_osc_v1":
+            has_dut = True
+        elif command in ("vnrc", "bnrc") and fields[1:3] == ["nrc", "0"]:
+            # dangling_noise_lines drives an isolated RC used to measure solver damping.
+            continue
+        elif command[0] in "vi":
             # SPICE scale factors are positive, so the numeric part alone
             # determines whether the white (first) or 1/f (fourth) amplitude
             # is above zero.
@@ -494,23 +499,34 @@ def noise_enabled(deck: str) -> bool:
                 values = [re.match(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?", token)
                           for token in match[1].split()]
                 if len(values) >= 4 and values[3] and float(values[3][0]) > 0.0:
-                    has_source = True
+                    trnoise_sources.add(command)
                 elif values and values[0] and float(values[0][0]) > 0.0:
-                    has_source = True
+                    trnoise_sources.add(command)
+        elif command[0] == "b":
             held = HELD_SOURCE_RE.search(line)
             if held and float(held[1]) > 0.0:
-                has_source = True
+                held_sources.add(command)
     effective_disabled = disabled if transient_disabled is None else transient_disabled
-    return has_source and not effective_disabled
+    sources = held_sources if effective_disabled else held_sources | trnoise_sources
+    if has_dut:
+        # In the generated DUT decks only the series crystal source excites
+        # the oscillator. Device and buffer noise coverage is still incomplete.
+        return bool(sources & {"vnrm", "bnrm"}), False
+    return bool(sources), bool(sources)
+
+
+def noise_enabled(deck: str) -> bool:
+    """Whether the measured circuit has active noise excitation."""
+    return _row_excitation(deck)[0]
 
 
 def phase_row(t: list[float], y: list[float], deck: str, level: float, limit: float = L_LIMIT) -> dict:
     """PHASE-NOISE of a clock exported by the supplied straight-line transient deck."""
     result = phase_noise(t, y, level)
     result["spectra_qualified"] = result.pop("qualified")
-    result["noise_enabled"] = noise_enabled(deck)
+    result["noise_enabled"], eligible = _row_excitation(deck)
     result["status"] = check_phase_noise(
-        result["l_dbc_hz"], result["spectra_qualified"], limit, enabled=result["noise_enabled"],
+        result["l_dbc_hz"], result["spectra_qualified"], limit, enabled=eligible,
     )
     return result
 
@@ -532,8 +548,8 @@ def jitter_row(t: list[float], y: list[float], deck: str, level: float, limit: f
     """
     edges = crossings(t, y, level, rising=True)
     result = period_jitter(edges[-CROSSINGS:])
-    result["noise_enabled"] = noise_enabled(deck)
-    result["status"] = check_period_jitter(result["rms_ps"], result["periods"], result["noise_enabled"], limit)
+    result["noise_enabled"], eligible = _row_excitation(deck)
+    result["status"] = check_period_jitter(result["rms_ps"], result["periods"], eligible, limit)
     return result
 
 
@@ -837,6 +853,8 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
     if (directory / "jit.txt").is_file():
         tj, (raw, filtered) = parse_wrdata(directory / "jit.txt")
         result["jitter"] = jitter_row(tj, filtered, deck, 0.5 * condition.vdd)
+        if not result["settled"]:
+            result["jitter"]["status"] = "incomplete"
         result["jitter"]["export_samples"] = len(tj)
         result["jitter"]["unfiltered_rms_ps"] = period_jitter(
             rising_crossings(tj, raw, 0.5 * condition.vdd))["rms_ps"]

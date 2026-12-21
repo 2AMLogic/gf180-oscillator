@@ -185,10 +185,23 @@ class PeriodJitterControls(unittest.TestCase):
         n = int(10_100 / f0 * fs)
         t = [i / fs for i in range(n)]
         y = [1.65 + 1.65 * math.sin(2.0 * math.pi * f0 * x) for x in t]
-        row = noise.jitter_row(t, noise.single_pole(t, y, noise.FILTER_FC), "Vclk clk 0 SIN(1.65 1.65 24.001e6)", 1.65)
-        self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
-        self.assertFalse(row["noise_enabled"])
-        self.assertEqual(row["status"], "incomplete")
+        filtered = noise.single_pole(t, y, noise.FILTER_FC)
+        quiet = noise.jitter_row(t, filtered, "Vclk clk 0 SIN(1.65 1.65 24.001e6)", 1.65)
+        self.assertFalse(quiet["noise_enabled"])
+        self.assertEqual(quiet["status"], "incomplete")
+        fixture = dut.FIXTURES["N"]
+        for source in noise.SOURCES:
+            for dangling in (True, False):
+                with self.subTest(source=source, dangling=dangling):
+                    deck = noise.dut_settling_deck(
+                        dut.NOMINAL, fixture, dut.load_dut(), noise.RING_EN_FALL_S, 60.03e-6, [],
+                        nt=4e-9, source=source, dangling=dangling)
+                    row = noise.jitter_row(t, filtered, deck, 1.65)
+                    self.assertEqual(row["periods"], 10_000)
+                    self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
+                    self.assertLess(row["rms_ps"], 10.0)
+                    self.assertEqual(row["noise_enabled"], not dangling)
+                    self.assertEqual(row["status"], "incomplete")
 
     def test_short_record_is_incomplete(self):
         result = self.measure(2e-12, count=1000)
@@ -224,6 +237,17 @@ class PeriodJitterControls(unittest.TestCase):
         for token, enabled in (("1m", True), (".25uV", True), ("2MEG", True), ("0m", False)):
             with self.subTest(token=token):
                 self.assertEqual(noise.noise_enabled(self.NOISY.replace("1e-3", token)), enabled)
+
+    def test_notrnoise_applies_individually_in_a_mixed_deck(self):
+        held_rc = noise.dangling_noise_lines(1e-3, 4e-9, "held")
+        johnson = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0)
+        mixed = johnson.replace(".control", "\n".join([*held_rc, ".control"]))
+        mixed = mixed.replace("unset notrnoise", "set notrnoise")
+        self.assertFalse(noise.noise_enabled(mixed))
+        self.assertTrue(noise.noise_enabled(mixed.replace("set notrnoise", "unset notrnoise")))
+        connected = johnson.replace("Vn n1 0", "Vn n1 nk").replace("unset notrnoise", "set notrnoise")
+        connected = connected.replace(".control", held_rc[0].replace("Bnrc nrc 0", "Bwn nk 0") + "\n.control")
+        self.assertTrue(noise.noise_enabled(connected))
 
     def test_missing_crossings_is_an_error(self):
         with self.assertRaises(ValueError):
@@ -275,9 +299,13 @@ class PhaseNoiseControls(unittest.TestCase):
         t = [i / fs for i in range(int(32e-3 * fs))]
         y = [1.65 + math.sin(2 * math.pi * 1e6 * x + amplitude * math.sin(2 * math.pi * noise.OFFSET * x))
              for x in t]
-        result = noise.phase_noise(t, y, 1.65)
+        deck = noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 4e-9, 32e-3,
+                                    source="held")
+        result = noise.phase_row(t, y, deck, 1.65)
         measured_enbw = (amplitude ** 2 / 2) / result["s_phi"]
-        self.assertTrue(result["qualified"])
+        self.assertTrue(result["spectra_qualified"])
+        self.assertTrue(result["noise_enabled"])
+        self.assertEqual(result["status"], "incomplete")
         self.assertGreaterEqual(result["spectra"], 20)
         self.assertLessEqual(measured_enbw, noise.ENBW_MAX)
         self.assertAlmostEqual(measured_enbw, result["enbw_hz"], delta=0.5)
@@ -472,7 +500,7 @@ class BreakpointCoincidence(unittest.TestCase):
         im = [2.7e-3 * math.sin(2 * math.pi * f0 * x) for x in t]
         vd = [2.3 * math.sin(2 * math.pi * f0 * x + 0.3) for x in t]
         clk = [3.3 if math.sin(2 * math.pi * f0 * x + 0.3) > 0.0 else 0.0 for x in t]
-        shifts = [0.5e-12 * (1 if k % 2 == 0 else -1) for k in range(noise.JIT_CYCLES + 2)]
+        shifts = [209.8e-12 * (1 if k % 2 == 0 else -1) for k in range(noise.JIT_CYCLES + 2)]
         tj, yj = _square_wave(f0, shifts, 3.3, 0.2e-9)
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
@@ -480,7 +508,8 @@ class BreakpointCoincidence(unittest.TestCase):
             (work / "jit.txt").write_text("".join(f"{a!r} {b!r} {b!r}\n" for a, b in zip(tj, yj)))
             log = "vmax_0 = 4.6241e+00 at= 9.9e-04\nvmin_0 = 2.2e-05 at= 9.9e-04\nirms_0 = 2.7283e-03 at= 9.9e-04\n"
             deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 8.0000005e-3, 8.1200005e-3,
-                                           [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES)
+                                           [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES,
+                                           source="held")
             result = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
         self.assertEqual(result["trajectory"], [{"window": 0, "vpp": 4.6241 - 2.2e-05, "irms": 2.7283e-03}])
         self.assertEqual(result["fine_record"]["cycles"], 560)
@@ -489,8 +518,8 @@ class BreakpointCoincidence(unittest.TestCase):
         self.assertAlmostEqual(result["motional"]["irms_a"], 2.7e-3 / math.sqrt(2.0), delta=1e-5)
         jitter = result["jitter"]
         self.assertEqual(jitter["periods"], noise.CROSSINGS - 1)
-        self.assertAlmostEqual(jitter["rms_ps"], 1.0, delta=0.2)
-        self.assertEqual(jitter["status"], "pass")
+        self.assertAlmostEqual(jitter["rms_ps"], 419.6, delta=0.2)
+        self.assertEqual(jitter["status"], "incomplete")
         self.assertEqual(jitter["export_samples"], len(tj))
 
 
@@ -646,7 +675,7 @@ class HeldNoiseSource(unittest.TestCase):
         self.assertEqual(noise.white_noise(1e-3, 4e-9), "TRNOISE(0.001 4e-09 0 0)")
         self.assertTrue(noise.white_noise(1e-3, 4e-9, "held").startswith("0.001*1.7320508075688772*(("))
 
-    def test_reference_sequence_is_white_with_unit_variance(self):
+    def test_reference_sequence_variance_and_short_lag_correlations(self):
         n = 200_000
         streams = [[noise.held_sample(k, s) for k in range(n)] for s in range(noise.HELD_SOURCES)]
         for values in streams:
