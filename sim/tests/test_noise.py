@@ -1,6 +1,7 @@
 """Noise measurement flow (sim/harness/noise.py): the planted controls of the
 pinned specification draft must come out at their known answers, and each row
 check must reject the control it was designed to reject."""
+import hashlib
 import math
 import random
 import subprocess
@@ -184,10 +185,23 @@ class PeriodJitterControls(unittest.TestCase):
         n = int(10_100 / f0 * fs)
         t = [i / fs for i in range(n)]
         y = [1.65 + 1.65 * math.sin(2.0 * math.pi * f0 * x) for x in t]
-        row = noise.jitter_row(t, noise.single_pole(t, y, noise.FILTER_FC), "Vclk clk 0 SIN(1.65 1.65 24.001e6)", 1.65)
-        self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
-        self.assertFalse(row["noise_enabled"])
-        self.assertEqual(row["status"], "incomplete")
+        filtered = noise.single_pole(t, y, noise.FILTER_FC)
+        quiet = noise.jitter_row(t, filtered, "Vclk clk 0 SIN(1.65 1.65 24.001e6)", 1.65)
+        self.assertFalse(quiet["noise_enabled"])
+        self.assertEqual(quiet["status"], "incomplete")
+        fixture = dut.FIXTURES["N"]
+        for source in noise.SOURCES:
+            for dangling in (True, False):
+                with self.subTest(source=source, dangling=dangling):
+                    deck = noise.dut_settling_deck(
+                        dut.NOMINAL, fixture, dut.load_dut(), noise.RING_EN_FALL_S, 60.03e-6, [],
+                        nt=4e-9, source=source, dangling=dangling)
+                    row = noise.jitter_row(t, filtered, deck, 1.65)
+                    self.assertEqual(row["periods"], 10_000)
+                    self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
+                    self.assertLess(row["rms_ps"], 10.0)
+                    self.assertEqual(row["noise_enabled"], not dangling)
+                    self.assertEqual(row["status"], "incomplete")
 
     def test_short_record_is_incomplete(self):
         result = self.measure(2e-12, count=1000)
@@ -223,6 +237,17 @@ class PeriodJitterControls(unittest.TestCase):
         for token, enabled in (("1m", True), (".25uV", True), ("2MEG", True), ("0m", False)):
             with self.subTest(token=token):
                 self.assertEqual(noise.noise_enabled(self.NOISY.replace("1e-3", token)), enabled)
+
+    def test_notrnoise_applies_individually_in_a_mixed_deck(self):
+        held_rc = noise.dangling_noise_lines(1e-3, 4e-9, "held")
+        johnson = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0)
+        mixed = johnson.replace(".control", "\n".join([*held_rc, ".control"]))
+        mixed = mixed.replace("unset notrnoise", "set notrnoise")
+        self.assertFalse(noise.noise_enabled(mixed))
+        self.assertTrue(noise.noise_enabled(mixed.replace("set notrnoise", "unset notrnoise")))
+        connected = johnson.replace("Vn n1 0", "Vn n1 nk").replace("unset notrnoise", "set notrnoise")
+        connected = connected.replace(".control", held_rc[0].replace("Bnrc nrc 0", "Bwn nk 0") + "\n.control")
+        self.assertTrue(noise.noise_enabled(connected))
 
     def test_missing_crossings_is_an_error(self):
         with self.assertRaises(ValueError):
@@ -274,9 +299,13 @@ class PhaseNoiseControls(unittest.TestCase):
         t = [i / fs for i in range(int(32e-3 * fs))]
         y = [1.65 + math.sin(2 * math.pi * 1e6 * x + amplitude * math.sin(2 * math.pi * noise.OFFSET * x))
              for x in t]
-        result = noise.phase_noise(t, y, 1.65)
+        deck = noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 4e-9, 32e-3,
+                                    source="held")
+        result = noise.phase_row(t, y, deck, 1.65)
         measured_enbw = (amplitude ** 2 / 2) / result["s_phi"]
-        self.assertTrue(result["qualified"])
+        self.assertTrue(result["spectra_qualified"])
+        self.assertTrue(result["noise_enabled"])
+        self.assertEqual(result["status"], "incomplete")
         self.assertGreaterEqual(result["spectra"], 20)
         self.assertLessEqual(measured_enbw, noise.ENBW_MAX)
         self.assertAlmostEqual(measured_enbw, result["enbw_hz"], delta=0.5)
@@ -471,7 +500,7 @@ class BreakpointCoincidence(unittest.TestCase):
         im = [2.7e-3 * math.sin(2 * math.pi * f0 * x) for x in t]
         vd = [2.3 * math.sin(2 * math.pi * f0 * x + 0.3) for x in t]
         clk = [3.3 if math.sin(2 * math.pi * f0 * x + 0.3) > 0.0 else 0.0 for x in t]
-        shifts = [0.5e-12 * (1 if k % 2 == 0 else -1) for k in range(noise.JIT_CYCLES + 2)]
+        shifts = [209.8e-12 * (1 if k % 2 == 0 else -1) for k in range(noise.JIT_CYCLES + 2)]
         tj, yj = _square_wave(f0, shifts, 3.3, 0.2e-9)
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
@@ -479,7 +508,8 @@ class BreakpointCoincidence(unittest.TestCase):
             (work / "jit.txt").write_text("".join(f"{a!r} {b!r} {b!r}\n" for a, b in zip(tj, yj)))
             log = "vmax_0 = 4.6241e+00 at= 9.9e-04\nvmin_0 = 2.2e-05 at= 9.9e-04\nirms_0 = 2.7283e-03 at= 9.9e-04\n"
             deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 8.0000005e-3, 8.1200005e-3,
-                                           [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES)
+                                           [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES,
+                                           source="held")
             result = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
         self.assertEqual(result["trajectory"], [{"window": 0, "vpp": 4.6241 - 2.2e-05, "irms": 2.7283e-03}])
         self.assertEqual(result["fine_record"]["cycles"], 560)
@@ -488,8 +518,8 @@ class BreakpointCoincidence(unittest.TestCase):
         self.assertAlmostEqual(result["motional"]["irms_a"], 2.7e-3 / math.sqrt(2.0), delta=1e-5)
         jitter = result["jitter"]
         self.assertEqual(jitter["periods"], noise.CROSSINGS - 1)
-        self.assertAlmostEqual(jitter["rms_ps"], 1.0, delta=0.2)
-        self.assertEqual(jitter["status"], "pass")
+        self.assertAlmostEqual(jitter["rms_ps"], 419.6, delta=0.2)
+        self.assertEqual(jitter["status"], "incomplete")
         self.assertEqual(jitter["export_samples"], len(tj))
 
 
@@ -616,6 +646,122 @@ class ExportedGrid(unittest.TestCase):
         t = [i * h + 20e-12 * (i / n) ** 2 for i in range(n)]
         with self.assertRaisesRegex(ValueError, "uniform"):
             noise.uniform_step(t)
+
+
+class HeldNoiseSource(unittest.TestCase):
+    """The held B-source: white noise that restarts no integration."""
+
+    def _correlation(self, a: list[float], b: list[float]) -> float:
+        ma, mb = sum(a) / len(a), sum(b) / len(b)
+        return (sum((x - ma) * (y - mb) for x, y in zip(a, b))
+                / sum((x - ma) ** 2 for x in a) ** 0.5 / sum((y - mb) ** 2 for y in b) ** 0.5)
+
+    def test_expression_hashes_the_interval_index(self):
+        expression = noise.held_noise_expression(2.5e-9)
+        self.assertEqual(expression.count("floor(time/2.5e-09)"), 2 * noise.HELD_TERMS)
+        self.assertEqual(expression.count("-floor(sin("), noise.HELD_TERMS)
+        self.assertEqual(expression.count(f"*{noise.HELD_HASH[0][0]})*{noise.HELD_HASH[0][1]}"), 2)
+        self.assertTrue(expression.startswith(f"{noise.HELD_SCALE!r}*(("))
+        self.assertTrue(expression.endswith(f"-{noise.HELD_TERMS / 2.0!r})"))
+        self.assertNotIn("trnoise", expression.lower())
+        self.assertEqual(noise.held_noise_expression(1e-9, 1).count(f"*{noise.HELD_HASH[0][0]})*"), 0)
+        self.assertIn(f"*{noise.HELD_HASH[noise.HELD_TERMS][0]})*", noise.held_noise_expression(1e-9, 1))
+        with self.assertRaises(ValueError):
+            noise.held_noise_expression(0.0)
+        with self.assertRaises(ValueError):
+            noise.held_noise_expression(1e-9, noise.HELD_SOURCES)
+        with self.assertRaises(ValueError):
+            noise.white_noise(1e-3, 1e-9, "pwl")
+        self.assertEqual(noise.white_noise(1e-3, 4e-9), "TRNOISE(0.001 4e-09 0 0)")
+        self.assertTrue(noise.white_noise(1e-3, 4e-9, "held").startswith("0.001*1.7320508075688772*(("))
+
+    def test_reference_sequence_variance_and_short_lag_correlations(self):
+        n = 200_000
+        streams = [[noise.held_sample(k, s) for k in range(n)] for s in range(noise.HELD_SOURCES)]
+        for values in streams:
+            mean = sum(values) / n
+            var = sum((v - mean) ** 2 for v in values) / n
+            self.assertAlmostEqual(mean, 0.0, delta=0.02)
+            self.assertAlmostEqual(var, 1.0, delta=0.03)
+            self.assertLessEqual(max(abs(v) for v in values), noise.HELD_SCALE * noise.HELD_TERMS / 2.0)
+            for lag in (1, 2, 3, 5, 10, 50):
+                self.assertLess(abs(self._correlation(values[:-lag], values[lag:])), 0.02, lag)
+        for a in range(noise.HELD_SOURCES):
+            for b in range(a + 1, noise.HELD_SOURCES):
+                self.assertLess(abs(self._correlation(streams[a], streams[b])), 0.02)
+
+    def test_held_decks_carry_the_trnoise_amplitude(self):
+        fixture = dut.FIXTURES["N"]
+        na = noise.trnoise_na(noise.thermal_psd(fixture.r_m, 25.0), 2.5e-9)
+        crystal = noise.crystal_noise_lines(fixture, 25.0, 2.5e-9, "held")
+        self.assertNotIn("Vnrm", "\n".join(crystal))
+        self.assertIn(f"Bnrm n2 nrm V = {na!r}*{noise.held_noise_expression(2.5e-9)}", crystal)
+        self.assertEqual(crystal[:2] + crystal[4:], dut.crystal_lines(fixture)[:2] + dut.crystal_lines(fixture)[3:])
+        self.assertEqual(crystal[3], "Rm nrm xout 20.0")
+        johnson = noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, source="held")
+        self.assertNotIn("TRNOISE(", johnson)
+        self.assertIn("Bn n1 0 V = ", johnson)
+        dangling = noise.dangling_noise_lines(1e-3, 4e-9, "held", 1)
+        self.assertEqual(dangling[0], f"Bnrc nrc 0 V = 0.001*{noise.held_noise_expression(4e-9, 1)}")
+        self.assertEqual(noise.dangling_noise_lines(1e-3, 4e-9)[0], "Vnrc nrc 0 DC 0 TRNOISE(0.001 4e-09 0 0)")
+
+    def test_trnoise_decks_keep_their_fingerprints(self):
+        decks = {
+            noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, seed=20261221):
+                "e2b7c19e1aea2be20ea604ab762efe6e7e9768d19c1ed60f8d852da804c7674a",
+            noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 34e-3):
+                "b4bfcd0de7ab018ed99e4f664739eb9dc7bb2ffba52f1af7d5d6489cf57ad4ed",
+        }
+        for deck, digest in decks.items():
+            self.assertEqual(hashlib.sha256(deck.encode()).hexdigest(), digest)
+        planted = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 34e-3, source="held", extra_vectors=("v(nk)",))
+        self.assertIn("Bwn nk 0 V = ", planted)
+        self.assertIn("\nwrdata pn.txt v(out) v(nk)\n", planted)
+
+    def test_held_sources_are_noise_and_need_no_breakpoint_rule(self):
+        fixture = dut.FIXTURES["N"]
+        lines = dut.load_dut()
+        windows = noise.settling_windows(noise.RING_EN_FALL_S, noise.RING_WINDOW_S, fixture, 240)
+        self.assertEqual(len(windows), 5)
+        self.assertAlmostEqual(windows[-1][1], noise.RING_END_S)
+        held = noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                       nt=1e-8, source="held", jit_cycles=100)
+        self.assertTrue(noise.noise_enabled(held))
+        self.assertIn("source=held", held)
+        self.assertIn("jit.txt", held)
+        self.assertTrue(noise.noise_enabled(noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, source="held")))
+        self.assertTrue(noise.noise_enabled(
+            noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 34e-3, source="held")))
+        self.assertTrue(noise.noise_enabled(
+            noise.dut_noise_deck(dut.NOMINAL, fixture, lines, 1e-8, 1.3e-3, source="held")))
+        na = noise.trnoise_na(noise.thermal_psd(fixture.r_m, 25.0), 1e-8)
+        self.assertFalse(noise.noise_enabled(held.replace(f"V = {na!r}*", "V = 0.0*")))
+        self.assertFalse(noise.noise_enabled(
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                    jit_cycles=100)))
+        with self.assertRaisesRegex(ValueError, "breakpoint"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                    nt=1e-8, jit_cycles=100)
+        with self.assertRaisesRegex(ValueError, "breakpoint"):
+            noise.dut_noise_deck(dut.NOMINAL, fixture, lines, 1e-8, 1.3e-3)
+        dangling = noise.dut_settling_deck(dut.NOMINAL, fixture, lines, noise.RING_EN_FALL_S, 60.03e-6, windows,
+                                           nt=4e-9, source="held", dangling=True)
+        self.assertNotIn("Vnrm", dangling)
+        self.assertNotIn("Bnrm", dangling)
+        self.assertIn("Rm n2 xout 20.0", dangling)
+        self.assertIn("Bnrc nrc 0 V = ", dangling)
+
+    def test_growth_rate_is_the_log_slope_of_the_window_ends(self):
+        windows = noise.settling_windows(noise.RING_EN_FALL_S, noise.RING_WINDOW_S, dut.FIXTURES["N"], 240)
+        rate = 5443.093156132476
+        trajectory = [{"window": k, "irms": 0.5e-9 * math.exp(rate * hi)} for k, (_, hi) in enumerate(windows)]
+        self.assertAlmostEqual(noise.growth_rate(trajectory, windows), rate, delta=1e-6)
+        decay = [{"window": k, "irms": 0.5e-9 * math.exp(-25454.0 * hi)} for k, (_, hi) in enumerate(windows)]
+        self.assertAlmostEqual(noise.growth_rate(decay, windows), -25454.0, delta=1e-6)
+        with self.assertRaises(ValueError):
+            noise.growth_rate(trajectory[:1], windows)
+        with self.assertRaises(ValueError):
+            noise.growth_rate([{"irms": 0.0}] + trajectory[1:], windows)
 
 
 if __name__ == "__main__":

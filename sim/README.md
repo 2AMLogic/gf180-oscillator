@@ -76,8 +76,14 @@ pinned specification draft `e51a57f` (issue #6; record under
 `noise-qualification/`). ngspice-47 has no `pss` and open-source Xyce 7.10 has
 no oscillator or transient noise analysis, so both rows come from the
 noise-enabled transient ngspice does offer: `TRNOISE()` independent sources
-(Gaussian samples of RMS `NA` spaced `NT`, low-frequency one-sided PSD
-`2 NA^2 NT`, flat to `1 / (2 NT)`). PHASE-NOISE is the one-sided phase PSD of
+(Gaussian samples of RMS `NA` spaced `NT` and joined linearly), or the held
+behavioural source selected with `source="held"`. Both use the nominal
+low-frequency one-sided normalization `2 NA^2 NT`. The held B-source hashes
+`floor(time / NT)` and repeats on this simulator build. Its zero-order hold
+multiplies the sequence PSD by `(sin(π f NT)/(π f NT))²`. At 200 MHz the
+hold alone costs 3.92 dB at `NT = 2.5 ns` and 0.91 dB at `1.25 ns`.
+Section 13 of the qualification record measures the stream dependence at
++10 kHz. PHASE-NOISE is the one-sided phase PSD of
 the CLK_OUT fundamental at +10 kHz by demodulation (ENBW ≤ 1 kHz, ≥ 20 averaged
 spectra), reported as `L = 10 log10(S_phi/2)`; PERIOD-JITTER is the sample
 standard deviation of the 10,000 periods between 10,001 interpolated rising
@@ -94,8 +100,10 @@ sample lies on the ideal uniform grid to within 1e-3 of a step or 1e-9 of the
 record (the rounded export times and this build's slow grid drift) and is put
 on that grid before it is demodulated. Use `phase_row(t, clk, deck, level)` for
 PHASE-NOISE and `jitter_row(t, filtered_clk, deck, level)` for PERIOD-JITTER.
-Both return a `status` that accounts for the effective `notrnoise` setting at
-the transient. A phase trace with too few crossings to measure the carrier
+Both return a `status` that excludes the disconnected RC control and keeps
+motional-only DUT measurements `incomplete`, with the measured values available
+for diagnosis. The effective `notrnoise` setting disables only `TRNOISE`.
+A phase trace with too few crossings to measure the carrier
 returns zero spectra and an incomplete status. A short jitter trace reports the
 observed period count. The generated transient controls explicitly enable
 TRNOISE with `unset notrnoise`. The [phase-noise calibration and example](noise-qualification/README.md#7-phase-noise-bandwidth-calibration-and-row-correction--2026-12-21)
@@ -126,7 +134,20 @@ Engine behavior observed on ngspice-47 and recorded under
   the N fixture, whatever deck the source is in. The candidate cannot start
   with `NT` below 22 ns and needs `NT` of about 2 µs to keep the growth-rate
   bias under 1 %, so only narrow-band noise (the motional resistor's) can be
-  injected into its transient on this engine.
+  injected into its transient on this engine — and an interval near the
+  carrier period puts a hold null on the carrier: a source held 40 ns shows
+  strong attenuation at 24 MHz (−28 dB for the zero-order hold). In the
+  disconnected RC control (`dangling=True`), `ring_growth` with the held
+  source reproduces deterministic growth at `NT` of 2.5 and 4 ns
+  (`tmax = T/40`). With `TRNOISE` at 4 ns the same control decays.
+* The 200 MHz measurement filter (the period-jitter row's, built by
+  `filter_lines`) changes the solver's step sequence and with it the
+  numerically biased steady state of the candidate at `T/40`: a deterministic
+  deck with the filter settles 0.013 % lower in swing and about 200 ppm
+  lower in period than without it, and its adjacent-window period changes by 15 ppm
+  where the filterless deck holds 0.03 ppm. With the held motional noise
+  the filtered deck shows a 46 ppm adjacent-window change. The DUT noise
+  deck carries the filter at `T/100`. Its halved-timestep comparison is pending.
 
 Device noise: ngspice evaluates the BSIM4 thermal and flicker noise of the
 GF180 devices only in the AC `.noise` analysis. `calibrate_device_noise`

@@ -39,14 +39,16 @@ Simulator facts this flow was built against (recorded under
 ``sim/noise-qualification``): ngspice-47 has no ``pss``, and its device noise
 (BSIM4 thermal and flicker) is evaluated only by the AC ``.noise`` analysis.
 Its noise-enabled transient is the ``TRNOISE(NA NT ...)`` independent source:
-Gaussian samples of RMS ``NA`` spaced by ``NT``, with low-frequency one-sided
-PSD ``2 * NA^2 * NT`` (:func:`trnoise_psd`), calibrated by
-the Johnson-noise ``kT / C`` control. Open-source Xyce 7.10 has neither
+Gaussian samples of RMS ``NA`` spaced ``NT`` and joined linearly, with
+low-frequency one-sided PSD ``2 * NA^2 * NT`` (:func:`trnoise_psd`),
+calibrated by the Johnson-noise ``kT / C`` control, or the held behavioural
+source with the same nominal low-frequency normalization (:func:`held_noise_expression`), which
+restarts no integration. Open-source Xyce 7.10 has neither
 oscillator noise nor a transient noise analysis.
 
 A record below the conservative numerical threshold ``NUMERICAL_FLOOR``
 cannot establish the phase-noise row. The anti-alias filter initialization
-interval is excluded before the independent measurement segments are counted.
+interval is excluded before the non-overlapping measurement segments are counted.
 
 Engine behavior observed on ngspice-47:
 
@@ -58,8 +60,10 @@ Engine behavior observed on ngspice-47:
   larger solver steps can leave missing rows. The exported times still
   drift slowly from the ideal grid, which :func:`uniform_step` tolerates and
   :func:`to_grid` removes.
-* The white noise of a source is flat to ``1 / (2 NT)`` and aliases into a
-  record exported below twice that bandwidth.
+* The hold shapes the spectrum before export. For independent white samples
+  the held source has a sinc-squared power response and the linear
+  interpolation of ``TRNOISE`` has a sinc-to-the-fourth power response.
+  Out-of-band noise can alias into the exported record.
 * The ``1/f`` term ``TRNOISE(0 NT NALPHA NAMP)`` follows ``NALPHA`` only up to
   about 1 MHz and then flattens into a white floor that grows as ``NT``
   shrinks; ``NALPHA`` of 2 yields no output. Its level is measured
@@ -68,8 +72,12 @@ Engine behavior observed on ngspice-47:
   high-Q ring by a fixed fraction of its amplitude (1.24e-4 at ``tmax = T/40``,
   proportional to ``tmax^2``): a numerical decay of ``1.24e-4 / NT`` per
   second for the N fixture, from any source in the deck. The candidate needs
-  ``NT`` of about 2 us to keep the growth-rate bias under 1 %, so only
-  narrow-band noise can be injected into its transient.
+  ``NT`` of about 2 us to keep the growth-rate bias under 1 %, and an
+  interval near the carrier period attenuates the source at the carrier.
+* The held behavioural source (``source="held"``, :func:`held_noise_expression`)
+  avoids restart damping. In the disconnected-source test its ring trajectory
+  matches the deterministic deck (:func:`ring_growth`). Its reproducible
+  sequence has long-lag correlations (noise qualification record, section 13).
 
 The device noise of the candidate is not evaluated by ngspice in a transient.
 :func:`calibrate_device_noise` derives ``TRNOISE`` current sources for one
@@ -113,6 +121,33 @@ EXPORT_PER_CYCLE = 100
 NUMERICAL_FLOOR = -160.0
 SEED = 20261221
 
+# Held behavioural noise ("held" source): a B-source whose value is a hash of
+# the index of the current NT interval, so the sample changes without a
+# breakpoint and the integration is never restarted (see
+# ``held_noise_expression``). Each stream sums HELD_TERMS sine hashes and
+# is scaled for unit variance under the independent-uniform approximation.
+HELD_TERMS = 4
+# ``(c, m)`` of each term ``frac(sin(n c) m)``, ``n`` the interval index.
+HELD_HASH = (
+    (12.9898, 43758.5453), (7.233, 18395.5453), (3.117, 23421.731), (5.859, 29713.217),
+    (9.431, 21713.771), (2.179, 31971.437), (6.023, 27109.313), (4.577, 35217.953),
+    (1.9453, 14547.8992), (5.743, 14391.5373), (7.6119, 30120.3712), (8.8118, 34170.2136),
+    (10.3171, 26244.6609), (4.2067, 39125.7403), (6.7442, 16833.5027), (9.8504, 22718.9365),
+)
+HELD_SOURCES = len(HELD_HASH) // HELD_TERMS
+HELD_SCALE = math.sqrt(3.0)
+SOURCES = ("trnoise", "held")
+HELD_SOURCE_RE = re.compile(
+    r"\b[vi]\s*=\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*\*\s*[+-]?(?:\d+\.?\d*|\.\d+)"
+    r"(?:e[+-]?\d+)?\s*\*\s*\(+\s*sin\(\s*floor\(\s*time\s*/"
+)
+RING_WINDOW_S = 10e-6
+# EN falls 2.5 ns after the last window: a TRNOISE interval of 2, 2.5, 4 or
+# 40 ns then meets no PWL breakpoint of the ring deck (60 us would).
+RING_END_S = 60e-6
+RING_EN_FALL_S = 60.0025e-6
+RING_DANGLING_NA = 1e-3
+
 
 def thermal_psd(r: float, temp_c: float) -> float:
     """One-sided thermal noise PSD of a resistance, 4 k T R in V^2/Hz."""
@@ -127,6 +162,48 @@ def trnoise_psd(na: float, nt: float) -> float:
 def trnoise_na(psd: float, nt: float) -> float:
     """RMS amplitude of a white ``TRNOISE`` source with the given one-sided PSD."""
     return math.sqrt(psd / (2.0 * nt))
+
+
+def held_sample(n: int, stream: int = 0) -> float:
+    """Python reference of sample ``n`` of :func:`held_noise_expression`."""
+    if not 0 <= stream < HELD_SOURCES:
+        raise ValueError(f"stream {stream!r} is outside 0..{HELD_SOURCES - 1}")
+    total = 0.0
+    for c, m in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS]:
+        x = math.sin(n * c) * m
+        total += x - math.floor(x)
+    return HELD_SCALE * (total - HELD_TERMS / 2.0)
+
+
+def held_noise_expression(nt: float, stream: int = 0) -> str:
+    """A deterministic noise sequence held for ``nt`` seconds, as a B-source
+    expression of ``time``: the sum of ``HELD_TERMS`` fractional hashes of
+    the index of the current interval, ``floor(time / nt)``. The value is a
+    pure function of time, so the sample changes do not set breakpoints and
+    the integration is never restarted, unlike ``TRNOISE``. The sequence is
+    reproducible for a given simulator build. The nominal low-frequency
+    one-sided PSD is ``2 NA^2 NT`` for independent unit-variance samples.
+    The hold multiplies the sequence spectrum by ``(sin(pi*f*nt)/(pi*f*nt))^2``."""
+    if not nt > 0.0 or not math.isfinite(nt):
+        raise ValueError("the hold interval must be positive and finite")
+    if not 0 <= stream < HELD_SOURCES:
+        raise ValueError(f"stream {stream!r} is outside 0..{HELD_SOURCES - 1}")
+    terms = []
+    for c, m in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS]:
+        x = f"sin(floor(time/{nt!r})*{c!r})*{m!r}"
+        terms.append(f"({x}-floor({x}))")
+    return f"{HELD_SCALE!r}*({'+'.join(terms)}-{HELD_TERMS / 2.0!r})"
+
+
+def white_noise(na: float, nt: float, source: str = "trnoise", stream: int = 0) -> str:
+    """White noise of RMS ``na`` held ``nt`` seconds, as the ``TRNOISE(...)``
+    parameters of an independent source or as the value expression of a held
+    B-source."""
+    if source == "trnoise":
+        return f"TRNOISE({na!r} {nt!r} 0 0)"
+    if source == "held":
+        return f"{na!r}*{held_noise_expression(nt, stream)}"
+    raise ValueError(f"unknown noise source {source!r}; expected one of {SOURCES}")
 
 
 def single_pole(t: list[float], y: list[float], fc: float) -> list[float]:
@@ -289,8 +366,8 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
                 enbw_max: float = ENBW_MAX, min_spectra: int = MIN_SPECTRA) -> dict:
     """One-sided phase PSD of the fundamental at ``offset`` by demodulation.
 
-    ``spectra`` is the number of independent (non-overlapping) segments
-    averaged. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
+    ``spectra`` counts non-overlapping segments. Their statistical independence
+    depends on the source. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
     fewer than ``min_spectra`` segments fit; the row then stays incomplete.
     """
     if len(t) != len(y):
@@ -379,17 +456,19 @@ def check_phase_noise(l_dbc_hz: float, qualified: bool, limit: float = L_LIMIT,
     return "pass" if l_dbc_hz <= limit else "fail"
 
 
-def noise_enabled(deck: str) -> bool:
-    """Effective TRNOISE setting for the transient in a straight-line deck.
+def _row_excitation(deck: str) -> tuple[bool, bool]:
+    """Return (noise enabled on measured circuit, eligible for a row).
 
     Generated decks explicitly unset ngspice's global notrnoise flag before
     executing tran. A set/unset in the control block takes effect in command
     order; commands after the transient cannot retroactively change its noise.
     """
-    has_source = False
+    trnoise_sources: set[str] = set()
+    held_sources: set[str] = set()
     disabled = False
     transient_disabled = None
     in_control = False
+    has_dut = False
     for raw in deck.splitlines():
         line = re.split(r";|\s\$", raw, maxsplit=1)[0].strip().lower()
         if not line or line.startswith("*"):
@@ -407,7 +486,12 @@ def noise_enabled(deck: str) -> bool:
                 disabled = False
             elif command in ("tran", "run"):
                 transient_disabled = disabled
-        elif command.startswith(("v", "i")):
+        elif command.startswith("x") and fields[-1] == "pierce_osc_v1":
+            has_dut = True
+        elif command in ("vnrc", "bnrc") and fields[1:3] == ["nrc", "0"]:
+            # dangling_noise_lines drives an isolated RC used to measure solver damping.
+            continue
+        elif command[0] in "vi":
             # SPICE scale factors are positive, so the numeric part alone
             # determines whether the white (first) or 1/f (fourth) amplitude
             # is above zero.
@@ -415,20 +499,34 @@ def noise_enabled(deck: str) -> bool:
                 values = [re.match(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?", token)
                           for token in match[1].split()]
                 if len(values) >= 4 and values[3] and float(values[3][0]) > 0.0:
-                    has_source = True
+                    trnoise_sources.add(command)
                 elif values and values[0] and float(values[0][0]) > 0.0:
-                    has_source = True
+                    trnoise_sources.add(command)
+        elif command[0] == "b":
+            held = HELD_SOURCE_RE.search(line)
+            if held and float(held[1]) > 0.0:
+                held_sources.add(command)
     effective_disabled = disabled if transient_disabled is None else transient_disabled
-    return has_source and not effective_disabled
+    sources = held_sources if effective_disabled else held_sources | trnoise_sources
+    if has_dut:
+        # In the generated DUT decks only the series crystal source excites
+        # the oscillator. Device and buffer noise coverage is still incomplete.
+        return bool(sources & {"vnrm", "bnrm"}), False
+    return bool(sources), bool(sources)
+
+
+def noise_enabled(deck: str) -> bool:
+    """Whether the measured circuit has active noise excitation."""
+    return _row_excitation(deck)[0]
 
 
 def phase_row(t: list[float], y: list[float], deck: str, level: float, limit: float = L_LIMIT) -> dict:
     """PHASE-NOISE of a clock exported by the supplied straight-line transient deck."""
     result = phase_noise(t, y, level)
     result["spectra_qualified"] = result.pop("qualified")
-    result["noise_enabled"] = noise_enabled(deck)
+    result["noise_enabled"], eligible = _row_excitation(deck)
     result["status"] = check_phase_noise(
-        result["l_dbc_hz"], result["spectra_qualified"], limit, enabled=result["noise_enabled"],
+        result["l_dbc_hz"], result["spectra_qualified"], limit, enabled=eligible,
     )
     return result
 
@@ -450,8 +548,8 @@ def jitter_row(t: list[float], y: list[float], deck: str, level: float, limit: f
     """
     edges = crossings(t, y, level, rising=True)
     result = period_jitter(edges[-CROSSINGS:])
-    result["noise_enabled"] = noise_enabled(deck)
-    result["status"] = check_period_jitter(result["rms_ps"], result["periods"], result["noise_enabled"], limit)
+    result["noise_enabled"], eligible = _row_excitation(deck)
+    result["status"] = check_period_jitter(result["rms_ps"], result["periods"], eligible, limit)
     return result
 
 
@@ -504,18 +602,30 @@ def check_export_grid(tstep: float, tmax: float) -> None:
         raise ValueError(f"maximum timestep {tmax!r} s must be positive and at most the export step {tstep!r} s")
 
 
-def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float) -> list[str]:
+def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float, source: str = "trnoise",
+                        stream: int = 0) -> list[str]:
     """The harness crystal with the motional resistor's thermal noise: a white
-    ``TRNOISE`` voltage source of one-sided PSD ``4 k T R_m`` in series with ``Rm``."""
+    source of one-sided PSD ``4 k T R_m`` and RMS :func:`trnoise_na` in series
+    with ``Rm``, as a ``TRNOISE`` voltage source or a held B-source."""
     na = trnoise_na(thermal_psd(fixture.r_m, temp_c), nt)
+    noise = white_noise(na, nt, source, stream)
+    card = f"Vnrm n2 nrm DC 0 {noise}" if source == "trnoise" else f"Bnrm n2 nrm V = {noise}"
     return [
         f"Lm xin n1 {fixture.l_m!r} ic=0",
         f"Cm n1 n2 {fixture.c_m!r}",
-        f"Vnrm n2 nrm DC 0 TRNOISE({na!r} {nt!r} 0 0)",
+        card,
         f"Rm nrm xout {fixture.r_m!r}",
         f"C0 xin xout {fixture.c_0!r}",
         f"Iseed n1 xin PWL(0 {dut.I_SEED!r} {dut.T_RELEASE!r} 0)",
     ]
+
+
+def dangling_noise_lines(na: float, nt: float, source: str = "trnoise", stream: int = 0) -> list[str]:
+    """A white noise source of RMS ``na`` into an RC that is connected to
+    nothing else: the noise of a deck that leaves the crystal noiseless."""
+    noise = white_noise(na, nt, source, stream)
+    card = f"Vnrc nrc 0 DC 0 {noise}" if source == "trnoise" else f"Bnrc nrc 0 V = {noise}"
+    return [card, "Rnrc nrc nrcf 1e3", "Cnrc nrcf 0 1e-9"]
 
 
 def _control(extra: list[str], tran: str, exports: list[str], seed: int) -> list[str]:
@@ -525,13 +635,16 @@ def _control(extra: list[str], tran: str, exports: list[str], seed: int) -> list
     ]
 
 
-def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, seed: int = SEED) -> str:
-    """``kT / C`` known answer: the TRNOISE source calibrated to ``4 k T R`` must
+def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, seed: int = SEED,
+                 source: str = "trnoise", stream: int = 0) -> str:
+    """``kT / C`` known answer: the white source calibrated to ``4 k T R`` must
     charge ``C`` to variance ``k T / C`` and show that PSD at low frequency."""
     na = trnoise_na(thermal_psd(r, temp_c), nt)
+    noise = white_noise(na, nt, source, stream)
+    card = f"Vn n1 0 DC 0 {noise}" if source == "trnoise" else f"Bn n1 0 V = {noise}"
     return "\n".join([
         "* Johnson noise of R in C via TRNOISE -- GENERATED by sim/harness/noise.py",
-        f"Vn n1 0 DC 0 TRNOISE({na!r} {nt!r} 0 0)",
+        card,
         f"Rn n1 n3 {r!r}",
         f"Cn n3 0 {c!r}",
         f".temp {temp_c!r}",
@@ -540,12 +653,18 @@ def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, see
     ])
 
 
-def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: float, seed: int = SEED) -> str:
+def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: float, seed: int = SEED,
+                       source: str = "trnoise", stream: int = 0,
+                       extra_vectors: tuple[str, ...] = ()) -> str:
     """The specification's planted PHASE-NOISE control: an ideal clock whose
     phase has one-sided PSD ``s_phi`` well below the carrier. As in the hermetic
     control, four poles at f0/4 band-limit the phase modulation before mixing,
-    so noise around twice the carrier cannot masquerade as baseband phase noise."""
+    so noise around twice the carrier cannot masquerade as baseband phase noise.
+    ``extra_vectors`` are exported beside the clock (the noise source ``nk``
+    and the phase modulation ``np4`` diagnose the injected noise itself)."""
     na = math.sqrt(s_phi / (2.0 * nt))
+    noise = white_noise(na, nt, source, stream)
+    card = f"Vwn nk 0 DC 0 {noise}" if source == "trnoise" else f"Bwn nk 0 V = {noise}"
     # Buffered unity-gain RC sections keep the planted phase PSD flat around
     # the measurement offset without injecting wideband phase modulation.
     c = 1.0 / (2.0 * math.pi * (f0 / 4.0))
@@ -561,30 +680,34 @@ def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: fl
     tstep = 1.0 / (PLANTED_EXPORT_PER_CYCLE * f0)
     return "\n".join([
         "* Planted white phase noise on an ideal clock -- GENERATED by sim/harness/noise.py",
-        f"Vwn nk 0 DC 0 TRNOISE({na!r} {nt!r} 0 0)",
+        card,
         *phase_filter,
         f"Bosc out 0 V = {vdd / 2!r} + {vdd / 2!r}*sin(2*pi*{f0!r}*time + V(np{POLES}))",
         ".options interp",
         *_control([], f"{tstep!r} {t_end!r} 0 {min(nt, tstep / 4.0)!r}",
-                  ["wrdata pn.txt v(out)"], seed),
+                  ["wrdata pn.txt " + " ".join(["v(out)", *extra_vectors])], seed),
     ])
 
 
 def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], nt: float,
-                   t_end: float, tmax_per_cycle: int = EXPORT_PER_CYCLE, seed: int = SEED) -> str:
+                   t_end: float, tmax_per_cycle: int = EXPORT_PER_CYCLE, seed: int = SEED,
+                   source: str = "trnoise", stream: int = 0) -> str:
     """Noise-enabled transient of the candidate: the harness DUT deck of
     ``sim/harness/dut.py`` with EN held high, the motional-resistor noise source
-    and the 200 MHz measurement filter on CLK_OUT (50 fF). The export grid is
+    (a ``TRNOISE`` source, or a held B-source with ``source="held"``) and the
+    200 MHz measurement filter on CLK_OUT (50 fF). The export grid is
     ``EXPORT_PER_CYCLE`` samples per nominal period."""
     tstep = fixture.t_cycle / EXPORT_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
-    check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_end])
+    if source == "trnoise":
+        check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_end])
     return "\n".join([
         f"* pierce_osc noise {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         (
             f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
             f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
+            + ("" if source == "trnoise" else f" source={source}")
         ),
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
@@ -592,7 +715,7 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
         "VDD vdd 0 {vdd_val}",
         f"VEN en 0 PWL(0 0 {dut.T_RAMP!r} {{vdd_val}} {t_end!r} {{vdd_val}})",
         "X1 vdd 0 xin xout en clk pierce_osc_v1",
-        *crystal_noise_lines(fixture, condition.temp_c, nt),
+        *crystal_noise_lines(fixture, condition.temp_c, nt, source, stream),
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
         *filter_lines(),
@@ -619,7 +742,8 @@ JIT_CYCLES = 10_050
 def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str],
                       t_en_fall: float, t_end: float, windows: list[tuple[float, float]],
                       nt: float | None = None, tmax_per_cycle: int = 40, jit_cycles: int = 0,
-                      seed: int = SEED) -> str:
+                      seed: int = SEED, source: str = "trnoise", stream: int = 0,
+                      dangling: bool = False) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -627,9 +751,13 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     of the last ``SS_CYCLES`` nominal periods before EN falls (``ss.txt``:
     differential crystal voltage, motional current, CLK_OUT, feed current).
     ``nt`` adds the motional-resistor thermal noise; without it the deck is
-    deterministic. ``jit_cycles`` adds the 200 MHz measurement filter on
-    CLK_OUT and exports the last ``jit_cycles`` nominal periods of CLK_OUT and
-    the filtered clock (``jit.txt``) for the period-jitter row."""
+    deterministic. ``source`` selects the ``TRNOISE`` source or the held
+    B-source (:func:`held_noise_expression`). ``dangling`` puts that source
+    into an RC connected to nothing else instead of the crystal, so the
+    numerical effect of the noise alone can be measured. ``jit_cycles`` adds
+    the 200 MHz measurement filter on CLK_OUT and exports the last
+    ``jit_cycles`` nominal periods of CLK_OUT and the filtered clock
+    (``jit.txt``) for the period-jitter row."""
     tstep = fixture.t_cycle / dut.SAMPLES_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
@@ -637,9 +765,15 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     ss = dut.SS_CYCLES * dut.SAMPLES_PER_CYCLE
     if nt is None:
         crystal = dut.crystal_lines(fixture)
+        extra: list[str] = []
+    elif dangling:
+        crystal = dut.crystal_lines(fixture)
+        extra = dangling_noise_lines(RING_DANGLING_NA, nt, source, stream)
     else:
+        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream)
+        extra = []
+    if nt is not None and source == "trnoise":
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_en_fall, t_en_fall + dut.T_RAMP, t_end])
-        crystal = crystal_noise_lines(fixture, condition.temp_c, nt)
     measures = [
         f"meas tran {name}_{k} {function} vd_or_im from={lo!r} to={hi!r}".replace("vd_or_im", signal)
         for k, (lo, hi) in enumerate(windows)
@@ -655,7 +789,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     return "\n".join([
         f"* pierce_osc settling {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
-        f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}",
+        f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
+        + ("" if source == "trnoise" else f" source={source}{' dangling' if dangling else ''}"),
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
         *dut_lines,
@@ -664,6 +799,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         f"{t_en_fall + dut.T_RAMP!r} 0 {t_end!r} 0)",
         "X1 vdd 0 xin xout en clk pierce_osc_v1",
         *crystal,
+        *extra,
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
         *(filter_lines() if jit_cycles else []),
@@ -717,10 +853,48 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
     if (directory / "jit.txt").is_file():
         tj, (raw, filtered) = parse_wrdata(directory / "jit.txt")
         result["jitter"] = jitter_row(tj, filtered, deck, 0.5 * condition.vdd)
+        if not result["settled"]:
+            result["jitter"]["status"] = "incomplete"
         result["jitter"]["export_samples"] = len(tj)
         result["jitter"]["unfiltered_rms_ps"] = period_jitter(
             rising_crossings(tj, raw, 0.5 * condition.vdd))["rms_ps"]
     return result
+
+
+def growth_rate(trajectory: list[dict], windows: list[tuple[float, float]]) -> float:
+    """Least-squares rate of exponential growth of the motional RMS current
+    over the settling ``windows`` (slope of its natural logarithm against the
+    window end). The RMS of an exponentially growing ring over a window is the
+    growing amplitude times a constant, so the slope is the growth rate."""
+    if len(trajectory) < 2 or len(trajectory) > len(windows) or any(p["irms"] <= 0.0 for p in trajectory):
+        raise ValueError("a growth rate needs two windows of positive motional RMS current")
+    xs = [hi for _, hi in windows[:len(trajectory)]]
+    ys = [math.log(p["irms"]) for p in trajectory]
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+
+
+def ring_growth(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], directory: Path,
+                nt: float | None = None, source: str = "trnoise", stream: int = 0, dangling: bool = False,
+                t_en_fall: float = RING_EN_FALL_S, step: float = RING_WINDOW_S, window_cycles: int = 240,
+                tmax_per_cycle: int = 40, seed: int = SEED) -> dict:
+    """Growth rate of the candidate's motional ring in ``dut_settling_deck``
+    windows of ``window_cycles`` nominal periods ending every ``step`` until
+    ``t_en_fall``: the numerical bias of a noise source on a high-Q ring is the
+    difference from the deterministic deck (``nt`` of ``None``)."""
+    windows = settling_windows(t_en_fall, step, fixture, window_cycles)
+    deck = dut_settling_deck(condition, fixture, dut_lines, t_en_fall, t_en_fall + 2.0 * dut.T_RAMP, windows,
+                             nt, tmax_per_cycle, 0, seed, source, stream, dangling)
+    _, log = run_deck(deck, directory, "ring")
+    measures = dut.parse_measures(log)
+    trajectory = []
+    k = 0
+    while f"irms_{k}" in measures:
+        trajectory.append({"window": k, "irms": measures[f"irms_{k}"]})
+        k += 1
+    return {"rate_per_s": growth_rate(trajectory, windows), "trajectory": trajectory,
+            "deck_sha256": _sha256(directory / "ring.sp"), "nt": nt, "source": source, "stream": stream,
+            "dangling": dangling, "tmax_per_cycle": tmax_per_cycle}
 
 
 def device_noise_deck(model: str, w: float, length: float, vgs: float, vds: float, temp_c: float,
