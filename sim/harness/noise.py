@@ -31,9 +31,9 @@ Conventions this module fixes:
   from each segment's phase before windowing: a carrier estimate error is a
   frequency offset, not phase noise.
 * The ENBW condition is on the spectral estimate: a Hann periodogram of a
-  segment of length ``T`` has ENBW ``1.5 / T``, so a segment is 1.5 ms. The
-  low-pass in the demodulator only rejects the decimation images; its response
-  at the offset is divided back out.
+  segment of length ``T`` has ENBW ``1.5 / T``. Each segment contributes one density at the exact
+  offset. The estimate compensates for the demodulator filters' power gain
+  at that frequency.
 
 Simulator facts this flow was built against (recorded under
 ``sim/noise-qualification``): ngspice-47 has no ``pss``, and its device noise
@@ -54,7 +54,6 @@ import cmath
 import itertools
 import math
 import re
-from collections.abc import Iterable
 from pathlib import Path
 
 from . import dut, spice
@@ -168,19 +167,15 @@ def _hann(n: int) -> list[float]:
     return [0.5 - 0.5 * math.cos(2.0 * math.pi * i / n) for i in range(n)]
 
 
-def _segment_psd(detrended: list[float], window: list[float], fs: float, bins: Iterable[int]) -> dict[int, float]:
-    n = len(detrended)
-    wnorm = sum(w * w for w in window)
-    out = {}
-    for b in bins:
-        acc = 0j
-        rot = cmath.exp(-2j * math.pi * b / n)
-        phasor = 1 + 0j
-        for i in range(n):
-            acc += detrended[i] * window[i] * phasor
-            phasor *= rot
-        out[b] = 2.0 * abs(acc) ** 2 / (fs * wnorm)
-    return out
+def _segment_psd(detrended: list[float], window: list[float], fs: float, frequency: float) -> float:
+    """One-sided Hann periodogram evaluated at a single positive frequency."""
+    rot = cmath.exp(-2j * math.pi * frequency / fs)
+    phasor = 1 + 0j
+    acc = 0j
+    for value, weight in zip(detrended, window):
+        acc += value * weight * phasor
+        phasor *= rot
+    return 2.0 * abs(acc) ** 2 / (fs * sum(w * w for w in window))
 
 
 def _detrend(values: list[float]) -> list[float]:
@@ -244,10 +239,19 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
     averaged. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
     fewer than ``min_spectra`` segments fit; the row then stays incomplete.
     """
+    if len(t) != len(y):
+        raise ValueError("need equal-length time and voltage records")
+    result = {
+        "carrier_hz": math.nan, "offset_hz": offset, "enbw_hz": math.nan,
+        "segment_s": math.nan, "spectra": 0, "qualified": False,
+        "s_phi": math.nan, "l_dbc_hz": math.nan, "bins": 0,
+    }
+    if len(t) < 2:
+        return result
     dt = uniform_step(t)
     edges = crossings(t, y, level, rising=True)
     if len(edges) < 3:
-        raise ValueError("too few crossings to locate the carrier")
+        return result
     carrier = (len(edges) - 1) / (edges[-1] - edges[0])
     blocks = max(1, round(0.5 / (carrier * dt)))
     mixed, fb = _mix(t, y, carrier, edges[0], blocks)
@@ -271,32 +275,25 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
     # filter below the numerical phase floor.
     settle_s = FILTER_SETTLE_TAU / (2.0 * math.pi) * (1.0 / (MIX_FILTER * carrier) + 1.0 / fc)
     decimated = decimated[math.ceil(settle_s * fs):]
-    n_seg = math.ceil(HANN_ENBW * fs / enbw_max)
+    # Leave one sample of bandwidth margin for the measured demodulator response.
+    n_seg = max(3, math.ceil(HANN_ENBW * fs / enbw_max) + 1)
     spectra = len(decimated) // n_seg
-    result = {
-        "carrier_hz": carrier, "offset_hz": offset, "enbw_hz": HANN_ENBW * fs / n_seg,
-        "segment_s": n_seg / fs, "spectra": spectra, "qualified": False,
-        "s_phi": float("nan"), "l_dbc_hz": float("nan"), "bins": 0,
-    }
-    if spectra < 1:
+    result.update(carrier_hz=carrier, enbw_hz=HANN_ENBW * fs / n_seg,
+                  segment_s=n_seg / fs, spectra=spectra)
+    if spectra < 1 or offset >= fs / 2:
         return result
     window = _hann(n_seg)
-    bins = [b for b in range(1, n_seg // 2) if abs(b * fs / n_seg - offset) <= enbw_max]
-    if not bins:
-        return result
-    accs = {b: 0.0 for b in bins}
+    total = 0.0
     for s in range(spectra):
         seg = decimated[s * n_seg:(s + 1) * n_seg]
-        psd = _segment_psd(_detrend(unwrap_phase(seg)), window, fs, bins)
-        for b in bins:
-            accs[b] += psd[b]
-    s_phi = sum(accs.values()) / (len(bins) * spectra)
+        total += _segment_psd(_detrend(unwrap_phase(seg)), window, fs, offset)
+    s_phi = total / spectra
     # Correct the discrete one-pole power response for each anti-alias stage.
     a_mix = math.exp(-2.0 * math.pi * MIX_FILTER * carrier * dt)
     s_phi *= (1.0 + 4.0 * a_mix * (math.sin(math.pi * offset * dt) / (1.0 - a_mix)) ** 2) ** MIX_POLES
     s_phi *= (1.0 + 4.0 * alpha * (math.sin(math.pi * offset / fb) / (1.0 - alpha)) ** 2) ** POLES
     result.update(
-        s_phi=s_phi, l_dbc_hz=10.0 * math.log10(s_phi / 2.0), bins=len(bins),
+        s_phi=s_phi, l_dbc_hz=10.0 * math.log10(s_phi / 2.0) if s_phi > 0.0 else -math.inf, bins=1,
         qualified=result["enbw_hz"] <= enbw_max * (1.0 + 1e-9) and spectra >= min_spectra,
     )
     return result
@@ -314,15 +311,15 @@ def voltage_psd(t: list[float], y: list[float], freqs: list[float], n_seg: int) 
     count = len(y) // n_seg
     for s in range(count):
         seg = _detrend(y[s * n_seg:(s + 1) * n_seg])
-        psd = _segment_psd(seg, window, fs, total)
-        for b, power in psd.items():
-            total[b] += power
+        for b in total:
+            total[b] += _segment_psd(seg, window, fs, b * fs / n_seg)
     return {f: total[b] / count for f, b in bins.items()}
 
 
 def check_phase_noise(l_dbc_hz: float, qualified: bool, limit: float = L_LIMIT,
-                      numerical_floor: float = NUMERICAL_FLOOR) -> str:
-    if not qualified or not math.isfinite(l_dbc_hz) or l_dbc_hz < numerical_floor:
+                      numerical_floor: float = NUMERICAL_FLOOR, *, enabled: bool = False) -> str:
+    """A transient requires affirmative noise-enable evidence to establish the row."""
+    if not enabled or not qualified or not math.isfinite(l_dbc_hz) or l_dbc_hz < numerical_floor:
         return "incomplete"
     return "pass" if l_dbc_hz <= limit else "fail"
 
@@ -356,11 +353,24 @@ def noise_enabled(deck: str) -> bool:
             elif command in ("tran", "run"):
                 transient_disabled = disabled
         elif command.startswith(("v", "i")):
-            match = re.search(r"\btrnoise\(\s*([^\s)]+)", line)
+            # SPICE scale factors are positive, so the numeric part alone
+            # determines whether the white-noise amplitude is above zero.
+            match = re.search(r"\btrnoise\(\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)[a-z]*(?=[\s,)])", line)
             if match and float(match[1]) > 0.0:
                 has_source = True
     effective_disabled = disabled if transient_disabled is None else transient_disabled
     return has_source and not effective_disabled
+
+
+def phase_row(t: list[float], y: list[float], deck: str, level: float, limit: float = L_LIMIT) -> dict:
+    """PHASE-NOISE of a clock exported by the supplied straight-line transient deck."""
+    result = phase_noise(t, y, level)
+    result["spectra_qualified"] = result.pop("qualified")
+    result["noise_enabled"] = noise_enabled(deck)
+    result["status"] = check_phase_noise(
+        result["l_dbc_hz"], result["spectra_qualified"], limit, enabled=result["noise_enabled"],
+    )
+    return result
 
 
 def check_period_jitter(rms_ps: float, periods: int, enabled: bool, limit: float = JITTER_LIMIT * 1e12) -> str:

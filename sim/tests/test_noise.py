@@ -215,6 +215,11 @@ class PeriodJitterControls(unittest.TestCase):
         self.assertTrue(noise.noise_enabled(disabled.replace("tran", "unset notrnoise\ntran")))
         self.assertFalse(noise.noise_enabled(disabled.replace(".endc", "unset notrnoise\n.endc")))
 
+    def test_noise_amplitudes_with_spice_suffixes(self):
+        for token, enabled in (("1m", True), (".25uV", True), ("2MEG", True), ("0m", False)):
+            with self.subTest(token=token):
+                self.assertEqual(noise.noise_enabled(self.NOISY.replace("1e-3", token)), enabled)
+
     def test_missing_crossings_is_an_error(self):
         with self.assertRaises(ValueError):
             noise.rising_crossings([0.0, 1.0], [0.0, 1.0], 0.5, 10)
@@ -230,32 +235,61 @@ class PeriodJitterControls(unittest.TestCase):
 
 class PhaseNoiseControls(unittest.TestCase):
     def test_planted_sphi_2e12_gives_minus_120_dbc_and_fails(self):
-        t, y = _phased_clock(1e6, 2e-12, 46e-3, 3.3, seed=7)
+        # Average more independent segments for the single-frequency white PSD.
+        t, y = _phased_clock(1e6, 2e-12, 128e-3, 3.3, seed=7)
         result = noise.phase_noise(t, y, 1.65)
         self.assertTrue(result["qualified"], result)
-        self.assertGreaterEqual(result["spectra"], 30)
-        self.assertEqual(result["bins"], 3)
+        self.assertGreaterEqual(result["spectra"], 80)
+        self.assertEqual(result["bins"], 1)
         self.assertLessEqual(result["enbw_hz"], 1e3 + 1e-6)
         self.assertAlmostEqual(result["carrier_hz"], 1e6, delta=20.0)
         self.assertAlmostEqual(result["l_dbc_hz"], -120.0, delta=1.5)
-        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"]), "fail")
+        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "fail")
 
     def test_noiseless_clock_is_incomplete(self):
         t, y = _phased_clock(1e6, 0.0, 31e-3, 3.3, seed=7, noiseless=True)
         result = noise.phase_noise(t, y, 1.65)
-        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"]), "incomplete")
+        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "incomplete")
 
     def test_short_record_stays_incomplete(self):
         t, y = _phased_clock(1e6, 2e-12, 3e-3, 3.3, seed=7)
         result = noise.phase_noise(t, y, 1.65)
         self.assertFalse(result["qualified"])
         self.assertLess(result["spectra"], 20)
-        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"]), "incomplete")
+        self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "incomplete")
 
     def test_passing_level_passes(self):
-        self.assertEqual(noise.check_phase_noise(-135.0, True), "pass")
-        self.assertEqual(noise.check_phase_noise(-125.0, True), "fail")
-        self.assertEqual(noise.check_phase_noise(-135.0, False), "incomplete")
+        self.assertEqual(noise.check_phase_noise(-135.0, True, enabled=True), "pass")
+        self.assertEqual(noise.check_phase_noise(-125.0, True, enabled=True), "fail")
+        self.assertEqual(noise.check_phase_noise(-135.0, False, enabled=True), "incomplete")
+        self.assertEqual(noise.check_phase_noise(-135.0, True), "incomplete")
+
+    def test_tone_power_calibrates_bandwidth_at_measurement_offset(self):
+        amplitude = 1e-4
+        fs = 20e6
+        t = [i / fs for i in range(int(32e-3 * fs))]
+        y = [1.65 + math.sin(2 * math.pi * 1e6 * x + amplitude * math.sin(2 * math.pi * noise.OFFSET * x))
+             for x in t]
+        result = noise.phase_noise(t, y, 1.65)
+        measured_enbw = (amplitude ** 2 / 2) / result["s_phi"]
+        self.assertTrue(result["qualified"])
+        self.assertGreaterEqual(result["spectra"], 20)
+        self.assertLessEqual(measured_enbw, noise.ENBW_MAX)
+        self.assertAlmostEqual(measured_enbw, result["enbw_hz"], delta=0.5)
+
+    def test_short_phase_row_without_measurable_carrier(self):
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 32e-3)
+        for count in (0, 1, 20, 40):
+            with self.subTest(count=count):
+                t = [i / 20e6 for i in range(count)]
+                y = [1.65 + math.sin(2 * math.pi * 1e6 * x) for x in t]
+                row = noise.phase_row(t, y, deck, 1.65)
+                self.assertTrue(row["noise_enabled"])
+                self.assertFalse(row["spectra_qualified"])
+                self.assertTrue(math.isnan(row["carrier_hz"]))
+                self.assertTrue(math.isnan(row["s_phi"]))
+                self.assertEqual(row["spectra"], 0)
+                self.assertEqual(row["status"], "incomplete")
 
     def test_detuned_carrier_on_fixed_grid_keeps_the_image_out(self):
         """A 20 MS/s grid gives 10 samples per half period only at 1.000 MHz; at
@@ -281,13 +315,13 @@ class PhaseNoiseControls(unittest.TestCase):
             self.assertAlmostEqual(result["l_dbc_hz"], reference, delta=1.5)
         pure = [1.65 + 1.65 * math.sin(2.0 * math.pi * 1.005e6 * x) for x in t]
         clean = noise.phase_noise(t, pure, 1.65)
-        self.assertEqual(noise.check_phase_noise(clean["l_dbc_hz"], clean["qualified"]), "incomplete")
+        self.assertEqual(noise.check_phase_noise(clean["l_dbc_hz"], clean["qualified"], enabled=True), "incomplete")
 
     def test_detuned_harmonics_do_not_fold_to_measurement_offset(self):
         # 4*f0 aliases to 10 kHz at the rounded 2 MHz block rate. Keep the
         # fundamental and planted phase sequence identical in both records.
         fs, f0 = 20e6, 1.0025e6
-        t = [i / fs for i in range(int(32e-3 * fs))]
+        t = [i / fs for i in range(int(128e-3 * fs))]
         rng = random.Random(11)
         a = math.exp(-2.0 * math.pi * 250e3 / fs)
         state = [0.0] * noise.POLES
@@ -304,7 +338,7 @@ class PhaseNoiseControls(unittest.TestCase):
             result = noise.phase_noise(t, y, 1.65)
             self.assertTrue(result["qualified"], result)
             self.assertAlmostEqual(result["l_dbc_hz"], -140.0, delta=1.5)
-            self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"]), "pass")
+            self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "pass")
             if reference is None:
                 reference = result["l_dbc_hz"]
             self.assertAlmostEqual(result["l_dbc_hz"], reference, delta=1.0)
@@ -312,7 +346,7 @@ class PhaseNoiseControls(unittest.TestCase):
                 for p in (2.0 * math.pi * f0 * x for x in t)]
         clean = noise.phase_noise(t, pure, 1.65)
         self.assertTrue(clean["qualified"])
-        self.assertEqual(noise.check_phase_noise(clean["l_dbc_hz"], clean["qualified"]), "incomplete")
+        self.assertEqual(noise.check_phase_noise(clean["l_dbc_hz"], clean["qualified"], enabled=True), "incomplete")
 
     def test_irregular_grid_is_rejected(self):
         fs = 20e6

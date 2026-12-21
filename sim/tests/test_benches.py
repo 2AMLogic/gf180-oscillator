@@ -298,22 +298,40 @@ class NoiseControlBenches(BenchCase):
         deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 200e-6)
         noise.run_deck(deck, directory, "planted")
         t, (clk,) = noise.parse_wrdata(directory / "pn.txt")
-        row = noise.phase_noise(t, clk, 1.65)
+        row = noise.phase_row(t, clk, deck, 1.65)
         self.assertAlmostEqual(row["carrier_hz"], 24e6, delta=1e3)
         self.assertLess(noise.uniform_step(t) * row["carrier_hz"], 1 / 8)
-        self.assertFalse(row["qualified"])
+        self.assertFalse(row["spectra_qualified"])
 
     def test_planted_phase_deck_through_full_measurement(self):
         # Carrier-independent control at 1 MHz keeps the simulator export
-        # small. TRNOISE samples are stochastic even with a fixed seed.
+        # small. Use twice the recorded duration to reduce single-bin sampling
+        # variance: TRNOISE varies between runs even with a fixed seed.
         directory = Path(self.work.name) / "1mhz"
-        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 32e-3)
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 64e-3)
         noise.run_deck(deck, directory, "planted")
         t, (clk,) = noise.parse_wrdata(directory / "pn.txt")
-        row = noise.phase_noise(t, clk, 1.65)
-        self.assertTrue(row["qualified"], row)
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertTrue(row["spectra_qualified"], row)
         self.assertAlmostEqual(row["l_dbc_hz"], -120.0, delta=3.0)
-        self.assertEqual(noise.check_phase_noise(row["l_dbc_hz"], row["qualified"]), "fail")
+        self.assertTrue(row["noise_enabled"])
+        self.assertEqual(row["status"], "fail")
+
+    def test_disabled_transient_noise_cannot_pass_phase(self):
+        directory = Path(self.work.name) / "disabled-phase"
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 32e-3)
+        deck = (deck.replace("unset notrnoise", "set notrnoise")
+                .replace("+ V(np4)", "+ V(np4) + 1e-5*sin(2*pi*1e4*time)")
+                .replace("wrdata pn.txt v(out)", "wrdata pn.txt v(out) v(nk)"))
+        noise.run_deck(deck, directory, "disabled")
+        t, (clk, source) = noise.parse_wrdata(directory / "pn.txt")
+        self.assertTrue(all(v == 0.0 for v in source))
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertTrue(row["spectra_qualified"])
+        self.assertLess(row["l_dbc_hz"], noise.L_LIMIT)
+        self.assertGreater(row["l_dbc_hz"], noise.NUMERICAL_FLOOR)
+        self.assertFalse(row["noise_enabled"])
+        self.assertEqual(row["status"], "incomplete")
 
     def test_disabled_transient_noise_cannot_pass_jitter(self):
         directory = Path(self.work.name) / "disabled"

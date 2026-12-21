@@ -198,3 +198,52 @@ Regenerating `johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, seed=20261221)` yie
 | `7ce64aa` (noise explicitly enabled) | `e2b7c19e1aea2be20ea604ab762efe6e7e9768d19c1ed60f8d852da804c7674a` |
 
 The latter supersedes the section 3 deck fingerprint for reruns using the updated generator. The two planted-phase deck fingerprints above were generated at `7ce64aa` and already reflect the updated control block. The Johnson export hash identifies the original measured waveform; reruns retain the statistical calibration criterion because exact sample replay is not guaranteed on this build.
+
+## 7. PHASE-NOISE bandwidth calibration and row correction — 2026-12-21
+
+The section 6 phase-noise densities and their 1 kHz bandwidth claim are superseded. At revision `19acf65`, each segment contributed the mean of three neighboring Hann bins. A 10 kHz phase tone of amplitude 10⁻⁴ rad has power 5 × 10⁻⁹ rad². Dividing that power by the old measured density on a 1 MHz carrier (32 ms at 20 MS/s) gave **2,000.14 Hz** of effective bandwidth.
+
+Each segment now contributes one Fourier coefficient centered at exactly +10 kHz. The average runs over non-overlapping segments after filter initialization. At a 100 kHz baseband sample rate, the periodic Hann window spans 151 samples (1.51 ms), giving a nominal ENBW of 993.38 Hz. The same calibration tone produced 5.03304 × 10⁻¹² rad²/Hz over 21 segments, for a measured bandwidth of **993.43 Hz**.
+
+### Planted controls
+
+Reprocessing the section 6 seeded harmonic waveforms with the single-frequency estimator gives the following results. The 128 ms regression retains the same seed, grid, harmonics and ±1.5 dB tolerance. Its 84 independent samples of the density reduce the variance of the white-noise estimate.
+
+| Harmonics on the 1.0025 MHz clock | 32 ms, 21 spectra (dBc/Hz) | 128 ms, 84 spectra (dBc/Hz) | Control status |
+|---|---:|---:|---|
+| Fundamental only | −141.96908 | −139.99374 | pass |
+| Third 0.1 | −141.96899 | −139.99369 | pass |
+| Third 0.1, fifth 0.03 | −141.96900 | −139.99369 | pass |
+| Third 0.1, fifth 0.03, zero phase modulation | −240.55516 | −240.62392 | incomplete |
+
+For the seeded `S_phi = 2e-12 rad²/Hz` control, the original 46 ms gave −122.05 dBc/Hz with 30 spectra. Extending the same waveform to 128 ms gave **−120.61 dBc/Hz** with 84 spectra, within the ±1.5 dB calibration tolerance. Both records fail the −130 dBc/Hz row limit.
+
+### Simulator reruns and effective noise setting
+
+The section 6 planted decks were rerun on the same ngspice-47 build with seed 20261221 and the same export settings. The disabled control adds a deterministic 10 kHz phase tone (10⁻⁵ rad), sets `notrnoise` before `tran`, and exports the noise-source voltage. All 512,001 samples of that voltage were zero. The phase tone is still measurable. Its density would satisfy the numerical row limit, but the run has no enabled noise and its status is `incomplete`.
+
+| Control | Carrier estimate (Hz) | Spectra | Sφ at +10 kHz (rad²/Hz) | L (dBc/Hz) | PHASE-NOISE |
+|---|---:|---:|---:|---:|---|
+| 24 MHz, 200 µs, enabled | 24,000,002.91 | 0 | — | — | incomplete |
+| 1 MHz, 32 ms, enabled | 999,999.9987 | 21 | 1.87098 × 10⁻¹² | −120.28960 | fail |
+| 1 MHz, 32 ms, disabled | 999,999.99998 | 21 | 5.03303 × 10⁻¹⁴ | −135.99200 | incomplete |
+
+The enabled deck hashes match section 6. The disabled deck SHA-256 is `a820f70b3234e106066e4b0851de18183113ad37570c55c08cd6e92d8d0ec9f5`. Export SHA-256 fingerprints for these reruns follow.
+
+| Control | pn.txt SHA-256 |
+|---|---|
+| 24 MHz | `c9d8769ba09699a5dc3ce9edbde198c885f5d341bb4f5556e3005a9e164930ed` |
+| 1 MHz, enabled | `f42571ecd27b0579d416c6f217d73e9e6a21190190816b2fbe605c44908d3b71` |
+| 1 MHz, disabled | `0a6e78198f6107bf63fa07c3f134106a203a83f5f5c1dd870d0e11b24598c9ab` |
+
+For enabled runs, use the inputs in the section 6 reproduction loop and the following measurement call inside the loop. Pass the deck that produced the export. The `status` includes the effective transient noise setting. A 40-sample trace of a 1 MHz sine at 20 MS/s with one rising crossing reports an undefined carrier, zero spectra and `incomplete`.
+
+```python
+deck = noise.planted_phase_deck(2e-12, f0, 3.3, nt, stop)
+noise.run_deck(deck, work, "planted")
+t, (clk,) = noise.parse_wrdata(work / "pn.txt")
+row = noise.phase_row(t, clk, deck, 1.65)
+print(len(t), row["noise_enabled"], row["s_phi"], row["l_dbc_hz"], row["status"])
+```
+
+Run the tone bandwidth, planted PSD, harmonic and short-trace controls with `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.PhaseNoiseControls`. Run the ngspice controls with `PYTHONPATH=sim:sim/tests OSC_REQUIRE_NGSPICE=1 python3 -m unittest test_benches.NoiseControlBenches`. The automated enabled 1 MHz check uses 64 ms to reduce sampling variance. The full-length 24 MHz planted run, active-device transient calibration and DUT qualification remain pending under #6.

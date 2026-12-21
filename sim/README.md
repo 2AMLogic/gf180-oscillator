@@ -84,15 +84,19 @@ noise-enabled transient ngspice does offer: `TRNOISE()` independent sources
 200 MHz single-pole filtered output. A record too short, or a noiseless one,
 leaves its row `incomplete`. The phase demodulator filters harmonics on the
 uniform input grid before downsampling and discards anti-alias filter
-initialization before counting the 1.5 ms spectra. Collect at least 30 ms of
-usable data after that initialization. The planted deck uses 16 export samples
-per nominal carrier period and band-limits the phase modulation to separate it from
-the mixer images. The DUT deck uses 100 export samples per nominal period.
-For jitter, `jitter_row` reports the observed period count on short records
-and checks the effective `notrnoise` setting when the generated straight-line
-deck executes its transient. The generated transient controls explicitly enable
-TRNOISE with `unset notrnoise`. The full measurement conventions are in the
-`noise.py` docstring and qualification record.
+initialization. Each non-overlapping Hann segment contributes one density at
+exactly +10 kHz. At a 100 kHz demodulated sample rate, collect at least 30.2 ms
+of usable data for 20 segments of 1.51 ms each. The planted deck uses 16 export
+samples per nominal carrier period and band-limits the phase modulation to
+separate it from the mixer images. The DUT deck uses 100 export samples per nominal period.
+Use `phase_row(t, clk, deck, level)` for PHASE-NOISE and
+`jitter_row(t, filtered_clk, deck, level)` for PERIOD-JITTER. Both return a
+`status` that accounts for the effective `notrnoise` setting at the transient.
+A phase trace with too few crossings to measure the carrier returns zero spectra
+and an incomplete status. A short jitter trace reports the observed period count.
+The generated transient controls explicitly enable TRNOISE with `unset notrnoise`.
+The [phase-noise calibration and example](noise-qualification/README.md#7-phase-noise-bandwidth-calibration-and-row-correction--2026-12-21)
+show how to reproduce these measurements.
 
 ## Tests
 
@@ -100,4 +104,4 @@ TRNOISE with `unset notrnoise`. The full measurement conventions are in the
 python3 -m unittest discover -s sim/tests -t sim/tests
 ```
 
-Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE jitter check, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).
+Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).
