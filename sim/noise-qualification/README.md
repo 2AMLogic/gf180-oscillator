@@ -89,6 +89,17 @@ PYTHON
 
 Generated `johnson.sp` SHA-256 `00b40e2a51057c7096e8cd9c232b675153d20631ec05f7aa818db6c4dd674a91`. Recorded `ktc.txt` SHA-256 `ce0b90f2ee06043c453d64a1f60c4edc5de1daf65a095f76b40c2415fd5a28e1`.
 
+### Review follow-up — 2026-12-21 (supersedes the corresponding statements above)
+
+Section 2's PHASE-NOISE row and the "pending" device-noise entry in the table above are superseded as follows; nothing above was deleted.
+
+* **Mixer image.** The block average rounds to whole samples, so on a fixed grid it nulls `-2 f0` only for a carrier that happens to fit. The demodulator now applies a three-tap notch `1 - 2cos(w) z^-1 + z^-2` (`w = 4 pi f0 dt`, divided by its DC gain) to the mixed signal, which places zeros exactly on the image for any grid. Regression: a 1.005 MHz carrier on the 20 MS/s grid reads within 1.5 dB of the 1.000 MHz carrier under the same planted phase noise, and a pure 1.005 MHz sine is `incomplete`.
+* **Uniform grid.** `phase_noise` and `voltage_psd` reject a record whose samples deviate from the ideal uniform line by more than 1e-3 of a step (this tolerates rounded exported times, not a timing wander). `planted_phase_deck` now sets `.options interp`; ngspice-47 then exports a uniform 5.208 ns grid for a 200 us run of the 24 MHz planted deck (38,401 samples, accepted by the check).
+* **Jitter row.** `check_period_jitter(rms_ps, periods, enabled)` is `incomplete` unless the deck carries a nonzero `TRNOISE` source and all 10,000 adjacent periods are present (`jitter_row`). Regressions: a noiseless 24.001 MHz sine at 2.4 GS/s through the 200 MHz filter (interpolation RMS above the old 1e-6 ps threshold) is `incomplete`; the planted +-2 ps and +-20 ps controls now run the full 10,001 crossings and read pass and fail.
+* **Device noise.** The drain bias source clamped `v(d)`, so the old output was zero. The deck senses the drain current through a noiseless 1 ohm transimpedance (`Hs out 0 Vd 1`) and exports total, thermal (`onoise.m1.id`) and flicker (`onoise.m1.1overf`). Smoke run on the pinned GF180 models (W/L 80/0.5 um, VGS/VDS = 1/1.5 V NMOS, -1/-1.5 V PMOS, ngspice-47, single unit): the NMOS total is 2.40e-9 at 100 Hz and the PMOS total is 2.70e-10 at 100 Hz (1 ohm, so A/sqrt(Hz)); both are nonzero at the 100 Hz and 10 MHz ends of the sweep (PMOS: 4.05e-12 at 10 MHz). Comparison of the thermal and flicker components against the transient sources remains **open**.
+
+The planted-phase simulator run, the DUT run and the timestep-too-small note at `t_end = 100 ns` are unchanged and still pending under #6.
+
 ## 4. DUT run — pending
 
 Nominal N fixture, `tt`, 25 °C, 3.30 V, buffered CLK_OUT into 50 fF, EN held at VDD, motional-resistor thermal noise as a `TRNOISE` source of PSD `4 k T R_m` in series with `R_m`, measurement filter on CLK_OUT. Deck: `noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), nt, t_end)`.

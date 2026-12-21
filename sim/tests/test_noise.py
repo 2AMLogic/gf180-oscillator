@@ -13,6 +13,23 @@ import _fixture as fx  # noqa: F401  (puts sim/ on sys.path)
 from harness import dut, noise, spice
 
 
+def _edge_points(f0: float, shifts: list[float], vdd: float) -> tuple[list[float], list[float]]:
+    """Breakpoints of the trapezoidal clock. The input is piecewise linear, so
+    interpolating and filtering these points is exact, with no sampling grid."""
+    period = 1.0 / f0
+    t: list[float] = []
+    y: list[float] = []
+    level = 0.0
+    for k, shift in enumerate(shifts):
+        for at, direction in ((k * period + shift, 1.0), (k * period + shift + period / 2.0, -1.0)):
+            t.append(at)
+            y.append(level)
+            level += direction * vdd
+            t.append(at + 0.4e-9)
+            y.append(level)
+    return t, y
+
+
 def _square_wave(f0: float, shifts: list[float], vdd: float, h: float) -> tuple[list[float], list[float]]:
     """Trapezoidal clock whose k-th rising edge is at ``k / f0 + shifts[k]``.
     The ramps are linear, so interpolating the half-supply crossing is exact.
@@ -135,28 +152,54 @@ class MeasurementFilter(unittest.TestCase):
 
 
 class PeriodJitterControls(unittest.TestCase):
-    def measure(self, amplitude: float, count: int = 1001) -> dict:
+    NOISY = "Vn n1 0 DC 0 TRNOISE(1e-3 1e-9 0 0)"
+
+    def measure(self, amplitude: float, count: int = noise.CROSSINGS, deck: str = NOISY) -> dict:
         f0 = 24e6
         shifts = [amplitude / 2.0 * (1 if k % 2 == 0 else -1) for k in range(count + 2)]
-        t, y = _square_wave(f0, shifts, 3.3, 0.1e-9)
-        edges = noise.rising_crossings(t, y, 1.65, count)
-        return noise.period_jitter(edges)
+        t, y = _edge_points(f0, shifts, 3.3)
+        return noise.jitter_row(t, noise.single_pole(t, y, noise.FILTER_FC), deck, 1.65) if count == noise.CROSSINGS \
+            else noise.period_jitter(noise.rising_crossings(t, y, 1.65, count))
 
     def test_alternating_twenty_ps_record_fails(self):
         result = self.measure(20e-12)
-        self.assertEqual(result["periods"], 1000)
+        self.assertEqual(result["periods"], 10_000)
         self.assertAlmostEqual(result["rms_ps"], 20.0, delta=0.5)
-        self.assertEqual(noise.check_period_jitter(result["rms_ps"]), "fail")
+        self.assertEqual(result["status"], "fail")
 
-    def test_two_ps_record_passes(self):
+    def test_two_ps_record_passes_with_full_period_count(self):
         result = self.measure(2e-12)
+        self.assertEqual(result["periods"], 10_000)
         self.assertAlmostEqual(result["rms_ps"], 2.0, delta=0.2)
-        self.assertEqual(noise.check_period_jitter(result["rms_ps"]), "pass")
+        self.assertEqual(result["status"], "pass")
 
     def test_noiseless_record_is_incomplete(self):
         result = self.measure(0.0)
         self.assertLess(result["rms_ps"], noise.NOISELESS_PS)
-        self.assertEqual(noise.check_period_jitter(result["rms_ps"]), "incomplete")
+        self.assertEqual(result["status"], "incomplete")
+
+    def test_noiseless_off_grid_clock_is_incomplete(self):
+        """Interpolation error alone gives a nonzero RMS on a pure periodic clock;
+        a run without a noise source must not pass on it."""
+        f0, fs = 24.001e6, 2.4e9
+        n = int(10_100 / f0 * fs)
+        t = [i / fs for i in range(n)]
+        y = [1.65 + 1.65 * math.sin(2.0 * math.pi * f0 * x) for x in t]
+        row = noise.jitter_row(t, noise.single_pole(t, y, noise.FILTER_FC), "Vclk clk 0 SIN(1.65 1.65 24.001e6)", 1.65)
+        self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
+        self.assertFalse(row["noise_enabled"])
+        self.assertEqual(row["status"], "incomplete")
+
+    def test_short_record_is_incomplete(self):
+        status = noise.check_period_jitter(2.0, 1000, True)
+        self.assertEqual(status, "incomplete")
+        self.assertEqual(noise.check_period_jitter(2.0, 10_000, True), "pass")
+        self.assertEqual(noise.check_period_jitter(2.0, 10_000, False), "incomplete")
+
+    def test_noise_enabled_reads_the_deck(self):
+        self.assertTrue(noise.noise_enabled(noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)))
+        self.assertFalse(noise.noise_enabled("Vn n1 0 DC 0 TRNOISE(0 1e-9 0 0)\nV1 a 0 1"))
+        self.assertFalse(noise.noise_enabled("V1 a 0 SIN(0 1 1e6)"))
 
     def test_missing_crossings_is_an_error(self):
         with self.assertRaises(ValueError):
@@ -169,7 +212,6 @@ class PeriodJitterControls(unittest.TestCase):
         filtered = noise.single_pole(t, y, noise.FILTER_FC)
         result = noise.period_jitter(noise.rising_crossings(t, filtered, 1.65, 1001))
         self.assertAlmostEqual(result["rms_ps"], 20.0, delta=1.0)
-        self.assertEqual(noise.check_period_jitter(result["rms_ps"]), "fail")
 
 
 class PhaseNoiseControls(unittest.TestCase):
@@ -201,6 +243,45 @@ class PhaseNoiseControls(unittest.TestCase):
         self.assertEqual(noise.check_phase_noise(-125.0, True), "fail")
         self.assertEqual(noise.check_phase_noise(-135.0, False), "incomplete")
 
+    def test_detuned_carrier_on_fixed_grid_keeps_the_image_out(self):
+        """A 20 MS/s grid gives 10 samples per half period only at 1.000 MHz; at
+        1.005 MHz the rounded block no longer nulls the -2 f0 mixer image."""
+        reference = None
+        for f0 in (1.000e6, 1.005e6):
+            fs = 20e6
+            t = [i / fs for i in range(int(32e-3 * fs))]
+            rng = random.Random(11)
+            a = math.exp(-2.0 * math.pi * 250e3 / fs)
+            state = [0.0] * noise.POLES
+            sigma = math.sqrt(2e-12 * fs / 2.0)
+            y = []
+            for x in t:
+                v = rng.gauss(0.0, sigma)
+                for j in range(noise.POLES):
+                    state[j] = a * state[j] + (1.0 - a) * (v if j == 0 else state[j - 1])
+                y.append(1.65 + 1.65 * math.sin(2.0 * math.pi * f0 * x + state[-1]))
+            result = noise.phase_noise(t, y, 1.65)
+            self.assertTrue(result["qualified"], result)
+            if reference is None:
+                reference = result["l_dbc_hz"]
+            self.assertAlmostEqual(result["l_dbc_hz"], reference, delta=1.5)
+        pure = [1.65 + 1.65 * math.sin(2.0 * math.pi * 1.005e6 * x) for x in t]
+        clean = noise.phase_noise(t, pure, 1.65)
+        self.assertEqual(noise.check_phase_noise(clean["l_dbc_hz"], clean["qualified"]), "incomplete")
+
+    def test_irregular_grid_is_rejected(self):
+        fs = 20e6
+        t = [i / fs + 0.1e-9 * math.sin(2.0 * math.pi * 10e3 * i / fs) for i in range(2000)]
+        y = [math.sin(2.0 * math.pi * 1e6 * x) for x in t]
+        with self.assertRaisesRegex(ValueError, "uniform"):
+            noise.phase_noise(t, y, 0.0)
+        with self.assertRaisesRegex(ValueError, "uniform"):
+            noise.voltage_psd(t, y, [1e6], 64)
+
+    def test_planted_phase_deck_exports_on_the_step_grid(self):
+        deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)
+        self.assertIn(".options interp", deck)
+
     def test_planted_phase_deck_amplitude(self):
         deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)
         na = math.sqrt(2e-12 / (2.0 * 4e-9))
@@ -223,7 +304,9 @@ class DutNoiseDeck(unittest.TestCase):
     def test_device_noise_deck_loads_pinned_section(self):
         deck = noise.device_noise_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0)
         self.assertIn("M1 d g 0 0 nfet_03v3 w=8e-05 l=5e-07", deck)
-        self.assertIn("noise v(d) vd dec 4 1e2 1e7 1", deck)
+        self.assertIn("Hs out 0 Vd 1", deck)
+        self.assertIn("noise v(out) vd dec 4 1e2 1e7 1", deck)
+        self.assertIn("wrdata devn.txt onoise_spectrum onoise.m1.id onoise.m1.1overf", deck)
         self.assertIn(".temp 25.0", deck)
 
     def test_relative_change(self):

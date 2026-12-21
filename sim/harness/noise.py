@@ -54,6 +54,7 @@ from __future__ import annotations
 import cmath
 import itertools
 import math
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -143,6 +144,24 @@ def unwrap_phase(values: list[complex]) -> list[float]:
     return out
 
 
+GRID_RTOL = 1e-3
+
+
+def uniform_step(t: list[float], rtol: float = GRID_RTOL) -> float:
+    """Sample step of a uniformly sampled record. The demodulator and the PSD
+    reader advance a phasor or a bin by one mean step per sample, so a record on
+    an adaptive or irregular grid is rejected rather than silently mis-measured.
+    Every sample must lie within ``rtol`` of a step from the ideal uniform line
+    (so a slow timing wander is caught, not only a step-to-step change); that
+    tolerance also covers the rounding of exported times."""
+    if len(t) < 2:
+        raise ValueError("need at least two samples")
+    step = (t[-1] - t[0]) / (len(t) - 1)
+    if step <= 0.0 or any(abs(x - (t[0] + i * step)) > rtol * step for i, x in enumerate(t)):
+        raise ValueError("record is not on a uniform time grid (export with .options interp or resample)")
+    return step
+
+
 def _hann(n: int) -> list[float]:
     return [0.5 - 0.5 * math.cos(2.0 * math.pi * i / n) for i in range(n)]
 
@@ -184,19 +203,28 @@ def _mix(t: list[float], y: list[float], carrier: float, t_ref: float, blocks: i
     block rate. Each block spans about half a carrier period, placing the
     first null at approximately ``2 f0``, the image frequency."""
     n = len(t)
-    dt = (t[-1] - t[0]) / (n - 1)
+    dt = uniform_step(t)
+    if carrier * dt > 0.125 * (1.0 + 1e-9):
+        raise ValueError("fewer than 8 samples per carrier cycle")
     mean = sum(y) / n
     step = cmath.exp(-2j * math.pi * carrier * dt)
     phasor = cmath.exp(-2j * math.pi * carrier * (t[0] - t_ref))
     a_lp = math.exp(-2.0 * math.pi * carrier * dt)
     a_hp = math.exp(-2.0 * math.pi * (carrier / 2.0) * dt)
+    # Image notch: (1 - 2 cos(w) z^-1 + z^-2) with w = 2 * 2 pi f0 dt has its
+    # zeros exactly at the mixer image -2 f0, whatever the sample grid, so the
+    # block average below no longer has to place a null on it (the block length
+    # is rounded to whole samples). Divided by its DC gain, 2 - 2 cos(w).
+    c2 = 2.0 * math.cos(4.0 * math.pi * carrier * dt)
+    gain = 2.0 - c2
+    m1 = m2 = 0j
     hp = [0.0] * POLES
     hp_prev = [0.0] * POLES
     pre = [0.0] * POLES
     out: list[complex] = []
     acc = 0j
     count = 0
-    for value in y:
+    for k, value in enumerate(y):
         v = value - mean
         for j in range(POLES):
             hp[j] = a_hp * (hp[j] + v - hp_prev[j])
@@ -204,8 +232,13 @@ def _mix(t: list[float], y: list[float], carrier: float, t_ref: float, blocks: i
             v = hp[j]
         for j in range(POLES):
             pre[j] = a_lp * pre[j] + (1.0 - a_lp) * (v if j == 0 else pre[j - 1])
-        acc += pre[-1] * phasor
+        m = pre[-1] * phasor
         phasor *= step
+        z = (m - c2 * m1 + m2) / gain
+        m2, m1 = m1, m
+        if k < 2:
+            continue
+        acc += z
         count += 1
         if count == blocks:
             out.append(acc / blocks)
@@ -224,12 +257,11 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
     averaged. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
     fewer than ``min_spectra`` segments fit; the row then stays incomplete.
     """
-    n = len(t)
+    dt = uniform_step(t)
     edges = crossings(t, y, level, rising=True)
     if len(edges) < 3:
         raise ValueError("too few crossings to locate the carrier")
     carrier = (len(edges) - 1) / (edges[-1] - edges[0])
-    dt = (t[-1] - t[0]) / (n - 1)
     blocks = max(1, round(0.5 / (carrier * dt)))
     mixed, fb = _mix(t, y, carrier, edges[0], blocks)
     fd = 10.0 * offset
@@ -280,7 +312,7 @@ def voltage_psd(t: list[float], y: list[float], freqs: list[float], n_seg: int) 
     Map each frequency to the nearest bin, with bin 1 as the minimum."""
     if n_seg < 2 or len(t) != len(y) or len(y) < n_seg:
         raise ValueError("need equal-length time and voltage records with a full segment of at least two samples")
-    fs = (len(t) - 1) / (t[-1] - t[0])
+    fs = 1.0 / uniform_step(t)
     window = _hann(n_seg)
     bins = {f: max(1, round(f * n_seg / fs)) for f in freqs}
     total = dict.fromkeys(bins.values(), 0.0)
@@ -300,10 +332,26 @@ def check_phase_noise(l_dbc_hz: float, qualified: bool, limit: float = L_LIMIT,
     return "pass" if l_dbc_hz <= limit else "fail"
 
 
-def check_period_jitter(rms_ps: float, limit: float = JITTER_LIMIT * 1e12) -> str:
-    if rms_ps < NOISELESS_PS:
+def noise_enabled(deck: str) -> bool:
+    """True when the deck carries a ``TRNOISE`` source of nonzero amplitude."""
+    return any(float(m) > 0.0 for m in re.findall(r"TRNOISE\(\s*([^\s)]+)", deck, re.IGNORECASE))
+
+
+def check_period_jitter(rms_ps: float, periods: int, enabled: bool, limit: float = JITTER_LIMIT * 1e12) -> str:
+    """Row status. Only a noise-enabled run with the full ``CROSSINGS - 1`` adjacent
+    periods can establish the row: interpolation error alone gives a nonzero RMS
+    on a noiseless periodic clock."""
+    if not enabled or periods < CROSSINGS - 1 or not math.isfinite(rms_ps) or rms_ps < NOISELESS_PS:
         return "incomplete"
     return "pass" if rms_ps <= limit else "fail"
+
+
+def jitter_row(t: list[float], y: list[float], deck: str, level: float, limit: float = JITTER_LIMIT * 1e12) -> dict:
+    """PERIOD-JITTER of the (filtered) clock record from a run of ``deck``."""
+    result = period_jitter(rising_crossings(t, y, level))
+    result["noise_enabled"] = noise_enabled(deck)
+    result["status"] = check_period_jitter(result["rms_ps"], result["periods"], result["noise_enabled"], limit)
+    return result
 
 
 def relative_change(a: float, b: float) -> float:
@@ -367,6 +415,7 @@ def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: fl
         "* Planted white phase noise on an ideal clock -- GENERATED by sim/harness/noise.py",
         f"Vwn nk 0 DC 0 TRNOISE({na!r} {nt!r} 0 0)",
         f"Bosc out 0 V = {vdd / 2!r} + {vdd / 2!r}*sin(2*pi*{f0!r}*time + V(nk))",
+        ".options interp",
         *_control([], f"{tstep!r} {t_end!r} 0 {nt!r}", ["wrdata pn.txt v(out)"], seed),
     ])
 
@@ -403,8 +452,11 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
 
 def device_noise_deck(model: str, w: float, length: float, vgs: float, vds: float, temp_c: float,
                       section: str = "typical", seed: int = SEED) -> str:
-    """AC ``.noise`` of one GF180 device at one bias, with the per-component
-    table (thermal ``id``, flicker ``1/f``, parasitic ``rd``/``rs``)."""
+    """AC ``.noise`` of one GF180 device at one bias. The drain bias source clamps
+    the drain voltage, so the output is the drain *current* through a noiseless
+    1 ohm transimpedance (``Hs``): ``onoise`` is then A/sqrt(Hz) numerically. The
+    export carries the total and the thermal (``id``) and flicker (``1overf``)
+    components."""
     return "\n".join([
         f"* GF180 {model} AC noise at one bias -- GENERATED by sim/harness/noise.py",
         f'.include "{dut.PDK_LIB}/design.ngspice"',
@@ -412,11 +464,13 @@ def device_noise_deck(model: str, w: float, length: float, vgs: float, vds: floa
         f".temp {temp_c!r}",
         "Vg g 0 {vgs_val}",
         "Vd d 0 {vds_val} AC 1",
+        "Hs out 0 Vd 1",
         f"M1 d g 0 0 {model} w={w!r} l={length!r}",
         ".param vgs_val=" + repr(vgs) + " vds_val=" + repr(vds),
-        ".control", "set numdgt=10", "set noaskquit", "set num_threads=1",
+        ".control", "set numdgt=10", "set noaskquit", "set num_threads=1", "set wr_singlescale",
         "op", "print @m1[gm] @m1[id] @m1[vdsat]",
-        "noise v(d) vd dec 4 1e2 1e7 1", "setplot noise1", "wrdata devn.txt onoise_spectrum",
+        "noise v(out) vd dec 4 1e2 1e7 1", "setplot noise1",
+        "wrdata devn.txt onoise_spectrum onoise.m1.id onoise.m1.1overf",
         ".endc", ".end", "",
     ])
 
