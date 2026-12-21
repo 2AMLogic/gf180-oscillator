@@ -185,3 +185,16 @@ The simulator negative control used the review's 24.001 MHz sine, series `TRNOIS
 Deck SHA-256 `ab399060abe6af0a8e73dddb042d7509cb0d2b58e9d10663a048a72ceb773954`. Export SHA-256 `52e5e4e91261432377e5c9c064a6875d5169ed9945f3b383a50753750c74fbaa`.
 
 The simulator deck and both checks are reproduced by `PYTHONPATH=sim:sim/tests OSC_REQUIRE_NGSPICE=1 python3 -m unittest test_benches.NoiseControlBenches.test_disabled_transient_noise_cannot_pass_jitter`. The remaining jitter controls also exercise `jitter_row` with short, empty and single-period records and with the full planted ±2 ps and ±20 ps traces.
+
+### Johnson deck fingerprint supersession
+
+Commit `7ce64aa` added `unset notrnoise` to the shared `_control()` block, changing the deck text (and hence the SHA-256) of every generated transient deck, including the Johnson calibration, planted-phase control and DUT deck. The AC device-noise deck has its own control block and is unaffected by this change. For the Johnson deck, this is the sole text difference from the deck used for the section 3 measurements at `e1f2211`. It explicitly enables transient noise before `tran`; the original calibration already had transient noise enabled, so its measured variance, PSD values and retained export fingerprint remain valid.
+
+Regenerating `johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0, seed=20261221)` yields the following fingerprints (UTF-8 deck text, including the trailing newline):
+
+| Generator revision | Generated `johnson.sp` SHA-256 |
+|---|---|
+| `e1f2211` (section 3 run) | `00b40e2a51057c7096e8cd9c232b675153d20631ec05f7aa818db6c4dd674a91` |
+| `7ce64aa` (noise explicitly enabled) | `e2b7c19e1aea2be20ea604ab762efe6e7e9768d19c1ed60f8d852da804c7674a` |
+
+The latter supersedes the section 3 deck fingerprint for reruns using the updated generator. The two planted-phase deck fingerprints above were generated at `7ce64aa` and already reflect the updated control block. The Johnson export hash identifies the original measured waveform; reruns retain the statistical calibration criterion because exact sample replay is not guaranteed on this build.
