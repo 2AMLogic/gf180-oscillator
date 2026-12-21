@@ -1,0 +1,80 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "local-parallel",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 2,
+  "passed": 2,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "ac_N_tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.08,
+      "engine_version": "47",
+      "deck": "ac_N_tt_25c_3.30v.spice",
+      "deck_sha256": "562e3ee59ec6c27a5c10e20febb98adbc371dbd8a8272a8f71ac0c39c32ff5b7",
+      "stdout": "ac_N_tt_25c_3.30v/stdout.bin",
+      "stderr": "ac_N_tt_25c_3.30v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 505.237,
+      "engine_version": "47",
+      "deck": "tran_N_tt_25c_3.30v.spice",
+      "deck_sha256": "301c35d2573599964a5de2d592063d6eefe86414079680d083cace224896e4c0",
+      "stdout": "tran_N_tt_25c_3.30v/stdout.bin",
+      "stderr": "tran_N_tt_25c_3.30v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.8.dev201+gc3e630d28f19",
+    "max_workers": 4,
+    "threads_per_worker": 1,
+    "ngspice_init": {
+      "source": "thread_pin",
+      "lines": [
+        "set num_threads=1"
+      ],
+      "sha256": "sha256:2ef8c1ce0b4d65b62053c99e75b2bad1d1158582c6ca6cfc19b1e255c84ecfbc"
+    },
+    "engine_host": "local"
+  }
+}
