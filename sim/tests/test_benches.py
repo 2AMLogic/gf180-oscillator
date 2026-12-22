@@ -24,9 +24,12 @@ turns that skip into a failure, which is how CI runs them.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -546,6 +549,66 @@ class HeldNoiseRingBench(BenchCase):
         # boundary exceeds the growth rate and the seed ring decays.
         restart = noise.ring_growth(dut.NOMINAL, fixture, lines, work / "trnoise", 4e-9, dangling=True)
         self.assertLess(restart["rate_per_s"], 0.0)
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE) and shutil.which(noise.KLT), "ngspice or klt is not on PATH")
+class KltDeckListBenches(BenchCase):
+    """A generated noise deck through the ``klt sim`` deck-list path on the
+    local backend: the deck runs verbatim and writes the bytes a direct
+    ``ngspice -b`` writes, the sealed report binds to the composed deck, and
+    a rerun into its directory is not taken for the sealed run."""
+
+    def test_local_deck_list_runs_the_composed_deck_verbatim(self):
+        work = Path(self.work.name)
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
+        units = noise.compose(work / "decks", {"johnson": (deck, 120.0)})
+        request_path = work / "decks" / "request.json"
+        request_path.write_text(json.dumps(noise.klt_request(units, backend="local")))
+        report = noise.klt_sim(request_path, work / "out", "--backend", "local")
+        self.assertEqual((report["mode"], report["status"], report["unit_count"]), ("decks", "pass", 1))
+        self.assertEqual(report["environment"]["engine_version"], "47")
+        self.assertEqual(json.loads((work / "out" / noise.KLT_SEALED_REPORT).read_text()), report)
+        collected = noise.collected_units(report, work / "out", work / "decks")
+        self.assertEqual(collected["johnson"]["missing_outputs"], [])
+        self.assertEqual(collected["johnson"]["files"], {
+            "ktc.txt": hashlib.sha256((work / "out" / "johnson" / "ktc.txt").read_bytes()).hexdigest()})
+        self.assertIn("Doing analysis at TEMP = 25.000000", collected["johnson"]["log"])
+        noise.run_deck(deck, work / "direct", "johnson")
+        self.assertEqual((work / "out" / "johnson" / "ktc.txt").read_bytes(), (work / "direct" / "ktc.txt").read_bytes())
+
+    def test_a_rerun_into_the_sealed_directory_is_refused(self):
+        # One deck under one unit id, run twice into one directory with only
+        # an included file changed: klt reports the same deck both times.
+        work = Path(self.work.name) / "rerun"
+        resistor = "Rn n1 n3 100000.0\n"
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
+        self.assertIn(resistor, deck)
+        units = noise.compose(work / "decks", {"johnson": (deck.replace(resistor, '.include "rn.inc"\n'), 120.0)})
+        (work / "decks" / "rn.inc").write_text(resistor)
+        request_path = work / "decks" / "request.json"
+        request_path.write_text(json.dumps(noise.klt_request(units, backend="local")))
+        report = noise.klt_sim(request_path, work / "out", "--backend", "local")
+        first = noise.collected_units(report, work / "out", work / "decks")["johnson"]["files"]["ktc.txt"]
+        with self.assertRaisesRegex(ValueError, "already holds a sealed run"):
+            noise.klt_sim(request_path, work / "out", "--backend", "local")
+        self.assertEqual(noise.collected_units(report, work / "out", work / "decks")["johnson"]["files"]["ktc.txt"], first)
+        # klt itself takes the directory again and replaces the unit's files.
+        (work / "decks" / "rn.inc").write_text("Rn n1 n3 200000.0\n")
+        done = subprocess.run([noise.KLT, "sim", str(request_path), "--backend", "local", "-o", str(work / "out"),
+                               "--format", "json"], capture_output=True, text=True, check=False)
+        rerun = json.loads(done.stdout)["units"][0]
+        sealed = report["units"][0]
+        self.assertEqual({key: rerun[key] for key in rerun if key != "duration_s"},
+                         {key: sealed[key] for key in sealed if key not in ("duration_s", "manifest")})
+        self.assertNotEqual(hashlib.sha256((work / "out" / "johnson" / "ktc.txt").read_bytes()).hexdigest(), first)
+        with self.assertRaisesRegex(ValueError, "differs from the sealed manifest"):
+            noise.collected_units(report, work / "out", work / "decks")
+        on_disk = json.loads((work / "out" / noise.KLT_SEALED_REPORT).read_text())
+        self.assertEqual(on_disk, report)
+        with self.assertRaisesRegex(ValueError, "not sealed"):
+            noise.collected_units(json.loads(done.stdout), work / "out", work / "decks")
+        with self.assertRaisesRegex(ValueError, "already holds a sealed run"):
+            noise.seal_report(json.loads(done.stdout), work / "out", work / "decks")
 
 
 if not shutil.which(spice.NGSPICE):

@@ -99,14 +99,16 @@ from __future__ import annotations
 import cmath
 import hashlib
 import itertools
+import json
 import math
 import re
+import subprocess
 from array import array
 from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import dut, spice
+from . import dut, spice, toolchain
 from .measure import crossings
 
 K_B = 1.380649e-23
@@ -2249,6 +2251,12 @@ def parse_wrdata(path: Path | str) -> tuple[list[float], list[list[float]]]:
     return scale, cols
 
 
+def deck_outputs(deck: str) -> list[str]:
+    """The ``wrdata`` files a generated deck writes, in deck order."""
+    return [fields[1] for line in deck.splitlines()
+            if len(fields := line.split()) >= 2 and fields[0].lower() == "wrdata"]
+
+
 def run_deck(deck: str, directory: Path, name: str, timeout: float = 1800.0) -> tuple[Path, str]:
     """Write ``name.sp`` and run it with ``ngspice -b`` in ``directory`` (one
     unit, local); returns the deck path and log. Raises ``spice.BenchError``
@@ -2256,9 +2264,273 @@ def run_deck(deck: str, directory: Path, name: str, timeout: float = 1800.0) -> 
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}.sp"
     path.write_text(deck)
-    outputs = []
-    for line in deck.splitlines():
-        fields = line.split()
-        if len(fields) >= 2 and fields[0].lower() == "wrdata":
-            outputs.append(directory / fields[1])
-    return path, spice.run_batch(path, outputs, timeout)
+    return path, spice.run_batch(path, [directory / name for name in deck_outputs(deck)], timeout)
+
+
+# The noise decks on the batch fleet: a ``klt sim`` deck-list request runs
+# each generated deck verbatim in isolation and returns its engine streams
+# and declared outputs, so a run longer than a Builder step is submitted
+# with ``--submit-only`` and collected later with ``--attach`` (klt sim
+# documentation, "Pre-composed decks" and "Asynchronous submit"). The fleet
+# bounds one job by its whole-job ceiling: 3600 s on the default sim profile
+# and 7200 s on ``simlong``; a deck that cannot finish inside it is refused
+# here before any launch rather than killed at the ceiling.
+KLT = "klt"
+KLT_TIMEOUT_S = 1800
+KLT_CAPACITY_WAIT_S = 600
+KLT_IMAGE_PROFILE = "simlong"
+KLT_SIMLONG_JOB_S = 7200
+KLT_PROFILE_JOB_S = {"sim": 3600, "simlong": KLT_SIMLONG_JOB_S}
+KLT_RESERVE_S = 120
+KLT_CEILING_CHECK = "enforce"
+_UNIT_ID = re.compile(r"[^/\\]+")
+_UNIT_STREAMS = ("stdout.bin", "stderr.bin")
+_RESERVED_UNIT_FILES = (*_UNIT_STREAMS, "unit.json", ".spiceinit")
+_UNIT_RECORD_VERSION = 1
+# A run is sealed where it came back: klt leaves a file of the output
+# directory that is not a unit's directory alone, so the sealed report
+# outlives a later run into the same place.
+KLT_SEALED_REPORT = "sealed-report.json"
+_MANIFEST_VERSION = 1
+
+
+def compose(directory: Path, decks: dict[str, tuple[str, float]]) -> list[dict]:
+    """Write generated decks for :func:`klt_request`: ``decks`` maps a unit
+    id to its deck and its timeout in seconds. Each deck is written as
+    ``<id>.spice`` and declared with the files it writes
+    (:func:`deck_outputs``), which the runner reports present or missing.
+    Returns the deck-list units."""
+    units = []
+    for unit_id, (deck, timeout_s) in decks.items():
+        if not _UNIT_ID.fullmatch(unit_id) or unit_id in (".", ".."):
+            raise ValueError(f"unit id {unit_id!r} is not a single path segment")
+        if unit_id == KLT_SEALED_REPORT:
+            raise ValueError(f"unit id {unit_id!r} is the name of the sealed report in the output directory")
+        if not timeout_s > 0.0 or not math.isfinite(timeout_s):
+            raise ValueError(f"unit {unit_id!r} needs a positive finite timeout")
+        outputs = deck_outputs(deck)
+        if not outputs:
+            raise ValueError(f"unit {unit_id!r} writes no wrdata output")
+        if any(name in _RESERVED_UNIT_FILES for name in outputs):
+            raise ValueError(f"unit {unit_id!r} writes a file the runner reserves")
+        units.append({"id": unit_id, "deck": f"{unit_id}.spice", "outputs": outputs, "timeout_s": timeout_s})
+    directory.mkdir(parents=True, exist_ok=True)
+    for unit in units:
+        (directory / unit["deck"]).write_text(decks[unit["id"]][0])
+    return units
+
+
+def klt_request(units: list[dict], *, backend: str = "batch", max_workers: int = 1,
+                image_profile: str = KLT_IMAGE_PROFILE, capacity_wait_s: float = KLT_CAPACITY_WAIT_S,
+                ceiling_check: str = KLT_CEILING_CHECK) -> dict:
+    """A ``klt sim`` deck-list request for the noise decks. The engine is
+    pinned to the major version of the records (``sim/toolchain.json``). On
+    ``batch`` the worker's PDK revision is graded against the submitting
+    host's install when the run is collected, the job takes the fleet's
+    ``simlong`` profile, waits out a capacity refusal and is refused before
+    any launch when its serial bound (the sum of the deck timeouts plus the
+    runner's reserve) exceeds the profile's whole-job ceiling."""
+    pins = toolchain.load_pins()
+    request = dut.klt_request(units, backend=backend, max_workers=max_workers)
+    request["engine_version"] = str(pins["ngspice_min_major"])
+    request["options"]["timeout_s"] = max(unit["timeout_s"] for unit in units)
+    if backend == "batch":
+        request["options"]["require_pdk_match"] = True
+        request["batch"] = {"image_profile": image_profile, "capacity_wait_s": capacity_wait_s,
+                            "job_ceiling_check": ceiling_check}
+    return request
+
+
+def klt_requests(units: list[dict], *, max_job_s: float | None = None, reserve_s: float = KLT_RESERVE_S,
+                 image_profile: str = KLT_IMAGE_PROFILE, **options) -> list[dict]:
+    """Consecutive :func:`klt_request` groups whose serial bounds each fit the
+    whole-job ceiling of ``image_profile``; ``max_job_s`` may lower that
+    ceiling and never raise it. The fleet assesses a deck list as one job at
+    the sum of its deck timeouts plus its own 120 s, whatever the caller
+    budgets: ``reserve_s`` may add to that reserve and never go below it, or
+    a group that fits here is refused there. On ngspice-47's fleet client that
+    assessment ignores ``--max-units-per-job`` and ``job_ceiling_check:
+    "split"`` (klt 0.10.11: a six-deck list is refused as one unit however it
+    is capped; klayout-tools#10375), so a set longer than one job is several
+    requests, submitted with ``--batch-set``. A deck whose own timeout
+    exceeds the ceiling is refused: it cannot run on the fleet as one unit."""
+    ceiling = KLT_PROFILE_JOB_S.get(image_profile)
+    if ceiling is None:
+        raise ValueError(f"image profile {image_profile!r} has no known job ceiling")
+    if max_job_s is None:
+        max_job_s = ceiling
+    elif not max_job_s <= ceiling:
+        raise ValueError(f"max_job_s {max_job_s} s exceeds the {image_profile!r} profile's {ceiling} s job ceiling")
+    if not reserve_s >= KLT_RESERVE_S:
+        raise ValueError(f"reserve_s {reserve_s} s is below the {KLT_RESERVE_S} s the fleet adds to every job's bound")
+    options["image_profile"] = image_profile
+    requests: list[dict] = []
+    group: list[dict] = []
+    bound = 0.0
+    for unit in units:
+        if unit["timeout_s"] + reserve_s > max_job_s:
+            raise ValueError(f"unit {unit['id']!r}: timeout {unit['timeout_s']} s exceeds the fleet's "
+                             f"{max_job_s} s job ceiling with the {reserve_s} s reserve")
+        if group and bound + unit["timeout_s"] + reserve_s > max_job_s:
+            requests.append(klt_request(group, **options))
+            group, bound = [], 0.0
+        group.append(unit)
+        bound += unit["timeout_s"]
+    if group:
+        requests.append(klt_request(group, **options))
+    return requests
+
+
+def _verify_unit_record(unit: dict, udir: Path, deck_sha256: str) -> dict[str, str]:
+    """The output hashes of a passed ``unit``, taken from the runner's own
+    ``unit.json`` beside them. Refused unless that record is of the composed
+    deck (``deck_sha256``) and the reported run, and every declared output and
+    both streams are present with the recorded hashes: a directory reused by a
+    later run otherwise hands its waveform to an earlier report."""
+    def refuse(why: str) -> ValueError:
+        return ValueError(f"unit {unit['id']!r}: {why}")
+
+    if unit.get("deck_sha256") != deck_sha256:
+        raise refuse("passed without the composed deck's SHA-256")
+    try:
+        record = json.loads((udir / "unit.json").read_text())
+        version, result, hashes = record["record_version"], record["result"], dict(record["output_sha256"])
+        recorded_deck = record["key"]["deck_sha256"]
+        run = [result.get(key) for key in ("id", "status", "exit_code", "duration_s", "deck_sha256", "outputs")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise refuse(f"no readable unit record in {udir}") from exc
+    if version != _UNIT_RECORD_VERSION or recorded_deck != deck_sha256:
+        raise refuse("the unit record is of a different deck or version")
+    if run != [unit.get(key) for key in ("id", "status", "exit_code", "duration_s", "deck_sha256", "outputs")]:
+        raise refuse("the unit record is of a different run than the report")
+    if unit.get("missing_outputs") or sorted(hashes) != sorted(unit.get("outputs", [])):
+        raise refuse("the unit record does not cover the declared outputs")
+    for name, digest in hashes.items():
+        if not (udir / name).is_file() or _sha256(udir / name) != digest:
+            raise refuse(f"output {name!r} differs from the unit record")
+    if not all((udir / stream).is_file() for stream in _UNIT_STREAMS):
+        raise refuse("an engine stream is missing")
+    return hashes
+
+
+def _composed_deck(unit: dict, decks: Path) -> tuple[bytes, bool]:
+    """The deck composed for ``unit`` under ``decks``, and whether the runner
+    executed one; refused when it executed other bytes."""
+    deck = (Path(decks) / unit["deck"]).read_bytes()
+    executed = unit.get("deck_sha256")
+    if executed is not None and executed != hashlib.sha256(deck).hexdigest():
+        raise ValueError(f"unit {unit['id']!r}: KLT executed a different deck")
+    return deck, executed is not None
+
+
+def _refuse_sealed(outdir: Path) -> None:
+    if (Path(outdir) / KLT_SEALED_REPORT).exists():
+        raise ValueError(f"{outdir} already holds a sealed run: one execution, one directory")
+
+
+def seal_report(report: dict, outdir: Path, decks: Path) -> dict:
+    """Seal the report of the ``klt sim`` deck-list run that has just come
+    back into ``outdir``: a copy in which every unit carries a ``manifest``,
+    the SHA-256 of the engine streams it left and, for a passed unit, of each
+    declared output, written to ``<outdir>/sealed-report.json`` as well. klt's
+    report names a unit's files and not their content, and a later run into
+    the same directory replaces them, and the runner's ``unit.json``, under a
+    report that can be identical (the same deck with another included file,
+    the same rounded duration), so the hashes are taken once, with the report
+    they belong to. A passed unit is sealed only when the runner's
+    ``unit.json`` binds its files to the composed deck and the reported run
+    (:func:`_verify_unit_record`). The file is created exclusively: a
+    directory is sealed once, and a second execution needs its own."""
+    outdir = Path(outdir)
+    _refuse_sealed(outdir)
+    sealed = json.loads(json.dumps(report))
+    for unit in sealed.get("units", []):
+        if "manifest" in unit:
+            raise ValueError(f"unit {unit['id']!r}: the report is already sealed")
+        deck, ran = _composed_deck(unit, decks)
+        udir = outdir / unit["id"]
+        outputs = (_verify_unit_record(unit, udir, hashlib.sha256(deck).hexdigest())
+                   if unit.get("status") == "pass" else {})
+        streams = {name: _sha256(udir / name) for name in _UNIT_STREAMS if ran and (udir / name).is_file()}
+        unit["manifest"] = {"version": _MANIFEST_VERSION, "outputs": outputs, "streams": streams}
+    outdir.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(outdir / KLT_SEALED_REPORT, "x", encoding="utf-8") as handle:
+            handle.write(json.dumps(sealed, indent=1) + "\n")
+    except FileExistsError:
+        _refuse_sealed(outdir)
+        raise
+    return sealed
+
+
+def klt_sim(request: Path, outdir: Path, *flags: str, decks: Path | None = None) -> dict:
+    """Run ``klt sim`` on the deck-list ``request`` into ``outdir`` and return
+    its report, sealed in the same step (:func:`seal_report`) when units were
+    executed; ``decks`` is where they were composed (the request's directory
+    by default). ``outdir`` takes one execution: klt replaces every unit's
+    directory, so one that already holds a sealed run is refused before klt
+    starts. A ``--dry-run`` plan and a ``--submit-only`` receipt execute
+    nothing and are returned as printed. The report is on stdout for exit
+    codes 0 and 4 alike (gate on its ``status``, and on each unit's); any
+    other exit is the tool's own failure and raises with what it printed."""
+    request, outdir = Path(request), Path(outdir)
+    _refuse_sealed(outdir)
+    done = subprocess.run([KLT, "sim", str(request), "-o", str(outdir), "--format", "json", *flags],
+                          capture_output=True, text=True, check=False)
+    if done.returncode not in (0, 4):
+        raise RuntimeError(f"klt sim exited {done.returncode}: {done.stderr[-2000:]}{done.stdout[-2000:]}")
+    report = json.loads(done.stdout)
+    units = report.get("units")
+    if report.get("dry_run") or not isinstance(units, list) or not all("status" in unit for unit in units):
+        return report
+    return seal_report(report, outdir, request.parent if decks is None else decks)
+
+
+def _sealed_manifest(unit: dict) -> tuple[dict[str, str], dict[str, str]]:
+    """The output and stream hashes sealed into the report entry of a
+    ``unit`` the runner executed; refused when the report carries none, or a
+    passed unit's does not cover its declared outputs and both streams."""
+    def refuse(why: str) -> ValueError:
+        return ValueError(f"unit {unit['id']!r}: {why}")
+
+    try:
+        manifest = unit["manifest"]
+        version, outputs, streams = manifest["version"], dict(manifest["outputs"]), dict(manifest["streams"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise refuse("the report is not sealed: it carries no manifest of this run's files") from exc
+    if version != _MANIFEST_VERSION:
+        raise refuse("the manifest is of a different version")
+    if unit.get("status") != "pass":
+        return {}, streams
+    if (unit.get("missing_outputs") or sorted(outputs) != sorted(unit.get("outputs", []))
+            or sorted(streams) != sorted(_UNIT_STREAMS)):
+        raise refuse("the manifest does not cover the declared outputs and both engine streams")
+    return outputs, streams
+
+
+def collected_units(report: dict, outdir: Path, decks: Path) -> dict[str, dict]:
+    """Read a sealed ``klt sim`` deck-list report (:func:`klt_sim`,
+    :func:`seal_report`) back, one record per unit keyed by id: the report's
+    entry (diagnostics included), ``deck_text`` (the deck composed under
+    ``decks``, refused when the executed SHA-256 differs from it), ``log``
+    (the engine's stdout and stderr streams), ``directory`` (where its outputs
+    came back) and ``files`` (the SHA-256 of each output). Every file read is
+    held to the report's own ``manifest``: a unit whose report carries none,
+    or whose directory no longer has those bytes (another run came back into
+    it), is refused, whatever the ``unit.json`` there now says. A unit that
+    did not pass claims no ``files``, and one the runner never executed no
+    ``log`` either: what is in its directory then is not this run's."""
+    units = {}
+    for unit in report.get("units", []):
+        deck, ran = _composed_deck(unit, decks)
+        udir = Path(outdir) / unit["id"]
+        if unit.get("status") == "pass" and not ran:
+            raise ValueError(f"unit {unit['id']!r}: passed without the composed deck's SHA-256")
+        files, streams = _sealed_manifest(unit) if ran else ({}, {})
+        for name, digest in {**streams, **files}.items():
+            if not (udir / name).is_file() or _sha256(udir / name) != digest:
+                raise ValueError(f"unit {unit['id']!r}: {name!r} differs from the sealed manifest: "
+                                 "the directory holds another run")
+        log = "".join((udir / stream).read_text(errors="replace") + "\n" for stream in _UNIT_STREAMS if stream in streams)
+        units[unit["id"]] = {**unit, "deck_text": deck.decode(), "log": log, "directory": udir, "files": files}
+    return units
