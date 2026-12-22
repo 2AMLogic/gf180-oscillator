@@ -221,6 +221,47 @@ Short jitter records report the available periods, and unavailable
 statistics are NaN. Export spacing limits the accuracy of digital filtering
 of an unresolved edge (noise qualification record, section 16).
 
+The candidate's own noise in its deck: `dut_injection(summary, dut_lines,
+resistances, temp_c, nt)` builds the transient sources of every instance from
+a `switching_noise` result (the committed form is
+`noise-qualification/switching-sources.json`) and from the measured resistance
+of each resistor instance (`dut_resistors`, `resistor_reference`): a held
+white current source across drain and source at the period-averaged thermal
+PSD, the held 1/f network of the fitted flicker law between the same nodes
+unless it is below 1 % of the thermal noise at the offset, and a held voltage
+source of `4 k T R` in series with each resistor. The `injection` argument of
+`dut_noise_deck`, `dut_settling_deck` and `ring_growth` adds them; the deck
+header then declares `sources=crystal,devices,resistors` (`deck_sources`).
+Every source has its own `(stream, shift)` — `held_noise_expression` advances
+the sequence by an integer number of samples and `device_streams` alternates
+the NMOS white sources on streams 0 and 1, the PMOS ones on 2 and 3, with
+each 1/f network on the other pair — and `stream_correlation` reads their
+mutual correlation over a window. ngspice-47's `.noise` evaluates no noise
+for a resistor whose value depends on a node voltage, so the body of the
+PDK's `ppolyf_u_1k` is silent in the AC analysis (`resistor_model_probe`);
+the transient source carries the Johnson noise of the measured resistance
+instead. The deck is still ineligible for both rows: the level of the held
+streams at +10 kHz needs its per-deck correction, and the stationary source
+of a switching instance is an approximation. It is also expensive — about
+40 times the deterministic deck, since every behavioural source is parsed at
+each Newton iteration (noise qualification record, section 17).
+
+The output chain alone: `buffer_deck` puts the ten instances behind the first
+buffer on the top level, EN at VDD, CLK_OUT on the 50 fF load behind the
+measurement filter, and drives their input with one recorded period of the
+crystal node (`drive_lines`, a repeating PWL source), so the chain is
+periodically excited and settled from its first period. With the injection's
+source records its sources are period-stationary; with their `thermal` and
+`flicker` profiles as well, each source is scaled by the square root of its
+profile over the drive period (`profile_modulator`), the cyclostationary
+source of a periodically driven instance. The last `cycles` periods of CLK_OUT
+and the filtered clock are exported to `jit.txt` at `export_per_cycle` samples
+per period (100 by default). The deck is not the candidate: its `jitter_row`
+status measures the chain, not the DUT row (noise qualification record,
+section 17), and its filtered period jitter did not converge across `T/100`,
+`T/200` and `T/400`, nor between 100 and 200 export samples per period; at 100
+per period the raw clock's edge is under-sampled.
+
 ## Tests
 
 ```
