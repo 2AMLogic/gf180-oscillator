@@ -9,8 +9,11 @@ same terminal order and the same dimensions.
 
 What counts as the same, and why:
 
-* Instance, node and model names are compared as written. ngspice keeps
-  ``enb`` and ``EN`` apart, so a changed letter is a different circuit.
+* Instance, node and model names are compared as written, so ``enb`` and
+  ``EN`` are different names here. That is the check's own rule, not a
+  claim about the simulator: the reference is the netlist of record and
+  the export has to reproduce it as written, so a name that differs in
+  letter case only is reported as a difference to be looked at.
 * Instance parameter names are compared case-insensitively (``l=`` and
   ``L=`` are one parameter in every SPICE dialect) and their values
   numerically, with the SPICE scale suffixes (``u``, ``meg``, ``m``, ...)
@@ -42,7 +45,7 @@ import argparse
 import hashlib
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, DecimalException, Inexact
 
 _SCALE = {
@@ -81,7 +84,6 @@ class Subcircuit:
     name: str
     pins: list[str]
     devices: dict[str, Device]
-    extra_cards: list[str] = field(default_factory=list)
 
 
 @dataclass

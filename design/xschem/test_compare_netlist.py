@@ -75,12 +75,17 @@ class Comparator(unittest.TestCase):
         implicit = cn.parse_device("M1 d g s b nfet w=1u l=1u", 1)
         self.assertEqual(explicit.params, implicit.params)
 
-    def test_case_sensitive_nodes_and_case_insensitive_parameters(self):
+    def test_parameter_names_are_case_insensitive(self):
         base = cn.parse_device("M1 enb EN VSS VSS nfet w=1u l=1u", 1)
         same = cn.parse_device("M1 enb EN VSS VSS nfet W=1u L=1u", 1)
-        other_node = cn.parse_device("M1 enb enb VSS VSS nfet w=1u l=1u", 1)
         self.assertEqual(base.params, same.params)
-        self.assertNotEqual(base.nodes, other_node.nodes)
+
+    def test_node_names_are_compared_case_sensitively(self):
+        card = ".subckt s\nM1 d {} VSS VSS nfet w=1u l=1u\n.ends s\n"
+        reference = cn.parse_netlist(card.format("EN"), "reference")
+        self.assertEqual(cn.compare(reference, cn.parse_netlist(card.format("EN"), "export")), [])
+        folded = cn.compare(reference, cn.parse_netlist(card.format("en"), "export"))
+        self.assertEqual([(f.section, f.text) for f in folded], [("M1", "terminal 2: reference EN, export en")])
 
     def test_continuations_and_inline_comments(self):
         card = "X1 a b r\n+ w=1u l=2u $ comment\n"
