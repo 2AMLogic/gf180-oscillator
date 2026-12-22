@@ -12,6 +12,9 @@ _None yet._
 
 ### 2026-12-22
 
+- **PR #28**: feat(noise): route the noise decks through klt sim deck-list requests
+- **PR #29**: feat: add differential-limited Pierce candidate v2 and feasibility comparison
+- **Issue #12** (closed): Iterate Pierce oscillator schematic against measured feasibility misses
 - **PR #25**: feat(noise): inject the candidate's own noise sources and measure the output chain
 - **PR #24**: feat(noise): separate the export floor from the deck filter in the jitter record
 - **PR #23**: refactor(sim): share the fine-window export between the DUT decks

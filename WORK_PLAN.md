@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T10:53:17Z (snapshot; compare against live labels)_
+_Generated: 2026-12-22T14:04:09Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -18,7 +18,7 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#12**: Iterate Pierce oscillator schematic against measured feasibility misses
+_None._
 
 ## Important
 
@@ -27,12 +27,13 @@ _None._
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow
 - **#7**: Extract the oscillator layout and measure AREA and AREA-EFF on the verified top cell *(held)*
 - **#8**: Publish full extracted oscillator qualification across MIM corners and paired mismatch draws *(held)*
+- **#30**: Reduce high-loss crystal drive and nominal supply current from the v2 schematic baseline
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#12**: Iterate Pierce oscillator schematic against measured feasibility misses
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -46,6 +47,8 @@ Issues currently being built (`loom:building`).
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001)
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow
+- **#26**: Stabilize the flaky device-source AC noise bench (TRNOISE 1/f run-to-run scatter)
+- **#30**: Reduce high-loss crystal drive and nominal supply current from the v2 schematic baseline
 
 ## PRs Awaiting Review
 
@@ -65,8 +68,8 @@ Issues carrying `loom:curated`.
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001) *(curated)*
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow *(curated)*
-- **#12**: Iterate Pierce oscillator schematic against measured feasibility misses *(curated)*
 - **#26**: Stabilize the flaky device-source AC noise bench (TRNOISE 1/f run-to-run scatter) *(curated)*
+- **#30**: Reduce high-loss crystal drive and nominal supply current from the v2 schematic baseline *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -81,10 +84,10 @@ _None._
 | Bucket | Count |
 |------|-------|
 | Operator merge-risk holds | 0 |
-| Very important | 1 |
-| Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 2 |
+| Very important | 0 |
+| Important | 4 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 4 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |

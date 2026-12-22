@@ -10,7 +10,9 @@ floats and ``y`` the matching samples. The conventions they implement:
 * **Whole cycles.** An RMS value is the root of ``integral(y^2 dt) / span``
   over whole cycles cut at successive rising crossings of ``level``; a
   partial cycle at either end of the window is dropped. The integral is the
-  exact one for the piecewise-linear samples.
+  exact one for the piecewise-linear samples. ``cycle_rms_windows()`` returns
+  each cycle as ``(start, end, RMS)``; ``cycle_rms()`` returns the same
+  cycles as ``(centre time, RMS)``.
 * **Growth rate.** ``growth_rate()`` is the least-squares slope of
   ``ln(rms)`` against cycle-centre time over per-cycle RMS values: the signed
   startup growth rate ``sigma`` in 1/s (positive = growing, negative = decay).
@@ -108,6 +110,21 @@ def _cycle_windows(
     return [(ta, tb) for ta, tb in pairwise(edges) if ta >= t_start and tb <= t_end]
 
 
+def cycle_rms_windows(
+    t: list[float],
+    y: list[float],
+    level: float = 0.0,
+    t_start: float | None = None,
+    t_end: float | None = None,
+) -> list[tuple[float, float, float]]:
+    """``(start, end, RMS)`` for every whole cycle between successive rising
+    crossings of ``level`` that lies inside ``[t_start, t_end]``."""
+    return [
+        (ta, tb, math.sqrt(_integrate(t, y, ta, tb, True) / (tb - ta)))
+        for ta, tb in _cycle_windows(t, y, level, t_start, t_end)
+    ]
+
+
 def cycle_rms(
     t: list[float],
     y: list[float],
@@ -117,10 +134,7 @@ def cycle_rms(
 ) -> list[tuple[float, float]]:
     """``(cycle-centre time, RMS)`` for every whole cycle between successive
     rising crossings of ``level`` that lies inside ``[t_start, t_end]``."""
-    return [
-        (0.5 * (ta + tb), math.sqrt(_integrate(t, y, ta, tb, True) / (tb - ta)))
-        for ta, tb in _cycle_windows(t, y, level, t_start, t_end)
-    ]
+    return [(0.5 * (ta + tb), rms) for ta, tb, rms in cycle_rms_windows(t, y, level, t_start, t_end)]
 
 
 def _pooled(
