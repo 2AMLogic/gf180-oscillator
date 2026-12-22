@@ -35,9 +35,8 @@ identity record move into ``DIR`` together. Choose a new directory outside
 every earlier record. A later record says why it supersedes the earlier one
 (``ROADMAP.md``).
 
-The reports carry repository-relative paths (``--portable-paths``), so
-``klt drc --check`` and ``klt lvs --check`` can re-verify them from any
-clone of the repository.
+Run the identity record's ``drc_check`` and ``lvs_check`` commands from the
+checkout root. They name the published reports and their inputs explicitly.
 """
 
 from __future__ import annotations
@@ -46,6 +45,8 @@ import argparse
 import copy
 import hashlib
 import json
+import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -67,10 +68,6 @@ PDK = "gf180mcuD"
 DECK = "gf180mcu"
 DECK_OPTIONS = {"poly_res": "1k", "mim_cap": "cap_mim_2f0_m4m5_noshield"}
 NATIVE_DECK_VARS = ("variant=gf180mcuD", "run_mode=deep")
-NOT_RUN_REASON = (
-    "omitted with --skip-native-deck: the PDK's own deck runs only through a standalone "
-    "KLayout application, which this host does not have"
-)
 
 #: Rules of the PDK's own deck that a macro cannot satisfy: each one measures
 #: coverage over the whole die and is met by dummy fill at chip assembly.
@@ -527,10 +524,24 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found, reports, label):
             "build": "python3 layout/build_pierce_osc_v3.py",
             "build_check": "python3 layout/build_pierce_osc_v3.py --check",
             "drc": f"klt drc {gds_relative()} --deck {DECK} --pdk {PDK} --top {TOP} --portable-paths",
+            "drc_check": shlex.join(
+                ["klt", "drc", gds_relative(), "--check", f"./{label}/{TOP}.drc.json"]
+            ),
             "drc_native": f"klt drc {gds_relative()} --engine both --deck {DECK} --pdk {PDK} --top {TOP} "
             + " ".join(f"--deck-var {v}" for v in NATIVE_DECK_VARS),
             "lvs": "python3 layout/run_checks.py",
-            "lvs_check": f"klt lvs --check {label}/{TOP}.lvs.json",
+            "lvs_check": shlex.join(
+                [
+                    "klt",
+                    "lvs",
+                    "--check",
+                    f"./{label}/{TOP}.lvs.json",
+                    "--layout",
+                    gds_relative(),
+                    "--reference",
+                    netlist_relative(),
+                ]
+            ),
             "cell_hash": f"klt cell-hash {gds_relative()} --cell {TOP}",
             "all": "python3 layout/run_checks.py",
         },
@@ -550,11 +561,8 @@ def write_json(path, data):
 
 
 def record_label(directory):
-    """How a record names its own directory: repository-relative, never a host path."""
-    directory = Path(directory).resolve()
-    if directory.is_relative_to(REPO_ROOT):
-        return directory.relative_to(REPO_ROOT).as_posix()
-    return directory.name
+    """Path from the checkout root to the record, including external archives."""
+    return os.path.relpath(Path(directory).resolve(), REPO_ROOT)
 
 
 def read_record(directory):
@@ -597,6 +605,11 @@ def comparable(record, native_deck):
     record = copy.deepcopy(record)
     record.pop("build", None)
     record.pop("reports", None)
+    # These commands address a publication location. Older records only saved LVS.
+    rerun = record.get("rerun")
+    if isinstance(rerun, dict):
+        for command in ("drc_check", "lvs_check"):
+            rerun.pop(command, None)
     if not native_deck:
         record.pop("klayout_application", None)
         record.get("decks", {}).pop("drc_native", None)
@@ -682,7 +695,10 @@ def run_steps(rebuild, native_deck, reports, label):
             f"density rule(s) waived, {crosscheck['rule_decks_started']} rule decks started"
         )
     else:
-        crosscheck = {"status": "not_run", "reason": NOT_RUN_REASON}
+        crosscheck = {
+            "status": "not_run",
+            "reason": "caller selected --skip-native-deck",
+        }
         print("DRC (PDK-native deck): not run (--skip-native-deck)")
     lvs = check_lvs(run_lvs(GDS, reports / f"{TOP}.lvs.json"))
     print(

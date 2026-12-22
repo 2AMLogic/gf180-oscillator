@@ -1,7 +1,7 @@
 """Hermetic checks for the pierce_osc_v3 build and its committed evidence.
 
-Run with the Python that holds the pinned ``klt`` (its ``klayout`` package
-is the only dependency; no PDK and no ``klt`` executable are needed):
+Run with the Python that holds the pinned ``klayout-tools`` package.
+The tests call its report-check CLI in process and need no PDK:
 
     python3 -m unittest discover -s layout -p 'test_pierce_osc_v3.py' -v
 """
@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import io
 import json
+import shlex
 import shutil
 import tempfile
 import unittest
@@ -21,6 +22,7 @@ import layout_compose as lc
 import netlist_devices as nd
 import run_checks as rc
 from klayout import db
+from klayout_tools.cli import main as klt_main
 
 LAYOUT = Path(__file__).resolve().parent
 
@@ -450,9 +452,8 @@ class Runner(unittest.TestCase):
 
     The steps run for real except the three that need the PDK or the ``klt``
     executable: the pin check, the build and ``klt`` itself, which answers
-    here with the committed reports. The committed record is a scratch copy,
-    named as the runner names the original, so a run that did write into it
-    would fail a test and not touch the checkout."""
+    here with the committed reports. A scratch copy of the committed record
+    lets the tests detect writes without touching the checkout."""
 
     COMMITTED = LAYOUT / "reports"
 
@@ -465,13 +466,8 @@ class Runner(unittest.TestCase):
         self.calls = []
         self.fail_at = None
         self.klt_commit = self.record["klt"]["git_commit"]
-        label = rc.record_label
         for name, fake in (
             ("REPORTS", self.reports),
-            (
-                "record_label",
-                lambda d: "layout/reports" if Path(d) == self.reports else label(d),
-            ),
             ("pin_check", lambda: self.calls.append("pin")),
             ("build", self.build),
             ("klt", self.klt),
@@ -587,14 +583,14 @@ class Runner(unittest.TestCase):
         status, _, err = self.run_checks()
         self.assertEqual(status, 1)
         self.assertIn("klt.git_commit: record", err)
-        self.assertIn("layout/reports was left as it is", err)
+        self.assertIn(f"{rc.record_label(self.reports)} was left as it is", err)
         self.assert_record_untouched()
 
     def test_a_record_is_published_whole_into_a_new_directory(self):
         target = self.scratch / "new"
         status, out, _ = self.run_checks("--record", str(target))
         self.assertEqual(status, 0)
-        self.assertIn("published as new", out)
+        self.assertIn(f"published as {rc.record_label(target)}", out)
         record = rc.read_record(target)
         self.assertEqual(
             sorted(p.name for p in target.iterdir()),
@@ -605,20 +601,37 @@ class Runner(unittest.TestCase):
             record["reports"],
         )
         self.assertEqual(
-            rc.comparable(record, True) | {"rerun": None},
-            rc.comparable(self.record, True) | {"rerun": None},
-        )
-        self.assertEqual(
-            record["rerun"]["lvs_check"], "klt lvs --check new/pierce_osc_v3.lvs.json"
+            rc.comparable(record, True),
+            rc.comparable(self.record, True),
         )
         self.assert_record_untouched()
+
+    def test_published_checks_verify_external_reports_from_the_checkout(self):
+        target = self.scratch / "archive" / "reader's copy"
+        status, _, err = self.run_checks("--skip-native-deck", "--record", str(target))
+        self.assertEqual(status, 0, err)
+        commands = rc.read_record(target)["rerun"]
+        for kind in ("lvs", "drc"):
+            with self.subTest(kind=kind), contextlib.chdir(rc.REPO_ROOT):
+                exe, *args = shlex.split(commands[f"{kind}_check"])
+                self.assertEqual((exe, args[0]), ("klt", kind))
+                report = Path(args[args.index("--check") + 1]).resolve()
+                self.assertEqual(report, target / f"{rc.TOP}.{kind}.json")
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    status = klt_main([*args, "--format", "json"])
+                self.assertEqual(status, 0, output.getvalue())
+                self.assertEqual(json.loads(output.getvalue())["status"], "match")
 
     def test_a_record_without_the_native_deck_holds_no_native_report(self):
         target = self.scratch / "new"
         status, _, _ = self.run_checks("--record", str(target), "--skip-native-deck")
         self.assertEqual(status, 0)
         record = rc.read_record(target)
-        self.assertEqual(record["results"]["drc_native"]["status"], "not_run")
+        self.assertEqual(
+            record["results"]["drc_native"],
+            {"status": "not_run", "reason": "caller selected --skip-native-deck"},
+        )
         self.assertNotIn("pierce_osc_v3.drc-native.json", record["reports"])
         self.assertFalse((target / "pierce_osc_v3.drc-native.json").exists())
         # The reported defect: that record beside the earlier run's native report.

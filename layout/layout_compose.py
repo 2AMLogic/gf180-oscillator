@@ -88,7 +88,6 @@ class Composer:
         self.layout = kdb.Layout()
         self.layout.dbu = DBU_UM
         self.top = self.layout.create_cell(top_name)
-        self._scratch = tempfile.mkdtemp(prefix="klt_gen_")
         self._serial = 0
         self.generated = 0
 
@@ -101,16 +100,17 @@ class Composer:
         in the cell's own frame, exactly as the ``klt gen`` response reports them."""
         self._serial += 1
         name = f"{tag}_g{self._serial}"
-        path = os.path.join(self._scratch, f"{name}.gds")
-        response = ktgen.generate(
-            {
-                "generator": generator,
-                "params": params,
-                "pdk": {"variant": self.pdk},
-                "options": {"cell_name": name, "output": path},
-            }
-        )
-        self.layout.read(path)
+        with tempfile.TemporaryDirectory(prefix="klt_gen_") as scratch:
+            path = os.path.join(scratch, f"{name}.gds")
+            response = ktgen.generate(
+                {
+                    "generator": generator,
+                    "params": params,
+                    "pdk": {"variant": self.pdk},
+                    "options": {"cell_name": name, "output": path},
+                }
+            )
+            self.layout.read(path)
         self.generated += 1
         ports = {
             p["name"]: (p["x_um"], p["y_um"], p["width_um"]) for p in response["ports"]
