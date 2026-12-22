@@ -1184,25 +1184,30 @@ DEVICE_EXPORT_STEP = 20e-9
 DEVICE_RECORD = 10e-3
 DEVICE_CHECKS = (1e4, 1e5, 1e6, 1e7)
 DEVICE_THERMAL_FMAX = 1e6  # Keep the aliased 10 MHz reading diagnostic only.
+# The fixed-bias TRNOISE calibration reads a smooth spectrum. Shorter Hann
+# segments give more averages at the same check frequency (record section 22).
+DEVICE_TRNOISE_BIN = 8
+DEVICE_PROBE_RECORD = 30e-3
 
 
-def segments_for(frequency: float, fs: float = 1.0 / DEVICE_EXPORT_STEP) -> int:
-    """Segment length that places ``frequency`` at about bin 50 of ``fs``."""
-    return max(16, round(50.0 * fs / frequency))
+def segments_for(frequency: float, fs: float = 1.0 / DEVICE_EXPORT_STEP, bin_index: int = 50) -> int:
+    """Segment length that places ``frequency`` at about ``bin_index`` at sample rate ``fs``."""
+    return max(16, round(bin_index * fs / frequency))
 
 
 def device_psd(t: list[float], y: list[float], frequencies: list[float],
-               fs: float | None = None) -> dict[float, float]:
+               fs: float | None = None, *, bin_index: int = 50) -> dict[float, float]:
     """One-sided PSD at the check frequencies, each from the segment length
     (:func:`segments_for`) that keeps its bin away from the window's
     low-frequency roll-off. A record too short for ten segments of that
-    length leaves the frequency out."""
+    length at bin 50 leaves the frequency out, even when using shorter
+    segments for additional averaging."""
     if fs is None:
         fs = 1.0 / uniform_step(t)
     out: dict[float, float] = {}
     for frequency in frequencies:
-        n_seg = segments_for(frequency, fs)
-        if len(y) // n_seg >= 10:
+        n_seg = segments_for(frequency, fs, bin_index)
+        if len(y) >= 10 * max(n_seg, segments_for(frequency, fs)):
             out.update(voltage_psd(t, y, [frequency], n_seg))
     return out
 
@@ -1213,17 +1218,27 @@ def flicker_gain(nalpha: float, nt: float, directory: Path, namp: float = 1e-6,
     """Level of this build's 1/f generator: the measured PSD at ``f_ref`` of a
     flicker-only ``TRNOISE`` source of amplitude ``namp`` and exponent
     ``nalpha``, and ``k`` of ``S(f) = k namp^2 (1 Hz / f)^nalpha``. The
-    generator level is measured rather than derived; see
-    :func:`flicker_probe_deck`."""
+    density at the reference is estimated over nearby Hann bins using the
+    given power-law exponent. See :func:`flicker_probe_deck`."""
+    fs = 1.0 / tstep
+    if not 0 < f_ref < fs / 2:
+        raise ValueError("flicker reference must be positive and below the export Nyquist frequency")
     work = directory / f"flicker_a{nalpha:g}_nt{nt:g}"
     deck = flicker_probe_deck(nalpha, namp, nt, t_end, tstep, seed)
     run_deck(deck, work, "probe")
     t, (current,) = parse_wrdata(work / "pn.txt")
-    measured = device_psd(t, current, [f_ref], 1.0 / tstep)
-    if f_ref not in measured:
+    if len(current) < 10 * segments_for(f_ref, fs):
         raise ValueError(f"probe record of {t_end!r} s is too short for ten segments at {f_ref!r} Hz")
-    psd = measured[f_ref]
-    return {"nalpha": nalpha, "namp": namp, "nt": nt, "f_ref": f_ref, "psd": psd,
+    n_seg = segments_for(f_ref, fs, DEVICE_TRNOISE_BIN)
+    df = fs / n_seg
+    center = round(f_ref / df)
+    # Estimate one generator gain from the neighboring bins of the fitted
+    # power law. Refer each measured density back to f_ref before averaging.
+    bins = range(max(1, center - 2), min((n_seg - 1) // 2, center + 2) + 1)
+    frequencies = [b * df for b in bins]
+    band = voltage_psd(t, current, frequencies, n_seg)
+    psd = sum(power * (f / f_ref) ** nalpha for f, power in band.items()) / len(band)
+    return {"nalpha": nalpha, "namp": namp, "nt": nt, "f_ref": f_ref, "psd": psd, "band_hz": frequencies,
             "k": psd / (namp * namp) * f_ref ** nalpha, "samples": len(t),
             "deck_sha256": _sha256(work / "probe.sp"), "export_sha256": _sha256(work / "pn.txt")}
 
@@ -1619,10 +1634,13 @@ def sense_response(frequency: float, fc: float = DEVICE_SENSE_FC) -> float:
     return 1.0 + (frequency / fc) ** 2
 
 
-def _device_transient(deck: str, directory: Path, timeout: float = 1800.0) -> tuple[dict[float, float], dict]:
+def measure_device_transient(deck: str, directory: Path, timeout: float = 1800.0, *,
+                             bin_index: int = 50) -> tuple[dict[float, float], dict]:
+    """Run the fixed-bias source deck and return sense-corrected PSDs and export provenance."""
     run_deck(deck, directory, "devt", timeout)
     t, (sensed,) = parse_wrdata(directory / "devt.txt")
-    return {f: p * sense_response(f) for f, p in device_psd(t, sensed, sorted(DEVICE_CHECKS)).items()}, {
+    psd = device_psd(t, sensed, sorted(DEVICE_CHECKS), bin_index=bin_index)
+    return {f: p * sense_response(f) for f, p in psd.items()}, {
         "deck_sha256": _sha256(directory / "devt.sp"), "export_sha256": _sha256(directory / "devt.txt"),
         "samples": len(t)}
 
@@ -1637,11 +1655,11 @@ def calibrate_device_noise(model: str, w: float, length: float, vgs: float, vds:
     bias. The AC ``.noise`` components of the device at that bias give the
     white amplitude and the 1/f amplitude and exponent; the ``TRNOISE`` 1/f
     source level is fixed by the measured generator level
-    (:func:`flicker_gain`), the held 1/f network by the fitted coefficient
-    itself. Two transients with the sources in parallel with the noiseless
-    device are then compared with the AC analysis at available check
-    frequencies from 10 kHz to 10 MHz. The 10 kHz check requires ten 5 ms
-    segments. The maximum deviation of the white source from AC thermal
+    (:func:`flicker_gain`, using at least 30 ms), the held 1/f network by
+    the fitted coefficient itself. Two transients with the sources in parallel
+    with the noiseless device are compared with the AC analysis at available
+    check frequencies from 10 kHz to 10 MHz. The 10 kHz check requires a
+    record of at least 50 ms. The maximum deviation of the white source from AC thermal
     through ``DEVICE_THERMAL_FMAX`` is ``thermal_db``. The 10 MHz
     white-source reading remains in ``thermal_check`` as a diagnostic because
     of residual aliasing. The maximum deviation of both sources from the AC
@@ -1669,21 +1687,23 @@ def calibrate_device_noise(model: str, w: float, length: float, vgs: float, vds:
     at_ref = fit["a"] * f_ref ** -fit["alpha"]
     na = trnoise_na(thermal, nt)
     if flicker == "trnoise":
-        gain = flicker_gain(fit["alpha"], flicker_nt, work / "gain", f_ref=f_ref, t_end=record_s, seed=seed)
+        gain = flicker_gain(fit["alpha"], flicker_nt, work / "gain", f_ref=f_ref,
+                            t_end=max(record_s, DEVICE_PROBE_RECORD), seed=seed)
         namp, flicker_a, ripple = flicker_namp(at_ref, f_ref, fit["alpha"], gain["k"]), None, None
     else:
         gain, namp = None, None
         flicker_a = fit["a"]
         ripple = flicker_ripple_db(flicker_a, fit["alpha"], nt)
-    thermal_only, thermal_run = _device_transient(
+    bin_index = DEVICE_TRNOISE_BIN if source == "trnoise" and flicker == "trnoise" else 50
+    thermal_only, thermal_run = measure_device_transient(
         device_source_deck(model, w, length, vgs, vds, temp_c, nt, na, fit["alpha"], 0.0, flicker_nt,
                            t_end=record_s, section=section, seed=seed, source=source, stream=stream),
-        work / "thermal", timeout)
-    total, total_run = _device_transient(
+        work / "thermal", timeout, bin_index=bin_index)
+    total, total_run = measure_device_transient(
         device_source_deck(model, w, length, vgs, vds, temp_c, nt, na, fit["alpha"], namp, flicker_nt,
                            t_end=record_s, section=section, seed=seed, source=source, stream=stream,
                            flicker=flicker, flicker_a=flicker_a, flicker_stream=flicker_stream),
-        work / "total", timeout)
+        work / "total", timeout, bin_index=bin_index)
     db = lambda measured, expected: 10.0 * math.log10(measured / expected)  # noqa: E731
     sequence_level = None
     if source == "held" or flicker == "held":
