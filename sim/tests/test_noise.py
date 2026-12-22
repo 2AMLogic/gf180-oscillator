@@ -1004,6 +1004,17 @@ class HeldFlickerSource(unittest.TestCase):
         self.assertEqual(result["flicker_stream"], 3)
         self.assertTrue(str(run.call_args_list[0].args[1]).endswith("_held0_heldflicker/ac"))
 
+        # A TRNOISE white source beside the held network: the network's stream
+        # still has a level to report, the white source has none.
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(noise, "run_deck", return_value=(Path(tmp) / "devac.sp", "")), \
+                patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
+                patch.object(noise, "held_spectrum", return_value={1e5: 0.8}) as spectrum, \
+                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]):
+            mixed = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp), flicker="held")
+        self.assertEqual([call.args[0] for call in spectrum.call_args_list], [1])
+        self.assertEqual(mixed["sequence_level"], {"flicker": {1e5: 10.0 * math.log10(0.8)}})
+
 
 if __name__ == "__main__":
     unittest.main()

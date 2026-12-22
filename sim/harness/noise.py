@@ -1270,7 +1270,8 @@ def calibrate_device_noise(model: str, w: float, length: float, vgs: float, vds:
     that band is reported as ``flicker_cutoff_db``, where the generator
     misses the device's flicker tail. ``ok`` requires both in-band
     tolerances. ``source`` selects the white source and ``flicker`` the 1/f
-    source (``TRNOISE`` or the held B-source); ``flicker_ripple_db`` is the
+    source (``TRNOISE`` or the held B-source; the held network is built at
+    ``nt``, and ``flicker_nt`` is unused with it); ``flicker_ripple_db`` is the
     analytic deviation of the held network from the fitted flicker law over
     its band, and ``sequence_level`` the level of each held stream at the
     check frequencies over the record, relative to nominal. ``timeout`` is the
@@ -1306,12 +1307,14 @@ def calibrate_device_noise(model: str, w: float, length: float, vgs: float, vds:
         work / "total", timeout)
     db = lambda measured, expected: 10.0 * math.log10(measured / expected)  # noqa: E731
     sequence_level = None
-    if source == "held":
+    if source == "held" or flicker == "held":
         checks = sorted(DEVICE_CHECKS)
-        sequence_level = {"white": {f: db(level, 1.0) for f, level in held_spectrum(stream, nt, 0.0, record_s, checks).items()}}
+        level_of = lambda on: {f: db(level, 1.0) for f, level in held_spectrum(on, nt, 0.0, record_s, checks).items()}  # noqa: E731
+        sequence_level = {}
+        if source == "held":
+            sequence_level["white"] = level_of(stream)
         if flicker == "held":
-            on = (stream + 1) % HELD_SOURCES if flicker_stream is None else flicker_stream
-            sequence_level["flicker"] = {f: db(level, 1.0) for f, level in held_spectrum(on, nt, 0.0, record_s, checks).items()}
+            sequence_level["flicker"] = level_of((stream + 1) % HELD_SOURCES if flicker_stream is None else flicker_stream)
     expected_total = {f: fit["a"] * f ** -fit["alpha"] + thermal for f in total}
     thermal_db = max(abs(db(psd, thermal)) for f, psd in thermal_only.items() if f <= DEVICE_THERMAL_FMAX)
     band = [f for f in total if f <= DEVICE_FLICKER_FMAX]

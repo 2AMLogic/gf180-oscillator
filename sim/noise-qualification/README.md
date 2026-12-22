@@ -601,7 +601,7 @@ At 6 ms the amplitude and current are settled and the period is not (4.5 ppm bet
 
 ### The held source: streams, intervals and bandwidth
 
-**Source-only** (`held_spectrum`): the sequence of each stream at its native interval over the 30 ms window from 15 ms of a 45 ms record, the measurement window of a PHASE-NOISE run; each frequency is the mean Hann periodogram of detrended segments that place it at bin 25 (30 segments at +10 kHz). Error in dB relative to the nominal `2 NA² NT`, before the zero-order hold (`hold_power_db`, last two rows). In section 13 the simulator's realized sequence matched this calculation to 0.15 dB.
+**Source-only** (`held_spectrum`): the sequence of each stream at its native interval over the 30 ms window from 15 ms of a 45 ms record, the measurement window of a PHASE-NOISE run; each frequency is the mean Hann periodogram of detrended segments that place it at bin 25 (12 segments at +10 kHz). Error in dB relative to the nominal `2 NA² NT`, before the zero-order hold (`hold_power_db`, last two rows). In section 13 the simulator's realized sequence matched this calculation to 0.15 dB.
 
 | Hold interval | Stream | +10 kHz | 1 MHz | 24 MHz | 100 MHz | 200 MHz |
 |---|---:|---:|---:|---:|---:|---:|
@@ -705,7 +705,7 @@ for name in ("mdp2", "moutp"):
     vgs, vds = (sum(p[k] for p in points) / len(points) for k in (0, 1))
     r = noise.calibrate_device_noise(dev["model"], dev["w"], dev["l"], vgs, vds, 25.0, build / "devcal",
                                      record_s=20e-3, source="held", stream=0)
-    print(name, r["thermal_db"], r["flicker_db"], r["ok"], {f: round(c["db"], 2) for c in r["thermal_check"].values()})
+    print(name, r["thermal_db"], r["flicker_db"], r["ok"], {f: round(c["db"], 2) for f, c in r["thermal_check"].items()})
 print({f: round(10 * math.log10(p), 2) for f, p in noise.held_spectrum(0, 2e-9, 0.0, 20e-3, [1e5, 1e6, 1e7]).items()})
 PYCODE
 ```
@@ -817,13 +817,13 @@ a, alpha = 4.587e-16, 0.95
 work = build / "heldflicker" / "probe"
 noise.run_deck(noise.flicker_network_probe_deck(a, alpha, 2e-9, 2e-3, 20e-9), work, "probe")
 t, (current,) = noise.parse_wrdata(work / "pf.txt")
-for f in (1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7):
+for f in (5e4, 1e5, 2e5, 5e5, 1e6, 2e6, 5e6, 1e7):
     psd = noise.voltage_psd(t, current, [f], noise.segments_for(f))[f]
     print(f, 10 * math.log10(psd / (a * f ** -alpha)), noise.flicker_response_db(f, a, alpha, 2e-9))
 for model, vgs, vds in (("nfet_03v3", 1.0, 1.5), ("pfet_03v3", -1.0, -1.5)):
     r = noise.calibrate_device_noise(model, 80e-6, 0.5e-6, vgs, vds, 25.0, build / "heldflicker" / "devcal",
                                      record_s=20e-3, source="held", stream=0, flicker="held")
-    print(model, r["thermal_db"], r["flicker_db"], r["ok"], {f: round(c["db"], 2) for c in r["total_check"].values()})
+    print(model, r["thermal_db"], r["flicker_db"], r["ok"], {f: round(c["db"], 2) for f, c in r["total_check"].items()})
 print(noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, build / "heldflicker" / "devcal50",
                                    record_s=50e-3, source="held", stream=2, flicker="held", flicker_stream=0,
                                    timeout=4000.0)["total_check"])
