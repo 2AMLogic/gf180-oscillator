@@ -17,8 +17,14 @@ name: CI
 #                  read as a pass.
 #   toolchain-pin  installs klt at the commit layout/toolchain.json pins and
 #                  checks the install against the pin (recorded commit,
-#                  required commands, signoff) and runs the synthetic GDS
-#                  physical acceptance tests with its KLayout Python package.
+#                  required commands, signoff), runs the synthetic GDS
+#                  physical acceptance tests and the pierce_osc_v3 build
+#                  checks with its KLayout Python package, and re-hashes the
+#                  committed DRC and LVS reports against the committed GDS
+#                  and netlist (klt drc/lvs --check). The GF180 PDK is not
+#                  installed, so the DRC and LVS runs themselves are not
+#                  repeated here: layout/run_checks.py runs them on a host
+#                  that holds the PDK and commits their reports.
 #   netlist-agreement  python3 only: the committed `klt netlist` export of
 #                  design/xschem/pierce_osc_v3.sch must equal the committed
 #                  reference design/netlist/pierce_osc_v3.spice device for
@@ -102,6 +108,12 @@ jobs:
         run: python3 layout/toolchain_pin.py check
       - name: AREA and AREA-EFF geometry controls (no PDK)
         run: python3 -m unittest discover -s layout -p "test_measure_area.py" -v
+      - name: pierce_osc_v3 netlist, build and evidence checks (no PDK)
+        run: python3 -m unittest discover -s layout -p "test_pierce_osc_v3.py" -v
+      - name: Committed DRC and LVS reports bind to the committed GDS and netlist
+        run: |
+          klt drc --check layout/reports/pierce_osc_v3.drc.json
+          klt lvs --check layout/reports/pierce_osc_v3.lvs.json
 
   netlist-agreement:
     name: design/xschem export vs design/netlist reference

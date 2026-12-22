@@ -75,13 +75,32 @@
     "0.30.14, xschem 3.4.7 and gf180mcuD at open_pdks",
     "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7. `klt netlist --check` against",
     "the committed export reports `match`. `lvs` is not added here: the LVS",
-    "runner belongs to #41 and adds it when it exists."
+    "runner belongs to #41 and adds it when it exists.",
+    "",
+    "LAYOUT BUILD AND CHECKS (recorded 2026-12-22, issue #41). `gen`, `lvs`,",
+    "`cell-hash` and `version` joined klt_required_commands: layout/run_checks.py",
+    "builds the pierce_osc_v3 top cell through `gen` (the `klt gen` entry point,",
+    "called in-process by layout/build_pierce_osc_v3.py), compares it with `lvs`,",
+    "the LVS runner the paragraph above left to this issue, records its geometry",
+    "with `cell-hash`, and reads the installed identity with `version`, which",
+    "toolchain_pin.py itself already relied on. All four are exposed by the pinned",
+    "build c3e630d28f19, so the pin did not move; klt_last_verified_commit and",
+    "klayout_package_min are unchanged.",
+    "",
+    "PDK IDENTITY (2026-12-22, issue #41). The runner uses `klt pdk find`",
+    "to record the gf180mcuD revision. Include `pdk` in the capability check",
+    "so a missing command is reported before rebuilding the layout."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klt_required_commands": [
     "drc",
+    "gen",
     "netlist",
-    "signoff"
+    "lvs",
+    "cell-hash",
+    "signoff",
+    "version",
+    "pdk"
   ],
   "klt_last_verified_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klayout_package_min": "klayout>=0.30"
