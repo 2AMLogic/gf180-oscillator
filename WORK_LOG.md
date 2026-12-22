@@ -12,6 +12,8 @@ _None yet._
 
 ### 2026-12-22
 
+- **PR #52**: fix(noise): stabilize the fixed-bias device noise calibration
+- **Issue #26** (closed): Stabilize the flaky device-source AC noise bench (TRNOISE 1/f run-to-run scatter)
 - **PR #49**: refactor(noise): reuse one filtered-clock crossing scan in settling_result
 - **PR #48**: fix: restate compare_netlist's exact-name rule and pin it
 - **PR #45**: feat: add pierce_osc_v3 xschem schematic with netlist agreement check
