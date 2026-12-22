@@ -19,6 +19,10 @@ What counts as the same, and why:
 * ``m`` defaults to 1 where it is absent, as it does in the simulator, so an
   explicit ``m=1`` equals a card that omits it.
 * Device order inside the subcircuit is ignored; it has no meaning.
+* A device card is read as ``name node... model name=value...``, the form of
+  the ``M`` and ``X`` cards compared here. A node or a model name after the
+  first assignment is a parse error, not a device: ngspice rejects the card,
+  so the file holds no circuit that could agree.
 
 The comparison is positional and symmetric-device-agnostic on purpose: a
 resistor's two terminals swapped is reported, not excused, because the
@@ -171,15 +175,29 @@ def logical_lines(text: str):
 
 
 def parse_device(text: str, number: int) -> Device:
+    """Read one ``name node... model name=value...`` card.
+
+    The nodes and the model or subcircuit name come first and the assignments
+    last, the order an ``M`` or ``X`` card has in the simulator. A positional
+    token after an assignment is refused, not moved back into place: ngspice
+    rejects such a card, so it describes no device to compare.
+    """
     tokens = tokenize(text)
     name, rest = tokens[0], tokens[1:]
     nodes: list[str] = []
     params: dict[str, object] = {}
     model: str | None = None
+    assignment: str | None = None
     for token in rest:
         if "=" in token:
             key, value = token.split("=", 1)
             params[key.lower()] = spice_value(value)
+            assignment = token
+        elif assignment is not None:
+            raise NetlistError(
+                f"line {number}: {name!r} has {token!r} after the assignment {assignment!r}; "
+                "the nodes and the model or subcircuit name must come before the assignments"
+            )
         else:
             if model is not None:
                 nodes.append(model)
@@ -212,7 +230,11 @@ def parse_netlist(text: str, label: str) -> Subcircuit:
             continue
         if sub is None or ended:
             raise NetlistError(f"{label} line {number}: device outside .subckt/.ends")
-        device = parse_device(line, number)
+        try:
+            device = parse_device(line, number)
+        except NetlistError as exc:
+            # Two files are read; say which one holds the unusable card.
+            raise NetlistError(f"{label} {exc}") from exc
         if device.name in sub.devices:
             raise NetlistError(f"{label} line {number}: duplicate instance {device.name}")
         sub.devices[device.name] = device

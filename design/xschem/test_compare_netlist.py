@@ -87,6 +87,23 @@ class Comparator(unittest.TestCase):
         sub = cn.parse_netlist(f".subckt s\n{card}.ends s\n", "x")
         self.assertEqual(sub.devices["X1"].params, {"w": Decimal("1e-6"), "l": Decimal("2e-6"), "m": 1})
 
+    def test_positional_token_after_an_assignment_is_refused(self):
+        well_formed = cn.parse_device("M1 d g s b nfet w=1u l=1u", 7)
+        self.assertEqual((well_formed.nodes, well_formed.model), (["d", "g", "s", "b"], "nfet"))
+        for card, stray in (
+            ("M1 d g s b w=1u l=1u nfet", "nfet"),
+            ("M1 d g w=1u s b nfet l=1u", "s"),
+            ("X1 a b r_length=1u r_width=1u res", "res"),
+            ("X1 a r_length=1u b res r_width=1u", "b"),
+        ):
+            with self.subTest(card):
+                with self.assertRaises(cn.NetlistError) as raised:
+                    cn.parse_device(card, 7)
+                message = str(raised.exception)
+                self.assertIn("line 7", message)
+                self.assertIn(repr(card.split()[0]), message)
+                self.assertIn(repr(stray), message)
+
 
 class Agreement(unittest.TestCase):
     def test_equivalent_and_changed_resistor_width(self):
@@ -115,6 +132,32 @@ class Agreement(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn(".ends", errors.getvalue())
             self.assertEqual(report, "")
+
+    def test_model_name_after_the_assignments_is_a_parse_error(self):
+        """One export card at a time gets its model or subcircuit name moved
+        behind its parameters. ngspice rejects each of them, so none is a
+        circuit that agrees with the reference."""
+        original = EXPORT.read_text()
+        cards = (
+            ("MENP enb EN VDD VDD", "pfet_03v3", "w=4u l=0.5u m=1"),
+            ("XRS ns VSS VSS", "ppolyf_u_1k", "r_length=12u r_width=2u m=1"),
+            ("XCD gd VSS", "cap_mim_2f0_m4m5_noshield", "c_length=16u c_width=16u m=1"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "misplaced_model.spice"
+            for nodes, model, assignments in cards:
+                with self.subTest(nodes):
+                    card = f"{nodes} {model} {assignments}\n"
+                    self.assertEqual(original.count(card), 1)
+                    path.write_text(original.replace(card, f"{nodes} {assignments} {model}\n"))
+                    errors = io.StringIO()
+                    with redirect_stderr(errors):
+                        code, report = run(REFERENCE, path)
+                    self.assertEqual(code, 2)
+                    self.assertIn(path.name, errors.getvalue())
+                    self.assertIn(repr(nodes.split()[0]), errors.getvalue())
+                    self.assertIn(repr(model), errors.getvalue())
+                    self.assertEqual(report, "")
 
     def test_export_equals_reference(self):
         code, text = run(REFERENCE, EXPORT)

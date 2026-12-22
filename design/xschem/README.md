@@ -82,7 +82,9 @@ name and pin order, the set of instances, and per instance the model, every
 terminal in order and every parameter. Parameter names are case-insensitive
 and values numeric with SPICE scale suffixes; `m` defaults to 1; device order
 is ignored. Exit 0 is agreement, 1 a mismatch, 2 a file that is not one
-subcircuit.
+subcircuit. A device card is read as `name node... model name=value...`; a
+node or a model name placed after an assignment is also exit 2, because
+ngspice rejects that card and there is then no circuit to compare.
 
 The committed report is [`comparison/export_vs_reference.txt`](comparison/export_vs_reference.txt):
 **`MATCH (40/40 devices equal)`**, with 14 `nfet_03v3`, 13 `pfet_03v3`, 6
