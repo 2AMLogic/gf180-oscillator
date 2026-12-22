@@ -1801,16 +1801,23 @@ class OutputChainDeck(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("chain_grid", path)
         grid = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(grid)
-        self.assertEqual([directory for directory, _ in grid.GRIDS], ["batch-grid", "batch-grid-t800"])
-        for _, cells in grid.GRIDS:
-            built = grid.decks(cells)
-            self.assertEqual(list(built), [f"chain_t{steps}_x{export}" for steps, export, _, _ in cells])
+        self.assertEqual([(directory, hold, suffix) for directory, _, hold, suffix in grid.GRIDS],
+                         [("batch-grid", None, ""), ("batch-grid-t800", None, ""),
+                          ("batch-grid-hold", 2.5e-9, "_h2500ps")])
+        cycle = dut.FIXTURES["N"].t_cycle
+        for _, cells, hold, suffix in grid.GRIDS:
+            built = grid.decks(cells, hold, suffix)
+            self.assertEqual(list(built), [f"chain_t{steps}_x{export}{suffix}" for steps, export, _, _ in cells])
             for (steps, export, timeout_s, _), (deck, timeout) in zip(cells, built.values()):
                 self.assertEqual(timeout, timeout_s)
                 self.assertGreaterEqual(export, 100)
                 self.assertLessEqual(export, steps)
-                self.assertEqual(noise.hold_steps(grid.HOLD_S[steps], dut.FIXTURES["N"].t_cycle / steps), 6)
+                # A cell halves the hold with the step, or keeps one hold at every step.
+                self.assertEqual(noise.hold_steps(grid.HOLD_S[steps] if hold is None else hold, cycle / steps),
+                                 6 if hold is None else 6 * steps // 100)
                 self.assertIn("wrdata jit.txt", deck)
+        # The one-hold series starts from the recorded T/100 cell: its hold is that cell's.
+        self.assertEqual(grid.SAME_HOLD_S, grid.HOLD_S[100])
         with patch.object(grid, "HOLD_S", {**grid.HOLD_S, 800: 0.3e-9}), \
                 self.assertRaisesRegex(SystemExit, "differs from the recorded"):
             grid.decks(grid.FINE)

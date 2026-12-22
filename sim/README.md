@@ -319,6 +319,12 @@ section 17). The stationary chain measurements did not converge across
 `T/100`, `T/200` and `T/400`, nor between 100 and 200 export samples per period; at 100
 per period the raw clock's edge is under-sampled. Section 18 withdraws the
 section 17 cyclostationary comparisons after correcting the flicker modulator.
+Section 20 reads the grid of `noise-qualification/chain_grid.py` on the fleet
+through `T/800`, and a series at one hold interval (one sequence of every
+source at one bandwidth, only the step and the export differing): the step
+alone moves the filtered reading by about 30 % per halving down to `T/400`, so
+the scatter is a timestep error and not the statistics of the record, and no
+setting has yet been confirmed within 5 % by the next finer one.
 
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and

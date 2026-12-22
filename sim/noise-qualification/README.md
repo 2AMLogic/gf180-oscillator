@@ -1298,3 +1298,277 @@ It exits non-zero unless both members dry-run `valid`, writes the two members an
 ### What remains unmeasured (supersedes section 18)
 
 A fleet run of any noise deck: both submissions were refused for capacity (`batch_no_capacity`, 288 vCPU running against the 224 vCPU budget), so the fleet's engine, PDK stamp and instance speed against the local record are unmeasured, and the seal of a collected report (`klt_sim`, `seal_report`) has been taken on local-backend runs only; the one-deck request and the chain grid are composed and dry-run valid. The chain grid itself: the six stationary decks at 5,000 periods, and whether any timestep and export spacing bring its filtered period jitter within 5 % of the next. The settled noise-enabled runs of the whole candidate remain unrun: the deck with every held source costs about 1.8 s per µs at `T/40` locally (section 17), so 6 ms is about 3 h there, beyond the fleet's 7200 s ceiling as one unit — it needs the cheaper source set of section 17 before any fleet path can carry it, and the 12 ms and 45 ms records more so. A split of a deck list by the fleet client (klayout-tools#10375). The +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, and both DUT rows.
+
+## 20. The noise decks run on the fleet, the chain grid read, and a cheaper source set — 2026-12-22
+
+This entry takes up three items of section 19's list: a fleet run of a noise deck, the chain grid, and the cheaper source set that the settled noise-enabled run of the candidate needs. The reference deck ran on the fleet and returned the bytes of the local run; the six chain cells ran there, with two more at `T/800` and a series at one hold interval that separates the timestep from the realization; the cost of the full-injection deck was profiled, and a cheaper form of the same sources (`summer="native"`, one pole per octave, 1 nV sections) was built, controlled and run on the whole candidate for 6 ms. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`: the injected sources are not validated end to end on the settled candidate, and the chain's filtered period jitter has not converged in the timestep. Submitting host: ngspice-47 (build dated 2026-11-13), klt 0.10.11.dev316+g8daa2870cf2d, PDK `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`. Fleet: `m6i.4xlarge` Spot instances, runner klt 0.10.0, ngspice-47 (build dated 2026-12-07), the same PDK stamp text (stamp SHA-256 `4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67`), profile `simlong`. `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`, unchanged since section 19). Local runs are one unit at a time on a shared host at load averages of 6 to 9.
+
+### The reference deck on the fleet: the same bytes
+
+Section 19's one-deck request (`ref_200us_t100`: the candidate at nominal N, held motional source, `NT` = 2.5 ns, 200 µs, `T/100`) was recomposed, carries the recorded deck SHA-256 and dry-runs `valid`. It was submitted with `klt sim --backend batch --submit-only --wait-for-capacity 600` and collected with `klt_sim(request, out, "--backend", "batch", "--attach", job_id)`, which seals the report as it returns.
+
+| Run | Engine build | Unit time (s) | Deck SHA-256 | `clk.txt` SHA-256 |
+|---|---|---:|---|---|
+| `run_deck` on the submitting host | 2026-11-13 | 31.3 user, 76.9 wall | `3901202d40a51539c9419590e00c20f2632342be840402cd2f0fd04ee5521445` | `784cb884582e468f05b5ec14f9bd170fbd3da027dba5df25c654aed4b22c9e02` |
+| Fleet, job `klt-sim-3e7ba4dd0239` | 2026-12-07 | 34.565 | `3901202d40a51539…` (reported) | `784cb884582e468f05b5ec14f9bd170fbd3da027dba5df25c654aed4b22c9e02` |
+
+The unit reports `status: pass` and `exit_code` 0, and the export is byte-identical to the local one and to section 19's, across two builds of ngspice-47 and two hosts: the held sources are a function of time and the deck alone, as section 3 designed them. The fleet instance ran the deck at the speed of this host's one core (34.6 s against 31.3 s of CPU). The submission's first attempt (13:48 UTC, job `klt-sim-a738dbc281ec`) ended in `batch_launch_credentials` before any instance started and stays `pending` in the fleet's listing; the second, unchanged, was accepted at 13:56 and launched at 14:00:53.
+
+### The chain grid on the fleet
+
+`chain_grid.py` composes the six cells of section 19 with the recorded hashes, and two more at `T/800` (sources held 0.3125 ns; export at 200 and 400 samples per cycle) that this entry added when `T/400` did not settle the timestep. Two timeouts were raised before submission (`chain_t100_x100` 400 → 800 s, `chain_t200_x100` 800 → 1200 s; a timeout is not part of a deck) and the members were given a pool of five, so that a member's decks run side by side on its 16-vCPU instance. Member 0 (five decks) ran as job `klt-sim-570603db6daa` from 13:56:16 to 14:18:25 UTC, member 1 (`chain_t400_x400`) as `klt-sim-1f762a6fc32a` from 13:51:06 to 14:12:17 and the `T/800` pair as `klt-sim-d4fbbfa65319` from 14:23:44 to 15:00:03; every unit reports `pass` and `exit_code` 0. Each record is the last 5,000 nominal periods with the stationary sources; periods are read at VDD/2 as in section 17.
+
+| Cell | Deck SHA-256 (first 16) | `jit.txt` SHA-256 (first 16) | Unit time on the fleet (s) | Raw RMS (ps) | Filtered RMS (ps) | Filtered adjacent differences (ps) |
+|---|---|---|---:|---:|---:|---:|
+| `chain_t100_x100` | `0e8428d8a2b2ff26` | `ddd2783d2f86a5f6` | 554.6 | 0.5543 | **3.8375** | 6.648 |
+| `chain_t200_x100` | `05d16fe054400fcf` | `c3496e00c0363d74` | 765.3 | 0.6332 | **2.1179** | 3.680 |
+| `chain_t200_x200` | `315a447bcd021c7e` | `21a63c5d1457c5ae` | 775.1 | 7.1084 | **2.3782** | 4.118 |
+| `chain_t400_x100` | `30ccece29e7755e5` | `8082f5e0cc9c8c41` | 1221.4 | 0.6217 | **2.4940** | 4.315 |
+| `chain_t400_x200` | `c0448c02ad82ac97` | `2c7ed1774ff3dc36` | 1301.7 | 5.0429 | **2.7672** | 4.785 |
+| `chain_t400_x400` | `19b29e5c9db34e88` | `d101b8ad966f1964` | 1260.4 | 3.0914 | **2.6948** | 4.652 |
+| `chain_t800_x200` | `4579461bd253d8c5` | `9a3e4e58cf32a8aa` | 2129.4 | 3.8325 | **2.1747** | 3.774 |
+| `chain_t800_x400` | `cb5a82dc3833a489` | `8cd59e44639014cd` | 2166.5 | 2.4502 | **2.3389** | 4.062 |
+
+The two `T/200` exports are the files section 17 produced locally (`c3496e00c0363d74`, `21a63c5d1457c5ae`), so those two readings are section 17's reading 4 again, from another host and another build. A record of 5,000 periods is under the 10,000 of the PERIOD-JITTER row, and `jitter_row` reports each `incomplete`; they are convergence readings of the chain alone, as in section 17. The `T/100` cell took 555 s on the fleet with four neighbours: at its first timeout of 400 s it would have been lost.
+
+| Comparison | Filtered RMS (ps) | Change |
+|---|---|---:|
+| Timestep at 100 samples per cycle: `T/100` → `T/200` → `T/400` | 3.8375 → 2.1179 → 2.4940 | −44.8 %, then +17.8 % |
+| Timestep at 200 samples per cycle: `T/200` → `T/400` | 2.3782 → 2.7672 | +16.4 % |
+| Export at `T/200`: 100 → 200 samples per cycle | 2.1179 → 2.3782 | +12.3 % |
+| Export at `T/400`: 100 → 200 → 400 samples per cycle | 2.4940 → 2.7672 → 2.6948 | +11.0 %, then −2.6 % |
+| Timestep at 200 samples per cycle: `T/200` → `T/400` → `T/800` | 2.3782 → 2.7672 → 2.1747 | +16.4 %, then −21.4 % |
+| Timestep at 400 samples per cycle: `T/400` → `T/800` | 2.6948 → 2.3389 | −13.2 % |
+| Export at `T/800`: 200 → 400 samples per cycle | 2.1747 → 2.3389 | +7.6 % |
+
+Readings:
+
+1. **No pair of timesteps is within 5 %, through `T/800`.** At 200 samples per cycle the filtered reading goes 2.38, 2.77, 2.17 ps from `T/200` to `T/800` (+16.4 %, then −21.4 %), and at 400 samples per cycle 2.69, 2.34 ps (−13.2 %). The changes do not shrink and they alternate in sign, so no extrapolation is made.
+2. **The export spacing agrees once and not twice.** At `T/400` the reading moves 2.6 % from 200 to 400 samples per cycle, the first pair of this deck inside the draft's 5 %; at `T/800` the same pair moves 7.6 %. The raw clock does not converge in the export at any step (0.62, 5.04 and 3.09 ps at `T/400`), which is why the row reads the filtered clock.
+3. **From `T/200` on the readings scatter without a trend.** The seven cells at `T/200`, `T/400` and `T/800` lie between 2.12 and 2.77 ps, 13 % either side of their mean of 2.42 ps, in no order of step or export; only `T/100` (3.84 ps) stands apart. A cell of this grid halves the hold with the step: it doubles the noise bandwidth and draws another realization of every source, so two timesteps differ by a numerical error, by the bandwidth and by the statistics of a 5,000-period record at once. Within one record the standard deviations of the nine blocks of 500 periods already spread by 5 to 8 % either side (2.01 to 2.34 ps at `chain_t800_x200`, 2.57 to 2.91 at `chain_t400_x200`). The grid as section 19 composed it therefore cannot say which of the three the 13 to 21 % are.
+
+### One hold at every step: the step alone moves the reading
+
+`chain_grid.py` composes a second series in which every cell holds the sources 2.5 ns, the hold of the `T/100` cell (`batch-grid-hold`, cells named `…_h2500ps`): one sequence of every source at one bandwidth, a whole number of maximum steps per hold (6, 12, 24, 48), so that the solver's step and the export are all that differ between cells. Three cells ran as job `klt-sim-6c03abb857c8` (15:05:44 to 15:20:31 UTC); the four, with `chain_t800_x200_h2500ps` added, are resubmitted as job `klt-sim-0bbe5f9f76af` (launched 15:22:53 UTC), uncollected at the time of writing, every unit `pass`:
+
+| Cell | Deck SHA-256 (first 16) | `jit.txt` SHA-256 (first 16) | Unit time on the fleet (s) | Raw RMS (ps) | Filtered RMS (ps) | Filtered adjacent differences (ps) |
+|---|---|---|---:|---:|---:|---:|
+| `chain_t100_x100` (the grid's cell) | `0e8428d8a2b2ff26` | `ddd2783d2f86a5f6` | 554.6 | 0.5543 | **3.8375** | 6.648 |
+| `chain_t200_x100_h2500ps` | `c69cf21a223dde92` | `bf9734e57d6e509b` | 607.9 | 0.5608 | **2.7441** | 4.756 |
+| `chain_t200_x200_h2500ps` | `30f47f8883cb8207` | `08a7af09c10048c4` | 616.2 | 7.0045 | **2.9357** | 5.090 |
+| `chain_t400_x200_h2500ps` | `e60b12b1f28ee734` | `1a063f817d0c5c82` | 842.1 | 6.2054 | **2.0472** | 3.550 |
+| `chain_t800_x200_h2500ps` | `eeb00eef6c42694f` | — | — | — | not collected | — |
+
+| Comparison at one hold of 2.5 ns | Filtered RMS (ps) | Change |
+|---|---|---:|
+| Timestep at 100 samples per cycle: `T/100` → `T/200` | 3.8375 → 2.7441 | −28.5 % |
+| Timestep at 200 samples per cycle: `T/200` → `T/400` | 2.9357 → 2.0472 | −30.3 % |
+| Export at `T/200`: 100 → 200 samples per cycle | 2.7441 → 2.9357 | +7.0 % |
+
+4. **The scatter is numerical, not the statistics of the record.** With the same sequence of every source at the same bandwidth, halving the step lowers the filtered period jitter by 28.5 % and then by 30.3 %. Nothing random differs between these cells, so the timestep error of this deck is of the order of the reading itself at `T/100` and `T/200`, and it is not converged at `T/400`. The deterministic chain reads 0.0034 ps at every step (section 17), because its step pattern repeats with the drive; with sources in the deck the engine refines the step at every sample change, the pattern no longer repeats from one period to the next, and the timing error of an edge at a given step becomes a jitter. That mechanism is a conjecture this entry does not test.
+5. **The hold moves the reading as well, and not in one direction.** At `T/200` the cells held 1.25 ns read 19 and 23 % below those held 2.5 ns (2.38 against 2.94 ps at 200 samples per cycle, 2.12 against 2.74 at 100); at `T/400` the cell held 0.625 ns reads 35 % above the one held 2.5 ns (2.77 against 2.05 ps). These pairs differ in realization, in bandwidth and in the number of steps per hold at once, so they do not separate the three; they show that the halved-step, doubled-bandwidth pair the draft asks for compares two things that both move.
+6. **What the row can take from this.** No setting of this deck has given a filtered period jitter that the next finer setting confirms within 5 %. The readings at `T/200` and finer lie between 2.0 and 2.9 ps, 20 to 29 % of the draft's 10 ps limit in amplitude, and the direction of the step error at one hold is downward.
+
+### Where the cost of the full-injection deck goes
+
+Section 17 measured 1.8 s per µs for the deck with every held source at `T/40` and attributed it to the evaluation of the behavioural sources. `rusage all` after the transient counts the solver's accepted and rejected timepoints, and it gives a different first cause. The deck is `dut_settling_deck` over a 20 µs ring at `T/40` with the sources held `T/20` (2.083 ns, two steps); the variants change only the form of the 20 networks (CPU seconds of one local run each):
+
+| Deck | Networks | CPU (s) | Accepted timepoints | Rejected timepoints | First-window current `irms_0` (nA) | Deck SHA-256 (first 16) |
+|---|---|---:|---:|---:|---:|---|
+| Deterministic | — | 1.3 | 19,265 | 10 | 6.488 | `644f963cfc1862a3` |
+| White sources only (27 and the crystal's) | — | 2.6 | 19,269 | 11 | 4.168 | `49c63e7d2ca06a2f` |
+| Section 18's form | behavioural sum, 3 poles per octave, 1 V | 81.9 | 102,480 | 40,590 | 4.955 | `9c160ccc738943e9` |
+| | behavioural sum, 1 pole per octave, 1 V | 27.8 | 96,961 | 38,310 | 4.908 | `cc32a783d2fb0024` |
+| | native sum, 3 poles per octave, 1 V | 50.4 | 102,332 | 40,462 | 4.989 | `c5dd73a2d9492864` |
+| | native sum, 1 pole per octave, 1 V | 22.0 | 97,008 | 38,360 | 4.945 | `c5d129278b258a25` |
+| | native sum, 1 pole per octave, 1 V, summing gains set to zero | 21.8 | 97,047 | 38,396 | 4.955 | `0e3ebcb0a3c14221` |
+| | native sum, 3 poles per octave, 1 nV | 10.6 | 19,269 | 11 | 4.170 | `2907584a10524081` |
+| The cheaper set | native sum, 1 pole per octave, 1 nV | 4.9 | 19,269 | 11 | 4.169 | `e07e2e96f59f2b59` |
+
+1. **The timestep, first.** With the networks in the deck the solver takes five times the timepoints of the deterministic deck and rejects 28 % of its attempts; with the white sources alone it takes the deterministic count. The networks' RC sections are driven by a 1 V held sequence, and the engine's truncation-error test, which bounds the error of every capacitor relative to its charge and current above absolute floors (`chgtol`, `abstol`), refines the step at every sample change of 1,340 section capacitors. The sections are linear, so their level is free: at 1 nV (`level=FLICKER_LEVEL_QUIET`, the summing gains divided by the level) they sit under the floors, none ever fails the test, and the timepoint count returns to 19,269 with 11 rejections.
+2. **The sum, second.** A behavioural sum of 67 section voltages is re-evaluated as an expression at every iteration; one linear voltage-controlled current source per section (`summer="native"`) stamps the same sum into the matrix (81.9 → 50.4 s at three poles per octave).
+3. **The sections, third.** One pole per octave (`poles_per_octave=FLICKER_POLES_CHEAP`, 23 sections for 67) follows the law as closely (below) and costs a third to a half.
+
+Together the deck takes 4.9 s where section 18's form takes 81.9 s: 17 times cheaper, 3.8 times the deterministic deck. The profile was first taken with the sources held 2.5 ns, the setting of sections 17 and 18 (62.8 s and 85,667 + 31,903 timepoints for section 18's form, 5.0 s and 19,268 + 11 for the cheaper set), and repeated at `T/20` when the third control below ruled 2.5 ns out for the quiet form at this step.
+
+The first-window current is a property of the seed transient (section 17), not a noise reading, and it separates the decks in two groups: 4.91 to 4.99 nA with 1 V sections, 4.17 nA with 1 nV sections or none. The seventh row decides what the 19 % between them is: with the 1 V sections in the deck and their summed current switched off (every summing gain zero, so the deck's excitation is the white sources alone) the reading is 4.955 nA, the 1 V group's, not the white-only deck's 4.168. The difference is therefore the solver's step pattern acting on the candidate's own start-up at `T/40`, not a current the networks deliver: a deck that refines to a fifth of `T/40` integrates the seed transient differently from one that does not. Within a group the forms agree, to 1.6 % at 1 V (where the step pattern still differs from form to form) and to 0.03 % at 1 nV; the 1 nV decks are within 0.05 % of the white-only deck because the networks, whose slow sections start discharged, contribute nothing visible in the first 20 µs.
+
+### The cheaper form is the same network: three controls
+
+**The sum and the level are algebra.** `test_benches.NoiseControlBenches.test_native_summer_and_quiet_level_give_the_behavioural_current` puts three forms of one network on one sequence in one deck — behavioural at 1 V, native at 1 V, native at 1 nV — each into 1 Ω, so that they share the solver's timepoints: the three currents agree to 10⁻⁶ of the peak over 20 µs. With a modulator (`mod`, the cyclostationary chain of section 17) the native form sums the sections into a 1 Ω node and one behavioural source multiplies it by the modulator, in place of 67 products.
+
+**One pole per octave follows the law as closely.** `flicker_ripple_db(…, poles_per_octave=…)` evaluates the analytic response of the sections, hold included, against `A/f^α` over 10 kHz to 5 MHz:
+
+| `NT` (ns) | `α` | Worst deviation, 3 poles per octave (dB) | Worst deviation, 1 pole per octave (dB) |
+|---:|---:|---:|---:|
+| 2.5 | 0.95 | 0.697 | 0.569 |
+| 2.5 | 1.12 | 0.409 | 0.366 |
+| 1.25 | 0.95 | 0.772 | 0.677 |
+| 1.25 | 1.12 | 0.429 | 0.368 |
+| 0.625 | 0.95 | 0.789 | 0.700 |
+| 0.625 | 1.12 | 0.440 | 0.383 |
+
+The deviation is set by the hold's roll-off and the band edges, not by the pole spacing: 23 sections stay inside `FLICKER_RIPPLE_DB` (0.75 dB) at the three hold intervals, where 67 exceed it by up to 0.04 dB at 1.25 and 0.625 ns over this band.
+
+**A quiet network is integrated at the deck's step, and the hold must be a whole number of steps.** Without the engine's refinement the staircase into the sections is sampled at the solver's timepoints and nothing else, so the question is what a fixed step does to it. `flicker_step_check` runs a network alone at `tstep = tmax`, exports the solver's own timepoints (no interpolation, fifteen digits) and compares the summed current with the closed-form response of the sections to the same held sequence (`flicker_network_reference`): the ratio of the two spectra (`level`) and the spectrum of their difference over the exact one (`error`), at 10 kHz, 100 kHz, 1 MHz and 5 MHz.
+
+| Network | `tmax` | Steps per hold | Record | Accepted / rejected timepoints | Level (dB) at 10 k / 100 k / 1 M / 5 M | Error (dB) | Export SHA-256 (first 16) |
+|---|---|---:|---:|---:|---|---|---|
+| 1 nV, `α` 0.95, `NT` 2.5 ns, 1 pole per octave | `T/100` | 6 | 1 ms | 2,400,008 / 0 | +0.004 / +0.040 / −0.008 / −0.003 | −44.8 / −43.4 / −47.5 / −44.4 | `7ed977fac51a362e` |
+| the same, `α` 1.12 | `T/100` | 6 | 1 ms | 2,400,008 / 0 | +0.004 / +0.040 / −0.008 / −0.003 | −44.7 / −43.4 / −47.5 / −44.4 | `350626eb6ece8f2a` |
+| the same, `α` 0.95, 3 poles per octave | `T/100` | 6 | 1 ms | 2,400,008 / 0 | +0.004 / +0.040 / −0.008 / −0.003 | −44.8 / −43.4 / −47.5 / −44.4 | `75790e7ec8e85f07` |
+| 1 nV, `α` 0.95, `NT` `T/20` (2.083 ns) | `T/40` | 2 | 1 ms | 960,008 / 0 | +0.015 / +0.025 / −0.011 / +0.003 | −46.5 / −46.8 / −50.7 / −40.9 | `cd9768bdd9270bc4` |
+| 1 nV, `α` 0.95, `NT` 1.25 ns | `T/200` | 6 | 0.5 ms | 2,400,008 / 0 | — / −0.010 / +0.002 / −0.001 | — / −50.9 / −49.8 / −45.7 | `c68302f3a585c0ee` |
+| 1 nV, `α` 0.95, `NT` 2.5 ns | `T/40` | 2.4 | 1 ms | 960,008 / 0 | −1.391 / −2.267 / +0.225 / +0.318 | −13.7 / −12.4 / −13.9 / −13.0 | `e4bd7e7d5df6378c` |
+| 1 V, `α` 0.95, `NT` 2.5 ns | `T/40` | 2.4 | 0.2 ms | 413,567 / 128,195 | no uniform record | — | `9240fc0887c05279` |
+| 1 V, `α` 0.95, `NT` 2.5 ns | `T/100` | 6 | 0.2 ms | 559,230 / 51,727 | no uniform record | — | `113f5c31a4d62aff` |
+
+1. **At a whole number of steps per hold the fixed step delivers the network's power.** With 6 steps per hold, and with 2, the in-band level is within 0.04 dB of the closed form and no timepoint is rejected.
+2. **At 2.4 steps per hold it delivers another sequence.** A sample then lasts two steps or three, in a fixed pattern. For durations of 2 and 3 steps in the ratio 3 : 2 the departure from the sequence has a relative power of var(d)/mean(d)² = 0.24/5.76, −13.8 dB, uncorrelated with it, and the level rises by 0.18 dB; the check reads an error of −12.4 to −13.9 dB at every frequency and a level of +0.23 and +0.32 dB where the record gives 19 and 99 segments (the −1.4 and −2.3 dB at 10 and 100 kHz are two segments of one realization carrying that uncorrelated component). The spectrum is still that of a noise source near the designed level, but it is no longer the sequence whose spectrum `sequence_level` calibrates stream by stream. A 2.5 ns hold at `T/40`, the setting of section 17's ring, is therefore not a setting for the quiet form. `hold_steps(nt, tmax)` returns the whole number of steps or refuses, and `Injection.check_step` applies it in `dut_noise_deck` and `dut_settling_deck` whenever the injection's level is not 1 V; at 1 V the engine refines the changes itself and any hold is admitted, as before. The held white sources carry no capacitor and are never refined either: those of the earlier `T/40` decks held 2.5 ns were sampled the same way, which no section measured.
+3. **The error floor at 1 ms is two samples of the sequence, not the integration.** The three `T/100` rows have the same level and error to the last digit for two exponents and two pole densities, which an integration error of the sections could not: the difference is in the sequence that enters them. In the time domain it is a steady 2.0 % RMS (broadband, the ramp the solver puts on each sample change) except through holds 292,893 and 385,794, where it grows over the whole hold to the size of the signal and decays afterwards, as one different sample would. Those are two of the 400,000 samples of the record at which one of the four hash terms of `held_sample` lies within 6 × 10⁻⁶ of an integer (5.6 × 10⁻⁶ and 2.2 × 10⁻⁶), where a last-digit difference between the engine's and Python's evaluation of `sin` of a large argument puts the fractional part on opposite sides; the cause was not isolated further. A 0.2 ms record, which ends before the first of them, reads a level of 0.000 dB and an error of −84.9, −64.8 and −50.9 dB at 0.1, 1 and 5 MHz at `T/100` (480,008 timepoints, none rejected, export `2db542f47dd5b29d`): the error of a constant delay. So the Python `held_sample` reproduces the engine's sequence except at a few samples per million; the decks are unaffected (a deck's sequence is the engine's own, identical across the two builds of the first subsection), and a comparison of a long record with the Python reference has this floor.
+4. **At 1 V the engine refines and the record is not uniform.** A third and a tenth of the attempts are rejected, as in the cost table.
+
+`test_benches.NoiseControlBenches.test_quiet_network_integrates_at_the_decks_step` holds the three behaviours on 50 µs records: 6 steps per hold with no rejection, level within 0.05 dB and error under −40 dB; 1 V with more than a thousand rejections in 10 µs; 2.4 steps per hold with an error above −25 dB.
+
+### The whole candidate with the cheaper set
+
+`dut_injection(…, summer="native", poles_per_octave=FLICKER_POLES_CHEAP, level=FLICKER_LEVEL_QUIET)` gives the same 47 sources — streams, shifts, levels, exponents — as section 18's injection in the cheaper form; the deck's metadata line records the three settings, and the defaults leave the earlier decks unchanged (the chain cells still compose to their recorded hashes, which `test_noise.OutputChainDeck` now holds). A first local run of `dut_settling_deck` with it (0.5 ms after power-up, `T/40`, `NT` = 2.5 ns, made before control 2 above and so at 2.4 steps per hold) took 176 s of CPU, 0.35 s per µs against section 17's 1.8: the windows of the motional current read 4.67, 11.4, 20.1, 37.7 and 65.3 nA at 0.1 to 0.5 ms, growing at 5,496 s⁻¹ over the last pair against the deterministic +5,443 s⁻¹. At that cost 6 ms was estimated at about 35 min at `T/40` and about 90 min at `T/100`, inside the fleet's 7200 s ceiling as one unit, where section 19 found the 3 h of the old form outside it; the next subsection measures it.
+
+### The candidate with every source, 6 ms on the fleet
+
+`dut_settling_deck(dut.NOMINAL, FIXTURES["N"], load_dut(), 6e-3, 6e-3 + 0.12e-3, settling_windows(6e-3, 1e-3, N), nt=…, tmax_per_cycle=…, jit_cycles=10050, source="held", jitter_filter="deck", injection=…)` with the cheaper set: the crystal's held motional source and the 47 sources of the instances and resistors, 6 ms enabled, the last 10,000 CLK_OUT periods in `jit.txt` behind the 200 MHz measurement filter. Two decks were submitted, each as a one-deck request:
+
+| Deck | Step, hold | Deck SHA-256 | Job | Unit |
+|---|---|---|---|---|
+| `dut_t40_6ms_h2` | `T/40`, `T/20` (2 steps per hold) | `0408866fe3d5a16dca96fa3f30275ab932f6fa17cc7101e63b2b65a181710249` | `klt-sim-e73c28472be7`, 14:39:22 to 15:30:38 UTC | `pass`, `exit_code` 0, 3064.3 s |
+| `dut_t100_6ms` | `T/100`, 2.5 ns (6 steps per hold) | `fd446cbce42419b66019e555ff4569ea2b1aa2c53f824046bda3f9fae43036e0` | `klt-sim-44e53ea9bc42`, launched 14:00:44 UTC, timeout 6600 s | running at the time of writing |
+
+The `T/40` run (`ss.txt` `19fc31ce463cc086…`, `jit.txt` `67f6ec08ea6a401b…`), read by `settling_result`, beside the deterministic `T/40` deck with the same filter (sections 13 and 16):
+
+| Quantity | Deterministic, 6 ms (section 13) | Every source, 6 ms (this entry) |
+|---|---|---|
+| Swing and motional RMS current in the 1 ms windows, 1 to 6 ms | — | 0.009, 0.699, 3.647, 4.549, 4.626, 4.630 V; 0.0014, 0.396, 2.148, 2.684, 2.730, 2.732 mA |
+| Mean swing Vpp (V), window 1 / window 2 | 4.623547 / 4.623615 | 4.623562 / 4.623307 |
+| Mean motional RMS current (A) | 2.726287 × 10⁻³ / 2.726380 × 10⁻³ | 2.726494 × 10⁻³ / 2.726260 × 10⁻³ |
+| Adjacent-window change, swing / current / period | 1.5 × 10⁻⁵ / 3.4 × 10⁻⁵ / −15.4 ppm | −5.5 × 10⁻⁵ / −8.6 × 10⁻⁵ / −16.7 ppm |
+| `dut.stability` | not settled (period) | not settled (period) |
+| Feed current | — | 420.5 µA |
+| CLK_OUT period RMS over 10,000 periods, raw / filtered (ps) | 409.0 / 399.4 | 389.5 / 377.5 |
+| Adjacent-period differences, raw / filtered (ps) | — | 693.8 / 670.8 |
+
+1. **The candidate runs to its settled swing with every source in the deck, inside one fleet job.** The amplitude and the motional current reach the deterministic deck's values (4.6233 V against 4.6235 V, 2.7263 mA against 2.7263 mA) and their adjacent-window changes are under 10⁻⁴; the period is not settled at 6 ms, as in every 6 ms deck of this record (0.03 ppm at 12 ms, section 11). The run took 3064 s, 0.50 s per µs: the settled, large-signal candidate costs more per µs than the 0.35 s of its first 0.5 ms, and the estimate made from the start-up was 30 % low.
+2. **At `T/40` the period reading is the step, not the noise.** 377.5 ps filtered is the numerical wander of the deterministic `T/40` deck (399.4 ps, section 16), over a hundred times the chain's own jitter; `jitter_row` reports `incomplete` and the reading says nothing about the candidate's jitter. This deck is a cost and settling measurement.
+3. **`T/100` does not fit.** At the 0.50 s per µs of the `T/40` deck the `T/100` deck needs about 7,700 s, over its 6600 s timeout and over the fleet's 7200 s whole-job ceiling; the job is still running at the time of writing and is expected to end at its timeout without an export.
+
+The rows stay `incomplete` for three reasons that this entry does not remove: the injected sources are not validated end to end against the AC noise of the settled candidate (criterion 3), the chain's filtered period jitter is not converged in the timestep (above), and the candidate's period is not settled at 6 ms.
+
+### Fleet operation: what went wrong, and what it cost
+
+1. **A credentials failure at launch.** The first submission of the reference deck failed with `batch_launch_credentials` (an instance-metadata timeout on the submitting host) before any instance started; its job record `klt-sim-a738dbc281ec` stays `pending`. Resubmitting unchanged worked.
+2. **A running deck list reports no progress, and it was misread here.** `klt sim --job-status` on a deck-list job shows `running`, `executing`, and an `updated_at` three to twenty seconds after launch until the job ends (klayout-tools#9712; fleet runner 0.10.0). Twenty minutes into the two grid jobs this entry took that for a hang of the pool of five and resubmitted both members at a pool of two. It was wrong: both first jobs completed (22 min 9 s and 21 min 11 s). The five-deck resubmission (`klt-sim-b282c7727a5e`) was stopped while it waited for capacity and never launched; the one-deck resubmission (`klt-sim-9bf5ad9e8131`) had launched and was left to finish as a repeat of `chain_t400_x400` on a second instance: its `jit.txt` is byte-identical to the first run's (`d101b8ad966f1964`, 1288.8 s against 1260.4 s).
+3. **A cancelled job keeps its instance.** A `T/40` candidate deck with a 2.5 ns hold was submitted (`klt-sim-fc0bee11cc51`) before control 2 showed that setting unusable, and cancelled within two minutes of its launch. `klt sim --cancel` marked the job `cancelled` and warned that it could not terminate the instance from this host; the instance kept its 16 vCPU of the `simlong` slice until the unit ended (klayout-tools#9724, a documented limit) and was still listed 33 minutes after the cancel. No output of that job is used.
+4. **The `simlong` slice is 64 vCPU.** With four 16-vCPU jobs of this entry running, the next submission waited out its 600 s and was refused with `batch_no_capacity` (`64 vCPU already running in the simlong slice … exceeds the simlong slice BATCH_SIMLONG_MAX_VCPU=64`); it was refused once more and accepted on the third attempt, 32 minutes after the first, when a job ended. Four concurrent jobs is the width of this path, and the cancelled job of item 3 held one of the four throughout.
+
+### Reproduce
+
+From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The fleet steps submit and return; a job is collected, and sealed, by attaching to its id.
+
+```sh
+# Compose and dry-run the grid members (six cells of section 19, two at T/800, four at one hold), then submit one:
+PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/chain_grid.py
+PDK_ROOT=$HOME/.ciel klt sim sim/noise-qualification/_build/fleet/batch-grid/decks/request-0.json \
+    --backend batch --submit-only --wait-for-capacity 600 --format json -o <receipt-dir>
+```
+
+```sh
+# Collect a finished job into a new directory and read its chain cells:
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <request.json> <job-id> <out-dir> <<'PYCODE'
+import sys
+from pathlib import Path
+from harness import dut, noise
+
+request, job, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+report = noise.klt_sim(request, out, "--backend", "batch", "--attach", job)
+level = 0.5 * dut.NOMINAL.vdd
+for name, unit in noise.collected_units(report, out, request.parent).items():
+    print(name, unit["status"], unit.get("duration_s"), unit["deck_sha256"], unit["files"])
+    if unit["status"] != "pass" or "jit.txt" not in unit["files"] or not name.startswith("chain_"):
+        continue
+    deck = (request.parent / f"{name}.spice").read_text()
+    t, (raw, filtered) = noise.parse_wrdata(out / name / "jit.txt")
+    for label, y in (("raw", raw), ("filtered", filtered)):
+        wander = noise.period_wander(noise.crossings(t, y, level, rising=True))
+        print(" ", label, noise.jitter_row(t, y, deck, level)["rms_ps"], wander["adjacent_difference_rms_ps"])
+PYCODE
+```
+
+```sh
+# The cost table (about 4 min of CPU), the step checks (about 10 min) and the candidate decks:
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+import dataclasses, json, os, re, subprocess
+from pathlib import Path
+from harness import dut, noise
+
+build = Path("sim/noise-qualification/_build/s20")
+lines, fx = dut.load_dut(), dut.FIXTURES["N"]
+table = json.loads(Path("sim/noise-qualification/switching-sources.json").read_text())
+res = {"xrbias": 87768.778854, "xrf": 1030678.919}
+cycle = fx.t_cycle
+hold = cycle / 20
+
+def injection(nt=hold, **form):
+    return noise.dut_injection(table["devices"], lines, res, dut.NOMINAL.temp_c, nt, **form)
+
+cheap = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+old, nat1 = injection(), injection(summer="native", poles_per_octave=1)
+white = dataclasses.replace(old, lines=tuple(l for l in old.lines if l.startswith("Bw")))
+# The 1 V sections stay in the deck and their summed current is switched off.
+mute = dataclasses.replace(nat1, lines=tuple(" ".join(l.split()[:-1] + ["0"]) if l.startswith("G") else l
+                                             for l in nat1.lines))
+t_en = 20.0025e-6
+windows = noise.settling_windows(t_en, 10e-6, fx, 240)
+for name, inj in (("det", None), ("white", white), ("old", old), ("beh1", injection(poles_per_octave=1)),
+                  ("nat3", injection(summer="native")), ("nat1", nat1), ("mute1", mute),
+                  ("quiet3", injection(summer="native", level=noise.FLICKER_LEVEL_QUIET)), ("quiet1", injection(**cheap))):
+    deck = noise.dut_settling_deck(dut.NOMINAL, fx, lines, t_en, t_en + 2.0 * dut.T_RAMP, windows,
+                                   hold if inj else None, 40, 0, noise.SEED, "held" if inj else "trnoise", 0, False,
+                                   injection=inj)
+    deck = re.sub(r"^(tran .*)$", r"\1\nrusage all", deck, count=1, flags=re.M)
+    work = build / "prof" / name
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "ring.sp").write_text(deck)
+    before = os.times()
+    log = subprocess.run(["ngspice", "-b", "ring.sp"], cwd=work, capture_output=True, text=True, check=True).stdout
+    print(name, round(os.times().children_user - before.children_user, 1), noise.transient_points(log),
+          dut.parse_measures(log).get("irms_0"), noise.hashlib.sha256(deck.encode()).hexdigest()[:16])
+
+for alpha, nt, per_cycle, level, poles, t_end in (
+        (0.95, 2.5e-9, 100, 1e-9, 1, 1e-3), (1.12, 2.5e-9, 100, 1e-9, 1, 1e-3), (0.95, 2.5e-9, 100, 1e-9, 3, 1e-3),
+        (0.95, hold, 40, 1e-9, 1, 1e-3), (0.95, 1.25e-9, 200, 1e-9, 1, 0.5e-3), (0.95, 2.5e-9, 40, 1e-9, 1, 1e-3),
+        (0.95, 2.5e-9, 40, 1.0, 1, 0.2e-3), (0.95, 2.5e-9, 100, 1.0, 1, 0.2e-3), (0.95, 2.5e-9, 100, 1e-9, 1, 0.2e-3)):
+    row = noise.flicker_step_check(1e-17, alpha, nt, cycle / per_cycle, t_end,
+                                   build / "step" / f"{alpha}_{nt}_{per_cycle}_{level}_{poles}_{t_end}",
+                                   [1e4, 1e5, 1e6, 5e6], level=level, per_octave=poles)
+    print(alpha, nt, per_cycle, level, poles, t_end, row["timepoints"], row["uniform_points"],
+          {f: (round(r["level_db"], 3), round(r["error_db"], 1)) for f, r in row["readings"].items()},
+          row["export_sha256"][:16])
+
+for name, per_cycle, nt, timeout in (("dut_t40_6ms_h2", 40, hold, 5400.0), ("dut_t100_6ms", 100, 2.5e-9, 6600.0)):
+    # The end time is the sum as written (0.0061200000000000004), the form the submitted decks carry.
+    deck = noise.dut_settling_deck(dut.NOMINAL, fx, lines, 6e-3, 6e-3 + 0.12e-3, noise.settling_windows(6e-3, 1e-3, fx),
+                                   nt=nt, tmax_per_cycle=per_cycle, jit_cycles=noise.JIT_CYCLES, source="held",
+                                   jitter_filter="deck", injection=injection(nt, **cheap))
+    units = noise.compose(build / "dut" / name / "decks", {name: (deck, timeout)})
+    (request,) = noise.klt_requests(units)
+    path = build / "dut" / name / "decks" / "batch.json"
+    path.write_text(json.dumps(request, indent=1) + "\n")
+    plan = noise.klt_sim(path, build / "dut" / name / "dry", "--backend", "batch", "--dry-run")
+    print(name, noise.hashlib.sha256(deck.encode()).hexdigest(), plan.get("status"))
+PYCODE
+```
+
+A collected candidate run is read with `noise.settling_result(unit["log"], out / name, deck, dut.NOMINAL, fx)`. `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.CheaperSourceSet` runs the hermetic checks of this entry (the native summer's cards with and without a modulator, the level's scaling, the pole density, the closed-form reference against a direct integration, `hold_steps`, the solver-point export and its accounting, the cheaper injection and its step guard), and `test_benches.NoiseControlBenches` the two engine controls above.
+
+### What remains unmeasured (supersedes section 19)
+
+A timestep at which the filtered period jitter of the output chain is confirmed by the next finer one: at one 2.5 ns hold the step alone moves the reading by 28.5 % and 30.3 % per halving down to `T/400` (the `T/800` cell of that series is submitted, not collected), and the cells that halve the hold with the step scatter between 2.1 and 2.8 ps through `T/800`. Whether that error is the engine's step refinement at the sample changes of the 1 V sections — the chain deck with the quiet form, which `buffer_deck` does not yet compose — and the noise bandwidth beyond which the chain's own jitter stops growing are untested. The settled candidate with every source at `T/100` and `T/200`: at the measured 0.50 s per µs at `T/40` a 6 ms record needs about 7,700 s at `T/100`, over the fleet's 7200 s ceiling as one unit, and the 12 ms at which the period settles and the 45 ms PHASE-NOISE record more so; the harness has no way to continue one transient across jobs. The +10 kHz level correction of every stream of a real deck and the end-to-end validation of the injected sources on the settled candidate (criterion 3). The level of the held white sources in the earlier `T/40` decks held 2.5 ns (2.4 steps per hold), and the cause of the two samples in 400,000 at which the engine's sequence differs from the Python reference. A split of a deck list by the fleet client (klayout-tools#10375). Both DUT rows.

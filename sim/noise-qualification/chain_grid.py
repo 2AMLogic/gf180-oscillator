@@ -5,10 +5,11 @@ The decks are built from the committed source table (``switching-sources.json``)
 and the committed drive (``chain-drive.json``), checked against the recorded
 SHA-256 prefixes, packed under the ``simlong`` job ceiling and written as
 ``request-<n>.json`` under ``_build/fleet/batch-grid/decks`` (the six cells of
-section 19) and ``_build/fleet/batch-grid-t800/decks`` (the two ``T/800`` cells
-section 20 added). Each member is then dry-run and must come back ``valid``, or
-the script exits non-zero; nothing is submitted. Run from anywhere with ``klt``
-on ``PATH``:
+section 19), ``_build/fleet/batch-grid-t800/decks`` (the two ``T/800`` cells
+section 20 added) and ``_build/fleet/batch-grid-hold/decks`` (its four cells
+at one hold interval). Each member is then dry-run and must come back
+``valid``, or the script exits non-zero; nothing is submitted. Run from
+anywhere with ``klt`` on ``PATH``:
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/chain_grid.py
 """
@@ -47,10 +48,23 @@ FINE = (
     (800, 200, 3400.0, "4579461bd253d8c5"),
     (800, 400, 3400.0, "cb5a82dc3833a489"),
 )
-GRIDS = (("batch-grid", GRID), ("batch-grid-t800", FINE))
+# One hold interval at every step: the sources are then one sequence at one
+# bandwidth in every cell, and only the solver's step and the export differ.
+# A cell of GRID or FINE halves the hold with the step, which doubles the
+# noise bandwidth and draws another realization.
+SAME_HOLD_S = 2.5e-9
+SAME = (
+    (200, 100, 1200.0, "c69cf21a223dde92"),
+    (200, 200, 1500.0, "30f47f8883cb8207"),
+    (400, 200, 1500.0, "e60b12b1f28ee734"),
+    (800, 200, 2400.0, "eeb00eef6c42694f"),
+)
+# (directory, cells, the hold of every cell or None for HOLD_S, name suffix)
+GRIDS = (("batch-grid", GRID, None, ""), ("batch-grid-t800", FINE, None, ""),
+         ("batch-grid-hold", SAME, SAME_HOLD_S, "_h2500ps"))
 
 
-def decks(grid: tuple = GRID) -> dict[str, tuple[str, float]]:
+def decks(grid: tuple = GRID, hold: float | None = None, suffix: str = "") -> dict[str, tuple[str, float]]:
     lines, fx = dut.load_dut(), dut.FIXTURES["N"]
     table = json.loads((HERE / "switching-sources.json").read_text())
     drive = json.loads((HERE / "chain-drive.json").read_text())
@@ -60,9 +74,9 @@ def decks(grid: tuple = GRID) -> dict[str, tuple[str, float]]:
     records = [s for s in injection.sources if s.get("device") in noise.BUFFER_DEVICES]
     built = {}
     for steps, export, timeout_s, recorded in grid:
-        name = f"chain_t{steps}_x{export}"
-        deck = noise.buffer_deck(dut.NOMINAL, fx, lines, drive["t"], drive["xout"], records, steps, HOLD_S[steps],
-                                 CYCLES, export_per_cycle=export)
+        name = f"chain_t{steps}_x{export}{suffix}"
+        deck = noise.buffer_deck(dut.NOMINAL, fx, lines, drive["t"], drive["xout"], records, steps,
+                                 HOLD_S[steps] if hold is None else hold, CYCLES, export_per_cycle=export)
         digest = noise.hashlib.sha256(deck.encode()).hexdigest()[:16]
         if digest != recorded:
             raise SystemExit(f"{name}: deck SHA-256 {digest} differs from the recorded {recorded}")
@@ -71,9 +85,9 @@ def decks(grid: tuple = GRID) -> dict[str, tuple[str, float]]:
 
 
 def main() -> int:
-    for directory, grid in GRIDS:
+    for directory, grid, hold, suffix in GRIDS:
         out = HERE / "_build" / "fleet" / directory
-        units = noise.compose(out / "decks", decks(grid))
+        units = noise.compose(out / "decks", decks(grid, hold, suffix))
         for k, request in enumerate(noise.klt_requests(units, max_workers=WORKERS)):
             path = out / "decks" / f"request-{k}.json"
             path.write_text(json.dumps(request, indent=1) + "\n")
