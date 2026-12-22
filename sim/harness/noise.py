@@ -1045,7 +1045,7 @@ def flicker_namp(psd: float, frequency: float, nalpha: float, k: float) -> float
 FLICKER_SOURCES = ("trnoise", "held")
 # Band over which the network follows a f^-alpha within FLICKER_RIPPLE_DB:
 # from the PHASE-NOISE offset to the top of the device total check; its top
-# pole stays below the first null of every hold shorter than 3 ns.
+# generated pole stays below the Nyquist frequency of holds shorter than 3 ns.
 FLICKER_FMIN = OFFSET
 FLICKER_FMAX = DEVICE_FLICKER_FMAX
 FLICKER_POLES_PER_OCTAVE = 3
@@ -1070,16 +1070,18 @@ def flicker_sections(a: float, alpha: float, nt: float, fmin: float = FLICKER_FM
     """Pole (Hz), gain, resistance (ohm) and capacitance (F) of the low-pass
     sections that turn the unit-variance held sequence of interval ``nt``
     into the one-sided PSD ``a f^-alpha`` from ``fmin`` to ``fmax``. The
-    poles run from ``fmin / 2^low_octaves`` to ``fmax * 2^high_octaves`` and
-    must stay below the first null of the hold."""
+    poles span approximately ``fmin / 2^low_octaves`` to
+    ``fmax * 2^high_octaves`` and must stay below the Nyquist frequency
+    ``1 / (2 nt)`` of the held sequence."""
     if not a > 0.0 or not 0.0 < alpha < 2.0 or not 0.0 < fmin < fmax:
         raise ValueError("the flicker network needs a > 0, 0 < alpha < 2 and 0 < fmin < fmax")
     if per_octave < 1 or low_octaves < 0 or high_octaves < 0:
         raise ValueError("the flicker network needs at least one pole per octave and non-negative margins")
     low, high = fmin * 2.0 ** -low_octaves, fmax * 2.0 ** high_octaves
-    if high * nt >= 0.5:
-        raise ValueError(f"pole {high:g} Hz meets the first null of the {nt!r} s hold; shorten the interval")
     count = round(math.log2(high / low) * per_octave) + 1
+    highest = low * 2.0 ** ((count - 1) / per_octave)
+    if highest * nt >= 0.5:
+        raise ValueError(f"pole {highest:g} Hz reaches or exceeds the Nyquist frequency of the {nt!r} s hold")
     ln_r = math.log(2.0) / per_octave
     shape = math.pi ** 2 / math.sin(math.pi * alpha / 2.0) ** 2
     sections = []
@@ -1540,20 +1542,31 @@ def switching_noise(condition: dut.Condition, fixture: dut.Fixture, dut_lines: l
     every sample. ``devices`` carries the period-stationary source of each
     (:func:`switching_summary``); ``settled`` is the adjacent-window stability
     of the trajectory record. ``timeout`` bounds the trajectory transient.
-    ``run`` of false reads back an existing trajectory run in ``directory``
-    instead of repeating it."""
+    ``run`` of false reuses an existing successful trajectory run in
+    ``directory`` only when its saved deck matches the requested deck."""
     t_end = t_en_fall + 2.0 * dut.T_RAMP
     devices = dut_devices(dut_settling_deck(condition, fixture, dut_lines, t_en_fall, t_end, []))
     nodes = sorted({dev[key] for dev in devices for key in ("d", "g", "s", "b")} - {"0"})
     deck = dut_settling_deck(condition, fixture, dut_lines, t_en_fall, t_end, [], tmax_per_cycle=tmax_per_cycle,
                              seed=seed, node_vectors=tuple(nodes))
-    path = directory / "trajectory" / "traj.sp"
+    trajectory = directory / "trajectory"
+    path = trajectory / "traj.sp"
+    incomplete = trajectory / "traj.incomplete"
     if run:
-        _, log = run_deck(deck, directory / "trajectory", "traj", timeout)
-        (directory / "trajectory" / "traj.log").write_text(log)
-    log = (directory / "trajectory" / "traj.log").read_text()
-    settled = settling_result(log, directory / "trajectory", deck, condition, fixture)
-    t, columns = parse_wrdata(directory / "trajectory" / "nodes.txt")
+        trajectory.mkdir(parents=True, exist_ok=True)
+        # A failed or interrupted rerun may leave the new deck beside old
+        # or partial exports. Invalidate reuse until run_deck succeeds.
+        incomplete.touch()
+        _, log = run_deck(deck, trajectory, "traj", timeout)
+        (trajectory / "traj.log").write_text(log)
+        incomplete.unlink()
+    elif incomplete.exists():
+        raise ValueError("saved trajectory run is incomplete; rerun with run=True")
+    elif path.read_bytes() != deck.encode("utf-8"):
+        raise ValueError("saved trajectory deck differs from the requested deck; rerun with run=True")
+    log = (trajectory / "traj.log").read_text()
+    settled = settling_result(log, trajectory, deck, condition, fixture)
+    t, columns = parse_wrdata(trajectory / "nodes.txt")
     biases = switching_biases(devices, tuple(nodes), t, columns)
     sweep = switching_noise_deck(devices, biases, condition.temp_c, dut.MOS_SECTIONS[condition.process])
     map_path, _ = run_deck(sweep, directory / "map", "map")
@@ -1563,8 +1576,8 @@ def switching_noise(condition: dut.Condition, fixture: dut.Fixture, dut_lines: l
         "tmax_per_cycle": tmax_per_cycle, "offset_hz": offset, "nodes": nodes, "settled": settled,
         "devices": [{**{key: dev[key] for key in ("name", "model", "w", "l", "m", "d", "g", "s", "b")},
                      **switching_summary(s, offset)} for dev, s in zip(devices, spectra)],
-        "trajectory_deck_sha256": _sha256(path), "ss_sha256": _sha256(directory / "trajectory" / "ss.txt"),
-        "nodes_sha256": _sha256(directory / "trajectory" / "nodes.txt"), "map_deck_sha256": _sha256(map_path),
+        "trajectory_deck_sha256": _sha256(path), "ss_sha256": _sha256(trajectory / "ss.txt"),
+        "nodes_sha256": _sha256(trajectory / "nodes.txt"), "map_deck_sha256": _sha256(map_path),
     }
 
 
@@ -1572,7 +1585,10 @@ def hold_power_db(frequency: float, nt: float) -> float:
     """Power response in dB of the zero-order hold of interval ``nt``:
     ``(sin(pi f nt) / (pi f nt))^2``."""
     x = math.pi * frequency * nt
-    return -math.inf if math.sin(x) == 0.0 else 0.0 if x == 0.0 else 20.0 * math.log10(abs(math.sin(x) / x))
+    if x == 0.0:
+        return 0.0
+    response = math.sin(x) / x
+    return -math.inf if response == 0.0 else 20.0 * math.log10(abs(response))
 
 
 def held_spectrum(stream: int, nt: float, start_s: float, duration_s: float, freqs: list[float],

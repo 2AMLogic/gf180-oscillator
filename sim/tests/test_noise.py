@@ -718,6 +718,59 @@ class SwitchingNoiseCoverage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "distinct"):
             noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 6e-3, 6.02e-3, [], node_vectors=("a.b", "a_b"))
 
+    def test_trajectory_reuse_requires_the_requested_successful_run(self):
+        fixture = dut.FIXTURES["N"]
+        lines = [".subckt pierce_osc_v1 VDD VSS XIN XOUT EN CLK_OUT",
+                 "M1 XOUT XIN VSS VSS nfet_03v3 w=80u l=0.5u", ".ends"]
+        spectrum = {"f": [1e3, 1e4, 1e5], "thermal": [1.0] * 3,
+                    "flicker": [10.0, 1.0, 0.1], "total": [11.0, 2.0, 1.1]}
+
+        def simulate(deck, directory, name, timeout=1800.0):
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / f"{name}.sp"
+            path.write_text(deck)
+            if name == "traj":
+                (directory / "ss.txt").write_text("settling export")
+                (directory / "nodes.txt").write_text("".join(
+                    f"{i * fixture.t_cycle / dut.SAMPLES_PER_CYCLE} 1.0 1.5\n"
+                    for i in range(dut.SAMPLES_PER_CYCLE)))
+            return path, "simulator log"
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(noise, "run_deck", side_effect=simulate) as run, \
+                patch.object(noise, "settling_result", return_value={"settled": True}) as settled, \
+                patch.object(noise, "read_switching_noise", return_value=[[spectrum] * dut.SAMPLES_PER_CYCLE]):
+            work = Path(tmp)
+            args = (dut.NOMINAL, fixture, lines, work, 6e-3)
+            original = noise.switching_noise(*args, tmax_per_cycle=40)
+            self.assertEqual(run.call_count, 2)
+            reused = noise.switching_noise(*args, tmax_per_cycle=40, run=False)
+            self.assertEqual(reused, original)
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_args.args[2], "map")
+
+            # Neither a different timestep nor a different seed can reuse
+            # the same saved exports. Reject before reading them or running AC.
+            for settings in ({"tmax_per_cycle": 100}, {"seed": noise.SEED + 1}):
+                with self.subTest(settings=settings):
+                    with self.assertRaisesRegex(ValueError, "trajectory deck"):
+                        noise.switching_noise(*args, run=False, **settings)
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual(settled.call_count, 2)
+
+            # A failed rerun can leave old or partial exports in the directory.
+            run.side_effect = spice.BenchError("transient failed", "")
+            with self.assertRaises(spice.BenchError):
+                noise.switching_noise(*args)
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                noise.switching_noise(*args, run=False)
+            self.assertEqual(run.call_count, 4)
+            self.assertEqual(settled.call_count, 2)
+            run.side_effect = simulate
+            retry = noise.switching_noise(*args, tmax_per_cycle=100)
+            self.assertNotEqual(retry["trajectory_deck_sha256"], original["trajectory_deck_sha256"])
+            self.assertEqual(noise.switching_noise(*args, tmax_per_cycle=100, run=False), retry)
+
 
 class ExportedGrid(unittest.TestCase):
     def test_slow_drift_is_put_on_the_grid(self):
@@ -860,6 +913,8 @@ class HeldNoiseSource(unittest.TestCase):
             noise.growth_rate([{"irms": 0.0}] + trajectory[1:], windows)
 
     def test_hold_response_and_the_sequence_spectrum(self):
+        self.assertEqual(noise.hold_power_db(0, 2.5e-9), 0.0)
+        self.assertEqual(noise.held_input_psd(0, 2.5e-9), 5e-9)
         self.assertAlmostEqual(noise.hold_power_db(1e4, 2.5e-9), 0.0, delta=1e-6)
         self.assertAlmostEqual(noise.hold_power_db(2e8, 2.5e-9), -3.92, delta=0.01)
         self.assertAlmostEqual(noise.hold_power_db(2e8, 1.25e-9), -0.91, delta=0.01)
@@ -931,6 +986,10 @@ class HeldFlickerSource(unittest.TestCase):
         self.assertGreater(len(noise.flicker_sections(1e-16, 0.95, 0.5e-9, fmax=25e6)), 67)
         with self.assertRaises(ValueError):
             noise.flicker_sections(1e-16, 0.95, 1e-9, fmax=25e6)
+        # The nominal upper pole is below Nyquist at 3.1 ns, but rounding
+        # the count puts the generated highest pole above it.
+        with self.assertRaisesRegex(ValueError, "Nyquist"):
+            noise.flicker_sections(1e-16, 0.95, 3.1e-9)
 
     def test_network_lines_and_decks(self):
         a, alpha = 4.587e-16, 0.95
