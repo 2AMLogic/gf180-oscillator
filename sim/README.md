@@ -276,12 +276,14 @@ collection, and on `batch` takes the fleet's `simlong` profile (7200 s
 whole-job ceiling), waits out a capacity refusal and refuses an over-ceiling
 list before any launch. The fleet sizes a deck list as one job at the sum of
 its deck timeouts and (klt 0.10.11, klayout-tools#10375) ignores the split
-flags, so `klt_requests` packs decks into requests whose bounds each fit and
+flags, so `klt_requests` packs decks into requests whose bounds each fit the
+selected profile's ceiling and
 the caller submits them with `--batch-set`; a deck that cannot finish inside
 the ceiling cannot run on the fleet as one unit. A run longer than a session
 is submitted with `--submit-only` and collected with `--attach <job id>`;
 `collected_units` binds the report to the composed bytes (refuses an
-executed deck whose SHA-256 differs) and returns each unit's log, output
+executed deck whose SHA-256 differs, and a passed unit whose `unit.json` does
+not match its deck, run and output files) and returns each unit's log, output
 directory and output hashes for `settling_result`, `phase_row` and
 `jitter_row`. A single unit also runs on `--backend local`, byte-identical to
 `run_deck` (noise qualification record, section 19).

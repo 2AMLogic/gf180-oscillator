@@ -1204,7 +1204,7 @@ This entry takes up the fleet path that sections 16 to 18 list among what remain
 
 ### What the fleet path is
 
-`klt sim` runs a request carrying a `decks` list verbatim: each deck in an isolated directory under `ngspice -b`, its stdout and stderr captured, and the files it declares reported present or missing; nothing is composed, graded or rewritten, and the deck's `$PDK_ROOT/...` includes are left to the executing host (klt sim documentation, "Pre-composed decks"). That is the transport the generated decks need, since their evidence is minted from the raw exports by `settling_result`, `phase_row` and `jitter_row`. `compose` writes each deck as `<id>.spice` with the `wrdata` files it writes (`deck_outputs`) and its timeout; `klt_request` builds the request with the engine pinned to `sim/toolchain.json`'s ngspice major (`engine_version`), the worker's PDK revision graded against the submitting host's install on collection (`require_pdk_match`), and on `batch` the `simlong` profile (a 7200 s whole-job ceiling against the default profile's 3600 s), `capacity_wait_s` of 600 s and `job_ceiling_check: "enforce"`. A deck whose own timeout cannot fit under the ceiling is refused by `klt_requests` before anything is written: it cannot run on the fleet as one unit. `collected_units` reads a report back bound to the composed bytes — it refuses a unit whose executed SHA-256 differs from the deck on disk, as the feasibility collector does — and returns each unit's engine log, output directory and output hashes.
+`klt sim` runs a request carrying a `decks` list verbatim: each deck in an isolated directory under `ngspice -b`, its stdout and stderr captured, and the files it declares reported present or missing; nothing is composed, graded or rewritten, and the deck's `$PDK_ROOT/...` includes are left to the executing host (klt sim documentation, "Pre-composed decks"). That is the transport the generated decks need, since their evidence is minted from the raw exports by `settling_result`, `phase_row` and `jitter_row`. `compose` writes each deck as `<id>.spice` with the `wrdata` files it writes (`deck_outputs`) and its timeout; `klt_request` builds the request with the engine pinned to `sim/toolchain.json`'s ngspice major (`engine_version`), the worker's PDK revision graded against the submitting host's install on collection (`require_pdk_match`), and on `batch` the `simlong` profile (a 7200 s whole-job ceiling against the default profile's 3600 s), `capacity_wait_s` of 600 s and `job_ceiling_check: "enforce"`. A deck whose own timeout cannot fit under the ceiling is refused by `klt_requests` before anything is written: it cannot run on the fleet as one unit. `klt_requests` takes the ceiling from the selected `image_profile` (3600 s for `sim`, 7200 s for `simlong`). `collected_units` reads a report back bound to the composed bytes: it refuses a unit whose executed SHA-256 differs from the deck on disk, and accepts a passed unit only when the runner's `unit.json` in its directory names the same deck and run and its recorded output hashes match the files, so a directory reused by another run is refused. A unit that did not pass keeps its diagnostics and claims no output; one that never ran claims no log either.
 
 ### Local backend: the same bytes as `ngspice -b`
 
@@ -1245,11 +1245,11 @@ The fleet assesses a deck list as one job at the sum of its deck timeouts plus t
 | `chain_t400_x200` | 0.625 | `c0448c02ad82ac97` | 1500 | — |
 | `chain_t400_x400` | 0.625 | `19b29e5c9db34e88` | 1500 | — |
 
-Read together at one record length, the grid is the timestep-and-export comparison that section 17 could not settle: no two of its readings at 10,050 periods were within 5 %. The request members are `batch-grid/decks/request-0.json` (the first five decks) and `request-1.json` (`chain_t400_x400`). They were not submitted: the fleet refused the one-deck request above for capacity twice, and the grid was not run locally.
+Read together at one record length, the grid is the timestep-and-export comparison that section 17 could not settle: no two of its readings at 10,050 periods were within 5 %. The drive is committed as `chain-drive.json`, and `chain_grid.py` rebuilds the six decks from it and the source table, checks the six hashes above, writes the request members `_build/fleet/batch-grid/decks/request-0.json` (the first five decks) and `request-1.json` (`chain_t400_x400`) and dry-runs each. They were not submitted: the fleet refused the one-deck request above for capacity twice, and the grid was not run locally.
 
 ### Reproduce
 
-From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The local reference pair takes about 80 s, the dry runs seconds, the trajectory 10 min.
+From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The local reference pair takes about 80 s and the dry runs seconds.
 
 ```sh
 PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
@@ -1272,15 +1272,26 @@ for backend in ("local", "batch"):
     argv = ["klt", "sim", str(request), "-o", str(build / backend / "out"), "--format", "json"]
     argv += [] if backend == "local" else ["--dry-run", "--wait-for-capacity", "600"]
     done = subprocess.run(argv, capture_output=True, text=True)
+    if done.returncode not in (0, 3, 4):
+        raise SystemExit(f"klt sim exited {done.returncode}: {done.stderr[-2000:]}{done.stdout[-2000:]}")
     report = json.loads(done.stdout)
-    print(backend, done.returncode, report["status"], report["units"][0]["deck_sha256"][:16],
-          report["units"][0].get("host_resolved"))
+    if report.get("dry_run"):  # nothing executed: the report names what would be staged
+        print(backend, report["status"], [f["name"] for f in report["staged_files"]])
+    else:
+        unit = report["units"][0]
+        print(backend, done.returncode, report["status"], unit["deck_sha256"], unit.get("host_resolved"))
     if backend == "local":
         print(noise.collected_units(report, build / backend / "out", build / backend / "decks")["ref_200us_t100"]["files"])
 PYCODE
 ```
 
-The batch invocation without `--dry-run` is the submission of the table above. `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.KltDeckList` runs the hermetic checks (the composed units and their refusals, the request's pins and profile, the packing under the ceiling, the collected report bound to the composed bytes); `test_benches.KltDeckListBenches` runs the local control.
+The batch invocation without `--dry-run` is the submission of the table above. The chain grid's requests are composed and dry-run with:
+
+```sh
+PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/chain_grid.py
+```
+
+It writes the two members and submits nothing; they are submitted together with `klt sim --backend batch --batch-set <dir>/request-0.json <dir>/request-1.json --wait-for-capacity 600`. The drive is the last 40 samples of `n_xout` in the section 14 `T/40` trajectory (about 10 min to regenerate with that section's recipe; `chain-drive.json` records the trajectory's deck and export hashes). `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.KltDeckList` runs the hermetic checks (the composed units and their refusals, the request's pins and profile, the packing under the ceiling, the collected report bound to the composed bytes); `test_benches.KltDeckListBenches` runs the local control.
 
 ### What remains unmeasured (supersedes section 18)
 

@@ -99,6 +99,7 @@ from __future__ import annotations
 import cmath
 import hashlib
 import itertools
+import json
 import math
 import re
 from array import array
@@ -2277,10 +2278,12 @@ KLT_TIMEOUT_S = 1800
 KLT_CAPACITY_WAIT_S = 600
 KLT_IMAGE_PROFILE = "simlong"
 KLT_SIMLONG_JOB_S = 7200
+KLT_PROFILE_JOB_S = {"sim": 3600, "simlong": KLT_SIMLONG_JOB_S}
 KLT_RESERVE_S = 120
 KLT_CEILING_CHECK = "enforce"
 _UNIT_ID = re.compile(r"[^/\\]+")
 _RESERVED_UNIT_FILES = ("stdout.bin", "stderr.bin", "unit.json", ".spiceinit")
+_UNIT_RECORD_VERSION = 1
 
 
 def compose(directory: Path, decks: dict[str, tuple[str, float]]) -> list[dict]:
@@ -2328,16 +2331,25 @@ def klt_request(units: list[dict], *, backend: str = "batch", max_workers: int =
     return request
 
 
-def klt_requests(units: list[dict], *, max_job_s: float = KLT_SIMLONG_JOB_S, reserve_s: float = KLT_RESERVE_S,
-                 **options) -> list[dict]:
+def klt_requests(units: list[dict], *, max_job_s: float | None = None, reserve_s: float = KLT_RESERVE_S,
+                 image_profile: str = KLT_IMAGE_PROFILE, **options) -> list[dict]:
     """Consecutive :func:`klt_request` groups whose serial bounds each fit the
-    fleet's whole-job ceiling. The fleet assesses a deck list as one job at
+    whole-job ceiling of ``image_profile``; ``max_job_s`` may lower that
+    ceiling and never raise it. The fleet assesses a deck list as one job at
     the sum of its deck timeouts, and on ngspice-47's fleet client that
     assessment ignores ``--max-units-per-job`` and ``job_ceiling_check:
     "split"`` (klt 0.10.11: a six-deck list is refused as one unit however it
     is capped; klayout-tools#10375), so a set longer than one job is several
     requests, submitted with ``--batch-set``. A deck whose own timeout
     exceeds the ceiling is refused: it cannot run on the fleet as one unit."""
+    ceiling = KLT_PROFILE_JOB_S.get(image_profile)
+    if ceiling is None:
+        raise ValueError(f"image profile {image_profile!r} has no known job ceiling")
+    if max_job_s is None:
+        max_job_s = ceiling
+    elif max_job_s > ceiling:
+        raise ValueError(f"max_job_s {max_job_s} s exceeds the {image_profile!r} profile's {ceiling} s job ceiling")
+    options["image_profile"] = image_profile
     requests: list[dict] = []
     group: list[dict] = []
     bound = 0.0
@@ -2355,23 +2367,59 @@ def klt_requests(units: list[dict], *, max_job_s: float = KLT_SIMLONG_JOB_S, res
     return requests
 
 
+def _verify_unit_record(unit: dict, udir: Path, deck_sha256: str) -> dict[str, str]:
+    """The output hashes of a passed ``unit``, taken from the runner's own
+    ``unit.json`` beside them. Refused unless that record is of the composed
+    deck (``deck_sha256``) and the reported run, and every declared output and
+    both streams are present with the recorded hashes: a directory reused by a
+    later run otherwise hands its waveform to an earlier report."""
+    def refuse(why: str) -> ValueError:
+        return ValueError(f"unit {unit['id']!r}: {why}")
+
+    if unit.get("deck_sha256") != deck_sha256:
+        raise refuse("passed without the composed deck's SHA-256")
+    try:
+        record = json.loads((udir / "unit.json").read_text())
+        version, result, hashes = record["record_version"], record["result"], dict(record["output_sha256"])
+        recorded_deck = record["key"]["deck_sha256"]
+        run = [result.get(key) for key in ("id", "status", "exit_code", "duration_s", "deck_sha256", "outputs")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise refuse(f"no readable unit record in {udir}") from exc
+    if version != _UNIT_RECORD_VERSION or recorded_deck != deck_sha256:
+        raise refuse("the unit record is of a different deck or version")
+    if run != [unit.get(key) for key in ("id", "status", "exit_code", "duration_s", "deck_sha256", "outputs")]:
+        raise refuse("the unit record is of a different run than the report")
+    if unit.get("missing_outputs") or sorted(hashes) != sorted(unit.get("outputs", [])):
+        raise refuse("the unit record does not cover the declared outputs")
+    for name, digest in hashes.items():
+        if not (udir / name).is_file() or _sha256(udir / name) != digest:
+            raise refuse(f"output {name!r} differs from the unit record")
+    if not all((udir / stream).is_file() for stream in ("stdout.bin", "stderr.bin")):
+        raise refuse("an engine stream is missing")
+    return hashes
+
+
 def collected_units(report: dict, outdir: Path, decks: Path) -> dict[str, dict]:
     """Read a ``klt sim`` deck-list report back, one record per unit keyed by
-    id: the report's entry, ``deck_text`` (the deck composed under
-    ``decks``, refused when the executed SHA-256 differs from it), ``log``
-    (the engine's stdout and stderr streams), ``directory`` (where its outputs
-    came back) and ``files`` (the SHA-256 of each declared output present).
-    A unit whose tree did not come back has an empty log and no files."""
+    id: the report's entry (diagnostics included), ``deck_text`` (the deck
+    composed under ``decks``, refused when the executed SHA-256 differs from
+    it), ``log`` (the engine's stdout and stderr streams), ``directory``
+    (where its outputs came back) and ``files`` (the SHA-256 of each output).
+    A passed unit is accepted only when its ``unit.json`` binds the files to
+    this deck and run (:func:`_verify_unit_record`). A unit that did not pass
+    claims no ``files``, and one the runner never executed no ``log`` either:
+    what is in its directory then is not this run's."""
     units = {}
     for unit in report.get("units", []):
         deck = (Path(decks) / unit["deck"]).read_bytes()
+        deck_sha256 = hashlib.sha256(deck).hexdigest()
         executed = unit.get("deck_sha256")
-        if executed is not None and executed != hashlib.sha256(deck).hexdigest():
+        if executed is not None and executed != deck_sha256:
             raise ValueError(f"unit {unit['id']!r}: KLT executed a different deck")
         udir = Path(outdir) / unit["id"]
-        log = "".join((udir / stream).read_text(errors="replace") + "\n"
-                      for stream in ("stdout.bin", "stderr.bin") if (udir / stream).is_file())
-        present = [name for name in unit.get("outputs", []) if (udir / name).is_file()]
-        units[unit["id"]] = {**unit, "deck_text": deck.decode(), "log": log, "directory": udir,
-                             "files": {name: _sha256(udir / name) for name in present}}
+        files = _verify_unit_record(unit, udir, deck_sha256) if unit.get("status") == "pass" else {}
+        log = "" if executed is None else "".join(
+            (udir / stream).read_text(errors="replace") + "\n"
+            for stream in ("stdout.bin", "stderr.bin") if (udir / stream).is_file())
+        units[unit["id"]] = {**unit, "deck_text": deck.decode(), "log": log, "directory": udir, "files": files}
     return units
