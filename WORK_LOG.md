@@ -12,6 +12,17 @@ _None yet._
 
 ### 2026-12-22
 
+- **PR #49**: refactor(noise): reuse one filtered-clock crossing scan in settling_result
+- **PR #48**: fix: restate compare_netlist's exact-name rule and pin it
+- **PR #45**: feat: add pierce_osc_v3 xschem schematic with netlist agreement check
+- **PR #44**: feat(noise): cheaper-form chain series and the step's own export grid, with the step-pattern reading recorded
+- **PR #43**: feat: measure GDS placement area and device footprint utilization
+- **PR #37**: fix: replay feasibility records on the backend they ran on
+- **Issue #46** (closed): Reuse filtered clock crossings in the jitter collector
+- **Issue #47** (closed): compare_netlist.py justifies case-sensitive node comparison with a false claim about ngspice
+- **Issue #40** (closed): Draw pierce_osc_v3 in xschem and show its klt netlist export matches the committed netlist
+- **Issue #39** (closed): Add the AREA and AREA-EFF geometry measurement with its two must-fail controls
+- **Issue #36** (closed): Preserve the recorded batch backend in feasibility replay commands
 - **PR #35**: feat: add amplitude-regulated v3 oscillator candidate with evidence
 - **PR #34**: feat(noise): cheaper injected sources, fleet runs and the chain grid
 - **PR #33**: refactor(dut): build the cycle envelope from one crossing scan
