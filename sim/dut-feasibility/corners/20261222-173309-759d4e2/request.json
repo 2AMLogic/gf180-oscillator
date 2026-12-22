@@ -1,0 +1,440 @@
+{
+ "backend": "batch",
+ "models": {
+  "pdk": "gf180mcuD"
+ },
+ "decks": [
+  {
+   "id": "ac_H_tt_25c_3.30v",
+   "deck": "ac_H_tt_25c_3.30v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_tt_25c_3.30v",
+   "deck": "tran_H_tt_25c_3.30v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ss_-40c_2.97v",
+   "deck": "ac_H_ss_-40c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ss_-40c_2.97v",
+   "deck": "tran_H_ss_-40c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ss_-40c_3.63v",
+   "deck": "ac_H_ss_-40c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ss_-40c_3.63v",
+   "deck": "tran_H_ss_-40c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ss_25c_2.97v",
+   "deck": "ac_H_ss_25c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ss_25c_2.97v",
+   "deck": "tran_H_ss_25c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ss_25c_3.63v",
+   "deck": "ac_H_ss_25c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ss_25c_3.63v",
+   "deck": "tran_H_ss_25c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ss_125c_2.97v",
+   "deck": "ac_H_ss_125c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ss_125c_2.97v",
+   "deck": "tran_H_ss_125c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ss_125c_3.63v",
+   "deck": "ac_H_ss_125c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ss_125c_3.63v",
+   "deck": "tran_H_ss_125c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ff_-40c_2.97v",
+   "deck": "ac_H_ff_-40c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ff_-40c_2.97v",
+   "deck": "tran_H_ff_-40c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ff_-40c_3.63v",
+   "deck": "ac_H_ff_-40c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ff_-40c_3.63v",
+   "deck": "tran_H_ff_-40c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ff_25c_2.97v",
+   "deck": "ac_H_ff_25c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ff_25c_2.97v",
+   "deck": "tran_H_ff_25c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ff_25c_3.63v",
+   "deck": "ac_H_ff_25c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ff_25c_3.63v",
+   "deck": "tran_H_ff_25c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ff_125c_2.97v",
+   "deck": "ac_H_ff_125c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ff_125c_2.97v",
+   "deck": "tran_H_ff_125c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_ff_125c_3.63v",
+   "deck": "ac_H_ff_125c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_ff_125c_3.63v",
+   "deck": "tran_H_ff_125c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_sf_-40c_2.97v",
+   "deck": "ac_H_sf_-40c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_sf_-40c_2.97v",
+   "deck": "tran_H_sf_-40c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_sf_-40c_3.63v",
+   "deck": "ac_H_sf_-40c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_sf_-40c_3.63v",
+   "deck": "tran_H_sf_-40c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_sf_25c_2.97v",
+   "deck": "ac_H_sf_25c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_sf_25c_2.97v",
+   "deck": "tran_H_sf_25c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_sf_25c_3.63v",
+   "deck": "ac_H_sf_25c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_sf_25c_3.63v",
+   "deck": "tran_H_sf_25c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_sf_125c_2.97v",
+   "deck": "ac_H_sf_125c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_sf_125c_2.97v",
+   "deck": "tran_H_sf_125c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_sf_125c_3.63v",
+   "deck": "ac_H_sf_125c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_sf_125c_3.63v",
+   "deck": "tran_H_sf_125c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_fs_-40c_2.97v",
+   "deck": "ac_H_fs_-40c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_fs_-40c_2.97v",
+   "deck": "tran_H_fs_-40c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_fs_-40c_3.63v",
+   "deck": "ac_H_fs_-40c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_fs_-40c_3.63v",
+   "deck": "tran_H_fs_-40c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_fs_25c_2.97v",
+   "deck": "ac_H_fs_25c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_fs_25c_2.97v",
+   "deck": "tran_H_fs_25c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_fs_25c_3.63v",
+   "deck": "ac_H_fs_25c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_fs_25c_3.63v",
+   "deck": "tran_H_fs_25c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_fs_125c_2.97v",
+   "deck": "ac_H_fs_125c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_fs_125c_2.97v",
+   "deck": "tran_H_fs_125c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  },
+  {
+   "id": "ac_H_fs_125c_3.63v",
+   "deck": "ac_H_fs_125c_3.63v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_H_fs_125c_3.63v",
+   "deck": "tran_H_fs_125c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3751
+  }
+ ],
+ "options": {
+  "max_workers": 8,
+  "timeout_s": 1800
+ },
+ "batch": {
+  "image_profile": "simlong"
+ }
+}
