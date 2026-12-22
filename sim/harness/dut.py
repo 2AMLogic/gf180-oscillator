@@ -1270,6 +1270,37 @@ def _fmt(value, spec=".3f", scale=1.0, unit=""):
     return f"{value * scale:{spec}}{unit}"
 
 
+def replay_lines(record_id: str, backend: str) -> list[str]:
+    """The record's instructions for rerunning its archived bundle.
+
+    ``klt sim`` resolves ``--backend`` ahead of the request's own ``backend``
+    field, so the command names the backend the record ran on. No other flag
+    selects what runs: the deck list and the backend's settings, such as a
+    batch image profile, stay those of the archived request. A batch submit
+    waits out a fleet capacity refusal instead of failing on it. A record
+    that ran off-host offers the local worker pool only as a labelled
+    departure, never as the command."""
+    local = backend in ("local", "local-parallel")
+    flags = f"--backend {backend}" + (" --wait-for-capacity 600" if backend == "batch" else "")
+    lines = [
+        *(["- Rerun the archived decks from `sim/` with `PDK_ROOT` set to the pinned installation."] if local else
+          [f"- Rerun the archived decks from `sim/` on the recorded backend, `{backend}`. The archived request",
+           "  supplies the deck list and the backend's settings."]),
+        f"  Set `bundle=dut-feasibility/corners/{record_id}`, then run",
+        f'  `klt sim "$bundle/request.json" {flags} -o "$out" --report-out "$out.json"`',
+        '  and `python3 -m harness.dut analyze "$out" --decks "$bundle" --report "$out.json"`',
+        "  with a fresh scratch output path in `out`.",
+    ]
+    if not local:
+        lines += [
+            f"- Departure from the recorded backend: where `{backend}` is unavailable, pass `--backend local-parallel`",
+            f"  in place of `{flags}` and set `PDK_ROOT` to the pinned installation.",
+            "  Every deck of the request then runs on the host that issues the command, and `analyze` records",
+            "  `local-parallel` as the backend.",
+        ]
+    return lines
+
+
 def render_markdown(record: dict) -> str:
     points = record["points"]
     timings = record.get("transient_settings", [{"enabled_s": T_EN_FALL, "step_divisor": TMAX_PER_CYCLE}])
@@ -1468,11 +1499,7 @@ def render_markdown(record: dict) -> str:
         f"drift override: {record['toolchain']['drift_allowed']}.",
         f"- KLT version: {record['simulation_environment'].get('klt_version', 'unknown')}.",
         f"- Decks and per-point evidence: `corners/{record['record_id']}/`.",
-        "- Rerun the archived decks from `sim/` with `PDK_ROOT` set to the pinned installation.",
-        f"  Set `bundle=dut-feasibility/corners/{record['record_id']}`, then run",
-        '  `klt sim "$bundle/request.json" --backend local-parallel -o "$out" --report-out "$out.json"`',
-        '  and `python3 -m harness.dut analyze "$out" --decks "$bundle" --report "$out.json"`',
-        "  with a fresh scratch output path in `out`.",
+        *replay_lines(record["record_id"], record["backend"]),
         f"- Model sections: MOS `{dict(MOS_SECTIONS)}` (typical / ff / ss / fs / sf), passives",
         f"  {list(PASSIVE_SECTIONS)}; statistical switches off (design.ngspice defaults).",
         f"- Raw waveforms are not committed; each point keeps its deck, log, the {SS_CYCLES}-nominal-period",

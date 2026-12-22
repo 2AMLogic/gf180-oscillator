@@ -98,7 +98,10 @@ instead of the models that ran is recorded as `unknown`, which the pin
 check refuses as drift.
 
 Each new bundle includes the KLT request, execution report, unit manifest
-and executed decks. The record gives commands to replay those decks.
+and executed decks. The record gives commands to replay those decks on the
+backend it ran on. For a fleet record, a local rerun is offered only as a
+labelled departure. Corrections to the text of finished records are in
+[`dut-feasibility/README.md`](dut-feasibility/README.md#corrections).
 The collector checks the embedded candidate, crystal, loads, integration
 step and enable timing. The unit JSON reports the frequency interval due
 to locating two half-supply edges on the export grid. Step refinement

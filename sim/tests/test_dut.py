@@ -9,6 +9,7 @@ and is skipped when none is found.
 
 from __future__ import annotations
 
+import argparse
 import platform
 import hashlib
 import io
@@ -16,6 +17,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -388,6 +390,104 @@ class DutReportingTests(unittest.TestCase):
                 self.assertEqual(dut.main(["analyze", tmp, "--decks", tmp, "--report", str(report)]), 3)
                 collect.assert_not_called()
                 write.assert_not_called()
+
+
+class ReplayCommandTests(unittest.TestCase):
+    """A record's rerun command executes its archived request as recorded."""
+
+    COMMAND = re.compile(r'`(klt sim "\$bundle/request\.json"[^`]*)`')
+
+    @staticmethod
+    def runs(backend: str, request: dict) -> tuple[str, str | None, list[str]]:
+        """The backend, batch image profile and decks of ``request`` on
+        ``backend``: ``klt sim`` reads the ``batch`` block only on the batch
+        backend."""
+        profile = request.get("batch", {}).get("image_profile") if backend == "batch" else None
+        return backend, profile, [deck["id"] for deck in request["decks"]]
+
+    def replayed(self, command: str, request: dict) -> tuple[str, str | None, list[str]]:
+        """What ``command`` runs from ``request``. ``klt sim`` resolves
+        ``--backend`` ahead of the request's field. A flag other than the
+        four parsed here could narrow or replace what the request declares,
+        so it fails the test."""
+        parser = argparse.ArgumentParser(allow_abbrev=False)
+        parser.add_argument("request")
+        for flag in ("--backend", "--wait-for-capacity", "-o", "--report-out"):
+            parser.add_argument(flag)
+        argv = shlex.split(command)
+        self.assertEqual(argv[:2], ["klt", "sim"])
+        args, unknown = parser.parse_known_args(argv[2:])
+        self.assertEqual(unknown, [])
+        self.assertEqual(args.request, "$bundle/request.json")
+        return self.runs(args.backend or request["backend"], request)
+
+    def record(self, root: Path, backend: str, profile: str) -> tuple[str, Path]:
+        """Compose a request and record a report of it without simulating.
+        The report holds no unit, so every point of the record is an error;
+        its provenance and its rerun text are those of a real run."""
+        compose = ["compose", "--out", str(root / "build"), "--fixtures", "N", "--conditions", "nominal",
+                   "--backend", backend, *(["--image-profile", profile] if profile else [])]
+        report = root / "report.json"
+        report.write_text(json.dumps({"backend": backend, "units": [], "environment": {"engine_version": "47"}}))
+        with redirect_stdout(io.StringIO()), patch.object(dut, "EXPERIMENT_DIR", root / "experiment"), \
+                patch.object(dut.toolchain, "check", return_value=[]):
+            self.assertEqual(dut.main(compose), 0)
+            (build,) = (root / "build").iterdir()
+            self.assertEqual(dut.main(["analyze", str(root / "out"), "--decks", str(build), "--report", str(report)]), 0)
+        (path,) = (root / "experiment" / "records").iterdir()
+        return path.read_text(), root / "experiment" / "corners" / path.stem
+
+    def test_new_record_replays_its_request_on_the_recorded_backend(self):
+        decks = ["ac_N_tt_25c_3.30v", "tran_N_tt_25c_3.30v"]
+        for backend, profile in (("batch", "simlong"), ("local-parallel", "")):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory() as tmp:
+                text, bundle = self.record(Path(tmp), backend, profile)
+                request = json.loads((bundle / "request.json").read_text())
+                self.assertEqual(self.runs(request["backend"], request), (backend, profile or None, decks))
+                self.assertIn(f"Backend: {backend}\n", text)
+                self.assertIn(f"`bundle=dut-feasibility/corners/{bundle.name}`", text)
+                (command,) = self.COMMAND.findall(text)
+                self.assertEqual(self.replayed(command, request), (backend, profile or None, decks))
+                replay, *others = [b for b in re.split(r"\n(?=- )", text) if "--backend" in b]
+                self.assertIn(command, replay)
+                if backend == "batch":
+                    # The fleet refuses a burst; the submit waits instead of failing.
+                    self.assertIn(" --wait-for-capacity 600 ", command)
+                    self.assertNotIn("local", replay)
+                    (departure,) = others
+                    self.assertTrue(departure.startswith("- Departure from the recorded backend:"), departure)
+                    self.assertIn("`--backend local-parallel`", departure)
+                else:
+                    self.assertEqual(command, 'klt sim "$bundle/request.json" --backend local-parallel '
+                                              '-o "$out" --report-out "$out.json"')
+                    self.assertEqual(others, [])
+
+    def test_finished_records_replay_on_their_backend_or_are_corrected(self):
+        """Finished records are never edited, so one whose command leaves the
+        backend it states must be listed by the correction in the experiment
+        README, whose own command must run each listed request as recorded."""
+        readme = (dut.EXPERIMENT_DIR / "README.md").read_text()
+        _, _, correction = readme.partition("### 2026-12-22: replay backend of eight v3 records\n")
+        correction = re.split(r"\n#{2,3} ", correction)[0]
+        listed = set(re.findall(r"\[`(\d{8}-\d{6}-\w+)`\]", correction))
+        (corrected,) = re.findall(r"^klt sim .*$", correction, re.M)
+        contradicted, checked = set(), 0
+        for path in sorted((dut.EXPERIMENT_DIR / "records").glob("*.md")):
+            text = path.read_text()
+            commands = self.COMMAND.findall(text)
+            if not commands:
+                continue  # The first records have no archived request to replay.
+            (command,) = commands
+            (ran,) = re.findall(r"^Backend: (\S+)$", text, re.M)
+            request = json.loads((dut.EXPERIMENT_DIR / "corners" / path.stem / "request.json").read_text())
+            checked += 1
+            if self.replayed(command, request) != self.runs(ran, request):
+                contradicted.add(path.stem)
+                self.assertEqual(self.runs(ran, request)[:2], ("batch", "simlong"))
+                self.assertEqual(self.replayed(corrected, request), self.runs(ran, request))
+        self.assertGreaterEqual(checked, 17)
+        self.assertEqual(len(listed), 8)
+        self.assertEqual(contradicted, listed)
 
 
 class DeckTests(unittest.TestCase):
