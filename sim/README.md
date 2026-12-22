@@ -267,10 +267,29 @@ section 17). The stationary chain measurements did not converge across
 per period the raw clock's edge is under-sampled. Section 18 withdraws the
 section 17 cyclostationary comparisons after correcting the flicker modulator.
 
+On the batch fleet: `compose` writes generated decks for `klt_request`, a
+`klt sim` deck-list request that runs each deck verbatim in isolation and
+returns its engine streams and declared outputs (`deck_outputs`). The request
+pins the engine to the recorded ngspice major (`sim/toolchain.json`), grades
+the worker's PDK revision against the submitting host's install on
+collection, and on `batch` takes the fleet's `simlong` profile (7200 s
+whole-job ceiling), waits out a capacity refusal and refuses an over-ceiling
+list before any launch. The fleet sizes a deck list as one job at the sum of
+its deck timeouts and (klt 0.10.11, klayout-tools#10375) ignores the split
+flags, so `klt_requests` packs decks into requests whose bounds each fit and
+the caller submits them with `--batch-set`; a deck that cannot finish inside
+the ceiling cannot run on the fleet as one unit. A run longer than a session
+is submitted with `--submit-only` and collected with `--attach <job id>`;
+`collected_units` binds the report to the composed bytes (refuses an
+executed deck whose SHA-256 differs) and returns each unit's log, output
+directory and output hashes for `settling_result`, `phase_row` and
+`jitter_row`. A single unit also runs on `--backend local`, byte-identical to
+`run_deck` (noise qualification record, section 19).
+
 ## Tests
 
 ```
 python3 -m unittest discover -s sim/tests -t sim/tests
 ```
 
-Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow, the breakpoint guard and the device-source parameter derivation). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. The GF180 PDK is needed by `test_dut.py`'s `DutPdkBench` (one AC deck of the candidate) and `test_benches.py`'s `DeviceNoiseBenches` (the 1/f generator level and the device-source calibration, about a minute); both skip without an install at `PDK_ROOT` or `~/.ciel`.
+Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow, the breakpoint guard and the device-source parameter derivation). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. `KltDeckListBenches` also needs `klt` on PATH (a one-deck `klt sim` request over the local backend, about a second). The GF180 PDK is needed by `test_dut.py`'s `DutPdkBench` (one AC deck of the candidate) and `test_benches.py`'s `DeviceNoiseBenches` (the 1/f generator level and the device-source calibration, about a minute); both skip without an install at `PDK_ROOT` or `~/.ciel`.

@@ -106,7 +106,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import dut, spice
+from . import dut, spice, toolchain
 from .measure import crossings
 
 K_B = 1.380649e-23
@@ -2249,6 +2249,12 @@ def parse_wrdata(path: Path | str) -> tuple[list[float], list[list[float]]]:
     return scale, cols
 
 
+def deck_outputs(deck: str) -> list[str]:
+    """The ``wrdata`` files a generated deck writes, in deck order."""
+    return [fields[1] for line in deck.splitlines()
+            if len(fields := line.split()) >= 2 and fields[0].lower() == "wrdata"]
+
+
 def run_deck(deck: str, directory: Path, name: str, timeout: float = 1800.0) -> tuple[Path, str]:
     """Write ``name.sp`` and run it with ``ngspice -b`` in ``directory`` (one
     unit, local); returns the deck path and log. Raises ``spice.BenchError``
@@ -2256,9 +2262,116 @@ def run_deck(deck: str, directory: Path, name: str, timeout: float = 1800.0) -> 
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}.sp"
     path.write_text(deck)
-    outputs = []
-    for line in deck.splitlines():
-        fields = line.split()
-        if len(fields) >= 2 and fields[0].lower() == "wrdata":
-            outputs.append(directory / fields[1])
-    return path, spice.run_batch(path, outputs, timeout)
+    return path, spice.run_batch(path, [directory / name for name in deck_outputs(deck)], timeout)
+
+
+# The noise decks on the batch fleet: a ``klt sim`` deck-list request runs
+# each generated deck verbatim in isolation and returns its engine streams
+# and declared outputs, so a run longer than a Builder step is submitted
+# with ``--submit-only`` and collected later with ``--attach`` (klt sim
+# documentation, "Pre-composed decks" and "Asynchronous submit"). The fleet
+# bounds one job by its whole-job ceiling: 3600 s on the default sim profile
+# and 7200 s on ``simlong``; a deck that cannot finish inside it is refused
+# here before any launch rather than killed at the ceiling.
+KLT_TIMEOUT_S = 1800
+KLT_CAPACITY_WAIT_S = 600
+KLT_IMAGE_PROFILE = "simlong"
+KLT_SIMLONG_JOB_S = 7200
+KLT_RESERVE_S = 120
+KLT_CEILING_CHECK = "enforce"
+_UNIT_ID = re.compile(r"[^/\\]+")
+_RESERVED_UNIT_FILES = ("stdout.bin", "stderr.bin", "unit.json", ".spiceinit")
+
+
+def compose(directory: Path, decks: dict[str, tuple[str, float]]) -> list[dict]:
+    """Write generated decks for :func:`klt_request`: ``decks`` maps a unit
+    id to its deck and its timeout in seconds. Each deck is written as
+    ``<id>.spice`` and declared with the files it writes
+    (:func:`deck_outputs``), which the runner reports present or missing.
+    Returns the deck-list units."""
+    units = []
+    for unit_id, (deck, timeout_s) in decks.items():
+        if not _UNIT_ID.fullmatch(unit_id) or unit_id in (".", ".."):
+            raise ValueError(f"unit id {unit_id!r} is not a single path segment")
+        if not timeout_s > 0.0 or not math.isfinite(timeout_s):
+            raise ValueError(f"unit {unit_id!r} needs a positive finite timeout")
+        outputs = deck_outputs(deck)
+        if not outputs:
+            raise ValueError(f"unit {unit_id!r} writes no wrdata output")
+        if any(name in _RESERVED_UNIT_FILES for name in outputs):
+            raise ValueError(f"unit {unit_id!r} writes a file the runner reserves")
+        units.append({"id": unit_id, "deck": f"{unit_id}.spice", "outputs": outputs, "timeout_s": timeout_s})
+    directory.mkdir(parents=True, exist_ok=True)
+    for unit in units:
+        (directory / unit["deck"]).write_text(decks[unit["id"]][0])
+    return units
+
+
+def klt_request(units: list[dict], *, backend: str = "batch", max_workers: int = 1,
+                image_profile: str = KLT_IMAGE_PROFILE, capacity_wait_s: float = KLT_CAPACITY_WAIT_S,
+                ceiling_check: str = KLT_CEILING_CHECK) -> dict:
+    """A ``klt sim`` deck-list request for the noise decks. The engine is
+    pinned to the major version of the records (``sim/toolchain.json``). On
+    ``batch`` the worker's PDK revision is graded against the submitting
+    host's install when the run is collected, the job takes the fleet's
+    ``simlong`` profile, waits out a capacity refusal and is refused before
+    any launch when its serial bound (the sum of the deck timeouts plus the
+    runner's reserve) exceeds the profile's whole-job ceiling."""
+    pins = toolchain.load_pins()
+    request = dut.klt_request(units, backend=backend, max_workers=max_workers)
+    request["engine_version"] = str(pins["ngspice_min_major"])
+    request["options"]["timeout_s"] = max(unit["timeout_s"] for unit in units)
+    if backend == "batch":
+        request["options"]["require_pdk_match"] = True
+        request["batch"] = {"image_profile": image_profile, "capacity_wait_s": capacity_wait_s,
+                            "job_ceiling_check": ceiling_check}
+    return request
+
+
+def klt_requests(units: list[dict], *, max_job_s: float = KLT_SIMLONG_JOB_S, reserve_s: float = KLT_RESERVE_S,
+                 **options) -> list[dict]:
+    """Consecutive :func:`klt_request` groups whose serial bounds each fit the
+    fleet's whole-job ceiling. The fleet assesses a deck list as one job at
+    the sum of its deck timeouts, and on ngspice-47's fleet client that
+    assessment ignores ``--max-units-per-job`` and ``job_ceiling_check:
+    "split"`` (klt 0.10.11: a six-deck list is refused as one unit however it
+    is capped; klayout-tools#10375), so a set longer than one job is several
+    requests, submitted with ``--batch-set``. A deck whose own timeout
+    exceeds the ceiling is refused: it cannot run on the fleet as one unit."""
+    requests: list[dict] = []
+    group: list[dict] = []
+    bound = 0.0
+    for unit in units:
+        if unit["timeout_s"] + reserve_s > max_job_s:
+            raise ValueError(f"unit {unit['id']!r}: timeout {unit['timeout_s']} s exceeds the fleet's "
+                             f"{max_job_s} s job ceiling with the {reserve_s} s reserve")
+        if group and bound + unit["timeout_s"] + reserve_s > max_job_s:
+            requests.append(klt_request(group, **options))
+            group, bound = [], 0.0
+        group.append(unit)
+        bound += unit["timeout_s"]
+    if group:
+        requests.append(klt_request(group, **options))
+    return requests
+
+
+def collected_units(report: dict, outdir: Path, decks: Path) -> dict[str, dict]:
+    """Read a ``klt sim`` deck-list report back, one record per unit keyed by
+    id: the report's entry, ``deck_text`` (the deck composed under
+    ``decks``, refused when the executed SHA-256 differs from it), ``log``
+    (the engine's stdout and stderr streams), ``directory`` (where its outputs
+    came back) and ``files`` (the SHA-256 of each declared output present).
+    A unit whose tree did not come back has an empty log and no files."""
+    units = {}
+    for unit in report.get("units", []):
+        deck = (Path(decks) / unit["deck"]).read_bytes()
+        executed = unit.get("deck_sha256")
+        if executed is not None and executed != hashlib.sha256(deck).hexdigest():
+            raise ValueError(f"unit {unit['id']!r}: KLT executed a different deck")
+        udir = Path(outdir) / unit["id"]
+        log = "".join((udir / stream).read_text(errors="replace") + "\n"
+                      for stream in ("stdout.bin", "stderr.bin") if (udir / stream).is_file())
+        present = [name for name in unit.get("outputs", []) if (udir / name).is_file()]
+        units[unit["id"]] = {**unit, "deck_text": deck.decode(), "log": log, "directory": udir,
+                             "files": {name: _sha256(udir / name) for name in present}}
+    return units

@@ -1197,3 +1197,91 @@ for name, options in (("det", {}), ("motional", held), ("ring", {**held, "inject
     print(name, noise.ring_growth(dut.NOMINAL, fx, lines, work / name, **options))
 PY
 ```
+
+## 19. The noise decks on the batch fleet: the `klt sim` deck-list path — 2026-12-22
+
+This entry takes up the fleet path that sections 16 to 18 list among what remains unmeasured: the noise decks were not part of a `klt sim` request, and the settled noise-enabled runs of the whole candidate (hours per record) cannot be made on a shared worker. The harness now composes them for the fleet (`compose`, `klt_request`, `klt_requests`, `collected_units`), the path is proven end to end on the local backend, the batch requests validate by dry run, and two fleet submissions were refused for capacity. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`: no noise-enabled run of the candidate was made in this entry. ngspice-47 (build dated 2026-12-07), klt 0.10.11.dev254+gbac42b3ebdb9, `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` at `c3967e2` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), one local unit on a host at load averages of 4 to 12.
+
+### What the fleet path is
+
+`klt sim` runs a request carrying a `decks` list verbatim: each deck in an isolated directory under `ngspice -b`, its stdout and stderr captured, and the files it declares reported present or missing; nothing is composed, graded or rewritten, and the deck's `$PDK_ROOT/...` includes are left to the executing host (klt sim documentation, "Pre-composed decks"). That is the transport the generated decks need, since their evidence is minted from the raw exports by `settling_result`, `phase_row` and `jitter_row`. `compose` writes each deck as `<id>.spice` with the `wrdata` files it writes (`deck_outputs`) and its timeout; `klt_request` builds the request with the engine pinned to `sim/toolchain.json`'s ngspice major (`engine_version`), the worker's PDK revision graded against the submitting host's install on collection (`require_pdk_match`), and on `batch` the `simlong` profile (a 7200 s whole-job ceiling against the default profile's 3600 s), `capacity_wait_s` of 600 s and `job_ceiling_check: "enforce"`. A deck whose own timeout cannot fit under the ceiling is refused by `klt_requests` before anything is written: it cannot run on the fleet as one unit. `collected_units` reads a report back bound to the composed bytes — it refuses a unit whose executed SHA-256 differs from the deck on disk, as the feasibility collector does — and returns each unit's engine log, output directory and output hashes.
+
+### Local backend: the same bytes as `ngspice -b`
+
+The reference deck is the candidate at nominal N with the held motional source (`dut_noise_deck`, `NT` = 2.5 ns, 200 µs, `T/100`, 100 export samples per cycle), run once by `run_deck` and once as a one-deck request over `klt sim --backend local` on the same host.
+
+| Run | Wall time (s) | Deck SHA-256 | `clk.txt` SHA-256 |
+|---|---:|---|---|
+| `run_deck` (`ngspice -b`) | 43.2 | `3901202d40a51539c9419590e00c20f2632342be840402cd2f0fd04ee5521445` | `784cb884582e468f05b5ec14f9bd170fbd3da027dba5df25c654aed4b22c9e02` |
+| `klt sim --backend local` | 36.5 (unit 36.511) | `3901202d40a51539…` (reported) | `784cb884582e468f…` |
+
+The unit reports `status: pass`, `exit_code` 0, `engine_version` 47 and no missing output; its `host_resolved` lists the four `$PDK_ROOT/gf180mcuD/libs.tech/ngspice/…` includes, the form the fleet runner expands against its own install. The report's `environment` carries `klt_version` 0.10.11.dev254+gbac42b3ebdb9, `max_workers` 1 and `engine_host: local`. The difference in wall time is the host load. The hermetic control `test_benches.KltDeckListBenches` runs the Johnson deck both ways and holds the two `ktc.txt` files byte-identical (about a second).
+
+### Batch backend: validated by dry run, refused for capacity
+
+The same deck as a `batch` request passes `klt sim --dry-run` with `status: valid`: one staged deck (`sha-3901202d40a51539-ref_200us_t100.spice`), the deck's 900 s timeout (a serial bound of 1020 s), `capacity: spot`, and the warning that the `engine_version` pin is compared when the job is collected. Two blocking submissions with `--wait-for-capacity 600` were refused before any instance started:
+
+| Submission (UTC) | Job id | Result |
+|---|---|---|
+| 2026-12-22 10:48 | `klt-sim-38f3818192cb` | `batch_no_capacity` |
+| 2026-12-22 11:01 | `klt-sim-43fbc59df73a` | `batch_no_capacity` |
+
+Both refusals read: `288 vCPU already running + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=224, and only 0 type(s) fit the -64 vCPU left (floor 2) — the spot quota is shared with ci-spot (batch-fleet.md §vCPU budget) (capacity wait budget of 600s exhausted after 6 launch attempt(s))`. Nothing was computed and no output exists; the request is not changed by the refusal and is resubmitted as it stands. The fleet run of this deck, and with it the comparison of a fleet export with the local `clk.txt` above, is unmeasured.
+
+### The whole-job ceiling and the split that does not split
+
+The fleet assesses a deck list as one job at the sum of its deck timeouts plus the 120 s runner reserve. The chain grid below (six decks of timeouts 400, 800 and four of 1500 s; bound 7320 s) is refused before any upload with `batch_job_ceiling_exceeded`, and the refusal is the same with `batch.job_ceiling_check: "split"` in the request, with `--max-units-per-job 3` and with `--max-units-per-job 1`. The message sizes the list as `options.timeout_s 7200s x 1 units + 120s` and ends `No remote.hosts value fits: a single unit's bound exceeds the ceiling`: the assessment does not see the slices, so a list longer than one job cannot be split on this client (klt 0.10.11; filed as klayout-tools#10375). The same six decks as two request files — five decks, bound 5820 s, and one deck, bound 1620 s — each pass `--dry-run` with `status: valid`. `klt_requests` packs decks into such groups and the caller submits them with `--batch-set`, each member its own job.
+
+### The chain grid, composed for the fleet
+
+`check_export_grid` requires the maximum solver step to be at most the export step, so a deck cannot export finer than its own `tmax`: the export floor at each timestep is the timestep, and the "`T/100` at 200 samples per cycle" cell that section 17's reading 4 suggests is not a deck. The valid cells are `T/100` at 100, `T/200` at 100 and 200, and `T/400` at 100, 200 and 400 samples per cycle. The six stationary decks of 5,000 periods are composed from the committed source table (`switching-sources.json`), the section 18 resistances and the section 14 drive, which this entry regenerated: the `T/40` 6 ms trajectory took 552 s and reproduces sections 14 and 17 (deck `16790a705ab87b9c`, `ss.txt` `e53381f9bee519e0`, `nodes.txt` `be53d9444078fb86`); its last 40 samples of `xout` run 0.6955 to 3.0010 V over 41.667 ns. The two `T/200` decks carry section 17's deck hashes (`05d16fe054400fcf`, `315a447bcd021c7e`).
+
+| Deck | Hold (ns) | Deck SHA-256 (first 16) | Timeout (s) | Section 17 reading at 10,050 / 5,000 periods, filtered (ps) |
+|---|---:|---|---:|---|
+| `chain_t100_x100` | 2.5 | `0e8428d8a2b2ff26` | 400 | 3.8280 / — |
+| `chain_t200_x100` | 1.25 | `05d16fe054400fcf` | 800 | 2.1099 / 2.118 |
+| `chain_t200_x200` | 1.25 | `315a447bcd021c7e` | 1500 | — / 2.378 |
+| `chain_t400_x100` | 0.625 | `30ccece29e7755e5` | 1500 | 2.5147 / — |
+| `chain_t400_x200` | 0.625 | `c0448c02ad82ac97` | 1500 | — |
+| `chain_t400_x400` | 0.625 | `19b29e5c9db34e88` | 1500 | — |
+
+Read together at one record length, the grid is the timestep-and-export comparison that section 17 could not settle: no two of its readings at 10,050 periods were within 5 %. The request members are `batch-grid/decks/request-0.json` (the first five decks) and `request-1.json` (`chain_t400_x400`). They were not submitted: the fleet refused the one-deck request above for capacity twice, and the grid was not run locally.
+
+### Reproduce
+
+From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The local reference pair takes about 80 s, the dry runs seconds, the trajectory 10 min.
+
+```sh
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+import json, subprocess, time
+from pathlib import Path
+from harness import dut, noise
+
+build = Path("sim/noise-qualification/_build/fleet")
+fx = dut.FIXTURES["N"]
+deck = noise.dut_noise_deck(dut.NOMINAL, fx, dut.load_dut(), 2.5e-9, 200e-6, source="held")
+t0 = time.time()
+path, _ = noise.run_deck(deck, build / "ref", "ref", 1800)
+print("run_deck", round(time.time() - t0, 1), noise._sha256(path), noise._sha256(build / "ref" / "clk.txt"))
+units = noise.compose(build / "local" / "decks", {"ref_200us_t100": (deck, 900.0)})
+for backend in ("local", "batch"):
+    request = build / backend / "decks" / "request.json"
+    request.parent.mkdir(parents=True, exist_ok=True)
+    (build / backend / "decks" / "ref_200us_t100.spice").write_text(deck)
+    request.write_text(json.dumps(noise.klt_request(units, backend=backend), indent=1) + "\n")
+    argv = ["klt", "sim", str(request), "-o", str(build / backend / "out"), "--format", "json"]
+    argv += [] if backend == "local" else ["--dry-run", "--wait-for-capacity", "600"]
+    done = subprocess.run(argv, capture_output=True, text=True)
+    report = json.loads(done.stdout)
+    print(backend, done.returncode, report["status"], report["units"][0]["deck_sha256"][:16],
+          report["units"][0].get("host_resolved"))
+    if backend == "local":
+        print(noise.collected_units(report, build / backend / "out", build / backend / "decks")["ref_200us_t100"]["files"])
+PYCODE
+```
+
+The batch invocation without `--dry-run` is the submission of the table above. `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.KltDeckList` runs the hermetic checks (the composed units and their refusals, the request's pins and profile, the packing under the ceiling, the collected report bound to the composed bytes); `test_benches.KltDeckListBenches` runs the local control.
+
+### What remains unmeasured (supersedes section 18)
+
+A fleet run of any noise deck: both submissions were refused for capacity (`batch_no_capacity`, 288 vCPU running against the 224 vCPU budget), so the fleet's engine, PDK stamp and instance speed against the local record are unmeasured; the one-deck request and the chain grid are composed and dry-run valid. The chain grid itself: the six stationary decks at 5,000 periods, and whether any timestep and export spacing bring its filtered period jitter within 5 % of the next. The settled noise-enabled runs of the whole candidate remain unrun: the deck with every held source costs about 1.8 s per µs at `T/40` locally (section 17), so 6 ms is about 3 h there, beyond the fleet's 7200 s ceiling as one unit — it needs the cheaper source set of section 17 before any fleet path can carry it, and the 12 ms and 45 ms records more so. A split of a deck list by the fleet client (klayout-tools#10375). The +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, and both DUT rows.

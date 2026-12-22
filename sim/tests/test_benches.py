@@ -24,9 +24,12 @@ turns that skip into a failure, which is how CI runs them.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -546,6 +549,44 @@ class HeldNoiseRingBench(BenchCase):
         # boundary exceeds the growth rate and the seed ring decays.
         restart = noise.ring_growth(dut.NOMINAL, fixture, lines, work / "trnoise", 4e-9, dangling=True)
         self.assertLess(restart["rate_per_s"], 0.0)
+
+
+KLT = "klt"
+
+
+def klt_sim(request: Path, outdir: Path, *flags: str) -> dict:
+    """``klt sim`` on ``request`` over the local backend: its JSON report. The
+    report is on stdout for exit codes 0, 3 and 4 alike; anything else is the
+    tool's own failure."""
+    done = subprocess.run([KLT, "sim", str(request), "--backend", "local", "-o", str(outdir), "--format", "json", *flags],
+                          capture_output=True, text=True, check=False)
+    if done.returncode not in (0, 3, 4):
+        raise RuntimeError(f"klt sim exited {done.returncode}: {done.stderr[-2000:]}")
+    return json.loads(done.stdout)
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE) and shutil.which(KLT), "ngspice or klt is not on PATH")
+class KltDeckListBenches(BenchCase):
+    """A generated noise deck through the ``klt sim`` deck-list path on the
+    local backend: the deck runs verbatim and writes the bytes a direct
+    ``ngspice -b`` writes, and the collected report binds to the composed deck."""
+
+    def test_local_deck_list_runs_the_composed_deck_verbatim(self):
+        work = Path(self.work.name)
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
+        units = noise.compose(work / "decks", {"johnson": (deck, 120.0)})
+        request_path = work / "decks" / "request.json"
+        request_path.write_text(json.dumps(noise.klt_request(units, backend="local")))
+        report = klt_sim(request_path, work / "out")
+        self.assertEqual((report["mode"], report["status"], report["unit_count"]), ("decks", "pass", 1))
+        self.assertEqual(report["environment"]["engine_version"], "47")
+        collected = noise.collected_units(report, work / "out", work / "decks")
+        self.assertEqual(collected["johnson"]["missing_outputs"], [])
+        self.assertEqual(collected["johnson"]["files"], {
+            "ktc.txt": hashlib.sha256((work / "out" / "johnson" / "ktc.txt").read_bytes()).hexdigest()})
+        self.assertIn("Doing analysis at TEMP = 25.000000", collected["johnson"]["log"])
+        noise.run_deck(deck, work / "direct", "johnson")
+        self.assertEqual((work / "out" / "johnson" / "ktc.txt").read_bytes(), (work / "direct" / "ktc.txt").read_bytes())
 
 
 if not shutil.which(spice.NGSPICE):

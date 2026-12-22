@@ -1615,5 +1615,107 @@ class OutputChainDeck(unittest.TestCase):
                               self.records()[:1], 100, 2.5e-9, 10050)
 
 
+class KltDeckList(unittest.TestCase):
+    """The noise decks as a ``klt sim`` deck-list request: the composed units,
+    the request's pins and the collected report bound to the composed bytes."""
+
+    DECK = ("* probe -- GENERATED\n", "B1 1 0 V = 1\n", "R1 1 0 1\n", ".control\n", "tran 1 1\n",
+            "wrdata out.txt v(1)\n", "wrdata raw.txt v(1)\n", ".endc\n", ".end\n")
+
+    def decks(self) -> dict[str, tuple[str, float]]:
+        return {"det_t100": ("".join(self.DECK), 600.0), "all_t200": ("* other\n" + "".join(self.DECK), 5400.0)}
+
+    def report(self, units: list[dict], **overrides) -> dict:
+        return {"mode": "decks", "status": "pass", "units": [
+            {"id": u["id"], "status": "pass", "exit_code": 0, "timed_out": False, "duration_s": 1.5,
+             "engine_version": "47", "deck": u["deck"],
+             "deck_sha256": hashlib.sha256((self.root / "decks" / u["deck"]).read_bytes()).hexdigest(),
+             "outputs": u["outputs"], "missing_outputs": [], **overrides}
+            for u in units]}
+
+    def setUp(self):
+        self.work = tempfile.TemporaryDirectory(prefix="klt-decks-")
+        self.addClassCleanup(self.work.cleanup)
+        self.root = Path(self.work.name)
+
+    def test_deck_outputs_follow_the_wrdata_cards(self):
+        self.assertEqual(noise.deck_outputs("".join(self.DECK)), ["out.txt", "raw.txt"])
+        self.assertEqual(noise.deck_outputs("* none\nWRDATA a.txt v(1)\n  wrdata   b.txt  v(2)\n"), ["a.txt", "b.txt"])
+        self.assertEqual(noise.deck_outputs("wrdata\nwrdata only\n"), ["only"])
+        self.assertEqual(noise.deck_outputs("* wrdata a.txt is a comment\n"), [])
+
+    def test_compose_writes_the_decks_and_declares_their_outputs(self):
+        units = noise.compose(self.root / "decks", self.decks())
+        self.assertEqual(units, [
+            {"id": "det_t100", "deck": "det_t100.spice", "outputs": ["out.txt", "raw.txt"], "timeout_s": 600.0},
+            {"id": "all_t200", "deck": "all_t200.spice", "outputs": ["out.txt", "raw.txt"], "timeout_s": 5400.0},
+        ])
+        self.assertEqual((self.root / "decks" / "det_t100.spice").read_text(), "".join(self.DECK))
+        self.assertEqual((self.root / "decks" / "all_t200.spice").read_text(), "* other\n" + "".join(self.DECK))
+        for unit_id, (deck, timeout_s) in (("a/b", ("".join(self.DECK), 1.0)), ("..", ("".join(self.DECK), 1.0)),
+                                           ("x", ("".join(self.DECK), 0.0)), ("x", ("".join(self.DECK), math.inf)),
+                                           ("x", ("* none\n.end\n", 1.0)),
+                                           ("x", ("* reserved\nwrdata stdout.bin v(1)\n", 1.0))):
+            with self.subTest(unit=unit_id, timeout=timeout_s), self.assertRaises(ValueError):
+                noise.compose(self.root / "refused", {unit_id: (deck, timeout_s)})
+        self.assertFalse((self.root / "refused").exists())
+
+    def test_request_pins_the_engine_and_the_fleet_profile(self):
+        units = noise.compose(self.root / "decks", self.decks())
+        request = noise.klt_request(units)
+        self.assertEqual(request["backend"], "batch")
+        self.assertEqual(request["models"], {"pdk": "gf180mcuD"})
+        self.assertEqual(request["engine_version"], "47")
+        self.assertEqual(request["options"], {"max_workers": 1, "timeout_s": 5400.0, "require_pdk_match": True})
+        self.assertEqual(request["batch"], {"image_profile": "simlong", "capacity_wait_s": 600,
+                                            "job_ceiling_check": "enforce"})
+        self.assertEqual([{k: d[k] for k in ("id", "deck", "outputs", "timeout_s")} for d in request["decks"]], units)
+        local = noise.klt_request(units, backend="local", max_workers=2)
+        self.assertEqual(local["options"], {"max_workers": 2, "timeout_s": 5400.0})
+        self.assertNotIn("batch", local)
+        self.assertEqual(noise.klt_request(units, image_profile="sim", capacity_wait_s=0, ceiling_check="warn")["batch"],
+                         {"image_profile": "sim", "capacity_wait_s": 0, "job_ceiling_check": "warn"})
+
+    def test_requests_pack_the_decks_under_one_job_ceiling(self):
+        units = [{"id": f"u{k}", "deck": f"u{k}.spice", "outputs": ["o.txt"], "timeout_s": t}
+                 for k, t in enumerate((400.0, 800.0, 1500.0, 1500.0, 1500.0, 1500.0))]
+        requests = noise.klt_requests(units)
+        self.assertEqual([[d["id"] for d in r["decks"]] for r in requests],
+                         [["u0", "u1", "u2", "u3", "u4"], ["u5"]])
+        self.assertEqual([r["options"]["timeout_s"] for r in requests], [1500.0, 1500.0])
+        self.assertEqual(noise.klt_requests(units[:2])[0]["options"]["timeout_s"], 800.0)
+        self.assertEqual(len(noise.klt_requests(units, max_job_s=3600)), 3)
+        self.assertEqual([[d["id"] for d in r["decks"]] for r in noise.klt_requests(units, max_job_s=1620.0)],
+                         [["u0", "u1"], ["u2"], ["u3"], ["u4"], ["u5"]])
+        with self.assertRaisesRegex(ValueError, "exceeds the fleet's 1500 s job ceiling"):
+            noise.klt_requests(units, max_job_s=1500)
+        self.assertEqual(noise.klt_requests([]), [])
+
+    def test_collected_units_bind_the_report_to_the_composed_bytes(self):
+        units = noise.compose(self.root / "decks", self.decks())
+        report = self.report(units)
+        for unit in report["units"]:
+            udir = self.root / "out" / unit["id"]
+            udir.mkdir(parents=True)
+            (udir / "stdout.bin").write_text("stdout of " + unit["id"])
+            (udir / "out.txt").write_text("0 1\n1 2\n")
+        collected = noise.collected_units(report, self.root / "out", self.root / "decks")
+        self.assertEqual(list(collected), ["det_t100", "all_t200"])
+        self.assertEqual(collected["det_t100"]["log"], "stdout of det_t100\n")
+        self.assertEqual(collected["det_t100"]["deck_text"], "".join(self.DECK))
+        self.assertEqual(collected["det_t100"]["directory"], self.root / "out" / "det_t100")
+        self.assertEqual(collected["det_t100"]["files"], {"out.txt": hashlib.sha256(b"0 1\n1 2\n").hexdigest()})
+        self.assertEqual(collected["det_t100"]["duration_s"], 1.5)
+        with self.assertRaisesRegex(ValueError, "different deck"):
+            noise.collected_units(self.report(units[:1], deck_sha256="0" * 64), self.root / "out", self.root / "decks")
+        lost = noise.collected_units({"units": [{"id": "all_t200", "deck": "all_t200.spice", "status": "error",
+                                                 "exit_code": None, "deck_sha256": None, "outputs": ["out.txt"],
+                                                 "missing_outputs": ["out.txt"]}]},
+                                     self.root / "lost", self.root / "decks")
+        self.assertEqual((lost["all_t200"]["log"], lost["all_t200"]["files"]), ("", {}))
+        self.assertEqual(lost["all_t200"]["missing_outputs"], ["out.txt"])
+        self.assertEqual(noise.collected_units({"mode": "decks", "units": []}, self.root / "out", self.root / "decks"), {})
+
+
 if __name__ == "__main__":
     unittest.main()
