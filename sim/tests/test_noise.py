@@ -1316,7 +1316,7 @@ class DutSourceInjection(unittest.TestCase):
                          "Bfl d s I = " + "+".join(f"{gain!r}*v(fl{k})" for k, (_, gain, _, _) in enumerate(sections)))
         self.assertEqual(len(lines), 2 * len(sections) + 3)
 
-    def test_resistor_instances_and_their_series_source(self):
+    def test_resistor_instances_and_their_parallel_source(self):
         resistors = noise.dut_resistors(dut.load_dut())
         self.assertEqual([(r["name"], r["p"], r["m"], r["b"]) for r in resistors],
                          [("xrbias", "vdd", "nbias", "vss"), ("xrf", "xin", "xout", "vss")])
@@ -1324,11 +1324,11 @@ class DutSourceInjection(unittest.TestCase):
         self.assertAlmostEqual(resistors[1]["r_length"], 1e-3)
         self.assertEqual((resistors[0]["r_width"], resistors[1]["r_width"]), (1e-6, 1e-6))
         self.assertEqual(resistors[0]["line"], "XRBIAS VDD nbias VSS ppolyf_u_1k r_length=85u r_width=1u")
-        na = noise.trnoise_na(noise.thermal_psd(87768.778854, 25.0), self.NT)
+        na = math.sqrt(4 * noise.K_B * 298.15 / 87768.778854 / (2 * self.NT))
         lines = noise.resistor_noise_lines(resistors[0], 87768.778854, 25.0, self.NT, 1, 7)
         self.assertEqual(lines, [
-            "XRBIAS n_xrbias nbias VSS ppolyf_u_1k r_length=85u r_width=1u",
-            f"Bnrbias vdd n_xrbias V = {na!r}*{noise.held_noise_expression(self.NT, 1, 7)}",
+            "XRBIAS VDD nbias VSS ppolyf_u_1k r_length=85u r_width=1u",
+            f"Bnrbias nbias vdd I = {na!r}*{noise.held_noise_expression(self.NT, 1, 7)}",
         ])
         self.assertEqual(noise.dut_resistors(["XC1 XIN VSS cap_mim_2f0_m4m5_noshield c_length=63.3u c_width=63.3u"]), [])
 
@@ -1352,7 +1352,7 @@ class DutSourceInjection(unittest.TestCase):
         lines = dut.load_dut()
         devices = {dev["name"]: dev for dev in noise.dut_devices("\n".join([*lines, noise.X1_CARD]))}
         injection = self.injection()
-        self.assertEqual(injection.label, "crystal,devices,resistors")
+        self.assertEqual(injection.nt, self.NT)
         whites = [s for s in injection.sources if s["kind"] == "white"]
         flickers = [s for s in injection.sources if s["kind"] == "flicker"]
         resistors = [s for s in injection.sources if s["kind"] == "resistor"]
@@ -1384,12 +1384,11 @@ class DutSourceInjection(unittest.TestCase):
         self.assertEqual((by_device[("white", "mlm")]["stream"], by_device[("white", "mlr")]["stream"]), (2, 3))
         self.assertEqual((by_device[("white", "moutn")]["stream"], by_device[("white", "moutp")]["stream"]), (1, 2))
         self.assertEqual(sum(line.startswith("Rf") for line in injection.lines), 24 * 67)
-        self.assertEqual(resistors[0]["psd"], noise.thermal_psd(87768.778854, 25.0))
+        self.assertAlmostEqual(resistors[0]["psd"] * 87768.778854 / (4 * noise.K_B * 298.15), 1.0)
         self.assertEqual(resistors[1]["resistance"], 1030678.919)
         body = "\n".join(injection.dut_lines)
-        self.assertIn("XRBIAS n_xrbias nbias VSS ppolyf_u_1k r_length=85u r_width=1u\nBnrbias vdd n_xrbias V = ", body)
-        self.assertIn("XRF n_xrf XOUT VSS ppolyf_u_1k r_length=1000u r_width=1u\nBnrf xin n_xrf V = ", body)
-        self.assertNotIn("XRBIAS VDD", body)
+        self.assertIn("XRBIAS VDD nbias VSS ppolyf_u_1k r_length=85u r_width=1u\nBnrbias nbias vdd I = ", body)
+        self.assertIn("XRF XIN XOUT VSS ppolyf_u_1k r_length=1000u r_width=1u\nBnrf xout xin I = ", body)
         self.assertLess(body.index(".subckt"), body.index("Bnrbias"))
         self.assertLess(body.index("Bnrf"), body.index(".ends"))
         self.assertEqual(len(injection.dut_lines), len(lines) + 2)
@@ -1401,6 +1400,31 @@ class DutSourceInjection(unittest.TestCase):
         self.assertIn("Rterm term 0 probe_term l=1u w=0.9704u", deck)
         self.assertIn("noise v(beh) ibeh dec 10 1e3 1e8 1", deck)
         self.assertNotIn("ppolyf_u_1k_body", deck)
+
+    def test_resistor_reference_sums_component_powers(self):
+        # Total output noise rolls off even without flicker. The component
+        # columns vary independently of the total and of each other.
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            path = work / "res.sp"
+            path.touch()
+            (work / "resn.txt").write_text("1e4 20e-9 10e-9 16e-9 3e-9 4e-9\n"
+                                          "1e8 13e-9 5e-9 12e-9 0 0\n")
+            resistor = noise.dut_resistors(dut.load_dut())[0]
+            with patch.object(noise, "run_deck", return_value=(path, "v(p) = 80.0\nv(n) = 0.0")):
+                ref = noise.resistor_reference(resistor, dut.NOMINAL, 24e-6, work)
+            self.assertEqual(ref["flicker_psd"], (3e-9)**2 + (4e-9)**2)
+            self.assertEqual(ref["thermal_psd"], (5e-9)**2 + (12e-9)**2)
+
+    def test_resistor_model_probe_reads_measured_frequencies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name in ("lin", "beh", "term"):
+                (work / f"{name}.txt").write_text("1e4 2e-9\n1e7 3e-9\n1e8 4e-9\n")
+            with patch.object(noise, "run_deck"):
+                result = noise.resistor_model_probe(88e3, 24e-6, 25.0, work)
+            for name in ("lin", "beh", "term"):
+                self.assertEqual(result[name], {"offset": (2e-9)**2, "thermal": (4e-9)**2})
 
     def test_injection_refuses_incomplete_inputs(self):
         with self.assertRaisesRegex(ValueError, "exactly one entry"):
@@ -1417,7 +1441,7 @@ class DutSourceInjection(unittest.TestCase):
                                              source="held", stream=2, injection=injection)):
             self.assertEqual(noise.deck_sources(deck), ("crystal", "devices", "resistors"))
             self.assertIn(" sources=crystal,devices,resistors\n", deck)
-            self.assertIn("XRBIAS n_xrbias nbias VSS ppolyf_u_1k r_length=85u r_width=1u", deck)
+            self.assertIn("XRBIAS VDD nbias VSS ppolyf_u_1k r_length=85u r_width=1u", deck)
             self.assertIn(f"Bnrm n2 nrm V = {noise.trnoise_na(noise.thermal_psd(fixture.r_m, 25.0), 2.5e-9)!r}*"
                           f"{noise.held_noise_expression(2.5e-9, 2)}", deck)
             self.assertLess(deck.index("X1 vdd 0 xin xout en clk pierce_osc_v1"), deck.index("Bwdp2 xout x1.vtail I = "))
@@ -1432,6 +1456,34 @@ class DutSourceInjection(unittest.TestCase):
         stream = noise.device_streams([{"model": "nfet_03v3"}, {"model": "nfet_03v3"}, {"model": "pfet_03v3"},
                                        {"model": "pfet_03v3"}, {"model": "nfet_03v3"}])
         self.assertEqual(stream, [(0, 2), (1, 3), (2, 0), (3, 1), (0, 2)])
+
+    def test_injection_must_match_requested_bandwidth(self):
+        args = dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut()
+        injection = self.injection()
+        fine_nt = self.NT / 2
+        with self.assertRaisesRegex(ValueError, "hold interval"):
+            noise.dut_noise_deck(*args, fine_nt, 6e-3, source="held", injection=injection)
+        with self.assertRaisesRegex(ValueError, "hold interval"):
+            noise.dut_settling_deck(*args, 6e-3, 6.12e-3, [], nt=fine_nt, source="held", injection=injection)
+        fine = noise.dut_injection(self.summary(), args[2], {"xrbias": 87768.778854, "xrf": 1030678.919},
+                                   25.0, fine_nt)
+        deck = noise.dut_noise_deck(*args, fine_nt, 6e-3, source="held", injection=fine)
+        cards = [line for line in deck.splitlines() if "floor(time/" in line]
+        self.assertEqual(len(cards), len(injection.sources) + 1)
+        self.assertTrue(all(f"floor(time/{fine_nt!r})" in line and f"floor(time/{self.NT!r})" not in line
+                            for line in cards))
+
+    def test_injection_without_connected_crystal(self):
+        args = dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 6e-3, 6.12e-3, []
+        injection = self.injection()
+        for options in ({}, {"nt": self.NT, "source": "held", "dangling": True}):
+            with self.subTest(options=options):
+                deck = noise.dut_settling_deck(*args, injection=injection, **options)
+                self.assertEqual(noise.deck_sources(deck), ("devices", "resistors"))
+                self.assertIn(f"injection_source=held injection_nt={self.NT!r}", deck)
+                self.assertEqual(noise._row_excitation(deck), (True, False))
+                quiet = noise.dut_settling_deck(*args, **options)
+                self.assertEqual(noise._row_excitation(quiet), (False, False))
 
     def test_sources_on_one_stream_are_not_the_same_realization(self):
         sources = self.injection().sources
@@ -1494,8 +1546,8 @@ class OutputChainDeck(unittest.TestCase):
             noise.profile_modulator("m", [0.0, 0.0], 1e-8)
         modulated = noise.flicker_network_lines("fl", "d", 4.587e-16, 0.95, 2e-9, 1, "s", 3, "m")
         sections = noise.flicker_sections(4.587e-16, 0.95, 2e-9)
-        self.assertEqual(modulated[3 + 2 * 66], "Bfl d s I = v(m)*" + "+".join(
-            f"{gain!r}*v(fl{k})" for k, (_, gain, _, _) in enumerate(sections)))
+        self.assertEqual(modulated[3 + 2 * 66], "Bfl d s I = v(m)*(" + "+".join(
+            f"{gain!r}*v(fl{k})" for k, (_, gain, _, _) in enumerate(sections)) + ")")
 
     def test_chain_deck_is_stationary_or_cyclostationary(self):
         fixture = dut.FIXTURES["N"]

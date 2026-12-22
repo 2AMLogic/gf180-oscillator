@@ -228,10 +228,14 @@ a `switching_noise` result (the committed form is
 of each resistor instance (`dut_resistors`, `resistor_reference`): a held
 white current source across drain and source at the period-averaged thermal
 PSD, the held 1/f network of the fitted flicker law between the same nodes
-unless it is below 1 % of the thermal noise at the offset, and a held voltage
-source of `4 k T R` in series with each resistor. The `injection` argument of
+unless it is below 1 % of the thermal noise at the offset, and a held current
+source of `4 k T / R` across each resistor. Its pin-to-bulk capacitors stay
+on the original pins. The `injection` argument of
 `dut_noise_deck`, `dut_settling_deck` and `ring_growth` adds them; the deck
-header then declares `sources=crystal,devices,resistors` (`deck_sources`).
+header lists the connected source groups (`deck_sources`) and the held
+injection interval (`injection_nt`). Rebuild the injection when changing the
+hold interval for a bandwidth comparison. In a settling deck, `nt=None`
+omits crystal noise and still permits device and resistor excitation.
 Every source has its own `(stream, shift)` — `held_noise_expression` advances
 the sequence by an integer number of samples and `device_streams` alternates
 the NMOS white sources on streams 0 and 1, the PMOS ones on 2 and 3, with
@@ -242,9 +246,9 @@ PDK's `ppolyf_u_1k` is silent in the AC analysis (`resistor_model_probe`);
 the transient source carries the Johnson noise of the measured resistance
 instead. The deck is still ineligible for both rows: the level of the held
 streams at +10 kHz needs its per-deck correction, and the stationary source
-of a switching instance is an approximation. It is also expensive — about
-40 times the deterministic deck, since every behavioural source is parsed at
-each Newton iteration (noise qualification record, section 17).
+of a switching instance is an approximation. Section 18 of the noise
+qualification record gives the short full-injection ring run and resistor
+transfer controls.
 
 The output chain alone: `buffer_deck` puts the ten instances behind the first
 buffer on the top level, EN at VDD, CLK_OUT on the 50 fF load behind the
@@ -258,9 +262,10 @@ source of a periodically driven instance. The last `cycles` periods of CLK_OUT
 and the filtered clock are exported to `jit.txt` at `export_per_cycle` samples
 per period (100 by default). The deck is not the candidate: its `jitter_row`
 status measures the chain, not the DUT row (noise qualification record,
-section 17), and its filtered period jitter did not converge across `T/100`,
-`T/200` and `T/400`, nor between 100 and 200 export samples per period; at 100
-per period the raw clock's edge is under-sampled.
+section 17). The stationary chain measurements did not converge across
+`T/100`, `T/200` and `T/400`, nor between 100 and 200 export samples per period; at 100
+per period the raw clock's edge is under-sampled. Section 18 withdraws the
+section 17 cyclostationary comparisons after correcting the flicker modulator.
 
 ## Tests
 
