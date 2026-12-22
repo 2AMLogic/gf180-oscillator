@@ -93,7 +93,7 @@ def decks(grid: tuple = GRID, hold: float | None = None, suffix: str = "", form:
         deck = noise.buffer_deck(dut.NOMINAL, fx, lines, drive["t"], drive["xout"], records, steps,
                                  HOLD_S[steps] if hold is None else hold, CYCLES, export_per_cycle=export, **(form or {}))
         digest = noise.hashlib.sha256(deck.encode()).hexdigest()[:16]
-        if recorded and digest != recorded:
+        if digest != recorded:
             raise SystemExit(f"{name}: deck SHA-256 {digest} differs from the recorded {recorded}")
         built[name] = (deck, timeout_s)
     return built

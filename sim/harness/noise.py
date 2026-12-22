@@ -919,8 +919,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     for that filter, or ``"digital"`` to leave the filter out of the deck and
     export the raw clock alone: :func:`settling_result` then filters the
     exported record. ``jit_per_cycle`` is the export grid in samples per
-    nominal period (``dut.SAMPLES_PER_CYCLE``, 40, when absent): every export
-    of the deck, ``jit.txt`` and ``ss.txt`` alike, is on that grid. The
+    nominal period. Its minimum and default is ``dut.SAMPLES_PER_CYCLE`` (40).
+    Every export, including ``jit.txt`` and ``ss.txt``, uses that grid. The
     solver's step is ``tmax_per_cycle`` either way; the grid is what the
     exported edges are read from, and it cannot be finer than the step
     (:func:`check_export_grid`), so the finest grid of a ``T/100`` deck is
@@ -930,9 +930,11 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     ``injection`` (:func:`dut_injection`) adds the transient noise sources of
     the candidate's own MOS instances and resistors."""
     _check_filter(jitter_filter)
-    if jit_per_cycle is not None and (jit_cycles <= 0 or jit_per_cycle < 1):
-        raise ValueError("an export grid of its own needs jit_cycles and a positive number of samples per period")
+    if jit_per_cycle is not None and jit_cycles <= 0:
+        raise ValueError("an export grid of its own needs a positive jit_cycles")
     per_cycle = dut.SAMPLES_PER_CYCLE if jit_per_cycle is None else jit_per_cycle
+    if per_cycle < dut.SAMPLES_PER_CYCLE:
+        raise ValueError(f"need at least {dut.SAMPLES_PER_CYCLE} exported samples per cycle")
     tstep = fixture.t_cycle / per_cycle
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)

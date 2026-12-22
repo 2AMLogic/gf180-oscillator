@@ -631,11 +631,9 @@ class BreakpointCoincidence(unittest.TestCase):
         self.assertEqual(plain[plain.index(block[0]):], [*block, ".endc", ".end"])
 
     def test_settling_deck_export_grid(self):
-        # ``jit_per_cycle`` puts every export of the settling deck on a grid
-        # of its own: at the step's own spacing the last 10,000 edges are read
-        # from the solver's record and not from a grid that slides through
-        # them. The grid is never finer than the step (check_export_grid), so
-        # a T/100 deck reads at most 100 samples per period.
+        # Both the stability and jitter readers use this grid. The settling
+        # window needs at least 40 samples per cycle, and interp limits the
+        # finest export to the solver's maximum step.
         fixture = dut.FIXTURES["N"]
         t_en_fall, windows = 6e-3, noise.settling_windows(6e-3, 1e-3, fixture)
         coarse = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
@@ -659,10 +657,17 @@ class BreakpointCoincidence(unittest.TestCase):
             noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
                                     nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, source="held",
                                     jit_per_cycle=200)
-        for bad in ({"jit_per_cycle": 100}, {"jit_cycles": noise.JIT_CYCLES, "jit_per_cycle": 0},
-                    {"jit_cycles": noise.JIT_CYCLES, "jit_per_cycle": -5}):
-            with self.assertRaisesRegex(ValueError, "export grid of its own"):
-                noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows, **bad)
+        with self.assertRaisesRegex(ValueError, "export grid of its own"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                    tmax_per_cycle=100, jit_per_cycle=100)
+        for samples in (-5, 0, 1, 39):
+            with self.subTest(samples=samples), self.assertRaisesRegex(ValueError, "at least 40"):
+                noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                        tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, jit_per_cycle=samples)
+        minimum = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                          nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, source="held",
+                                          jit_per_cycle=40)
+        self.assertEqual(minimum.replace(" jit_per_cycle=40", ""), coarse)
 
     def test_settling_result_reads_the_run_back(self):
         fixture = dut.FIXTURES["N"]
@@ -1902,6 +1907,8 @@ class OutputChainDeck(unittest.TestCase):
                                           level=noise.FLICKER_LEVEL_QUIET))
         # The one-hold series starts from the recorded T/100 cell: its hold is that cell's.
         self.assertEqual(grid.SAME_HOLD_S, grid.HOLD_S[100])
+        with self.assertRaisesRegex(SystemExit, "differs from the recorded"):
+            grid.decks(((100, 100, 800.0, ""),))
         with patch.object(grid, "HOLD_S", {**grid.HOLD_S, 800: 0.3e-9}), \
                 self.assertRaisesRegex(SystemExit, "differs from the recorded"):
             grid.decks(grid.FINE)

@@ -336,23 +336,24 @@ alone lowers the filtered reading by 28 to 42 % per halving down to `T/800`
 of the record, and no setting has yet been confirmed within 5 % by the next
 finer one. `buffer_deck` takes the form of the 1/f networks as `dut_injection`
 does (`summer`, `poles_per_octave`, `level`); at a level other than 1 V the
-hold must be a whole number of maximum steps. The same one-hold series in the
-cheaper form (`chain_grid.py`'s fourth grid) reads 1.98 to 1.16 ps from
-`T/100` to `T/800` for a third to a quarter of the cost: half the `T/100`
-reading, and no pair within 5 % either (section 21).
+hold must be a whole number of maximum steps. In the fourth grid of
+`chain_grid.py`, the cheaper configuration reads 1.1568 to 2.1903 ps across
+four cells at the same hold. No successive step agrees within 5 %. At `T/100`
+it reads 1.86 ps below the 1 V configuration. The summer, pole count and
+section level change together in that comparison (section 21).
 
-The settling deck's export grid is `jit_per_cycle` samples per nominal period
-(40 when absent), never finer than the step (`check_export_grid`: with `tstep`
-under `tmax` this engine's output vector stops early and ends at `tstop`). The
-grid enters the solver's trajectory, and two grids are not two readings of one
-waveform. At the step's own grid the candidate's `T/100` period reading with
-the measurement filter in the deck is the solver's step pattern and not the
-noise: the deterministic deck reads 54 ps, cycle to cycle, until its step
-pattern locks at 5.81 ms and reads 1 ps; the motional-only and the every-source
-decks read 75 and 47 ps, and the 53.8 ps of section 20 is the same error.
-With the filter out of the deck (`jitter_filter="digital"`) the deterministic
-deck reads 11.6 ps of slow wander, the export floor of its own edge, and the
-motional-only deck 16.7 ps (section 21).
+The settling deck exports `jit_per_cycle` samples per nominal period, with a
+minimum and default of 40. The export interval must be at least the solver's
+maximum step (`check_export_grid`). At `T/100` with the filter in the deck,
+the deterministic and every-source readings are 4.87 and 53.81 ps RMS at
+40 samples per period, and 54.24 and 46.87 ps at 100 samples. The 100-sample
+deterministic trace shows large cycle-to-cycle variation until 5.81 ms.
+Sampling the same sine at the two densities also reproduces the observed
+shift in estimated motional RMS current. The controls leave the numerical
+and injected-noise contributions to the every-source readings unresolved.
+With digital filtering at 100 samples per period, the deterministic and
+motional-only readings are 11.62 and 16.75 ps. Both DUT noise rows remain
+`incomplete` (section 21).
 
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
