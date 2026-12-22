@@ -1,0 +1,52 @@
+{
+ "dut": "pierce_osc_v3",
+ "units": [
+  {
+   "id": "ac_N_tt_25c_3.30v",
+   "deck": "ac_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800,
+   "kind": "ac",
+   "fixture": "N",
+   "condition": "tt_25c_3.30v"
+  },
+  {
+   "enabled_s": 0.0012,
+   "step_divisor": 40,
+   "samples_per_cycle": 40,
+   "id": "tran_N_tt_25c_3.30v",
+   "deck": "tran_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 1800,
+   "kind": "tran",
+   "fixture": "N",
+   "condition": "tt_25c_3.30v"
+  },
+  {
+   "id": "control_esr_N_ff_25c_3.63v",
+   "deck": "control_esr_N_ff_25c_3.63v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 1800,
+   "enabled_s": 0.0012,
+   "step_divisor": 40,
+   "samples_per_cycle": 40,
+   "kind": "esr_control",
+   "fixture": "N",
+   "condition": "ff_25c_3.63v",
+   "r_neg_max_ohm": 721.61852087,
+   "r_m_ohm": 1443.23704174,
+   "tau_s": 3.585857324540285e-05,
+   "start_s": 1e-05,
+   "end_s": 0.0003685857324540285,
+   "ac_bundle": "20261222-172041-6ddc170"
+  }
+ ]
+}
