@@ -82,6 +82,13 @@
   "open_pdks": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
   "variant": "gf180mcuD"
  },
+ "reports": {
+  "control-planted-drc-violation.drc.json": "4e36ca27e479c5623bf69f9d0884569f49694da5e2c576be875ba843f6a26ae6",
+  "control-planted-lvs-mismatch.lvs.json": "820d47a9e8007c5d35e0591c895a09009b123043df1e78f85560ae50eff314c6",
+  "pierce_osc_v3.drc-native.json": "ee7eb3d5a682a2c1f6f700f4496f716fc19d760a5de591a0a249a59c3dc27df0",
+  "pierce_osc_v3.drc.json": "41e749ceeeb50b6725904a9bdd9d197c546aaf848a4456678d08d8fbdf3674cb",
+  "pierce_osc_v3.lvs.json": "312c1e9778f52ecb13a2fd3b9dc03e2cba19d68b3b83bb154ada3a95200c1aae"
+ },
  "rerun": {
   "all": "python3 layout/run_checks.py",
   "build": "python3 layout/build_pierce_osc_v3.py",

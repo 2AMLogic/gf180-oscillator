@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build, verify and record the ``pierce_osc_v3`` top cell.
 
-    python3 layout/run_checks.py              # verify the committed GDS and rewrite the reports
-    python3 layout/run_checks.py --build      # rebuild the GDS first, then verify it
+    python3 layout/run_checks.py                 # rerun every check and compare with the committed record
+    python3 layout/run_checks.py --record DIR    # publish this run as a new record in DIR
+    python3 layout/run_checks.py --build ...     # rewrite the GDS first, then verify it
 
 Run it with the pinned ``klt`` on PATH and the Python that holds that build
 (``layout/README.md``). The steps run in this order and each one stops the
@@ -21,18 +22,32 @@ run when it fails:
    be reported: a Metal1 spacing error (DRC) and a via that shorts two nets
    (LVS).
 7. The identity record that ties the reports to the netlist, the GDS, the
-   PDK, the toolchain and the decks.
+   PDK, the toolchain and the decks, and lists the SHA-256 of every report
+   of the run.
 
-Reports are written under ``layout/reports/`` with repository-relative paths
-(``--portable-paths``), so ``klt drc --check`` and ``klt lvs --check`` can
-re-verify them from any clone of the repository.
+A run writes its reports into a scratch directory of its own, never beside
+the reports of another run. Without ``--record`` the run's identity record
+is then compared with the committed one under ``layout/reports/`` and the
+scratch directory is discarded, so a rerun, a run that skips a step and an
+interrupted run all leave the committed record as it was. ``--record DIR``
+publishes the run instead: once every step has passed, its reports and its
+identity record move into ``DIR`` together. ``DIR`` must not exist, so the
+runner never writes over a record; a later record goes into a new directory
+and says why it supersedes the earlier one (``ROADMAP.md``: a recorded
+result is not deleted or overwritten).
+
+The reports carry repository-relative paths (``--portable-paths``), so
+``klt drc --check`` and ``klt lvs --check`` can re-verify them from any
+clone of the repository.
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,7 +59,8 @@ REPO_ROOT = LAYOUT_DIR.parent
 TOP = "pierce_osc_v3"
 NETLIST = REPO_ROOT / "design" / "netlist" / f"{TOP}.spice"
 GDS = LAYOUT_DIR / "gds" / f"{TOP}.gds"
-REPORTS = LAYOUT_DIR / "reports"
+REPORTS = LAYOUT_DIR / "reports"  # the committed record
+IDENTITY = f"{TOP}.identity.json"
 PINS = ("VDD", "VSS", "XIN", "XOUT", "EN", "CLKOUT")
 DEVICES = 40
 
@@ -407,12 +423,12 @@ def write_gds(layout, target):
     Path(target).write_bytes(layout.write_bytes(options))
 
 
-def controls(gds, directory):
+def controls(gds, directory, reports):
     """Both planted defects must be reported by the same functions as the real checks."""
     drc_gds = directory / "planted_drc_violation.gds"
     plant_drc_violation(gds, drc_gds)
     report = run_drc(
-        drc_gds, REPORTS / "control-planted-drc-violation.drc.json", portable=False
+        drc_gds, reports / "control-planted-drc-violation.drc.json", portable=False
     )
     require(
         report["status"] == "violations"
@@ -429,7 +445,7 @@ def controls(gds, directory):
     lvs_gds = directory / "planted_lvs_mismatch.gds"
     at = plant_lvs_mismatch(gds, lvs_gds)
     report = run_lvs(
-        lvs_gds, REPORTS / "control-planted-lvs-mismatch.lvs.json", portable=False
+        lvs_gds, reports / "control-planted-lvs-mismatch.lvs.json", portable=False
     )
     require(
         report["status"] == "mismatch",
@@ -447,7 +463,9 @@ def controls(gds, directory):
 # -- identity ------------------------------------------------------------------------
 
 
-def identity(gds_summary, drc, crosscheck, lvs, controls_found):
+def identity(gds_summary, drc, crosscheck, lvs, controls_found, reports, label):
+    """The record of one run. ``reports`` holds that run's reports and nothing else;
+    ``label`` is the directory the record is kept in, as the record names it."""
     version = klt("version")
     cell_hash = klt("cell-hash", GDS, "--cell", TOP)["cell_hash"]
     import klayout.db as kdb
@@ -504,6 +522,7 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found):
             "controls": controls_found,
         },
         "build": gds_summary,
+        "reports": {path.name: sha256(path) for path in sorted(reports.iterdir())},
         "rerun": {
             "pin_check": "python3 layout/toolchain_pin.py check",
             "build": "python3 layout/build_pierce_osc_v3.py",
@@ -512,7 +531,7 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found):
             "drc_native": f"klt drc {gds_relative()} --engine both --deck {DECK} --pdk {PDK} --top {TOP} "
             + " ".join(f"--deck-var {v}" for v in NATIVE_DECK_VARS),
             "lvs": "python3 layout/run_checks.py",
-            "lvs_check": f"klt lvs --check layout/reports/{TOP}.lvs.json",
+            "lvs_check": f"klt lvs --check {label}/{TOP}.lvs.json",
             "cell_hash": f"klt cell-hash {gds_relative()} --cell {TOP}",
             "all": "python3 layout/run_checks.py",
         },
@@ -528,6 +547,138 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
 
 
+# -- the record ----------------------------------------------------------------------
+
+
+def record_label(directory):
+    """How a record names its own directory: repository-relative, never a host path."""
+    directory = Path(directory).resolve()
+    if directory.is_relative_to(REPO_ROOT):
+        return directory.relative_to(REPO_ROOT).as_posix()
+    return directory.name
+
+
+def read_record(directory):
+    """The identity record in ``directory``, once the directory is shown to be one run's set.
+
+    Every report the record lists must be there with the SHA-256 the record
+    gives it, and the directory must hold nothing else. A report rewritten
+    by a later run, one left behind by a run that did not produce it, and a
+    record without one of its reports all fail here."""
+    directory = Path(directory)
+    label = record_label(directory)
+    require((directory / IDENTITY).is_file(), f"{label}: no identity record {IDENTITY}")
+    record = json.loads((directory / IDENTITY).read_text())
+    listed = record.get("reports")
+    require(
+        isinstance(listed, dict) and listed,
+        f"{label}: the identity record lists no report",
+    )
+    present = sorted(p.name for p in directory.iterdir() if p.name != IDENTITY)
+    require(
+        present == sorted(listed),
+        f"{label}: holds {present}, but its identity record lists {sorted(listed)}",
+    )
+    changed = sorted(n for n in listed if sha256(directory / n) != listed[n])
+    require(
+        not changed,
+        f"{label}: {changed} do(es) not have the SHA-256 the identity record gives, "
+        "so the reports are not the ones that record was written for",
+    )
+    return record
+
+
+def comparable(record, native_deck):
+    """What two runs on one layout must agree on.
+
+    The report hashes are left out: a DRC report carries how the host
+    resolved its PDK and when it synced it, and the native one the deck's
+    timestamped log, so its bytes are its own run's. Without ``native_deck``
+    the three entries only a PDK-native run fills are left out as well."""
+    record = copy.deepcopy(record)
+    record.pop("reports", None)
+    if not native_deck:
+        record.pop("klayout_application", None)
+        record.get("decks", {}).pop("drc_native", None)
+        record.get("results", {}).pop("drc_native", None)
+    return record
+
+
+def differences(recorded, rerun, path=""):
+    """Every entry on which two identity records differ, as ``a.b.c: record …, this run …``."""
+    if isinstance(recorded, dict) and isinstance(rerun, dict):
+        found = []
+        for key in sorted(set(recorded) | set(rerun)):
+            found += differences(
+                recorded.get(key, "<absent>"),
+                rerun.get(key, "<absent>"),
+                f"{path}.{key}" if path else key,
+            )
+        return found
+    if recorded == rerun:
+        return []
+    old, new = (json.dumps(value, sort_keys=True) for value in (recorded, rerun))
+    return [f"{path}: record {old[:160]}, this run {new[:160]}"]
+
+
+def publish(reports, target):
+    """Move one complete run into ``target``: every file of it, or nothing.
+
+    The set is staged beside ``target`` and renamed into place in one step,
+    so an interrupted publication leaves no directory that looks like a
+    record, and a ``target`` that appeared meanwhile is not written into."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+    try:
+        for path in sorted(reports.iterdir()):
+            shutil.copy(path, staging / path.name)
+        staging.chmod(0o755)
+        staging.rename(target)
+    except OSError as error:
+        raise CheckError(f"cannot publish the record as {target}: {error}") from error
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def run_steps(rebuild, native_deck, reports, label):
+    """Steps 2 to 7. Every report is written into ``reports``; the identity record is returned."""
+    summary = build(rebuild)
+    print(f"build: {summary}")
+    drc = check_drc(run_drc(GDS, reports / f"{TOP}.drc.json"))
+    print(
+        f"DRC (curated deck {drc['deck']['content_hash']}): {drc['status']}, "
+        f"{len(drc['rules_checked'])} rules checked"
+    )
+    if native_deck:
+        import klayout.db as kdb
+
+        layout = kdb.Layout()
+        layout.read(str(GDS))
+        box = layout.top_cell().bbox()
+        crosscheck = check_crosscheck(
+            run_drc(GDS, reports / f"{TOP}.drc-native.json", crosscheck=True),
+            [box.left, box.bottom, box.right, box.top],
+        )
+        print(
+            f"DRC (PDK-native deck): {crosscheck['status']}, {len(crosscheck['waived'])} "
+            f"density rule(s) waived, {crosscheck['rule_decks_started']} rule decks started"
+        )
+    else:
+        crosscheck = {"status": "not_run", "reason": NOT_RUN_REASON}
+        print("DRC (PDK-native deck): not run (--skip-native-deck)")
+    lvs = check_lvs(run_lvs(GDS, reports / f"{TOP}.lvs.json"))
+    print(
+        f"LVS: {lvs['status']}, {lvs['counts']['devices']}, pins {lvs['counts']['pins']}"
+    )
+    with tempfile.TemporaryDirectory(prefix=f"{TOP}_controls_") as scratch:
+        found = controls(GDS, Path(scratch), reports)
+    print(
+        f"controls: DRC {found['drc']['status']} {found['drc']['rule_counts']}; "
+        f"LVS {found['lvs']['status']}"
+    )
+    return identity(summary, drc, crosscheck, lvs, found, reports, label)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Build, verify and record the pierce_osc_v3 top cell."
@@ -540,50 +691,53 @@ def main(argv=None):
         action="store_true",
         help="do not run the PDK's own DRC deck; the omission is recorded",
     )
+    parser.add_argument(
+        "--record",
+        metavar="DIR",
+        help="publish this run as a new record in DIR, which must not exist; without "
+        "it the run is compared with the committed record and nothing is kept",
+    )
     args = parser.parse_args(argv)
+    target = Path(args.record).resolve() if args.record else None
+    if target is not None and (target.exists() or target.is_symlink()):
+        print(
+            f"ERROR: {args.record} exists. A record is never written over: publish "
+            "into a new directory.",
+            file=sys.stderr,
+        )
+        return 2
+    native_deck = not args.skip_native_deck
     try:
         pin_check()
         print("klt pin: ok")
-        summary = build(args.build)
-        print(f"build: {summary}")
-        REPORTS.mkdir(parents=True, exist_ok=True)
-        drc_report = run_drc(GDS, REPORTS / f"{TOP}.drc.json")
-        drc = check_drc(drc_report)
-        print(
-            f"DRC (curated deck {drc['deck']['content_hash']}): {drc['status']}, "
-            f"{len(drc['rules_checked'])} rules checked"
+        committed = read_record(REPORTS) if target is None else None
+        with tempfile.TemporaryDirectory(prefix=f"{TOP}_run_") as scratch:
+            reports = Path(scratch) / "reports"
+            reports.mkdir()
+            label = record_label(REPORTS if target is None else target)
+            record = run_steps(args.build, native_deck, reports, label)
+            write_json(reports / IDENTITY, record)
+            if target is not None:
+                publish(reports, target)
+                read_record(target)
+                print(f"record: published as {label}")
+                return 0
+        found = differences(
+            comparable(committed, native_deck), comparable(record, native_deck)
         )
-        if args.skip_native_deck:
-            crosscheck = {"status": "not_run", "reason": NOT_RUN_REASON}
-            print("DRC (PDK-native deck): not run (--skip-native-deck)")
-        else:
-            import klayout.db as kdb
-
-            layout = kdb.Layout()
-            layout.read(str(GDS))
-            box = layout.top_cell().bbox()
-            crosscheck = check_crosscheck(
-                run_drc(GDS, REPORTS / f"{TOP}.drc-native.json", crosscheck=True),
-                [box.left, box.bottom, box.right, box.top],
+        require(
+            not found,
+            f"every check passed, but this run differs from the record in {label}:\n  "
+            + "\n  ".join(found)
+            + f"\n{label} was left as it is; --record DIR publishes this run as a new record",
+        )
+        print(
+            f"record {label}: this run agrees with it"
+            + (
+                ""
+                if native_deck
+                else "; its PDK-native deck result was not rerun and not compared"
             )
-            print(
-                f"DRC (PDK-native deck): {crosscheck['status']}, {len(crosscheck['waived'])} "
-                f"density rule(s) waived, {crosscheck['rule_decks_started']} rule decks started"
-            )
-        lvs = check_lvs(run_lvs(GDS, REPORTS / f"{TOP}.lvs.json"))
-        print(
-            f"LVS: {lvs['status']}, {lvs['counts']['devices']}, pins {lvs['counts']['pins']}"
-        )
-        with tempfile.TemporaryDirectory(prefix="pierce_osc_v3_controls_") as scratch:
-            found = controls(GDS, Path(scratch))
-        print(
-            f"controls: DRC {found['drc']['status']} {found['drc']['rule_counts']}; "
-            f"LVS {found['lvs']['status']}"
-        )
-        record = identity(summary, drc, crosscheck, lvs, found)
-        write_json(REPORTS / f"{TOP}.identity.json", record)
-        print(
-            f"identity record: {(REPORTS / f'{TOP}.identity.json').relative_to(REPO_ROOT)}"
         )
     except CheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)

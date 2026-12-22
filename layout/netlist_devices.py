@@ -11,7 +11,12 @@ and the layout cannot silently drift apart. It reads exactly the card shapes
 * ``X<name> a b <capacitor model> c_length=<num> c_width=<num>``
 
 An instance line the grammar does not know is an error, never a device the
-layout silently leaves out. Every length is returned in micrometres.
+layout silently leaves out. So is an instance parameter outside these shapes,
+a parameter assigned twice, and any statement outside the ``.subckt`` blocks:
+``s=2`` on a resistor card doubles the resistance the simulator sees and
+changes nothing here or in the LVS compare, which reads the same lengths and
+widths, so drawing the card as if the parameter were absent would bind the
+layout to a different circuit. Every length is returned in micrometres.
 """
 
 from __future__ import annotations
@@ -23,6 +28,12 @@ from pathlib import Path
 MOS_MODELS = {"nfet_03v3": "nfet", "pfet_03v3": "pfet"}
 RESISTOR_MODELS = {"ppolyf_u_1k"}
 CAPACITOR_MODELS = {"cap_mim_2f0_m4m5_noshield"}
+
+#: Every instance parameter the build draws, by card shape. Any other
+#: parameter on a card is refused.
+MOS_PARAMETERS = ("w", "l", "m")
+RESISTOR_PARAMETERS = ("r_length", "r_width")
+CAPACITOR_PARAMETERS = ("c_length", "c_width")
 
 _SCALE = {
     "t": 1e12,
@@ -135,6 +146,10 @@ def _parameters(tokens, where):
     for token in tokens:
         key, sep, value = token.partition("=")
         if sep:
+            if key.lower() in named:
+                raise ValueError(
+                    f"{where}: parameter {key.lower()!r} is assigned twice"
+                )
             named[key.lower()] = value
         elif named:
             raise ValueError(f"{where}: positional token {token!r} follows a parameter assignment")
@@ -144,6 +159,16 @@ def _parameters(tokens, where):
         if not re.fullmatch(r"[a-z_][a-z0-9_]*", key):
             raise ValueError(f"{where}: cannot read parameter {key!r}")
     return positional, named
+
+
+def _only(named, drawn, where):
+    """Refuse a card that carries a parameter the build does not draw."""
+    undrawn = sorted(set(named) - set(drawn))
+    if undrawn:
+        raise ValueError(
+            f"{where}: parameter(s) {', '.join(undrawn)} are not drawn by this build; "
+            f"this card takes only {', '.join(drawn)}"
+        )
 
 
 def _required(named, key, where):
@@ -160,6 +185,8 @@ def parse_subckt(path: Path | str, name: str | None = None) -> Subckt:
     for number, text in lines:
         low = text.lower()
         if low.startswith(".subckt"):
+            if current is not None:
+                raise ValueError(f"line {number}: .subckt inside .subckt {current[0]}")
             tokens = text.split()
             current = (tokens[1], tuple(tokens[2:]), number, [])
             blocks.append(current)
@@ -169,6 +196,13 @@ def parse_subckt(path: Path | str, name: str | None = None) -> Subckt:
             current = None
         elif current is not None:
             current[3].append((number, text))
+        else:
+            # A .model, .param or .option here changes what the simulator reads
+            # and nothing the build draws, like an undrawn instance parameter.
+            raise ValueError(
+                f"line {number}: {text.split()[0]!r} stands outside every .subckt "
+                "block, where the build reads nothing"
+            )
     if current is not None:
         raise ValueError(f"unterminated .subckt {current[0]}")
     if name is None:
@@ -192,6 +226,7 @@ def _devices(name, pins, cards) -> Subckt:
         if element[0].upper() == "M":
             if len(positional) != 5 or positional[4] not in MOS_MODELS:
                 raise ValueError(f"{where}: expected 'd g s b <3.3V MOS model>'")
+            _only(named, MOS_PARAMETERS, where)
             multiplier = named.get("m", "1")
             if not re.fullmatch(r"\d+", multiplier) or int(multiplier) < 1:
                 raise ValueError(f"{where}: m= must be a positive integer")
@@ -215,6 +250,7 @@ def _devices(name, pins, cards) -> Subckt:
             if model in RESISTOR_MODELS:
                 if len(nodes) != 3:
                     raise ValueError(f"{where}: expected 'a b bulk <resistor model>'")
+                _only(named, RESISTOR_PARAMETERS, where)
                 resistors.append(
                     Resistor(
                         element,
@@ -230,6 +266,7 @@ def _devices(name, pins, cards) -> Subckt:
             elif model in CAPACITOR_MODELS:
                 if len(nodes) != 2:
                     raise ValueError(f"{where}: expected 'a b <capacitor model>'")
+                _only(named, CAPACITOR_PARAMETERS, where)
                 capacitors.append(
                     Capacitor(
                         element,

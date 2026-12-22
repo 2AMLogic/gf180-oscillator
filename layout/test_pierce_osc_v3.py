@@ -6,11 +6,15 @@ is the only dependency; no PDK and no ``klt`` executable are needed):
     python3 -m unittest discover -s layout -p 'test_pierce_osc_v3.py' -v
 """
 
+import contextlib
 import hashlib
+import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import build_pierce_osc_v3 as build
 import layout_compose as lc
@@ -80,6 +84,84 @@ class Netlist(unittest.TestCase):
                 )
                 with self.assertRaises(ValueError, msg=card):
                     nd.parse_subckt(path)
+
+    def test_one_undrawn_parameter_fails_the_check_against_the_committed_gds(self):
+        """``s=2`` on ``XRS`` doubles the simulated resistance and draws nothing.
+
+        A build that read the card as if ``s`` were absent would reproduce the
+        committed GDS and let LVS bind it to the edited netlist."""
+        text = build.NETLIST.read_text()
+        card = "XRS ns VSS VSS ppolyf_u_1k r_length=12u r_width=2u\n"
+        self.assertEqual(text.count(card), 1)
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "pierce_osc_v3.spice"
+            path.write_text(text)
+            self.assertEqual(nd.parse_subckt(path, build.TOP), SUBCKT)
+            path.write_text(text.replace(card, card.rstrip() + " s=2\n"))
+            with self.assertRaisesRegex(
+                ValueError, r"\(XRS\): parameter\(s\) s are not drawn"
+            ):
+                nd.parse_subckt(path, build.TOP)
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                status = build.main(["--check", "--netlist", str(path)])
+            self.assertEqual(status, 1)
+            self.assertIn("(XRS): parameter(s) s are not drawn", errors.getvalue())
+
+    def test_every_card_refuses_an_undrawn_or_a_repeated_parameter(self):
+        lines = build.NETLIST.read_text().splitlines()
+        cards = [i for i, line in enumerate(lines) if line[:1] in ("M", "X")]
+        self.assertEqual(len(cards), SUBCKT.device_count)
+        undrawn = {"M": ("nf=2", "ad=1p", "mult=2"), "X": ("s=2", "m=2", "par=2")}
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "edited.spice"
+            for index in cards:
+                name, *_, last = lines[index].split()
+                for extra in undrawn[name[0]]:
+                    edited = list(lines)
+                    edited[index] += " " + extra
+                    path.write_text("\n".join(edited) + "\n")
+                    with self.assertRaisesRegex(
+                        ValueError,
+                        rf"\({name}\): parameter\(s\) {extra.split('=')[0]} are not drawn",
+                        msg=edited[index],
+                    ):
+                        nd.parse_subckt(path, build.TOP)
+                edited = list(lines)
+                edited[index] += " " + last  # the card's own last assignment again
+                path.write_text("\n".join(edited) + "\n")
+                with self.assertRaisesRegex(
+                    ValueError, rf"\({name}\): .* is assigned twice", msg=edited[index]
+                ):
+                    nd.parse_subckt(path, build.TOP)
+
+    def test_a_statement_outside_the_subcircuit_block_is_refused(self):
+        """A ``.model`` override beside the block changes the simulated device and no drawn one."""
+        lines = build.NETLIST.read_text().splitlines()
+        self.assertTrue(lines[1].startswith(".subckt pierce_osc_v3 "))
+        self.assertTrue(lines[-1].startswith(".ends"))
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "edited.spice"
+            for at in (1, len(lines)):  # before the block and after it
+                for statement in (
+                    ".model nfet_03v3 nmos level=1",
+                    ".param unused=1",
+                    ".option scale=2",
+                    "MX a a a a nfet_03v3 w=1u l=1u",
+                ):
+                    edited = lines[:at] + [statement] + lines[at:]
+                    path.write_text("\n".join(edited) + "\n")
+                    with self.assertRaisesRegex(
+                        ValueError,
+                        rf"line {at + 1}: '{statement.split()[0]}' stands outside",
+                        msg=statement,
+                    ):
+                        nd.parse_subckt(path, build.TOP)
+            path.write_text("\n".join(lines[:2] + lines[1:]) + "\n")
+            with self.assertRaisesRegex(
+                ValueError, r"line 3: \.subckt inside \.subckt"
+            ):
+                nd.parse_subckt(path, build.TOP)
 
     def test_an_unused_pin_or_a_lone_net_is_refused(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -344,6 +426,211 @@ class Evidence(unittest.TestCase):
         self.assertEqual(controls["drc"]["status"], "violations")
         self.assertIn("metal1.space.1", controls["drc"]["rule_counts"])
         self.assertEqual(controls["lvs"]["status"], "mismatch")
+
+    def test_the_committed_reports_are_one_runs_complete_set(self):
+        record = rc.read_record(LAYOUT / "reports")
+        self.assertEqual(record, self.record)
+        self.assertEqual(
+            sorted(record["reports"]),
+            [
+                "control-planted-drc-violation.drc.json",
+                "control-planted-lvs-mismatch.lvs.json",
+                "pierce_osc_v3.drc-native.json",
+                "pierce_osc_v3.drc.json",
+                "pierce_osc_v3.lvs.json",
+            ],
+        )
+        self.assertEqual(
+            record["results"]["drc_native"]["status"], "clean_outside_density_rules"
+        )
+
+
+class Runner(unittest.TestCase):
+    """A run never writes into a record, and a record is published whole or not at all.
+
+    The steps run for real except the three that need the PDK or the ``klt``
+    executable: the pin check, the build and ``klt`` itself, which answers
+    here with the committed reports. The committed record is a scratch copy,
+    named as the runner names the original, so a run that did write into it
+    would fail a test and not touch the checkout."""
+
+    COMMITTED = LAYOUT / "reports"
+
+    def setUp(self):
+        self.scratch = Path(tempfile.mkdtemp(prefix="runner_"))
+        self.addCleanup(shutil.rmtree, self.scratch)
+        self.reports = self.scratch / "reports"
+        shutil.copytree(self.COMMITTED, self.reports)
+        self.record = json.loads((self.COMMITTED / rc.IDENTITY).read_text())
+        self.calls = []
+        self.fail_at = None
+        self.klt_commit = self.record["klt"]["git_commit"]
+        label = rc.record_label
+        for name, fake in (
+            ("REPORTS", self.reports),
+            (
+                "record_label",
+                lambda d: "layout/reports" if Path(d) == self.reports else label(d),
+            ),
+            ("pin_check", lambda: self.calls.append("pin")),
+            ("build", self.build),
+            ("klt", self.klt),
+        ):
+            patcher = mock.patch.object(rc, name, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def build(self, rebuild):
+        self.calls.append("build")
+        return self.record["build"]
+
+    def klt(self, *args, output=None, ok=(0,)):
+        command = args[0]
+        if command == "drc":
+            planted = "planted" in Path(args[1]).name
+            native = "--engine" in args
+            command = "drc-native" if native else "drc"
+            name = (
+                "control-planted-drc-violation.drc.json"
+                if planted
+                else f"{rc.TOP}.{command}.json"
+            )
+        elif command == "lvs":
+            request = json.loads(Path(args[1]).read_text())
+            planted = "planted" in Path(request["layout"]["file"]).name
+            name = (
+                "control-planted-lvs-mismatch.lvs.json"
+                if planted
+                else f"{rc.TOP}.lvs.json"
+            )
+        self.calls.append(command)
+        if command == self.fail_at:
+            raise rc.CheckError(f"klt {command} was interrupted")
+        if command == "version":
+            return dict(self.record["klt"], git_commit=self.klt_commit)
+        if command == "cell-hash":
+            return {"cell_hash": self.record["gds"]["cell_hash"]}
+        if command == "pdk":
+            return {"version": self.record["pdk"]["open_pdks"]}
+        Path(output).write_bytes((self.COMMITTED / name).read_bytes())
+        return json.loads(Path(output).read_text())
+
+    def run_checks(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = rc.main(list(argv))
+        return status, out.getvalue(), err.getvalue()
+
+    def files(self, directory):
+        return {p.name: p.read_bytes() for p in sorted(Path(directory).iterdir())}
+
+    def assert_record_untouched(self):
+        self.assertEqual(self.files(self.reports), self.files(self.COMMITTED))
+
+    def test_a_rerun_is_compared_with_the_record_and_writes_nothing_into_it(self):
+        status, out, _ = self.run_checks()
+        self.assertEqual(status, 0)
+        self.assertIn("this run agrees with it", out)
+        self.assertIn("drc-native", self.calls)
+        self.assert_record_untouched()
+
+    def test_a_run_without_the_native_deck_leaves_the_complete_record(self):
+        status, out, _ = self.run_checks("--skip-native-deck")
+        self.assertEqual(status, 0)
+        self.assertIn("not rerun and not compared", out)
+        self.assertNotIn("drc-native", self.calls)
+        self.assert_record_untouched()
+        self.assertEqual(
+            rc.read_record(self.reports)["results"]["drc_native"]["status"],
+            "clean_outside_density_rules",
+        )
+
+    def test_an_interrupted_run_leaves_the_record_and_publishes_nothing(self):
+        for step in ("drc", "drc-native", "lvs", "cell-hash"):
+            with self.subTest(step=step):
+                self.fail_at = step
+                status, _, err = self.run_checks()
+                self.assertEqual(status, 1)
+                self.assertIn("was interrupted", err)
+                self.assert_record_untouched()
+                target = self.scratch / "new"
+                status, _, _ = self.run_checks("--record", str(target))
+                self.assertEqual(status, 1)
+                self.assertEqual(
+                    sorted(p.name for p in self.scratch.iterdir()), ["reports"]
+                )
+
+    def test_a_run_that_differs_from_the_record_fails_and_leaves_it(self):
+        self.klt_commit = "0" * 40
+        status, _, err = self.run_checks()
+        self.assertEqual(status, 1)
+        self.assertIn("klt.git_commit: record", err)
+        self.assertIn("layout/reports was left as it is", err)
+        self.assert_record_untouched()
+
+    def test_a_record_is_published_whole_into_a_new_directory(self):
+        target = self.scratch / "new"
+        status, out, _ = self.run_checks("--record", str(target))
+        self.assertEqual(status, 0)
+        self.assertIn("published as new", out)
+        record = rc.read_record(target)
+        self.assertEqual(
+            sorted(p.name for p in target.iterdir()),
+            sorted([*record["reports"], rc.IDENTITY]),
+        )
+        self.assertEqual(
+            {name: sha256(target / name) for name in record["reports"]},
+            record["reports"],
+        )
+        self.assertEqual(
+            rc.comparable(record, True) | {"rerun": None},
+            rc.comparable(self.record, True) | {"rerun": None},
+        )
+        self.assertEqual(
+            record["rerun"]["lvs_check"], "klt lvs --check new/pierce_osc_v3.lvs.json"
+        )
+        self.assert_record_untouched()
+
+    def test_a_record_without_the_native_deck_holds_no_native_report(self):
+        target = self.scratch / "new"
+        status, _, _ = self.run_checks("--record", str(target), "--skip-native-deck")
+        self.assertEqual(status, 0)
+        record = rc.read_record(target)
+        self.assertEqual(record["results"]["drc_native"]["status"], "not_run")
+        self.assertNotIn("pierce_osc_v3.drc-native.json", record["reports"])
+        self.assertFalse((target / "pierce_osc_v3.drc-native.json").exists())
+        # The reported defect: that record beside the earlier run's native report.
+        shutil.copy(self.COMMITTED / "pierce_osc_v3.drc-native.json", target)
+        with self.assertRaisesRegex(rc.CheckError, "but its identity record lists"):
+            rc.read_record(target)
+
+    def test_a_record_is_never_written_over(self):
+        empty = self.scratch / "empty"
+        empty.mkdir()
+        for target in (self.reports, empty):
+            with self.subTest(target=target.name):
+                status, _, err = self.run_checks("--record", str(target))
+                self.assertEqual(status, 2)
+                self.assertIn("never written over", err)
+                self.assertEqual(self.calls, [])
+        self.assert_record_untouched()
+        self.assertEqual(list(empty.iterdir()), [])
+
+    def test_reports_of_two_runs_are_not_read_as_one_record(self):
+        native = self.reports / "pierce_osc_v3.drc-native.json"
+        kept = native.read_bytes()
+        native.write_bytes(kept.replace(b"2026", b"2027", 1))
+        with self.assertRaisesRegex(rc.CheckError, "drc-native.json.*SHA-256"):
+            rc.read_record(self.reports)
+        status, _, err = self.run_checks("--skip-native-deck")
+        self.assertEqual(status, 1)
+        self.assertIn("SHA-256", err)
+        self.assertEqual(self.calls, ["pin"])
+        native.unlink()
+        with self.assertRaisesRegex(rc.CheckError, "but its identity record lists"):
+            rc.read_record(self.reports)
+        native.write_bytes(kept)
+        self.assert_record_untouched()
 
 
 if __name__ == "__main__":

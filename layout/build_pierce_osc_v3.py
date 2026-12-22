@@ -32,10 +32,12 @@ Floorplan (see ``layout/README.md`` for the rationale)
 Rows are stacked bottom to top, each between routing channels. The two
 load capacitors sit at the bottom with the small devices and the resistor
 fold under them: the bottom plate of a MiM capacitor is Metal4, so devices
-and Metal1 to Metal3 wiring beneath it are legal, and that plate shields
-them from the top-plate node. The gain mirror and the remaining transistors
-form the top row. Nets that cross a channel, and the six pins, run on
-Metal3 trunks in a spine to the right of the rows.
+and Metal1 to Metal3 wiring beneath it are legal. Node 1 of a capacitor card
+is drawn as the bottom plate, so the load capacitors' bottom plates are
+``XIN`` and ``XOUT`` and their top plates ``VSS``: what lies beneath faces
+the two oscillator nodes and nothing shields it from them. The gain mirror
+and the remaining transistors form the top row. Nets that cross a channel,
+and the six pins, run on Metal3 trunks in a spine to the right of the rows.
 """
 
 from __future__ import annotations
@@ -437,7 +439,12 @@ def main(argv=None) -> int:
     parser.add_argument("--netlist", default=str(NETLIST))
     parser.add_argument("--output", default=str(GDS))
     args = parser.parse_args(argv)
-    subckt = parse_subckt(args.netlist, TOP)
+    try:
+        subckt = parse_subckt(args.netlist, TOP)
+    except ValueError as error:
+        # A netlist this build cannot draw card for card is refused, not drawn in part.
+        print(f"ERROR: {args.netlist}: {error}", file=sys.stderr)
+        return 1
     composer = build(subckt)
     stream = composer.to_bytes()
     digest = hashlib.sha256(stream).hexdigest()
