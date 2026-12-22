@@ -275,7 +275,12 @@ extractors as merged on `main` at `4f02a65`. The runs differ from v2's in
 where they ran: on the batch fleet (KLT 0.10.0, ngspice 47, gf180mcuD at
 open_pdks `f6eeac7` as stamped by the worker), where v2 ran
 local-parallel. Each record's bundle holds the request, the
-execution report and the decks, and gives the replay commands.
+execution report and the decks. The replay command printed in each of the
+eight records passes `--backend local-parallel`, which overrides the
+recorded batch backend and runs the request's decks on the reader's host.
+The [correction](../sim/dut-feasibility/README.md#2026-12-22-replay-backend-of-eight-v3-records)
+lists the records and gives the command that reproduces the recorded
+settings.
 
 | Record | Points | Enabled | Maximum step and export |
 |---|---|---:|---|
