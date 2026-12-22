@@ -427,10 +427,13 @@ def compose_esr_control(directory: Path, ac_bundle: Path, dut: str,
             "start_s": start, "end_s": end, "ac_bundle": ac_bundle.name}
 
 
-def klt_request(units: list[dict], backend: str = "batch", max_workers: int = 4) -> dict:
+def klt_request(units: list[dict], backend: str = "batch", max_workers: int = 4,
+                image_profile: str = "") -> dict:
     """A ``klt sim`` deck-list request: each deck runs verbatim in isolation
-    and its stdout/stderr come back with the declared outputs."""
-    return {
+    and its stdout/stderr come back with the declared outputs. A batch job
+    that outlasts the fleet's default whole-job ceiling names the
+    ``image_profile`` whose ceiling it fits."""
+    request = {
         "backend": backend,
         "models": {"pdk": "gf180mcuD"},
         "decks": [
@@ -438,6 +441,9 @@ def klt_request(units: list[dict], backend: str = "batch", max_workers: int = 4)
         ],
         "options": {"max_workers": max_workers, "timeout_s": 1800},
     }
+    if image_profile:
+        request["batch"] = {"image_profile": image_profile}
+    return request
 
 
 # ---------------------------------------------------------------------------
@@ -1723,6 +1729,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--conditions", default="nominal+24", help="nominal+24, nominal, or <mos>_<t>c_<v>v ids")
     p.add_argument("--backend", default="batch")
     p.add_argument("--max-workers", type=int, default=4)
+    p.add_argument("--image-profile", default="",
+                   help="batch fleet image profile for a job longer than the default whole-job ceiling (e.g. simlong)")
     p.add_argument("--esr-from", type=Path, help="add a high-ESR control derived from a prior AC evidence bundle")
     p.add_argument("--full-grid", action="store_true",
                    help="N and H at every condition (default: N at every condition, H at nominal only)")
@@ -1760,7 +1768,8 @@ def main(argv: list[str] | None = None) -> int:
             units = compose(out, conditions, fixtures, args.dut, *timing)
         if args.esr_from:
             units.append(compose_esr_control(out, args.esr_from, args.dut, *timing))
-        request = klt_request(units, backend=args.backend, max_workers=args.max_workers)
+        request = klt_request(units, backend=args.backend, max_workers=args.max_workers,
+                              image_profile=args.image_profile)
         request_path = out / "request.json"
         request_path.write_text(json.dumps(request, indent=1) + "\n")
         (out / "units.json").write_text(json.dumps({"dut": args.dut, "units": units}, indent=1) + "\n")
@@ -1836,11 +1845,13 @@ def main(argv: list[str] | None = None) -> int:
 
 def reported_toolchain(report: dict, backend: str) -> tuple[str, str]:
     """Use the simulator worker's own stamp; a remote run cannot be verified
-    against the local install by proxy."""
+    against the local install by proxy. The batch fleet reports the first
+    line of its PDK tree's SOURCES file as ``pdk.stamp_text``."""
     env = report.get("environment", {})
     worker = (env.get("remote") or {}).get("worker_environment") or {}
     local = backend in ("local", "local-parallel")
-    stamp = (worker.get("pdk") or {}).get("version") or (pdk_stamp() if local else "unknown")
+    pdk = worker.get("pdk") or {}
+    stamp = pdk.get("version") or pdk.get("stamp_text") or (pdk_stamp() if local else "unknown")
     version = env.get("engine_version") or (ngspice_version_safe() if local else "unknown")
     return str(stamp), str(version)
 

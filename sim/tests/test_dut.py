@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -323,6 +323,16 @@ class DutReportingTests(unittest.TestCase):
                              ("unknown", "47"))
             stamp.assert_not_called()
 
+    def test_batch_worker_stamp_text_is_the_reported_pdk_version(self):
+        pin = dut.toolchain.load_pins()["pdk_version"]
+        worker = {"pdk": {"variant": "gf180mcuD", "stamp_scheme": "sources-sha256", "stamp_text": pin}}
+        report = {"environment": {"engine_version": "47", "remote": {"worker_environment": worker}}}
+        with patch.object(dut, "pdk_stamp", return_value="local") as stamp:
+            self.assertEqual(dut.reported_toolchain(report, "batch"), (pin, "47"))
+            worker["pdk"]["stamp_text"] = ""
+            self.assertEqual(dut.reported_toolchain(report, "batch"), ("unknown", "47"))
+            stamp.assert_not_called()
+
     def test_analyze_refuses_drift_before_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)
@@ -469,6 +479,20 @@ class DeckTests(unittest.TestCase):
             self.assertEqual([d["id"] for d in request["decks"]], [u["id"] for u in units])
             self.assertEqual(request["decks"][0]["outputs"], [dut.OUT_NAME])
             self.assertEqual(request["decks"][1]["outputs"], ["ss.txt", "env.txt"])
+            self.assertNotIn("batch", request)
+            long_job = dut.klt_request(units, image_profile="simlong")
+            self.assertEqual(long_job["batch"], {"image_profile": "simlong"})
+            self.assertEqual({k: v for k, v in long_job.items() if k != "batch"},
+                             dut.klt_request(units))
+
+    def test_compose_command_passes_the_image_profile_to_the_request(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            argv = ["compose", "--out", tmp, "--fixtures", "N", "--conditions", "nominal"]
+            self.assertEqual(dut.main([*argv, "--image-profile", "simlong"]), 0)
+            (build,) = Path(tmp).iterdir()
+            request = json.loads((build / "request.json").read_text())
+            self.assertEqual(request["batch"], {"image_profile": "simlong"})
+            self.assertEqual(len(request["decks"]), 2)
 
 
 class ParseTests(unittest.TestCase):
