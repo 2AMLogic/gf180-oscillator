@@ -714,7 +714,11 @@ def hold_steps(nt: float, tmax: float) -> int:
 
 
 def check_export_grid(tstep: float, tmax: float) -> None:
-    """Require the tested timestep limit for DUT decks using ``interp``."""
+    """Require the tested timestep limit for DUT decks using ``interp``: the
+    export step is at least the solver's maximum step. A finer export step is
+    not a finer record: with ``tstep`` under ``tmax`` this engine returns
+    an output vector that stops early and ends in one point at ``tstop``,
+    and a slice of it by index reads the wrong span."""
     if not 0.0 < tmax <= tstep < math.inf:
         raise ValueError(f"maximum timestep {tmax!r} s must be positive and at most the export step {tstep!r} s")
 
@@ -895,7 +899,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                       nt: float | None = None, tmax_per_cycle: int = 40, jit_cycles: int = 0,
                       seed: int = SEED, source: str = "trnoise", stream: int = 0,
                       dangling: bool = False, node_vectors: tuple[str, ...] = (),
-                      jitter_filter: str = "deck", injection: Injection | None = None) -> str:
+                      jitter_filter: str = "deck", injection: Injection | None = None,
+                      jit_per_cycle: int | None = None) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -913,17 +918,26 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     (``jit.txt``) for the period-jitter row. ``jitter_filter`` is ``"deck"``
     for that filter, or ``"digital"`` to leave the filter out of the deck and
     export the raw clock alone: :func:`settling_result` then filters the
-    exported record. ``node_vectors`` are node voltages of the same
+    exported record. ``jit_per_cycle`` is the export grid in samples per
+    nominal period (``dut.SAMPLES_PER_CYCLE``, 40, when absent): every export
+    of the deck, ``jit.txt`` and ``ss.txt`` alike, is on that grid. The
+    solver's step is ``tmax_per_cycle`` either way; the grid is what the
+    exported edges are read from, and it cannot be finer than the step
+    (:func:`check_export_grid`), so the finest grid of a ``T/100`` deck is
+    100 samples per period. ``node_vectors`` are node voltages of the same
     ``ss.txt`` interval exported to ``nodes.txt`` (the settled trajectory the
     switching biases of :func:`switching_noise` are sampled from).
     ``injection`` (:func:`dut_injection`) adds the transient noise sources of
     the candidate's own MOS instances and resistors."""
     _check_filter(jitter_filter)
-    tstep = fixture.t_cycle / dut.SAMPLES_PER_CYCLE
+    if jit_per_cycle is not None and (jit_cycles <= 0 or jit_per_cycle < 1):
+        raise ValueError("an export grid of its own needs jit_cycles and a positive number of samples per period")
+    per_cycle = dut.SAMPLES_PER_CYCLE if jit_per_cycle is None else jit_per_cycle
+    tstep = fixture.t_cycle / per_cycle
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
     n_en = round(t_en_fall / tstep)
-    first = n_en - dut.SS_CYCLES * dut.SAMPLES_PER_CYCLE
+    first = n_en - dut.SS_CYCLES * per_cycle
     if nt is None:
         crystal = dut.crystal_lines(fixture)
         extra: list[str] = []
@@ -943,7 +957,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     ]
     jit = []
     if jit_cycles:
-        nj = round(t_en_fall / tstep) - jit_cycles * dut.SAMPLES_PER_CYCLE
+        nj = n_en - jit_cycles * per_cycle
         deck_filter = jitter_filter == "deck"
         jit = [f"let clkj = v(clk)[{nj},{n_en}]",
                *([f"let clkfj = v(clkf)[{nj},{n_en}]"] if deck_filter else []),
@@ -965,7 +979,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
         f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
         + ("" if source == "trnoise" else f" source={source}{' dangling' if dangling else ''}")
-        + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}") + sources,
+        + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}")
+        + ("" if jit_per_cycle is None else f" jit_per_cycle={per_cycle}") + sources,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
         *(dut_lines if injection is None else injection.dut_lines),
@@ -2308,7 +2323,8 @@ def profile_modulator(name: str, profile: list[float], period: float) -> list[st
 def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], drive_t: list[float],
                 drive_y: list[float], records: list[dict], tmax_per_cycle: int, nt: float, cycles: int,
                 seed: int = SEED, profiles: dict[str, dict] | None = None,
-                export_per_cycle: int = EXPORT_PER_CYCLE) -> str:
+                export_per_cycle: int = EXPORT_PER_CYCLE, summer: str = "behavioural",
+                poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0) -> str:
     """Noise-enabled transient of the output chain (:func:`buffer_devices`)
     with EN at VDD, CLK_OUT on the 50 fF load behind the 200 MHz measurement
     filter, and one recorded period of the crystal node (``drive_t``,
@@ -2324,10 +2340,18 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
     sources' poles above the record's lowest frequency settle there); the
     last ``cycles`` nominal periods of CLK_OUT and the filtered clock are
     exported to ``jit.txt`` at ``export_per_cycle`` samples per period
-    (``EXPORT_PER_CYCLE`` by default)."""
+    (``EXPORT_PER_CYCLE`` by default). ``summer``, ``poles_per_octave`` and
+    ``level`` select the form of every 1/f network as in :func:`dut_injection`;
+    the defaults are the networks of the recorded chain cells, and at a
+    section level other than 1 V the hold must be a whole number of maximum
+    steps (:func:`hold_steps`), since nothing in the deck then refines the
+    step at a sample change."""
+    _check_summer(summer)
     tstep = fixture.t_cycle / export_per_cycle
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
+    if level != 1.0:
+        hold_steps(nt, tmax)
     devices = {dev["name"]: dev for dev in buffer_devices(dut_lines)}
     n_end = round(cycles * 1.1) * export_per_cycle
     t_end = n_end * tstep
@@ -2353,12 +2377,16 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
             if flicker is not None:
                 lines += profile_modulator(f"mf{name[1:]}", profiles[name]["flicker"], period)
                 modulators = (modulators[0], f"mf{name[1:]}")
-        lines += device_noise_lines(dev, white, flicker, nt, modulators)
+        lines += device_noise_lines(dev, white, flicker, nt, modulators, summer=summer, level=level,
+                                    per_octave=poles_per_octave)
+    network = ""
+    if (summer, poles_per_octave, level) != ("behavioural", FLICKER_POLES_PER_OCTAVE, 1.0):
+        network = f" flicker_summer={summer} flicker_poles_per_octave={poles_per_octave} flicker_level={level!r}"
     return "\n".join([
         f"* pierce_osc output chain {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
         f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
-        + (" sources=chain" if records else "") + (" modulated" if profiles is not None else ""),
+        + (" sources=chain" if records else "") + (" modulated" if profiles is not None else "") + network,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
         *body,
