@@ -1842,15 +1842,38 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def worker_pdk_stamp(pdk: dict) -> str:
+    """The PDK revision a fleet worker's report establishes for the models
+    that ran, or ``""`` when it establishes none.
+
+    The worker's ``stamp_text`` is its PDK tree's SOURCES file, whose first
+    line is what the pin records. That stamp identifies the executed models
+    only when the worker reports ``stamp_scope == "executed"``. With staged
+    models, or a deck that executes a declared input, the scope is ``image``:
+    the stamp then describes the image tree, not the files that ran, whatever
+    the staged-input comparison says. This harness stages no models and pins
+    no staged-input digest, so such a run establishes no revision here."""
+    scope = pdk.get("stamp_scope")
+    if pdk.get("models_staged") is True or scope not in (None, "executed"):
+        return ""
+    if pdk.get("version"):
+        return str(pdk["version"]).strip()
+    if scope != "executed":
+        return ""
+    lines = str(pdk.get("stamp_text") or "").splitlines()
+    return lines[0].strip() if lines else ""
+
+
 def reported_toolchain(report: dict, backend: str) -> tuple[str, str]:
     """Use the simulator worker's own stamp; a remote run cannot be verified
-    against the local install by proxy. The batch fleet reports the first
-    line of its PDK tree's SOURCES file as ``pdk.stamp_text``."""
+    against the local install by proxy. A worker stamp that does not describe
+    the executed models is reported as ``unknown``, which the pin check
+    refuses as drift."""
     env = report.get("environment", {})
     worker = (env.get("remote") or {}).get("worker_environment") or {}
     local = backend in ("local", "local-parallel")
     pdk = worker.get("pdk") or {}
-    stamp = pdk.get("version") or pdk.get("stamp_text") or (pdk_stamp() if local else "unknown")
+    stamp = worker_pdk_stamp(pdk) or (pdk_stamp() if local and not pdk else "unknown")
     version = env.get("engine_version") or (ngspice_version_safe() if local else "unknown")
     return str(stamp), str(version)
 

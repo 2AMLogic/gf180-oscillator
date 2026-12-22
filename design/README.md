@@ -232,7 +232,8 @@ One supplemental T/160 integration requested a T/320 export. Ngspice wrote 5,069
 
 ## Candidate v3
 
-`netlist/pierce_osc_v3.spice` keeps the six-pin interface, the nominal 8 pF
+[`netlist/pierce_osc_v3.spice`](netlist/pierce_osc_v3.spice) keeps the
+six-pin interface, the nominal 8 pF
 MIM on each leg, the 1 MΩ poly feedback resistor, both standby clamps and the
 limiter pair of v2, and instantiates the same four gf180mcuD device types.
 Its SHA-256 is `e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f`
@@ -290,8 +291,12 @@ execution report and the decks, and gives the replay commands.
 The collector certifies a transient row only against an independent bounded
 reference, and none is supplied, so every transient verdict field in these
 records reads `incomplete`. No v3 point carries a `fail` or `error`
-verdict. The readings below are this section's, from the archived windows,
-each with its stated bound.
+verdict. The readings below are this section's window measurements from
+the archived runs, with the step refinement and the in-record spread that
+were observed. None comes with a justified bound on the change remaining
+after its record ends, which the contract's steady-state reference
+requires for the full enabled circuit, bias and amplitude loop included.
+The settled rows therefore stay incomplete here as they do in the records.
 
 ### Nominal H drive
 
@@ -314,13 +319,31 @@ below the 100 µW limit, which needs at most 1.291 mA.
   current is 0.80078 mA (38.48 µW). Nominal N is consistent with that
   order: its motional RMS reads 0.64030, 0.64268, 0.64281 and 0.64286 mA
   at T/40, T/160, T/320 and T/640.
-- **Residual settling.** The T/40 checkpoints at 3.2, 5, 10 and 10.1 ms
-  read 0.79803, 0.79688, 0.79734 and 0.79729 mA, a band of 0.144 % with no
-  trend. At T/160 the 3.2 and 5 ms checkpoints agree within 0.001 %.
-- **Verdict.** Scaling the archived window by the step correction and by
-  the whole settling band gives at most 0.8024 mA, or 38.7 µW. Nominal H
-  DRIVE is met with a factor of 2.6 in power. The limit would need the
-  current to grow another 61 %.
+- **Spread inside the record.** The T/40 checkpoints at 3.2, 5, 10 and
+  10.1 ms read 0.79803, 0.79688, 0.79734 and 0.79729 mA, a band of
+  0.144 %. The checkpoints understate the record. Its archived per-cycle
+  envelope carries a slow modulation: a crest of 0.79825 mA at 2.91 ms, a
+  trough of 0.79685 mA at 5.33 ms, a second crest of 0.79930 mA at
+  8.03 ms, and 0.79727 mA and still falling when the record ends. That is
+  a band of 0.31 % after the first crest, and the second crest is higher
+  than the first, so the record does not show the modulation decaying.
+  The T/160 run ends at 5 ms, before the second crest. Its 3.2 and 5 ms
+  checkpoints agree within 0.001 %, which two samples cannot turn into a
+  statement about the modulation.
+- **Adjacent windows.** The final two 256-cycle windows of the 10.1 ms
+  record change by −0.0006 % in swing and in motional RMS and by
+  −4.70 ppm in mean output period. The period change misses the 1 ppm
+  stability check of the contract.
+- **Verdict: incomplete.** The archived window reads 38.14 µW. The
+  highest per-cycle value anywhere in the record, scaled by the step
+  correction, is 0.8032 mA or 38.7 µW. Both describe the 10.1 ms that
+  were simulated. Nothing here bounds the envelope after the record ends:
+  the modulation is not shown to decay, and neither its cause (the
+  amplitude loop or the T/40 integration) nor its limit is established.
+  Nominal H DRIVE stays incomplete under the steady-state reference rule.
+  What the record does show is that the v3 window is under the limit
+  where v2's was over it. The limit would need the current to grow
+  another 61 % over the largest value recorded.
 
 ### Nominal N supply current and clock pull
 
@@ -342,9 +365,12 @@ bracket comes from the samples enclosing the first and last crossing.
 127.34 µA, against v2's 747.83 and 747.82 µA (−83 %) and the 600 µA limit.
 Their per-cycle means stay within 0.1 µA across the whole fine window and
 the four 128-cycle sub-windows of each run agree within 0.012 µA. The two
-T/40 runs read 127.86 µA at 1.2 ms and 127.81 µA at 3.2 ms, so the
-remaining settling is below 0.1 µA. Nominal N I-ACT is met with a factor
-of 4.7, and the 300 µA stretch value with a factor of 2.3. Taking every
+T/40 runs read 127.86 µA at 1.2 ms and 127.81 µA at 3.2 ms. That 0.05 µA
+difference is change that had already happened by 3.2 ms. It does not
+bound later drift of the enabled bias and amplitude loop, and no N record
+runs past 3.2 ms. Nominal N I-ACT stays incomplete. The window readings
+are a factor of 4.7 under the 600 µA limit and 2.3 under the 300 µA
+stretch value, where v2's windows were over the limit. Taking every
 fourth, eighth or sixteenth sample of the dense waveforms still gives
 −393 to +648 µA depending on the offset, so a coarse export of this supply
 current cannot be read sample by sample.
@@ -354,13 +380,18 @@ current cannot be read sample by sample.
 zero-step estimates from the two pairs are −6.49 and −6.93 ppm.
 Propagating the T/320 and T/640 crossing brackets through the same
 extrapolation gives [−16.28, +8.13] ppm. The T/640 pull is itself
-−14.95 ppm with 8.02 ppm of estimated step residual. Nominal N FREQ is
-met: every one of these values is more than 80 ppm inside ±100 ppm. The
-small-signal root is at +22.80 ppm, so the settled waveform pulls the
-frequency about 30 ppm below it. The envelope is still creeping when these
-windows are taken: motional RMS grows 0.07 % between the 1.0 and 1.2 ms
-checkpoints and 0.13 % from 1.0 to 3.2 ms in the T/40 run. A change that
-small moves a 30 ppm amplitude-dependent shift by well under 1 ppm.
+−14.95 ppm with 8.02 ppm of estimated step residual. Every one of these
+values is more than 80 ppm inside ±100 ppm. That interval belongs to the
+1.2 ms window, not to the settled orbit: it carries the crossing brackets
+through a second-order extrapolation in step size and says nothing about
+later drift. The envelope is still creeping when these windows are taken:
+motional RMS grows 0.07 % between the 1.0 and 1.2 ms checkpoints and
+0.13 % from 1.0 to 3.2 ms in the T/40 run. The small-signal root is at
++22.80 ppm, so the large-signal waveform at 1.2 ms sits about 30 ppm
+below it. No run here measures how the frequency moves with amplitude,
+bias or regulator state, so that shift gives no bound on the drift still
+to come, and the dense-step runs all end at 1.2 ms. Nominal N FREQ stays
+incomplete.
 
 ### Signed margin at the motional plane, v2 to v3
 
@@ -420,6 +451,15 @@ to 4.68× at ff / 125 °C / 3.63 V, so all 50 recorded v3 roots pass.
 
 No recorded v3 window fails a row. These stay incomplete:
 
+- **DRIVE at nominal H, I-ACT and FREQ at nominal N.** The windows read
+  38.14 µW, 127.4 µA and −14.95 ppm (zero-step estimate −6.9 ppm), each
+  inside its limit. None has a justified bound on the change remaining
+  in the full enabled circuit. The H envelope carries a 0.31 % slow
+  modulation that the record does not show decaying, and its last two
+  windows miss the 1 ppm period check. The dense-step N runs end at
+  1.2 ms with the envelope still creeping. Deciding these rows needs a
+  bounded steady-state reference: an independently solved periodic orbit,
+  or a longer physical-Q record with a justified bound on its tail.
 - **I-ACT away from nominal N.** The T/40 supply-current export is steady
   cycle to cycle at 14 N points (96–375 µA) and 15 H points (288–512 µA,
   nominal H 319.8 µA against v2's 790 µA). At the other 11 N and 10 H
@@ -451,13 +491,22 @@ No recorded v3 window fails a row. These stay incomplete:
 
 ### V3 disposition for layout
 
-**The evidence supports `pierce_osc_v3` for layout (#7) and extracted
-qualification (#8).** It supersedes the v2 hold because the two rows that
-held v2 are now decided at schematic level with bounded step and settling
-error: nominal H drive is 38.1 µW (at most 38.7 µW) against 100 µW, and
-nominal N supply current is 127.4 µA against 600 µA. Nominal N clock pull
-is resolved inside ±100 ppm, and the margin floor holds at all 26 required
-points and at the 24 further H points. Layout should treat the reference
+**The evidence supports `pierce_osc_v3`, in place of v2, as the revision
+to take into layout (#7) and extracted qualification (#8), with nominal H
+DRIVE and nominal N I-ACT and FREQ carried as incomplete rows, not as met
+ones.** V2 was held because its measured windows were over two limits.
+V3's windows on the same fixtures are under them: nominal H drive reads
+38.1 µW against 100 µW and nominal N supply current 127.4 µA against
+600 µA. The nominal N clock pull converges under step refinement to an
+interval inside ±100 ppm for its 1.2 ms window, and the margin floor holds
+at all 26 required points and at the 24 further H points. That removes
+the reason for the v2 hold. It does not decide the three rows: none has a
+justified bound on its settled value, so each can still fail. The layout
+decision therefore rests on window headroom (2.6× in drive power, 4.7× in
+supply current), not on a certified pass, and #8 has to close these rows
+against a bounded steady-state reference before any of them is reported
+as met. What a schematic-level decision still lacks is that reference,
+not another sizing change. Layout should treat the reference
 resistor `XRS`, the `XCA`:`XCD` divider and the 40:1 gain mirror as the
 matched and extracted-critical structures, and #8 should run the lowest H
 margin point (ss / −40 °C / 2.97 V) with the slow resistor section first.

@@ -9,6 +9,7 @@ and is skipped when none is found.
 
 from __future__ import annotations
 
+import platform
 import hashlib
 import io
 import json
@@ -325,13 +326,56 @@ class DutReportingTests(unittest.TestCase):
 
     def test_batch_worker_stamp_text_is_the_reported_pdk_version(self):
         pin = dut.toolchain.load_pins()["pdk_version"]
-        worker = {"pdk": {"variant": "gf180mcuD", "stamp_scheme": "sources-sha256", "stamp_text": pin}}
+        worker = {"pdk": {"variant": "gf180mcuD", "stamp_scheme": "sources-sha256", "stamp_text": pin,
+                          "models_staged": False, "stamp_scope": "executed"},
+                  "pdk_stamp_comparison": {"status": "match"}}
         report = {"environment": {"engine_version": "47", "remote": {"worker_environment": worker}}}
         with patch.object(dut, "pdk_stamp", return_value="local") as stamp:
             self.assertEqual(dut.reported_toolchain(report, "batch"), (pin, "47"))
             worker["pdk"]["stamp_text"] = ""
             self.assertEqual(dut.reported_toolchain(report, "batch"), ("unknown", "47"))
+            worker["pdk"]["stamp_text"] = pin
+            del worker["pdk"]["stamp_scope"]
+            self.assertEqual(dut.reported_toolchain(report, "batch"), ("unknown", "47"))
             stamp.assert_not_called()
+
+    def test_image_scope_stamp_never_establishes_the_executed_models(self):
+        """A stamp of the image tree says nothing about staged models that
+        ran instead, so the pinned text must not yield a conforming record."""
+        pin = dut.toolchain.load_pins()["pdk_version"]
+        for staged, scope, comparison in (
+            (True, "image", {"basis": "staged_model_inputs", "status": "mismatch"}),
+            (True, "image", {"basis": "staged_model_inputs", "status": "not_comparable"}),
+            (True, "image", {"basis": "staged_model_inputs", "status": "match", "client_stamp": pin}),
+            (False, "image", {"status": "not_comparable", "reason": "stamp_scope_image"}),
+            (True, "executed", {"status": "match"}),
+        ):
+            for field in ("stamp_text", "version"):
+                with self.subTest(staged=staged, scope=scope, comparison=comparison["status"], field=field):
+                    worker = {"pdk": {"variant": "gf180mcuD", field: pin, "models_staged": staged,
+                                      "stamp_scope": scope},
+                              "pdk_stamp_comparison": comparison}
+                    report = {"environment": {"engine_version": "47", "remote": {"worker_environment": worker}}}
+                    with patch.object(dut, "pdk_stamp", return_value=pin) as local_stamp:
+                        found, ngspice = dut.reported_toolchain(report, "batch")
+                        local_stamp.assert_not_called()
+                    self.assertEqual(found, "unknown")
+                    drifts = dut.toolchain.check(found, f"ngspice-{ngspice}", platform.python_version())
+                    self.assertEqual([d.tool for d in drifts], ["pdk"])
+
+    def test_executed_multiline_stamp_is_compared_by_its_first_line(self):
+        pin = dut.toolchain.load_pins()["pdk_version"]
+        text = pin + "\ngf180mcu_fd_pr 9f992d5a9186d1f7820c58f039c484ad35b2edea\n"
+        worker = {"pdk": {"variant": "gf180mcuD", "stamp_text": text, "models_staged": False,
+                          "stamp_scope": "executed"}}
+        report = {"environment": {"engine_version": "47", "remote": {"worker_environment": worker}}}
+        found, ngspice = dut.reported_toolchain(report, "batch")
+        self.assertEqual(found, pin)
+        self.assertEqual(dut.toolchain.check(found, f"ngspice-{ngspice}", platform.python_version()), [])
+        worker["pdk"]["stamp_text"] = "open_pdks 0000000\n" + pin + "\n"
+        found, ngspice = dut.reported_toolchain(report, "batch")
+        self.assertEqual([d.tool for d in dut.toolchain.check(found, f"ngspice-{ngspice}", platform.python_version())],
+                         ["pdk"])
 
     def test_analyze_refuses_drift_before_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
