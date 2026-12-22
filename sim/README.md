@@ -142,12 +142,20 @@ Engine behavior observed on ngspice-47 and recorded under
   (`tmax = T/40`). With `TRNOISE` at 4 ns the same control decays.
 * The 200 MHz measurement filter (the period-jitter row's, built by
   `filter_lines`) changes the solver's step sequence and with it the
-  numerically biased steady state of the candidate at `T/40`: a deterministic
-  deck with the filter settles 0.013 % lower in swing and about 200 ppm
-  lower in period than without it, and its adjacent-window period changes by 15 ppm
-  where the filterless deck holds 0.03 ppm. With the held motional noise
-  the filtered deck shows a 46 ppm adjacent-window change. The DUT noise
-  deck carries the filter at `T/100`. Its halved-timestep comparison is pending.
+  numerically biased steady state of the candidate: at `T/40` a deterministic
+  deck with the filter settles 0.013 % lower in swing and about 200 ppm lower
+  in period than without it, at `T/100` its adjacent-window period changes by
+  −42 ppm against +8.5 ppm without it, and at `T/200` by −2.4 ppm. Applying
+  the filter before export smooths the clock edge. Applying it digitally
+  (`jitter_filter="digital"`) to a sparsely sampled edge can introduce
+  crossing errors, as demonstrated by the noiseless trapezoid control.
+  The filterless deterministic decks read 260 ps of digitally filtered
+  period wander at `T/40` and 18 ps at `T/100`, while the deck-filtered
+  baselines read 4.87 ps at `T/100` and 1.25 ps at `T/200` (noise
+  qualification record, section 16). Differences between the decks include
+  changes in the solver trajectory. Start the noise-enabled convergence
+  comparison at `T/100` and `T/200`, doubling noise bandwidth at the finer
+  step. Refine further if the measured jitter change exceeds 5%.
 
 Device noise: ngspice evaluates the BSIM4 thermal and flicker noise of the
 GF180 devices only in the AC `.noise` analysis. `calibrate_device_noise`
@@ -197,10 +205,21 @@ to 200 MHz and departs from nominal by up to −6.4 dB at +10 kHz.
 Candidate settling: `dut_settling_deck` holds EN until `t_en_fall`, measures
 the swing and motional RMS current in each window of `settling_windows` inside
 the simulator and exports the fine record of the last 520 nominal periods
-(`ss.txt`); with `jit_cycles` it adds the measurement filter and exports the
-last cycles of CLK_OUT and the filtered clock (`jit.txt`). `settling_result`
-reads it back: trajectory, `dut.stability`, the clock of the last window and
-the jitter row.
+(`ss.txt`); with `jit_cycles` it exports the last cycles of CLK_OUT and the
+filtered clock (`jit.txt`). `jitter_filter` selects where the 200 MHz
+measurement filter acts: `"deck"` (default) builds it from ideal elements in
+the deck and exports the filtered clock beside the raw one; `"digital"` leaves
+it out of the deck, exports the raw clock alone and `settling_result` applies
+`single_pole` to it. `settling_result` reads a run back: trajectory,
+`dut.stability`, the clock of the last window and the jitter row with
+`period_wander` (the sample standard deviation of the periods and each
+500-period block, RMS of adjacent period differences, and block means) and,
+for a deck-filtered record, `filter_agreement` (the deck-filtered crossings
+matched by time to the digital filter of the raw record of the same run,
+within a quarter of the shortest observed inter-crossing interval).
+Short jitter records report the available periods, and unavailable
+statistics are NaN. Export spacing limits the accuracy of digital filtering
+of an unresolved edge (noise qualification record, section 16).
 
 ## Tests
 

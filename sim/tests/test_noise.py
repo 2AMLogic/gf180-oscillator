@@ -31,13 +31,13 @@ def _edge_points(f0: float, shifts: list[float], vdd: float) -> tuple[list[float
     return t, y
 
 
-def _square_wave(f0: float, shifts: list[float], vdd: float, h: float) -> tuple[list[float], list[float]]:
+def _square_wave(f0: float, shifts: list[float], vdd: float, h: float,
+                 ramp: float = 0.4e-9) -> tuple[list[float], list[float]]:
     """Trapezoidal clock whose k-th rising edge is at ``k / f0 + shifts[k]``.
     The ramps are linear, so interpolating the half-supply crossing is exact.
     Edge shifts of +A and -A on alternate edges make the periods alternate by
     2A about the mean; A = 10 ps is the specification's planted record."""
     period = 1.0 / f0
-    ramp = 0.4e-9
     points: list[tuple[float, float]] = [(0.0, 0.0)]
     level = 0.0
     for k, shift in enumerate(shifts):
@@ -58,6 +58,18 @@ def _square_wave(f0: float, shifts: list[float], vdd: float, h: float) -> tuple[
         t.append(time)
         time += h
     return t, y
+
+
+def export_floor(ramp: float, per_cycle: int) -> tuple[float, float]:
+    """Raw and digitally filtered period SDs for section 16's noiseless
+    23.9508 MHz trapezoid, exported on a nominal 24 MHz grid. Measure the
+    last 10,000 periods in each record, as for the PERIOD-JITTER row."""
+    step = dut.FIXTURES["N"].t_cycle / per_cycle
+    t, raw = _square_wave(23.9508e6, [0.0] * (noise.JIT_CYCLES + 2), 3.3, step, ramp=ramp)
+    filtered = noise.single_pole(t, raw, noise.FILTER_FC)
+    raw_edges = noise.rising_crossings(t, raw, 1.65)
+    filtered_edges = noise.rising_crossings(t, filtered, 1.65)
+    return noise.period_jitter(raw_edges)["rms_ps"], noise.period_jitter(filtered_edges)["rms_ps"]
 
 
 def _phased_clock(f0: float, s_phi: float, t_end: float, vdd: float, seed: int,
@@ -150,6 +162,88 @@ class MeasurementFilter(unittest.TestCase):
         self.assertIn("Eclkf clkf 0 nf 0 1", lines)
         c = float(next(l for l in lines if l.startswith("Cf")).split()[-1])
         self.assertAlmostEqual(1.0 / (2.0 * math.pi * 1.0 * c), noise.FILTER_FC)
+
+    def test_filter_agreement_between_two_filtered_records(self):
+        f0 = 24e6
+        t, y = _square_wave(f0, [0.0] * 60, 3.3, 0.1e-9)
+        same = noise.filter_agreement(t, y, noise.single_pole(t, y, noise.FILTER_FC), 1.65)
+        self.assertEqual(same["rms_ps"], 0.0)
+        self.assertEqual(same["max_ps"], 0.0)
+        self.assertEqual(same["crossings"], 60)
+        shifted, ys = _square_wave(f0, [5e-12] * 60, 3.3, 0.1e-9)
+        # the deck-filtered clock is 5 ps late against the digital one
+        late = noise.filter_agreement(t, y, noise.single_pole(shifted, ys, noise.FILTER_FC), 1.65)
+        self.assertAlmostEqual(late["mean_ps"], 5.0, delta=0.1)
+        self.assertLess(late["rms_ps"] - abs(late["mean_ps"]), 0.1)
+        unavailable = noise.filter_agreement(t, [0.0] * len(t), y, 1.65)
+        self.assertEqual(unavailable["crossings"], 0)
+        self.assertTrue(math.isnan(unavailable["rms_ps"]))
+
+    def test_filter_agreement_with_clipped_or_missing_crossings(self):
+        period = 1.0 / 24e6
+        t, raw = _square_wave(24e6, [0.0] * 12, 3.3, 0.1e-9)
+        digital = noise.single_pole(t, raw, noise.FILTER_FC)
+        late = [digital[0]] * 2 + digital[:-2]
+        edges = noise.crossings(t, digital, 1.65)
+        end = next(i for i, ti in enumerate(t) if ti > edges[-1] + 0.1e-9)
+        self.assertEqual(len(noise.crossings(t[:end], digital[:end], 1.65)), 12)
+        self.assertEqual(len(noise.crossings(t[:end], late[:end], 1.65)), 11)
+        clipped = noise.filter_agreement(t[:end], raw[:end], late[:end], 1.65)
+        missing = [0.0 if edges[5] - period / 4 < ti < edges[5] + 3 * period / 4 else v
+                   for ti, v in zip(t, late)]
+        self.assertEqual(len(noise.crossings(t, missing, 1.65)), 11)
+        interior = noise.filter_agreement(t, raw, missing, 1.65)
+        for agreement in (clipped, interior):
+            self.assertEqual(agreement["crossings"], 11)
+            self.assertAlmostEqual(agreement["rms_ps"], 200.0, delta=0.1)
+            self.assertAlmostEqual(agreement["mean_ps"], 200.0, delta=0.1)
+            self.assertAlmostEqual(agreement["max_ps"], 200.0, delta=0.1)
+
+        # A half-cycle displacement cannot establish a same-cycle match.
+        inverted = [3.3 - v for v in digital]
+        ambiguous = noise.filter_agreement(t, raw, inverted, 1.65)
+        self.assertEqual(ambiguous["crossings"], 0)
+        self.assertTrue(math.isnan(ambiguous["mean_ps"]))
+
+    def test_period_wander_views(self):
+        f0 = 24e6
+        t, y = _edge_points(f0, [10e-12 * (1 if k % 2 == 0 else -1) for k in range(10003)], 3.3)
+        edges = noise.crossings(t, y, 1.65, rising=True)
+        wander = noise.period_wander(edges)
+        # the n - 1 sample standard deviation of an exactly alternating record
+        self.assertAlmostEqual(wander["rms_ps"], 20.0, delta=0.5)
+        self.assertAlmostEqual(wander["adjacent_difference_rms_ps"], 40.0, delta=0.5)
+        self.assertEqual(len(wander["block_sd_ps"]), 20)
+        self.assertAlmostEqual(wander["block_sd_ps"][0], 20.0, delta=0.5)
+        self.assertAlmostEqual(wander["block_mean_ps"][0], 1e12 / f0, delta=1e-6)
+        # a slow departure: large about the mean, small between adjacent periods
+        period = 1.0 / f0
+        edges = [k * period + 2e-9 * math.sin(2.0 * math.pi * k / 700.0) for k in range(10001)]
+        slow = noise.period_wander(edges)
+        self.assertAlmostEqual(slow["rms_ps"], 2000.0 * 2.0 * math.pi / 700.0 / math.sqrt(2.0), delta=0.05)
+        self.assertLess(slow["adjacent_difference_rms_ps"], 0.2)
+        self.assertGreater(max(slow["block_mean_ps"]) - min(slow["block_mean_ps"]), 10.0)
+        with self.assertRaises(ValueError):
+            noise.period_wander(edges, block=1)
+
+    def test_period_wander_adjacent_difference_includes_drift(self):
+        period = 1.0 / 24e6
+        edges = [k * period + k * (k - 1) / 2 * 1e-12 for k in range(1001)]
+        wander = noise.period_wander(edges)
+        self.assertAlmostEqual(wander["adjacent_difference_rms_ps"], 1.0, delta=1e-8)
+        self.assertAlmostEqual(wander["rms_ps"], noise.period_jitter(edges)["rms_ps"])
+        self.assertAlmostEqual(wander["block_sd_ps"][0], noise.period_jitter(edges[:501])["rms_ps"])
+        # Two periods suffice for a single adjacent difference.
+        self.assertAlmostEqual(noise.period_wander(edges[:3])["adjacent_difference_rms_ps"], 1.0, delta=1e-8)
+        self.assertTrue(math.isnan(noise.period_wander(edges[:2])["adjacent_difference_rms_ps"]))
+
+    def test_export_step_bounds_the_floor_of_the_digital_filter(self):
+        """The same noiseless trapezoid, exported at 40 and 100 samples per
+        nominal cycle, exhibits the period wander recorded in section 16."""
+        _, coarse = export_floor(0.4e-9, 40)
+        _, fine = export_floor(0.4e-9, 100)
+        self.assertAlmostEqual(coarse, 101.84, delta=0.01)
+        self.assertAlmostEqual(fine, 21.10, delta=0.01)
 
 
 class PeriodJitterControls(unittest.TestCase):
@@ -416,6 +510,14 @@ class DutNoiseDeck(unittest.TestCase):
         self.assertNotIn("pss", deck)
         step = dut.FIXTURES["N"].t_cycle / noise.EXPORT_PER_CYCLE
         self.assertIn(f"tran {step!r} 0.0013 0 {step!r}", deck)
+        digital = noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 2.5e-9, 1.3e-3,
+                                       source="held", jitter_filter="digital")
+        self.assertIn("jitter_filter=digital", digital)
+        self.assertNotIn("clkf", digital)
+        self.assertIn("linearize v(clk)\nwrdata clk.txt v(clk)", digital)
+        self.assertIn("Bnrm n2 nrm V = ", digital)
+        with self.assertRaisesRegex(ValueError, "unknown measurement filter"):
+            noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 0.7e-9, 1.3e-3, jitter_filter="analog")
 
     def test_dut_decks_reject_solver_steps_larger_than_the_export_step(self):
         fixture = dut.FIXTURES["N"]
@@ -490,6 +592,17 @@ class BreakpointCoincidence(unittest.TestCase):
         self.assertIn("Eclkf clkf 0 nf 0 1", with_jitter)
         self.assertIn("let clkj = v(clk)[11118000,11520000]", with_jitter)
         self.assertIn("wrdata jit.txt clkj clkfj", with_jitter)
+        digital = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 12.0000005e-3, 12.1200005e-3,
+                                          windows, nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES,
+                                          source="held", jitter_filter="digital")
+        self.assertIn("source=held jitter_filter=digital", digital)
+        self.assertNotIn("clkf", digital)
+        self.assertNotIn("Eclkf", digital)
+        self.assertIn("wrdata jit.txt clkj\nsetscale ts", digital)
+        self.assertIn("tran 1.0416666666666667e-09 0.0121200005 0 4.166666666666667e-10", digital)
+        with self.assertRaisesRegex(ValueError, "unknown measurement filter"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 12e-3, 12.12e-3, windows,
+                                    jit_cycles=noise.JIT_CYCLES, jitter_filter="off")
 
     def test_settling_deck_slices_the_node_export_onto_the_shared_fine_window(self):
         fixture = dut.FIXTURES["N"]
@@ -534,6 +647,50 @@ class BreakpointCoincidence(unittest.TestCase):
                                            [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES,
                                            source="held")
             result = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
+            # the same run exported for the digital filter: the raw clock alone
+            (work / "jit.txt").write_text("".join(f"{a!r} {b!r}\n" for a, b in zip(tj, yj)))
+            digital_deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 8.0000005e-3, 8.1200005e-3,
+                                                   [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES,
+                                                   source="held", jitter_filter="digital")
+            digital = noise.settling_result(log, work, digital_deck, dut.NOMINAL, fixture)
+
+            # Exercise the settling entry point with a full raw record and
+            # a short or absent filtered crossing list, and vice versa.
+            short_t, full = _edge_points(f0, [0.0] * noise.CROSSINGS, 3.3)
+            short = [0.0] * 4 + full[4:]
+            flat = [0.0] * len(full)
+            for raw, filtered, expected in (
+                (full, short, noise.CROSSINGS - 2),
+                (full, flat, 0),
+                (flat, full, noise.CROSSINGS - 1),
+            ):
+                with self.subTest(raw_rises=len(noise.crossings(short_t, raw, 1.65)), periods=expected):
+                    (work / "jit.txt").write_text("".join(
+                        f"{a!r} {b!r} {c!r}\n" for a, b, c in zip(short_t, raw, filtered)
+                    ))
+                    partial = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
+                    self.assertEqual(partial["jitter"]["periods"], expected)
+                    self.assertEqual(partial["jitter"]["status"], "incomplete")
+                    self.assertEqual(partial["jitter"]["export_samples"], len(short_t))
+                    for field in ("trajectory", "stability", "fine_record", "clock", "motional"):
+                        self.assertEqual(partial[field], result[field])
+                    if expected == 0 or raw is flat:
+                        self.assertEqual(partial["filter_agreement"]["crossings"], 0)
+                        self.assertTrue(math.isnan(partial["filter_agreement"]["rms_ps"]))
+                    if expected == 0:
+                        self.assertTrue(math.isnan(partial["jitter"]["wander"]["rms_ps"]))
+                        self.assertEqual(partial["jitter"]["wander"]["block_sd_ps"], [])
+                    if raw is flat:
+                        self.assertTrue(math.isnan(partial["jitter"]["unfiltered_rms_ps"]))
+
+            # A one-column record can also be too short for the jitter row.
+            (work / "jit.txt").write_text("".join(
+                f"{a!r} {b!r}\n" for a, b in zip(short_t, short)
+            ))
+            partial_digital = noise.settling_result(log, work, digital_deck, dut.NOMINAL, fixture)
+            self.assertEqual(partial_digital["jitter"]["periods"], noise.CROSSINGS - 2)
+            self.assertEqual(partial_digital["jitter"]["status"], "incomplete")
+            self.assertNotIn("filter_agreement", partial_digital)
         self.assertEqual(result["trajectory"], [{"window": 0, "vpp": 4.6241 - 2.2e-05, "irms": 2.7283e-03}])
         self.assertEqual(result["fine_record"]["cycles"], 560)
         self.assertTrue(result["noise_enabled"])
@@ -544,6 +701,22 @@ class BreakpointCoincidence(unittest.TestCase):
         self.assertAlmostEqual(jitter["rms_ps"], 419.6, delta=0.2)
         self.assertEqual(jitter["status"], "incomplete")
         self.assertEqual(jitter["export_samples"], len(tj))
+        self.assertAlmostEqual(jitter["unfiltered_rms_ps"], 419.6, delta=0.2)
+        self.assertAlmostEqual(jitter["wander"]["adjacent_difference_rms_ps"], 2.0 * 419.6, delta=0.5)
+        self.assertEqual(len(jitter["wander"]["block_sd_ps"]), 20)
+        # here the "deck-filtered" column is the raw record itself: the digital
+        # filter only delays it, by the same amount at every edge
+        agreement = result["filter_agreement"]
+        self.assertEqual(agreement["crossings"], noise.JIT_CYCLES + 2)
+        self.assertLess(abs(agreement["rms_ps"] - abs(agreement["mean_ps"])), 0.05)
+        self.assertGreater(agreement["max_ps"], 500.0)
+        self.assertLess(agreement["max_ps"], 600.0)
+        # filtered digitally, the one-column record reads the same planted record
+        digital_jitter = digital["jitter"]
+        self.assertAlmostEqual(digital_jitter["rms_ps"], 419.6, delta=1.0)
+        self.assertAlmostEqual(digital_jitter["unfiltered_rms_ps"], 419.6, delta=0.2)
+        self.assertNotIn("filter_agreement", digital)
+        self.assertEqual(digital_jitter["status"], "incomplete")
 
 
 class DeviceNoiseCalibration(unittest.TestCase):

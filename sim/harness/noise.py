@@ -24,7 +24,12 @@ Conventions this module fixes:
 * The measurement filter is the exact response of ``H(s) = 1 / (1 + s / w_c)`` to
   the piecewise-linear input formed by the samples (:func:`single_pole`). The
   decks also build it from ideal elements (``filter_lines``) so the simulator
-  applies it before the crossings are interpolated.
+  applies it before the crossings are interpolated (``jitter_filter="deck"``,
+  the default), or leave it out and export the raw clock for
+  :func:`single_pole` (``jitter_filter="digital"``). The export limits the
+  accuracy of filtering a sampled clock edge; including the filter in the
+  deck also changes the solver trajectory (noise qualification record,
+  section 16).
 * The phase PSD is one-sided, in rad^2/Hz. The demodulator rejects the
   mixer images and clock harmonics on the input grid before reducing the
   sample rate. A linear trend is removed
@@ -244,6 +249,78 @@ def period_jitter(edge_times: list[float]) -> dict:
     mean = sum(periods) / n if n else float("nan")
     var = sum((p - mean) ** 2 for p in periods) / (n - 1) if n >= 2 else float("nan")
     return {"periods": n, "mean_period_s": mean, "rms_ps": math.sqrt(var) * 1e12}
+
+
+WANDER_BLOCK = 500
+
+
+def _sample_sd_ps(values: list[float]) -> float:
+    if len(values) < 2:
+        return float("nan")
+    mean = sum(values) / len(values)
+    return math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1)) * 1e12
+
+
+def period_wander(edge_times: list[float], block: int = WANDER_BLOCK) -> dict:
+    """Departure of the adjacent periods of a record from their mean, in ps, as
+    three views of the same crossing list: the RMS about the record mean
+    (:func:`period_jitter`), the RMS of the adjacent period differences (only
+    the cycle-to-cycle part of the departure; a slow wander leaves little
+    there) and, per consecutive ``block`` of periods, the standard deviation
+    about the block mean and the block mean itself (stationarity). Short
+    records retain the available periods and use NaN where a statistic
+    cannot be computed."""
+    if block < 2:
+        raise ValueError("a wander block needs at least two periods")
+    periods = [b - a for a, b in itertools.pairwise(edge_times)]
+    differences = [b - a for a, b in itertools.pairwise(periods)]
+    whole = len(periods) // block * block
+    blocks = [periods[k:k + block] for k in range(0, whole, block)]
+    return {
+        "rms_ps": _sample_sd_ps(periods),
+        "adjacent_difference_rms_ps": (
+            math.sqrt(sum(d * d for d in differences) / len(differences)) * 1e12
+            if differences else float("nan")
+        ),
+        "block_sd_ps": [_sample_sd_ps(b) for b in blocks],
+        "block_mean_ps": [sum(b) / len(b) * 1e12 for b in blocks], "block": block,
+    }
+
+
+def filter_agreement(t: list[float], raw: list[float], filtered: list[float], level: float) -> dict:
+    """Agreement of the two forms of the measurement filter on one run: the
+    rising ``level`` crossings of the deck-filtered clock against those of the
+    digital single-pole filter (:func:`single_pole`) applied to the raw
+    exported clock of the same record, as RMS, mean and largest differences
+    in ps over the crossings the two share. Match in time within a quarter of
+    the shortest observed inter-crossing interval in either record. This
+    conservative bound makes the matches one-to-one even when a crossing is
+    clipped or missing. If no matches can be established, the count is zero
+    and the statistics are NaN."""
+    digital = single_pole(t, raw, FILTER_FC)
+    deck = crossings(t, filtered, level, rising=True)
+    off_deck = crossings(t, digital, level, rising=True)
+    bound = min((b - a for edges in (deck, off_deck)
+                 for a, b in itertools.pairwise(edges)), default=0.0) / 4.0
+    delta = []
+    i = j = 0
+    while i < len(deck) and j < len(off_deck):
+        difference = deck[i] - off_deck[j]
+        if abs(difference) < bound:
+            delta.append(difference * 1e12)
+            i += 1
+            j += 1
+        elif difference < 0.0:
+            i += 1
+        else:
+            j += 1
+    if not delta:
+        return {"rms_ps": float("nan"), "mean_ps": float("nan"),
+                "max_ps": float("nan"), "crossings": 0}
+    count = len(delta)
+    mean = sum(delta) / len(delta)
+    return {"rms_ps": math.sqrt(sum(d * d for d in delta) / len(delta)), "mean_ps": mean,
+            "max_ps": max(abs(d) for d in delta), "crossings": count}
 
 
 def unwrap_phase(values: list[complex]) -> list[float]:
@@ -702,12 +779,15 @@ def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: fl
 
 def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], nt: float,
                    t_end: float, tmax_per_cycle: int = EXPORT_PER_CYCLE, seed: int = SEED,
-                   source: str = "trnoise", stream: int = 0) -> str:
+                   source: str = "trnoise", stream: int = 0, jitter_filter: str = "deck") -> str:
     """Noise-enabled transient of the candidate: the harness DUT deck of
     ``sim/harness/dut.py`` with EN held high, the motional-resistor noise source
     (a ``TRNOISE`` source, or a held B-source with ``source="held"``) and the
     200 MHz measurement filter on CLK_OUT (50 fF). The export grid is
-    ``EXPORT_PER_CYCLE`` samples per nominal period."""
+    ``EXPORT_PER_CYCLE`` samples per nominal period. ``jitter_filter`` is
+    ``"deck"`` for that filter, or ``"digital"`` to leave it out of the deck
+    and export the raw clock alone, for :func:`single_pole` to filter."""
+    _check_filter(jitter_filter)
     tstep = fixture.t_cycle / EXPORT_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
@@ -719,6 +799,7 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
             f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
             f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
             + ("" if source == "trnoise" else f" source={source}")
+            + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}")
         ),
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
@@ -729,12 +810,14 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
         *crystal_noise_lines(fixture, condition.temp_c, nt, source, stream),
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
-        *filter_lines(),
+        *(filter_lines() if jitter_filter == "deck" else []),
         ".options method=trap interp",
         *_control(["op", "print v(vdd)"],
                   f"{tstep!r} {t_end!r} 0 {tmax!r}",
                   # interp writes TSTOP even when it lies between grid points.
-                  ["linearize v(clk) v(clkf)", "wrdata clk.txt v(clk) v(clkf)"], seed),
+                  ["linearize " + ("v(clk) v(clkf)" if jitter_filter == "deck" else "v(clk)"),
+                   "wrdata clk.txt " + ("v(clk) v(clkf)" if jitter_filter == "deck" else "v(clk)")],
+                  seed),
     ])
 
 
@@ -748,13 +831,29 @@ def settling_windows(t_en_fall: float, step: float, fixture: dut.Fixture,
 
 
 JIT_CYCLES = 10_050
+# Where the 200 MHz measurement filter of the PERIOD-JITTER row acts. "deck"
+# builds it from ideal elements in the simulator deck: it smooths the clock
+# edge before the export, which is what lets the 40-samples-per-cycle record
+# resolve the crossing, and it perturbs the solver's step pattern (noise
+# qualification record, sections 13 and 15). "digital" leaves it out of the
+# deck: the raw clock is exported alone and the exact single-pole response
+# (:func:`single_pole`) is applied afterwards, which separates that
+# perturbation from digital filtering of the exported waveform. Digital
+# filtering cannot recover the shape of an unresolved edge (section 16).
+FILTERS = ("deck", "digital")
+
+
+def _check_filter(jitter_filter: str) -> None:
+    if jitter_filter not in FILTERS:
+        raise ValueError(f"unknown measurement filter {jitter_filter!r}; expected one of {FILTERS}")
 
 
 def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str],
                       t_en_fall: float, t_end: float, windows: list[tuple[float, float]],
                       nt: float | None = None, tmax_per_cycle: int = 40, jit_cycles: int = 0,
                       seed: int = SEED, source: str = "trnoise", stream: int = 0,
-                      dangling: bool = False, node_vectors: tuple[str, ...] = ()) -> str:
+                      dangling: bool = False, node_vectors: tuple[str, ...] = (),
+                      jitter_filter: str = "deck") -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -769,10 +868,13 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     numerical effect of the noise alone can be measured. ``jit_cycles`` adds
     the 200 MHz measurement filter on CLK_OUT and exports the last
     ``jit_cycles`` nominal periods of CLK_OUT and the filtered clock
-    (``jit.txt``) for the period-jitter row. ``node_vectors`` are node
-    voltages of the same ``ss.txt`` interval exported to ``nodes.txt`` (the
-    settled trajectory the switching biases of :func:`switching_noise` are
-    sampled from)."""
+    (``jit.txt``) for the period-jitter row. ``jitter_filter`` is ``"deck"``
+    for that filter, or ``"digital"`` to leave the filter out of the deck and
+    export the raw clock alone: :func:`settling_result` then filters the
+    exported record. ``node_vectors`` are node voltages of the same
+    ``ss.txt`` interval exported to ``nodes.txt`` (the settled trajectory the
+    switching biases of :func:`switching_noise` are sampled from)."""
+    _check_filter(jitter_filter)
     tstep = fixture.t_cycle / dut.SAMPLES_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
@@ -798,9 +900,11 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     jit = []
     if jit_cycles:
         nj = round(t_en_fall / tstep) - jit_cycles * dut.SAMPLES_PER_CYCLE
-        jit = [f"let clkj = v(clk)[{nj},{n_en}]", f"let clkfj = v(clkf)[{nj},{n_en}]",
-               f"let tj = time[{nj},{n_en}]", "setscale tj", "wrdata jit.txt clkj clkfj",
-               "setscale ts"]
+        deck_filter = jitter_filter == "deck"
+        jit = [f"let clkj = v(clk)[{nj},{n_en}]",
+               *([f"let clkfj = v(clkf)[{nj},{n_en}]"] if deck_filter else []),
+               f"let tj = time[{nj},{n_en}]", "setscale tj",
+               "wrdata jit.txt clkj" + (" clkfj" if deck_filter else ""), "setscale ts"]
     aliases = [node_alias(node) for node in node_vectors]
     if len(set(aliases)) != len(aliases):
         raise ValueError("node vectors need distinct aliases")
@@ -812,7 +916,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         f"* pierce_osc settling {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
         f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
-        + ("" if source == "trnoise" else f" source={source}{' dangling' if dangling else ''}"),
+        + ("" if source == "trnoise" else f" source={source}{' dangling' if dangling else ''}")
+        + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}"),
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
         *dut_lines,
@@ -824,7 +929,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         *extra,
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
-        *(filter_lines() if jit_cycles else []),
+        *(filter_lines() if jit_cycles and jitter_filter == "deck" else []),
         ".options method=trap interp",
         *_control(["op", "print v(vdd)"],
                   f"{tstep!r} {t_end!r} 0 {tmax!r}",
@@ -841,7 +946,11 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
     the adjacent-window stability (:func:`harness.dut.stability`) of the fine
     record, the clock of the last window (duty, levels, frequency, feed
     current) and, when ``jit.txt`` is present, the PERIOD-JITTER row of the
-    filtered clock (:func:`jitter_row`)."""
+    filtered clock (:func:`jitter_row`) and the wander of its periods
+    (:func:`period_wander`). A two-column ``jit.txt`` carries the
+    deck-filtered clock beside the raw one, and ``filter_agreement`` compares
+    it with the digital filter of the raw record; a one-column record
+    (``jitter_filter="digital"``) is filtered digitally."""
     measures = dut.parse_measures(log)
     trajectory = []
     k = 0
@@ -868,13 +977,23 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
         "noise_enabled": noise_enabled(deck),
     }
     if (directory / "jit.txt").is_file():
-        tj, (raw, filtered) = parse_wrdata(directory / "jit.txt")
-        result["jitter"] = jitter_row(tj, filtered, deck, 0.5 * condition.vdd)
+        tj, jit_columns = parse_wrdata(directory / "jit.txt")
+        level = 0.5 * condition.vdd
+        raw = jit_columns[0]
+        if len(jit_columns) > 1:
+            filtered = jit_columns[1]
+            result["filter_agreement"] = filter_agreement(tj, raw, filtered, level)
+        else:
+            filtered = single_pole(tj, raw, FILTER_FC)
+        raw_edges = crossings(tj, raw, level, rising=True)[-CROSSINGS:]
+        edges = crossings(tj, filtered, level, rising=True)[-CROSSINGS:]
+        result["jitter"] = jitter_row(tj, filtered, deck, level)
         if not result["settled"]:
             result["jitter"]["status"] = "incomplete"
         result["jitter"]["export_samples"] = len(tj)
-        result["jitter"]["unfiltered_rms_ps"] = period_jitter(
-            rising_crossings(tj, raw, 0.5 * condition.vdd))["rms_ps"]
+        result["jitter"]["unfiltered_rms_ps"] = period_jitter(raw_edges)["rms_ps"]
+        result["jitter"]["wander"] = period_wander(edges)
+        result["jitter"]["unfiltered_wander"] = period_wander(raw_edges)
     return result
 
 
