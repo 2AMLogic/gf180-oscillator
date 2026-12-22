@@ -9,6 +9,7 @@ and is skipped when none is found.
 
 from __future__ import annotations
 
+import argparse
 import platform
 import hashlib
 import io
@@ -16,6 +17,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -307,7 +309,8 @@ class DutReportingTests(unittest.TestCase):
             ):
                 with self.subTest(reason=reason):
                     path.write_bytes(archived)
-                    report = {"units": [{"id": unit["id"], "deck": unit["deck"], "status": "pass",
+                    report = {"backend": "batch",
+                              "units": [{"id": unit["id"], "deck": unit["deck"], "status": "pass",
                                          "deck_sha256": hashlib.sha256(executed).hexdigest()}]}
                     (root / "report.json").write_text(json.dumps(report))
                     (udir / "stdout.bin").write_text(f"actual_vdd = {vdd}\nDoing analysis at TEMP = {temp} and TNOM = 27\n")
@@ -388,6 +391,218 @@ class DutReportingTests(unittest.TestCase):
                 self.assertEqual(dut.main(["analyze", tmp, "--decks", tmp, "--report", str(report)]), 3)
                 collect.assert_not_called()
                 write.assert_not_called()
+
+
+class ReplayCommandTests(unittest.TestCase):
+    """A record's rerun command executes its archived request as recorded."""
+
+    COMMAND = re.compile(r'`(klt sim "\$bundle/request\.json"[^`]*)`')
+
+    @staticmethod
+    def runs(backend: str, request: dict) -> tuple[str, str | None, list[str]]:
+        """The backend, batch image profile and decks of ``request`` on
+        ``backend``: ``klt sim`` reads the ``batch`` block only on the batch
+        backend."""
+        profile = request.get("batch", {}).get("image_profile") if backend == "batch" else None
+        return backend, profile, [deck["id"] for deck in request["decks"]]
+
+    def replayed(self, command: str, request: dict) -> tuple[str, str | None, list[str]]:
+        """What ``command`` runs from ``request``. ``klt sim`` resolves
+        ``--backend`` ahead of the request's field. A flag other than the
+        four parsed here could narrow or replace what the request declares,
+        so it fails the test."""
+        parser = argparse.ArgumentParser(allow_abbrev=False)
+        parser.add_argument("request")
+        for flag in ("--backend", "--wait-for-capacity", "-o", "--report-out"):
+            parser.add_argument(flag)
+        argv = shlex.split(command)
+        self.assertEqual(argv[:2], ["klt", "sim"])
+        args, unknown = parser.parse_known_args(argv[2:])
+        self.assertEqual(unknown, [])
+        self.assertEqual(args.request, "$bundle/request.json")
+        return self.runs(args.backend or request["backend"], request)
+
+    def analyze(self, root: Path, backend: str, profile: str = "", *, report: dict | None = None,
+                flags: tuple[str, ...] = (), edit=None) -> int:
+        """Compose a ``backend`` request and analyze a report of it without
+        simulating; the exit code of ``analyze``. The report holds no unit
+        and names ``backend`` unless ``report`` gives its backend fields.
+        ``flags`` are passed to ``analyze``. ``edit`` may change the composed
+        directory first."""
+        compose = ["compose", "--out", str(root / "build"), "--fixtures", "N", "--conditions", "nominal",
+                   "--backend", backend, *(["--image-profile", profile] if profile else [])]
+        path = root / "report.json"
+        path.write_text(json.dumps({"units": [], "environment": {"engine_version": "47"},
+                                    **({"backend": backend} if report is None else report)}))
+        with redirect_stdout(io.StringIO()), patch.object(dut, "EXPERIMENT_DIR", root / "experiment"), \
+                patch.object(dut.toolchain, "check", return_value=[]):
+            self.assertEqual(dut.main(compose), 0)
+            (build,) = (root / "build").iterdir()
+            if edit is not None:
+                edit(build)
+            return dut.main(["analyze", str(root / "out"), "--decks", str(build), "--report", str(path), *flags])
+
+    def record(self, root: Path, backend: str, profile: str = "", **given) -> tuple[str, Path]:
+        """Record a report of a composed request without simulating. Every
+        point of the record is an error; its provenance and its rerun text
+        are those of a real run."""
+        self.assertEqual(self.analyze(root, backend, profile, **given), 0)
+        (path,) = (root / "experiment" / "records").iterdir()
+        return path.read_text(), root / "experiment" / "corners" / path.stem
+
+    def test_new_record_replays_its_request_on_the_recorded_backend(self):
+        decks = ["ac_N_tt_25c_3.30v", "tran_N_tt_25c_3.30v"]
+        for backend, profile in (("batch", "simlong"), ("local-parallel", "")):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory() as tmp:
+                text, bundle = self.record(Path(tmp), backend, profile)
+                request = json.loads((bundle / "request.json").read_text())
+                self.assertEqual(self.runs(request["backend"], request), (backend, profile or None, decks))
+                self.assertIn(f"Backend: {backend}\n", text)
+                self.assertIn(f"`bundle=dut-feasibility/corners/{bundle.name}`", text)
+                (command,) = self.COMMAND.findall(text)
+                self.assertEqual(self.replayed(command, request), (backend, profile or None, decks))
+                replay, *others = [b for b in re.split(r"\n(?=- )", text) if "--backend" in b]
+                self.assertIn(command, replay)
+                if backend == "batch":
+                    # The fleet refuses a burst; the submit waits instead of failing.
+                    self.assertIn(" --wait-for-capacity 600 ", command)
+                    self.assertNotIn("local", replay)
+                    (departure,) = others
+                    self.assertTrue(departure.startswith("- Departure from the recorded backend:"), departure)
+                    self.assertIn("`--backend local-parallel`", departure)
+                else:
+                    self.assertEqual(command, 'klt sim "$bundle/request.json" --backend local-parallel '
+                                              '-o "$out" --report-out "$out.json"')
+                    self.assertEqual(others, [])
+
+    def test_backend_comes_from_the_report_then_the_argument_then_the_request(self):
+        """A report that names no backend never sends a local request to the
+        fleet by default, and a backend the report does name is kept against
+        the request and the argument."""
+        local = 'klt sim "$bundle/request.json" --backend local-parallel -o "$out" --report-out "$out.json"'
+        fleet = 'klt sim "$bundle/request.json" --backend batch --wait-for-capacity 600 -o "$out" --report-out "$out.json"'
+        decks = ["ac_N_tt_25c_3.30v", "tran_N_tt_25c_3.30v"]
+        for report, flags, ran, source, command in (
+            ({}, (), "local-parallel", "request", local),
+            ({"backend": None}, (), "local-parallel", "request", local),
+            ({}, ("--backend", "batch"), "batch", "argument", fleet),
+            ({"backend": "batch"}, (), "batch", "report", fleet),
+            ({"backend": "batch"}, ("--backend", "local-parallel"), "batch", "report", fleet),
+        ):
+            with self.subTest(report=report, flags=flags), tempfile.TemporaryDirectory() as tmp:
+                text, bundle = self.record(Path(tmp), "local-parallel", report=report, flags=flags)
+                request = json.loads((bundle / "request.json").read_text())
+                self.assertEqual(self.runs(request["backend"], request), ("local-parallel", None, decks))
+                self.assertIn(f"Backend: {ran}\n", text)
+                self.assertEqual(self.COMMAND.findall(text), [command])
+                self.assertEqual(self.replayed(command, request), (ran, None, decks))
+                self.assertEqual(json.loads((bundle / "record.json").read_text())["backend_source"], source)
+                stated = [line for line in text.splitlines() if "names no backend" in line]
+                if source == "report":
+                    self.assertEqual(stated, [])
+                else:
+                    self.assertEqual(stated, [f"- The execution report names no backend. `{ran}` is "
+                                              f"{dut.BACKEND_NAMED_BY[source]}."])
+                if ran == "local-parallel":
+                    self.assertNotIn("batch", "".join(b for b in re.split(r"\n(?=- )", text) if "--backend" in b))
+                    self.assertNotIn("--wait-for-capacity", text)
+
+    def test_run_without_an_identified_backend_needs_the_argument(self):
+        """With neither a report backend nor a request that names one, the
+        run is recorded only on the backend ``analyze --backend`` states."""
+        def unnamed(build: Path) -> None:
+            request = json.loads((build / "request.json").read_text())
+            del request["backend"]
+            (build / "request.json").write_text(json.dumps(request))
+
+        for label, edit in (("request without the field", unnamed),
+                            ("unreadable request", lambda build: (build / "request.json").write_text("{")),
+                            ("no request", lambda build: (build / "request.json").unlink())):
+            with self.subTest(request=label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                with redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(self.analyze(root, "local-parallel", report={}, edit=edit), 2)
+                self.assertIn("record refused", err.getvalue())
+                self.assertIn("pass --backend", err.getvalue())
+                self.assertFalse((root / "experiment").exists())
+                shutil.rmtree(root / "build")
+                text, _ = self.record(root, "local-parallel", report={}, edit=edit, flags=("--backend", "local-parallel"))
+                self.assertIn("Backend: local-parallel\n", text)
+                self.assertIn(f"`local-parallel` is {dut.BACKEND_NAMED_BY['argument']}.", text)
+
+    def test_unsupported_backend_never_reaches_a_record(self):
+        """The backend is printed in a shell command, so text that is not a
+        KLT backend name is refused before a record id is reserved, whatever
+        names it."""
+        def requested(value):
+            def edit(build: Path) -> None:
+                request = json.loads((build / "request.json").read_text())
+                (build / "request.json").write_text(json.dumps({**request, "backend": value}))
+            return edit
+
+        injected = "local-parallel --max-workers 64"
+        for value in (injected, "batch\n- Then run `klt sim other.json`.", "batch`", " batch", "Batch", "", "spot", ["batch"], 1):
+            for named_by, given in (("report", {"report": {"backend": value}}),
+                                    ("request", {"report": {}, "edit": requested(value)})):
+                with self.subTest(value=value, named_by=named_by), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    with redirect_stderr(io.StringIO()) as err:
+                        self.assertEqual(self.analyze(root, "local-parallel", **given), 2)
+                    self.assertIn(f"names an unsupported backend {value!r}", err.getvalue())
+                    self.assertFalse((root / "experiment").exists())
+        for command in ("analyze", "compose"):
+            with self.subTest(argument=command), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                argv = {"compose": ["compose", "--out", str(root / "build"), "--backend", injected],
+                        "analyze": ["--backend", injected]}
+                with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as refused:
+                    if command == "compose":
+                        dut.main(argv["compose"])
+                    else:
+                        self.analyze(root, "local-parallel", flags=tuple(argv["analyze"]))
+                self.assertEqual(refused.exception.code, 2)
+                self.assertIn("invalid choice", err.getvalue())
+                self.assertFalse((root / "experiment").exists())
+                self.assertEqual(command == "analyze", (root / "build").exists())
+        with self.assertRaisesRegex(ValueError, "unsupported backend"):
+            dut.replay_lines("20261222-000000-0000000", injected)
+        with patch.object(dut, "reserve_record_id") as reserve:
+            for backend, source, reason in ((injected, "report", "unsupported backend"),
+                                            ("batch", "operator", "unknown backend source")):
+                with self.assertRaisesRegex(ValueError, reason):
+                    dut.write_record([], [], {}, "pierce_osc_v1", backend, "unknown", "47", {}, decks={},
+                                     backend_source=source)
+        reserve.assert_not_called()
+        for backend in dut.KLT_BACKENDS:
+            (command,) = self.COMMAND.findall("\n".join(dut.replay_lines("20261222-000000-0000000", backend)))
+            self.assertEqual(shlex.split(command)[3:5], ["--backend", backend])
+
+    def test_finished_records_replay_on_their_backend_or_are_corrected(self):
+        """Finished records are never edited, so one whose command leaves the
+        backend it states must be listed by the correction in the experiment
+        README, whose own command must run each listed request as recorded."""
+        readme = (dut.EXPERIMENT_DIR / "README.md").read_text()
+        _, _, correction = readme.partition("### 2026-12-22: replay backend of eight v3 records\n")
+        correction = re.split(r"\n#{2,3} ", correction)[0]
+        listed = set(re.findall(r"\[`(\d{8}-\d{6}-\w+)`\]", correction))
+        (corrected,) = re.findall(r"^klt sim .*$", correction, re.M)
+        contradicted, checked = set(), 0
+        for path in sorted((dut.EXPERIMENT_DIR / "records").glob("*.md")):
+            text = path.read_text()
+            commands = self.COMMAND.findall(text)
+            if not commands:
+                continue  # The first records have no archived request to replay.
+            (command,) = commands
+            (ran,) = re.findall(r"^Backend: (\S+)$", text, re.M)
+            request = json.loads((dut.EXPERIMENT_DIR / "corners" / path.stem / "request.json").read_text())
+            checked += 1
+            if self.replayed(command, request) != self.runs(ran, request):
+                contradicted.add(path.stem)
+                self.assertEqual(self.runs(ran, request)[:2], ("batch", "simlong"))
+                self.assertEqual(self.replayed(corrected, request), self.runs(ran, request))
+        self.assertGreaterEqual(checked, 17)
+        self.assertEqual(len(listed), 8)
+        self.assertEqual(contradicted, listed)
 
 
 class DeckTests(unittest.TestCase):
