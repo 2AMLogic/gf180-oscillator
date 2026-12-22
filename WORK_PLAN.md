@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-22T21:51:25Z (snapshot; compare against live labels)_
+_Generated: 2026-12-22T23:05:13Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -19,7 +19,7 @@ _None._
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
 - **#7**: Extract the oscillator layout and measure AREA and AREA-EFF on the verified top cell *(held)*
-- **#42**: Publish the extracted pierce_osc_v3 netlist and record AREA and AREA-EFF on the verified top cell *(held)*
+- **#42**: Publish the extracted pierce_osc_v3 netlist and record AREA and AREA-EFF on the verified top cell
 
 ## Important
 
@@ -27,7 +27,6 @@ _None._
 
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow
 - **#8**: Publish full extracted oscillator qualification across MIM corners and paired mismatch draws *(held)*
-- **#41**: Build the DRC-clean, LVS-matched pierce_osc_v3 top cell from a committed layout script
 
 ## Ready
 
@@ -47,14 +46,13 @@ Issues currently being built (`loom:building`).
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001)
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow
-- **#26**: Stabilize the flaky device-source AC noise bench (TRNOISE 1/f run-to-run scatter)
-- **#41**: Build the DRC-clean, LVS-matched pierce_osc_v3 top cell from a committed layout script
+- **#54**: Stream waveform checksums during noise report verification
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#55**: perf(noise): hash verified outputs in 256 KiB blocks
 
 ## Approved (Awaiting Merge)
 
@@ -68,8 +66,6 @@ Issues carrying `loom:curated`.
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001) *(curated)*
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow *(curated)*
-- **#26**: Stabilize the flaky device-source AC noise bench (TRNOISE 1/f run-to-run scatter) *(curated)*
-- **#41**: Build the DRC-clean, LVS-matched pierce_osc_v3 top cell from a committed layout script *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -85,13 +81,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 2 |
-| Important | 3 |
+| Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 4 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 1 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 4 |
+| Curated | 2 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
