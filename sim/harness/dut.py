@@ -262,6 +262,25 @@ def tran_geometry(fixture: Fixture) -> dict:
     }
 
 
+def fine_window_lines(first: int, last: int) -> list[str]:
+    """Slice the differential crystal voltage, the motional current, CLK_OUT
+    and the feed current to samples ``first..last``, select that time window
+    as the scale and export the four vectors to ``ss.txt``. The transient
+    deck (:func:`tran_deck`) and the noise settling deck
+    (:func:`harness.noise.dut_settling_deck`) share this block, and both
+    readers unpack the vectors in this order."""
+    window = f"[{first},{last}]"
+    return [
+        f"let vds = vd{window}",
+        f"let ims = im{window}",
+        f"let clks = v(clk){window}",
+        f"let ivs = (-i(vdd)){window}",
+        f"let ts = time{window}",
+        "setscale ts",
+        "wrdata ss.txt vds ims clks ivs",
+    ]
+
+
 def tran_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[str]) -> str:
     """Physical-Q enable transient, standby window and the per-cycle records."""
     g = tran_geometry(fixture)
@@ -290,13 +309,7 @@ def tran_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[
         f"tran {g['tstep']!r} {T_END!r} 0 {g['tmax']!r}",
         "let vd = v(xin,xout)",
         "let im = i(lm)",
-        f"let vds = vd[{g['n_en'] - g['ss']},{g['n_en']}]",
-        f"let ims = im[{g['n_en'] - g['ss']},{g['n_en']}]",
-        f"let clks = v(clk)[{g['n_en'] - g['ss']},{g['n_en']}]",
-        f"let ivs = (-i(vdd))[{g['n_en'] - g['ss']},{g['n_en']}]",
-        f"let ts = time[{g['n_en'] - g['ss']},{g['n_en']}]",
-        "setscale ts",
-        "wrdata ss.txt vds ims clks ivs",
+        *fine_window_lines(g["n_en"] - g["ss"], g["n_en"]),
         "setscale time",
         "set wr_singlescale",
         "wrdata env.txt vd im v(clk)",

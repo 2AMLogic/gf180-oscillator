@@ -563,6 +563,29 @@ class BreakpointCoincidence(unittest.TestCase):
             noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 12e-3, 12.12e-3, windows,
                                     jit_cycles=noise.JIT_CYCLES, jitter_filter="off")
 
+    def test_settling_deck_slices_the_node_export_onto_the_shared_fine_window(self):
+        fixture = dut.FIXTURES["N"]
+        t_en_fall = 12.0000005e-3
+        windows = noise.settling_windows(t_en_fall, 1e-3, fixture)
+        n_en = round(t_en_fall / (fixture.t_cycle / dut.SAMPLES_PER_CYCLE))
+        ss = dut.SS_CYCLES * dut.SAMPLES_PER_CYCLE
+        nj = n_en - noise.JIT_CYCLES * dut.SAMPLES_PER_CYCLE
+        block = dut.fine_window_lines(n_en - ss, n_en)
+        deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 12.1200005e-3, windows,
+                                       nt=4e-9, jit_cycles=noise.JIT_CYCLES, node_vectors=("x1.vtail", "xin"))
+        rows = deck.splitlines()
+        k = rows.index(block[0])
+        self.assertGreater(k, rows.index("let vd = v(xin,xout)"))
+        self.assertEqual(rows[k:], [
+            *block,
+            f"let clkj = v(clk)[{nj},{n_en}]", f"let clkfj = v(clkf)[{nj},{n_en}]", f"let tj = time[{nj},{n_en}]",
+            "setscale tj", "wrdata jit.txt clkj clkfj", "setscale ts",
+            f"let n_x1_vtail = v(x1.vtail)[{n_en - ss},{n_en}]", f"let n_xin = v(xin)[{n_en - ss},{n_en}]",
+            "wrdata nodes.txt n_x1_vtail n_xin", ".endc", ".end",
+        ])
+        plain = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 12.1200005e-3, windows).splitlines()
+        self.assertEqual(plain[plain.index(block[0]):], [*block, ".endc", ".end"])
+
     def test_settling_result_reads_the_run_back(self):
         fixture = dut.FIXTURES["N"]
         f0 = 1.0 / (fixture.t_cycle * (1.0 - 2050e-6))

@@ -407,6 +407,25 @@ class DeckTests(unittest.TestCase):
         self.assertIn("set wr_singlescale\nwrdata env.txt vd im v(clk)\n", deck)
         self.assertNotIn("sum(", deck)
 
+    def test_fine_window_export_is_one_block_shared_by_every_tran_deck(self):
+        self.assertEqual(dut.fine_window_lines(11499200, 11520000), [
+            "let vds = vd[11499200,11520000]",
+            "let ims = im[11499200,11520000]",
+            "let clks = v(clk)[11499200,11520000]",
+            "let ivs = (-i(vdd))[11499200,11520000]",
+            "let ts = time[11499200,11520000]",
+            "setscale ts",
+            "wrdata ss.txt vds ims clks ivs",
+        ])
+        for fixture in dut.FIXTURES.values():
+            g = dut.tran_geometry(fixture)
+            block = dut.fine_window_lines(g["n_en"] - g["ss"], g["n_en"])
+            deck = dut.tran_deck(dut.NOMINAL, fixture, "pierce_osc_v1", self.lines)
+            self.assertEqual(deck.count("wrdata ss.txt"), 1)
+            self.assertEqual(deck.count("setscale ts"), 1)
+            self.assertIn("\n".join([*block, "setscale time", "set wr_singlescale",
+                                     "wrdata env.txt vd im v(clk)"]) + "\n", deck)
+
     def test_compose_and_request(self):
         with tempfile.TemporaryDirectory() as tmp:
             units = dut.compose(Path(tmp), [dut.NOMINAL], {"N": dut.FIXTURES["N"]}, "pierce_osc_v1")
