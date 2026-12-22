@@ -88,6 +88,15 @@ python3 -m harness.dut compose --dut pierce_osc_v2 --fixtures H \
     --conditions nominal --enabled-ms 10.1 --step-divisor 40
 ```
 
+A batch request whose decks cannot finish inside the fleet's default
+whole-job ceiling adds `--image-profile simlong`, which the request carries
+as `batch.image_profile`. The collector takes a fleet run's PDK stamp from
+the worker's own report (`pdk.version`, or the first line of
+`pdk.stamp_text`), and only when the worker reports `stamp_scope`
+`executed` with no staged models. A stamp that describes the image tree
+instead of the models that ran is recorded as `unknown`, which the pin
+check refuses as drift.
+
 Each new bundle includes the KLT request, execution report, unit manifest
 and executed decks. The record gives commands to replay those decks.
 The collector checks the embedded candidate, crystal, loads, integration

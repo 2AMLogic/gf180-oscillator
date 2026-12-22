@@ -136,6 +136,8 @@ before switching losses. The transient records measure actual enabled power.
 
 ### V2 evidence and layout disposition
 
+*This v2 disposition is superseded by [the v3 disposition](#v3-disposition-for-layout) below; it stays as the record of what v2 showed.*
+
 **Hold layout (#7) and extracted qualification (#8).** The schematic baseline for further iteration is `pierce_osc_v2` at source commit `1b3b820`, SHA-256 `6774efc31e9a59bdb20eecfd5c4c40a9ba0696b3be16a64ae287868bc9d7c13c`. V2 recovers every margin miss. H drive and nominal N supply current still exceed their targets in the measured windows.
 
 The campaign used the fixture and limits from draft `e51a57f` (operator ruling r45-d06). Issue #1 was open when the decks were submitted. KLT `c3e630d28f19` ran ngspice 47 on the pinned gf180mcuD open_pdks `f6eeac7` via local-parallel. The primary and extended runs are [N nominal and 24 extremes](../sim/dut-feasibility/records/20261221-022028-a2c2c62.md), [H nominal through 10.1 ms](../sim/dut-feasibility/records/20261221-021800-ec97bff.md), [N nominal and the lowest-margin N corner through 10.1 ms](../sim/dut-feasibility/records/20261221-022027-a2c2c62.md). The [v1 reference](../sim/dut-feasibility/records/20261220-233207-0fb008f.md) supplies the comparison values.
@@ -227,3 +229,284 @@ At 1.2 ms the last halving moves the measured pull by +95.90 ppm. Under a leadin
 At 1.2 ms the T/320 export integrates 747.82 µA. Taking every eighth sample of that same waveform at the eight possible offsets and integrating identical 256 motional cycles gives 209.51–1285.67 µA. Supply-current aliasing makes the coarse-grid I-ACT numbers unreliable. Both successful dense exports still exceed 600 µA.
 
 One supplemental T/160 integration requested a T/320 export. Ngspice wrote 5,069,030 rows and clipped both final-window indices to the last row, even though KLT returned success. The collector recorded the transient as an error. The replacement uses matching T/160 integration and export. [Rejected export and executed deck](../sim/dut-feasibility/records/20261221-022226-13e7d9d.md).
+
+## Candidate v3
+
+[`netlist/pierce_osc_v3.spice`](netlist/pierce_osc_v3.spice) keeps the
+six-pin interface, the nominal 8 pF
+MIM on each leg, the 1 MΩ poly feedback resistor, both standby clamps and the
+limiter pair of v2, and instantiates the same four gf180mcuD device types.
+Its SHA-256 is `e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f`
+(source commit `1c1d6d0`). Every record below embeds that netlist in its
+decks, and the collector checks the hash.
+
+### What changed from v2 and why
+
+V2 missed two rows, each for a structural reason. Its PMOS gain devices
+take the XIN signal on their gates, so the stage is class AB and nothing
+fixes its mean current: 747.8 µA at nominal N against a 466 µA sizing
+operating point. Its only amplitude control is the diode-connected pair
+across the crystal pins, which holds the differential swing near 2 Vpp
+whatever the crystal loss. Into 60 Ω that is 126 µW.
+
+| Block | v2 | v3 | Reason |
+|---|---|---|---|
+| Sustaining gain | `MGAINN` 96/0.5 µm. `MGAINP` 2 × 96/0.5 µm, driven from XIN through a 40 × 40 µm MIM and biased through 100 squares. | `MGAINN` 10 × 96/0.5 µm. `MGAINP` is one 80/1 µm mirror output with no signal on its gate. | The mirror sets the mean stage current, so it cannot grow with swing. The wider NMOS supplies all the transconductance at a lower current density. |
+| Bias | Diode-connected `MBIAS` 12/0.5 µm into 96 squares of poly. | Constant-gm reference: `MP1`, `MP2` 2/1 µm, `MN1` 24/0.5 µm, `MN2` 96/0.5 µm on `XRS` (6 squares, 2 µm wide). `MSTART` 0.5/40 µm starts it when `enb` is low. | The gain transconductance follows a resistor instead of `VDD − V_SG`. The N margins at 125 °C rise from 7.04–9.61× to 9.64–12.02×. |
+| Amplitude regulator | None. | `XCA` (11 × 11 µm) and `XCD` (16 × 16 µm) divide the XIN swing onto the gate of `MDET` 12/0.5 µm, which `XRD` (200 squares) biases from the reference diode. `MPF` 3/1 µm sources 1.5 reference units and `MDET` sinks 0.5 at rest. The difference flows in `MN4` 24/0.5 µm, is filtered by `XRQ` (200 squares) and `XCQ` (22 × 22 µm), and is mirrored by `MN5` and `MPG` 2/1 µm into `MGAINP` at 40:1. | At rest the stage has the full 40 reference units, which sets the small-signal margin. As XIN swings, the detector's mean current rises and the gain current falls until the loop gain is one. Margin and settled drive get separate controls: `XRS` and the mirror ratio set margin, the `XCA`:`XCD` ratio sets amplitude. |
+| Limiter | `MLIM1`, `MLIM2` 40/0.28 µm across the pins. | Unchanged. | A backstop only. The regulated swing is 0.68–1.37 Vpp over the 50 recorded points, below the 2.0–2.1 Vpp at which the pair held v2. |
+| Clock sense | `MSENSN` 6/0.5 µm and `MSENSP` 12/0.5 µm share the gain-stage gate biases. | `MSENSN`, `MSENSP` 3/0.5 µm. Each gate is coupled from XIN through a 16 × 16 µm MIM and biased through 200 squares from its own replica (`MNB` 1/0.5 µm fed by `MPB3` 2/1 µm, and the reference gate). | The regulator moves the DC level of XIN with the gain current. A DC-coupled sense would move its trip point with it. The 12/5 µm output inverter is unchanged. |
+| Disable | Bias return opened, PMOS bias and sense output reset, both pins clamped. | `MRESET`, `MRESETG` and `MSRESET` pull the reference gate, the gain mirror gate and the sense output to VDD. `MSTART` is off. Both pin clamps are unchanged. | Same standby contract. |
+
+The detector divider was chosen from three unarchived nominal probes with
+`XCA` at 8, 11 and 14 µm. They gave H drive of 71, 38 and 24 µW, N supply
+current of 205, 128 and 125 µA and N duty of 49.9, 49.1 and 48.4 %. The
+11 µm value keeps nominal H under the 50 µW stretch value without giving
+up more swing at the sense input. Only the 11 µm netlist has recorded
+evidence. V3 adds 1,373 µm² of MIM and removes v2's 1,600 µm² coupling
+capacitor. It adds 806 squares of poly and removes 196. AREA stays
+unmeasured until layout.
+
+### V3 evidence
+
+The contract is v2's: the fixtures and limits of draft `e51a57f` (operator
+ruling r45-d06), a physical-Q start, and the harness's deck generator and
+extractors as merged on `main` at `4f02a65`. The runs differ from v2's in
+where they ran: on the batch fleet (KLT 0.10.0, ngspice 47, gf180mcuD at
+open_pdks `f6eeac7` as stamped by the worker), where v2 ran
+local-parallel. Each record's bundle holds the request, the
+execution report and the decks, and gives the replay commands.
+
+| Record | Points | Enabled | Maximum step and export |
+|---|---|---:|---|
+| [`20261222-172041-6ddc170`](../sim/dut-feasibility/records/20261222-172041-6ddc170.md) | N nominal and 24 extremes | 3.2 ms | T/40 |
+| [`20261222-173309-759d4e2`](../sim/dut-feasibility/records/20261222-173309-759d4e2.md) | H nominal and 24 extremes | 5 ms | T/40 |
+| [`20261222-170329-0f2a656`](../sim/dut-feasibility/records/20261222-170329-0f2a656.md) | H nominal | 10.1 ms | T/40 |
+| [`20261222-171525-5f81036`](../sim/dut-feasibility/records/20261222-171525-5f81036.md) | H nominal | 5 ms | T/160 |
+| [`20261222-173835-ba0621e`](../sim/dut-feasibility/records/20261222-173835-ba0621e.md) | N nominal, with the high-ESR control | 1.2 ms | T/40 |
+| [`20261222-164810-40c66dc`](../sim/dut-feasibility/records/20261222-164810-40c66dc.md) | N nominal | 1.2 ms | T/160 |
+| [`20261222-165610-e70d778`](../sim/dut-feasibility/records/20261222-165610-e70d778.md) | N nominal | 1.2 ms | T/320 |
+| [`20261222-171442-801ca2b`](../sim/dut-feasibility/records/20261222-171442-801ca2b.md) | N nominal | 1.2 ms | T/640 |
+
+The collector certifies a transient row only against an independent bounded
+reference, and none is supplied, so every transient verdict field in these
+records reads `incomplete`. No v3 point carries a `fail` or `error`
+verdict. The readings below are this section's window measurements from
+the archived runs, with the step refinement and the in-record spread that
+were observed. None comes with a justified bound on the change remaining
+after its record ends, which the contract's steady-state reference
+requires for the full enabled circuit, bias and amplitude loop included.
+The settled rows therefore stay incomplete here as they do in the records.
+
+### Nominal H drive
+
+Motional RMS current over the final 256 complete motional cycles, and
+`60 Ω × I_rms²`:
+
+| Run | Step | Window ends | Motional RMS (mA) | Drive (µW) | Swing (Vpp) |
+|---|---:|---:|---:|---:|---:|
+| [v2](../sim/dut-feasibility/records/20261221-021800-ec97bff.md) | T/40 | 10.1 ms | 1.4496 | 126.08 | 2.026 |
+| [v3](../sim/dut-feasibility/records/20261222-170329-0f2a656.md) | T/40 | 10.1 ms | 0.7973 | 38.14 | 0.871 |
+| [v3](../sim/dut-feasibility/records/20261222-173309-759d4e2.md) | T/40 | 5 ms | 0.7969 | 38.10 | 0.870 |
+| [v3](../sim/dut-feasibility/records/20261222-171525-5f81036.md) | T/160 | 5 ms | 0.8005 | 38.45 | 0.873 |
+
+The archived 10.1 ms window gives **38.14 µW**, 30 % of v2's 126.1 µW and
+below the 100 µW limit, which needs at most 1.291 mA.
+
+- **Timestep error.** The matched 5 ms windows differ by +0.458 % in
+  current from T/40 to T/160 (unrounded values). Under a leading
+  second-order step error the T/160 residual is 0.03 % and the zero-step
+  current is 0.80078 mA (38.48 µW). Nominal N is consistent with that
+  order: its motional RMS reads 0.64030, 0.64268, 0.64281 and 0.64286 mA
+  at T/40, T/160, T/320 and T/640.
+- **Spread inside the record.** The T/40 checkpoints at 3.2, 5, 10 and
+  10.1 ms read 0.79803, 0.79688, 0.79734 and 0.79729 mA, a band of
+  0.144 %. The checkpoints understate the record. Its archived per-cycle
+  envelope carries a slow modulation: a crest of 0.79825 mA at 2.91 ms, a
+  trough of 0.79685 mA at 5.33 ms, a second crest of 0.79930 mA at
+  8.03 ms, and 0.79727 mA and still falling when the record ends. That is
+  a band of 0.31 % after the first crest, and the second crest is higher
+  than the first, so the record does not show the modulation decaying.
+  The T/160 run ends at 5 ms, before the second crest. Its 3.2 and 5 ms
+  checkpoints agree within 0.001 %, which two samples cannot turn into a
+  statement about the modulation.
+- **Adjacent windows.** The final two 256-cycle windows of the 10.1 ms
+  record change by −0.0006 % in swing and in motional RMS and by
+  −4.70 ppm in mean output period. The period change misses the 1 ppm
+  stability check of the contract.
+- **Verdict: incomplete.** The archived window reads 38.14 µW. The
+  highest per-cycle value anywhere in the record, scaled by the step
+  correction, is 0.8032 mA or 38.7 µW. Both describe the 10.1 ms that
+  were simulated. Nothing here bounds the envelope after the record ends:
+  the modulation is not shown to decay, and neither its cause (the
+  amplitude loop or the T/40 integration) nor its limit is established.
+  Nominal H DRIVE stays incomplete under the steady-state reference rule.
+  What the record does show is that the v3 window is under the limit
+  where v2's was over it. The limit would need the current to grow
+  another 61 % over the largest value recorded.
+
+### Nominal N supply current and clock pull
+
+All five runs use the final 256 complete motional cycles for the supply
+current and the final 256 CLK_OUT periods for the pull. The crossing
+bracket comes from the samples enclosing the first and last crossing.
+
+| Run | Step and export | Clock pull (ppm) | Crossing bracket (ppm) | Adjacent period change (ppm) | Mean supply (µA) |
+|---|---:|---:|---:|---:|---:|
+| [v2, 1.2 ms](../sim/dut-feasibility/records/20261221-022806-f47e426.md) | T/160 | -50.80 | -73.24 to -24.42 | +0.17 | 747.83 |
+| [v2, 1.2 ms](../sim/dut-feasibility/records/20261221-022632-f47e426.md) | T/320 | +45.09 | +36.62 to +61.03 | +0.33 | 747.82 |
+| [v3, 3.2 ms](../sim/dut-feasibility/records/20261222-172041-6ddc170.md) | T/40 | -2049.94 | -2143.84 to -1949.32 | -3.01 | 127.81 |
+| [v3, 1.2 ms](../sim/dut-feasibility/records/20261222-173835-ba0621e.md) | T/40 | -2051.47 | -2143.84 to -1949.32 | +1.55 | 127.86 |
+| [v3, 1.2 ms](../sim/dut-feasibility/records/20261222-164810-40c66dc.md) | T/160 | -136.60 | -170.87 to -122.06 | +2.12 | 127.40 |
+| [v3, 1.2 ms](../sim/dut-feasibility/records/20261222-165610-e70d778.md) | T/320 | -39.02 | -48.83 to -24.42 | +0.07 | 127.37 |
+| [v3, 1.2 ms](../sim/dut-feasibility/records/20261222-171442-801ca2b.md) | T/640 | -14.95 | -18.31 to -6.11 | -0.04 | 127.34 |
+
+**Supply current.** The three dense exports integrate 127.40, 127.37 and
+127.34 µA, against v2's 747.83 and 747.82 µA (−83 %) and the 600 µA limit.
+Their per-cycle means stay within 0.1 µA across the whole fine window and
+the four 128-cycle sub-windows of each run agree within 0.012 µA. The two
+T/40 runs read 127.86 µA at 1.2 ms and 127.81 µA at 3.2 ms. That 0.05 µA
+difference is change that had already happened by 3.2 ms. It does not
+bound later drift of the enabled bias and amplitude loop, and no N record
+runs past 3.2 ms. Nominal N I-ACT stays incomplete. The window readings
+are a factor of 4.7 under the 600 µA limit and 2.3 under the 300 µA
+stretch value, where v2's windows were over the limit. Taking every
+fourth, eighth or sixteenth sample of the dense waveforms still gives
+−393 to +648 µA depending on the offset, so a coarse export of this supply
+current cannot be read sample by sample.
+
+**Clock pull.** The two step halvings move the pull by +97.58 and
++24.07 ppm, a ratio of 4.05, which is second-order convergence. The
+zero-step estimates from the two pairs are −6.49 and −6.93 ppm.
+Propagating the T/320 and T/640 crossing brackets through the same
+extrapolation gives [−16.28, +8.13] ppm. The T/640 pull is itself
+−14.95 ppm with 8.02 ppm of estimated step residual. Every one of these
+values is more than 80 ppm inside ±100 ppm. That interval belongs to the
+1.2 ms window, not to the settled orbit: it carries the crossing brackets
+through a second-order extrapolation in step size and says nothing about
+later drift. The envelope is still creeping when these windows are taken:
+motional RMS grows 0.07 % between the 1.0 and 1.2 ms checkpoints and
+0.13 % from 1.0 to 3.2 ms in the T/40 run. The small-signal root is at
++22.80 ppm, so the large-signal waveform at 1.2 ms sits about 30 ppm
+below it. No run here measures how the frequency moves with amplitude,
+bias or regulator state, so that shift gives no bound on the drift still
+to come, and the dense-step runs all end at 1.2 ms. Nominal N FREQ stays
+incomplete.
+
+### Signed margin at the motional plane, v2 to v3
+
+All 26 v3 roots pass the 3.0× floor. Each entry gives v2 → v3 (change),
+computed as −Re(Zosc)/60 Ω at that revision's fundamental root.
+
+At 25 °C and 3.30 V, typical N is **9.44 → 10.61 (+1.17)** and typical H
+is **3.68 → 4.21 (+0.53)**. The v3 real impedances are −636.61 Ω and
+−252.61 Ω. H still has the least headroom.
+
+| N process | Temperature | 2.97 V | 3.63 V |
+|---|---:|---:|---:|
+| ss | -40 °C | 8.77 → 8.91 (+0.13) | 10.42 → 10.16 (-0.26) |
+| ss | 25 °C | 7.94 → 9.32 (+1.38) | 9.37 → 10.41 (+1.04) |
+| ss | 125 °C | 7.04 → 9.64 (+2.60) | 8.22 → 10.54 (+2.32) |
+| ff | -40 °C | 10.44 → 10.48 (+0.05) | 12.17 → 11.88 (-0.29) |
+| ff | 25 °C | 9.44 → 10.82 (+1.37) | 10.95 → 12.02 (+1.08) |
+| ff | 125 °C | 8.36 → 11.03 (+2.67) | 9.61 → 12.02 (+2.41) |
+| sf | -40 °C | 9.83 → 9.53 (-0.29) | 11.47 → 10.81 (-0.66) |
+| sf | 25 °C | 8.88 → 9.91 (+1.03) | 10.31 → 11.01 (+0.70) |
+| sf | 125 °C | 7.86 → 10.18 (+2.32) | 9.05 → 11.09 (+2.05) |
+| fs | -40 °C | 9.32 → 9.79 (+0.46) | 11.07 → 11.16 (+0.10) |
+| fs | 25 °C | 8.45 → 10.16 (+1.71) | 9.96 → 11.35 (+1.39) |
+| fs | 125 °C | 7.50 → 10.43 (+2.93) | 8.75 → 11.41 (+2.66) |
+
+The H sweep, which v2 did not run, gives 3.61× at ss / −40 °C / 2.97 V up
+to 4.68× at ff / 125 °C / 3.63 V, so all 50 recorded v3 roots pass.
+
+### Startup, envelope and the other rows
+
+- **Startup against the small-signal prediction.** A linear fit to
+  ln(RMS current) between 0.1 and 5 µA gives e-folding times of 41.99 µs
+  on nominal N (T/160) and 134.39 µs on nominal H (T/160). The independent
+  estimates `2 Lm / (Rneg − Rm)` from the AC roots are 41.96 and 134.33 µs.
+- **High-ESR control.** With `R_m` raised to 1,443 Ω, twice the largest
+  `R_neg` in the N sweep, the motional RMS decays from 2.63 nA to 0.13 pA
+  over ten predicted time constants and CLK_OUT never crosses. The control
+  passes.
+- **Timing.** With the final window as reference, the provisional 90 %
+  crossing is at 0.464–0.701 ms over the 25 N points (2 ms deadline) and
+  1.645–2.434 ms over the 25 H points. The 1 % swing and RMS band holds
+  from 0.585–0.915 ms on N and from 1.850–2.769 ms on H (10 ms deadline)
+  to the end of each record.
+- **Duty and levels.** A 1:1 clock at all 50 points. Mean duty is
+  47.38–50.58 % on N and 47.45–50.59 % on H, and no single cycle of the
+  final 256 leaves 46.91–51.43 %. Every cycle reaches the 0.1/0.9 VDD
+  levels.
+- **Drive away from nominal.** 4.78–14.53 µW over the N points (v2:
+  7.27–21.43 µW). Over the H points 23.3–26.2 µW at −40 °C, 35.9–40.7 µW
+  at 25 °C and 52.1–70.8 µW at 125 °C, the highest at ss / 125 °C / 3.63 V.
+  The 3.2 and 5 ms checkpoints of every H point agree within 0.15 %.
+  With the nominal step correction the highest value is about 71.5 µW.
+- **Standby.** 4.8–15.0 nA on N and 4.7–15.0 nA on H over the 10–110 µs
+  EN-referenced window, with CLK_OUT below 0.2 µV.
+
+### Rows this evidence leaves incomplete
+
+No recorded v3 window fails a row. These stay incomplete:
+
+- **DRIVE at nominal H, I-ACT and FREQ at nominal N.** The windows read
+  38.14 µW, 127.4 µA and −14.95 ppm (zero-step estimate −6.9 ppm), each
+  inside its limit. None has a justified bound on the change remaining
+  in the full enabled circuit. The H envelope carries a 0.31 % slow
+  modulation that the record does not show decaying, and its last two
+  windows miss the 1 ppm period check. The dense-step N runs end at
+  1.2 ms with the envelope still creeping. Deciding these rows needs a
+  bounded steady-state reference: an independently solved periodic orbit,
+  or a longer physical-Q record with a justified bound on its tail.
+- **I-ACT away from nominal N.** The T/40 supply-current export is steady
+  cycle to cycle at 14 N points (96–375 µA) and 15 H points (288–512 µA,
+  nominal H 319.8 µA against v2's 790 µA). At the other 11 N and 10 H
+  points the per-cycle means have a standard deviation above 13 µA and at
+  13 of them change sign, which the mean supply current of a dissipating
+  macro cannot do. The T/40 grid does not resolve the supply waveform at
+  those points, as the decimation of the dense nominal N waveforms shows
+  it need not. Their 256-cycle means (−9 to +612 µA) do not decide the
+  row. The T/160 nominal H export has the same per-cycle spread
+  (314.2 µA mean). None of these readings is near the 1.2 mA
+  limit, but the row needs a dense or damped export at those points.
+- **FREQ away from nominal N.** The 24 N extremes and the 24 H extremes
+  have only T/40 transients, whose pull (−2091 to −1907 ppm) is the step
+  bias. Nominal H has one T/160 run at −131.04 ppm, close to nominal N's
+  −136.60 ppm at that step, and none finer. The small-signal roots are at
+  +14.5 to +31.2 ppm (N) and +9.4 to +20.9 ppm (H).
+- **DRIVE away from nominal H**, **START**, **SETTLE**, **DUTY/LEVEL** and
+  **I-OFF** as certified rows. The windows above are observations at one
+  step size. The adjacent-window check passes at 3 of 25 N and 6 of 25 H
+  points at T/40, and in the T/320, T/640 and H T/160 runs.
+- **Passive process sections, mismatch and extraction.** Every run uses
+  the typical resistor and MIM sections. `XRS` sets the reference current,
+  so the slow and fast resistor sections move the margin, and the lowest H
+  point has 20 % of headroom. One unarchived AC probe of that point read
+  3.16× with the slow resistor section and 4.20× with the fast one. It is
+  not recorded evidence. Those sections, the 200-run mismatch set and
+  layout parasitics belong to #8.
+- **Noise.** PHASE-NOISE and PERIOD-JITTER are not measured on v3 (#6).
+
+### V3 disposition for layout
+
+**The evidence supports `pierce_osc_v3`, in place of v2, as the revision
+to take into layout (#7) and extracted qualification (#8), with nominal H
+DRIVE and nominal N I-ACT and FREQ carried as incomplete rows, not as met
+ones.** V2 was held because its measured windows were over two limits.
+V3's windows on the same fixtures are under them: nominal H drive reads
+38.1 µW against 100 µW and nominal N supply current 127.4 µA against
+600 µA. The nominal N clock pull converges under step refinement to an
+interval inside ±100 ppm for its 1.2 ms window, and the margin floor holds
+at all 26 required points and at the 24 further H points. That removes
+the reason for the v2 hold. It does not decide the three rows: none has a
+justified bound on its settled value, so each can still fail. The layout
+decision therefore rests on window headroom (2.6× in drive power, 4.7× in
+supply current), not on a certified pass, and #8 has to close these rows
+against a bounded steady-state reference before any of them is reported
+as met. What a schematic-level decision still lacks is that reference,
+not another sizing change. Layout should treat the reference
+resistor `XRS`, the `XCA`:`XCD` divider and the 40:1 gain mirror as the
+matched and extracted-critical structures, and #8 should run the lowest H
+margin point (ss / −40 °C / 2.97 V) with the slow resistor section first.

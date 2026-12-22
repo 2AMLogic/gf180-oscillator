@@ -1,0 +1,22 @@
+{
+ "f_root_hz": 24000443.158957575,
+ "kind": "ac",
+ "margin": 4.481230674666737,
+ "observed_condition": {
+  "temp_c": 125.0,
+  "vdd_v": 3.63,
+  "vss_v": 0.0
+ },
+ "r_neg_ohm": 268.8738404800042,
+ "re_zosc_ohm": -268.8738404800042,
+ "simulation": {
+  "deck_sha256": "04e6de54cec0630e3d900e89428c402d2d9d0715ae2589116d82bab61d5e518a",
+  "duration_s": 0.07,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "status": "ok",
+ "unit": "ac_H_fs_125c_3.63v",
+ "verdict": "pass"
+}
