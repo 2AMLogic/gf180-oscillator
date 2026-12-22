@@ -952,3 +952,248 @@ PYCODE
 ### What remains unmeasured (supersedes section 15)
 
 The DUT PHASE-NOISE and PERIOD-JITTER rows and their convergence pair, starting with `T/100` and `T/200` and doubling noise bandwidth on the finer timestep (about 7 h for a 45 ms record at `T/200` on one unit here). A `T/400` baseline and further pairs may be needed depending on the measured ≤5% jitter convergence test. The noise decks are still awaiting integration with a `klt sim` request. Other unmeasured items include the settling demonstration of a noise deck, since the deterministic deck still fails the 1 ppm adjacent-window period criterion at 6 ms with the filter (−2.40 ppm at `T/200`) and without it (8.50 ppm at `T/100`), with the 12 ms filterless result passing in section 11. An export-spacing comparison of the same solver trajectory is needed to isolate the export contribution to the wander (the digitally filtered raw column of the `T/200` trajectory reads 4.80 ps). Device-source qualification still needs injection of the held white and 1/f sources into the candidate's deck (25 instances, each with its period-stationary thermal level and flicker fit from the table of section 14) and the cyclostationary error of that approximation for the switching devices (peak-to-average 1.5 to 3.7). Also outstanding are the resistor (bias and feedback) thermal noise, a held hash whose sequence is white to the ±1.5 dB tolerance at +10 kHz in every stream (streams 1, 2 and 3 read −4.2, −4.2 and +4.1 dB there over 50 ms at 2 ns, stream 0 +1.5 dB) or the per-deck level correction of each source, the +10 kHz transient check of the device sources (the 50 ms record with both sources, section 15), the settling time and the clock duty/level rows (duty 0.657 at `T/200`, for #12), all non-nominal P, M and G conditions (#8), `fnoicor`, non-typical sections and other temperatures.
+
+## 17. The candidate's own noise sources, and the output chain measured with them — 2026-12-22
+
+This entry takes up the device-source injection that section 16 lists among what remains unmeasured: the held white and 1/f sources of the 25 instances and the thermal noise of the two resistors are now injected into the candidate deck (`dut_injection`), with their cost measured. The output chain alone, driven by one recorded period of the crystal node, is measured with them at `T/100` and `T/200`, stationary and cyclostationary. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`: no settled noise-enabled run of the whole candidate was made, because the deck with every source runs forty times slower than the deterministic deck (below). ngspice-47 (build dated 2026-12-07), `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` at `e32dc79` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), single local units on a host at load averages of 2 to 6.
+
+### The source table, committed
+
+`sim/noise-qualification/switching-sources.json` is the period-stationary source of every instance in the form `dut_injection` consumes (`switching_source_table` of a `switching_noise` result, without the per-sample profiles). It was regenerated with the procedure of section 14 on this host: the 6 ms `T/40` trajectory (552 s with the map) and the 1,000-analyses map reproduce section 14 exactly — trajectory deck `16790a705ab87b9c`, `ss.txt` `e53381f9bee519e0`, `nodes.txt` `be53d9444078fb86`, map deck `38b99519e74b4b80`, and the stability line (swing +1.79 × 10⁻⁶, current +1.51 × 10⁻⁶, period +4.55 ppm). The thermal levels, peak ratios, flicker fits and corners of its 25 rows are those of the section 14 table.
+
+### The resistors
+
+`operating_point_deck` is the candidate with EN held at VDD: `v(x1.nbias)` = 1.17965 V and XIN = XOUT = 1.70088 V, so `XRBIAS` carries 24.158 µA and `XRF` no DC current. `resistor_reference_deck` drives one instance of the candidate's resistor at its bias: the body of `ppolyf_u_1k` has no voltage dependence (`r_vc1 = r_vc2 = 0`), so the voltage at 1 mA reads the resistance.
+
+| Instance | Resistance (Ω) | Injected `4 k T R` (V²/Hz) | Instance `.noise` at 100 MHz (V²/Hz) | at +10 kHz above it (V²/Hz) | Deck / export SHA-256 (first 16) |
+|---|---:|---:|---:|---:|---|
+| `XRBIAS` (85 × 1 µm) | 87 768.78 | 1.4452 × 10⁻¹⁵ | 2.787 × 10⁻¹⁸ | 1.124 × 10⁻¹⁸ | `55215f5501df6840` / `4a9e653e738d87f6` |
+| `XRF` (1000 × 1 µm) | 1 030 678.92 | 1.6971 × 10⁻¹⁴ | 3.745 × 10⁻²¹ | 2.896 × 10⁻¹⁸ | `2470afef9b9b3179` / `4e20dfdbbfccfb74` |
+
+The AC `.noise` of an instance is not the noise of its resistance: it reads 26 to 38 dB below `4 k T R`. `resistor_model_probe_deck` shows why. The PDK builds the resistor from a body resistor whose `r` is an expression in its own voltage (`r_temp*r_n*(r_rsh0+r_vc1*abs(v(11,21))/r_n+…)`) between two terminal resistors, and ngspice-47's `.noise` evaluates no noise for a resistor whose value depends on a node voltage:
+
+| Resistor of the body model, 87 768.78 Ω, 24.158 µA | +10 kHz (V²/Hz) | 100 MHz (V²/Hz) |
+|---|---:|---:|
+| constant `r` | 1.44517 × 10⁻¹⁵ | 1.44517 × 10⁻¹⁵ (`4 k T R`, ratio 1.0000) |
+| `r` made a function of its own voltage, as in the PDK | 0 | 0 |
+| terminal model, 1 µm wide (88 Ω) | 1.956 × 10⁻¹⁸ | 1.450 × 10⁻¹⁸ |
+
+The AC reference therefore cannot validate the resistor's thermal noise: the analysis is silent where the noise is. The transient does carry it: `resistor_noise_lines` puts the candidate's resistor card on a new internal node with a held voltage source of `4 k T R` in series, `R` the measured resistance (the noiseless terminals are 0.2 % of it). The terminal resistors are noisy in the AC analysis, with a flicker term that the engine reads at 5.05 × 10⁻¹⁹ V²/Hz per terminal at +10 kHz: both together are 31.5 dB below the body's thermal noise there and would equal it only below about 7 Hz. No 1/f source is injected for the resistors; that omission is bounded by those two numbers.
+
+### The injection (`dut_injection`)
+
+Each of the 25 instances gets a held white current source between its top-level drain and source nodes with `NA` from its period-averaged thermal PSD, and, unless its 1/f noise at +10 kHz is below 1 % of its thermal noise, the held 1/f network of section 15 between the same nodes. Five instances have no network: `menp`, `menip`, `menin`, `mpdn` and `mnda`, whose 1/f at +10 kHz is 2.0 × 10⁻⁹, 2.5 × 10⁻⁹, 4.7 × 10⁻⁶, 4.8 × 10⁻⁷ and 1.7 × 10⁻⁶ of their thermal noise, so that it is below 1 % of it at every frequency above the offset; the lowest ratio kept is `menn` at 1.77. With the crystal source the deck carries 48 held sources — 25 white, 20 networks and 2 resistors — and no `TRNOISE` source, so nothing in it restarts the integration. The deck of the candidate has 2,765 lines of sources.
+
+The held source has four streams. Every source of the deck has its own `(stream, shift)`: `held_noise_expression` advances the sequence index by an integer number of samples, so two sources on one stream are two windows of one realization. `device_streams` alternates the white sources of the NMOS instances on streams 0 and 1 and of the PMOS instances on 2 and 3, with each instance's network on the other pair: no instance's white and 1/f source share a stream, and the devices of one type that conduct together — the input pair, the mirror load, the NAND pull-ups and its series pull-down — alternate. The crystal source keeps stream 0, shift 0. `stream_correlation` over the first 20,000 samples of the 47 device and resistor sources: 254 pairs share a stream, with a root mean square correlation of 0.00706 (independent sequences read 1 / √N = 0.00707) and a largest of 0.0253. This is the correlation of one window of the sequences, not a bound on every window; the stream structure at +10 kHz that sections 13 to 15 measured is unchanged by a shift, and the PHASE-NOISE row still needs its per-deck level correction. For that reason, and because the stationary source of a switching instance is an approximation, a deck with every source still cannot qualify a row (`_row_excitation`).
+
+### The ring with every source, and what the deck costs
+
+`ring_growth` at `tmax = T/40` with `NT` = 2.5 ns and the crystal source on stream 0, once alone and once with the 47 sources of the table:
+
+| Deck | Window RMS currents at 20 to 60 µs (µA) | Fitted growth (s⁻¹) | Duration (s) | Deck SHA-256 (first 16) |
+|---|---|---:|---:|---|
+| Deterministic | 6.49, 6.77, 7.17, 7.59, 8.04 | +5 443.09 | 2.8 | `ae94869e0d1d554b` |
+| Held motional noise | 6.54, 6.81, 7.24, 7.68, 8.17 | +5 674.98 | 2.8 | `3295d308697e4429` |
+| Motional noise and all 47 sources | 5.01, 4.99, 5.23, 6.01, 6.65 | +7 535.09 | 111.8 | `86ebf2fca6ba293b` |
+
+The ring oscillates and grows with every source in the deck, and the two first rows are those of section 13. The third row is not a growth measurement. The sources enter the operating point at their first sample, so the turn-on transient that seeds the ring is not the deterministic one: the noisy ring starts 23 % lower, its first two windows do not grow, and its later windows grow faster than the deterministic rate. A noise floor in the RMS windows would raise the early readings and lower the fitted rate, which is not what the record shows. With every source this estimator bounds no growth bias; a deck whose sources switch on after the bias settles would. There is no restart to damp the ring: the deck holds no `TRNOISE` source.
+
+**Cost.** The deck with 48 held sources runs 40 times slower than the deterministic deck: 1.8 s per µs of transient at `T/40`. ngspice evaluates every behavioural source by parsing its expression at each Newton iteration, and the deck has 45 four-term hash sources and 20 sums of 67 terms beside 1,340 RC sections. The consequence is the one section 16 anticipated at a larger scale: 6 ms of the candidate, the shortest interval at which its amplitude settles, is about 3 h on one unit at `T/40`, the 12 ms at which its period settles about 6 h, and a 45 ms PHASE-NOISE record about 23 h, before the `T/100` and `T/200` pair. The settled noise-enabled runs of the whole candidate need the batch fleet and a cheaper source set — a native linear summer for the networks and fewer sources — and they are not attempted here.
+
+### The output chain alone: stationary against cyclostationary sources
+
+`buffer_deck` isolates the part of the candidate whose noise reaches the clock without passing through the crystal: the ten instances of B1, B2, the NAND and the output inverter, on the top level with EN at VDD, CLK_OUT on the 50 fF load behind the 200 MHz measurement filter. Its input is one recorded period of the crystal node — the last 40 samples of `xout` in the section 14 trajectory, 0.696 to 3.001 V over 41.667 ns — as a repeating ideal voltage source (`drive_lines`), so the chain is a periodically excited circuit: it is settled from its first period, and its period is the drive's. The sources are those the injection gives these ten instances (19: ten white, nine networks; `mnda` has no 1/f source) with the same streams and shifts in every deck.
+
+Two forms of the sources are compared. *Stationary* is the candidate deck's: each source at its period average. *Cyclostationary* scales each white source by the square root of its instance's thermal profile over the drive period, read by the map at each of the 40 samples, and its network by the square root of its 1/f profile at the offset (`profile_modulator`, a repeating staircase whose square is the profile; the 1/f profile at the offset is applied at every frequency). The modulation is exact for the white noise and a period is fixed, which the autonomous candidate cannot offer; here it measures what the stationary approximation costs. The record is the last 10,050 nominal periods of a transient 10 % longer, exported at `EXPORT_PER_CYCLE`; the 1/f poles above the record's lowest frequency have settled there. The pair of the issue is `T/100` and `T/200`, the sources held 2.5 and 1.25 ns; `T/400` was added when the pair did not agree.
+
+| Deck | `T/100`, raw / filtered (ps) | `T/200`, raw / filtered (ps) | `T/400`, raw / filtered (ps) | Duration per record, `T/100` / `T/200` / `T/400` (s) |
+|---|---|---|---|---|
+| Deterministic | 0.0022 / 0.0034 | 0.0022 / 0.0035 | 0.0022 / 0.0035 | 56 / 74 / 102 |
+| Stationary sources | 0.5512 / **3.8280** | 0.6301 / **2.1099** | 0.6181 / **2.5147** | 713 / 988 / 1561 |
+| Cyclostationary sources | 0.5563 / **3.8378** | 0.6344 / **1.9831** | 0.6189 / **2.3739** | 792 / 1105 / 1740 |
+
+The standard deviation of the filtered periods over each block of 500 is 3.55 to 4.01 ps (stationary, `T/100`), 1.97 to 2.25 (`T/200`) and 2.40 to 2.67 (`T/400`), and 3.69 to 4.08, 1.80 to 2.10 and 2.19 to 2.52 with cyclostationary sources; their block means stay within 0.03 ps of each other. `T/400` halves the step once more, with the sources held 0.625 ns.
+
+| Sources | Filtered periods, `T/100` → `T/200` → `T/400` | Change per halved step | Raw periods | Cyclostationary against stationary, filtered |
+|---|---:|---:|---:|---:|
+| Stationary | 3.8280 → 2.1099 → 2.5147 ps | −44.9 %, then +16.1 % | 0.5512 → 0.6301 → 0.6181 ps: +12.5 %, then −1.9 % | — |
+| Cyclostationary | 3.8378 → 1.9831 → 2.3739 ps | −48.3 %, then +16.5 % | 0.5563 → 0.6344 → 0.6189 ps: +12.3 %, then −2.4 % | +0.26 % / −6.0 % / −5.6 % |
+
+| Deck | Deck SHA-256 | `jit.txt` SHA-256 |
+|---|---|---|
+| Deterministic, `T/100` / `T/200` / `T/400` | `cb130953f44204f7ea71fc0293d6b46b66a737be77215c614bbcd136422bbe7a` / `d7e2c1d88f95eb9a8fc92f88f57848da3c6eadd7bf72fb54ee7652be6c56ee40` / `9d4a00710607a8228144ac088b1abbfcb91d525b6ad65c93b221a85aeab4442` | `08be2c1af1a3d36d33e77ea1ffb19f5e9235ee005b2d469d5cf86acbae6ab79e` / `0f5a99ba14a8d74e51dd06ae8ed9fd1fcf46902d49af2d0281ddcc614993ee54` / `b1c900423d550b8ce60705edb9e4a78eca90cd11228d2959b04df2849322c1fb` |
+| Stationary, `T/100` / `T/200` / `T/400` | `cebfcc045de1f21f652573b5d9c3bd2d42bf682e711c39526689028283e2db30` / `6a742721e756a30dfab9ae091a31825717a57873b11b1dda5e48ccec2de8fc3c` / `b17bbfc36cf69045c928e48d55e1078372ccdc81059f50c71caf9a10177cf5a1` | `7d59d4d0368a926b0a7a4b7d3f8e23b1900c85a7562553c3f8668af83699c64c` / `6a6b860c8ba4b24ec35588cca76bcb4c282d51b5b5e401e5ae4958f8b24457a7` / `2650177c064720d1e0923502dc35be863e8a47cc6a7168cd19ec9cbd16629c75` |
+| Cyclostationary, `T/100` / `T/200` / `T/400` | `ed1b60b292036b778191e15ee0da7de27e52064c0b4e876fab9b158fda5d30ff` / `20dee2c7caa53500d04ff0c7bec47092ebc740eb05551fe718b2cf6be7c52c2b` / `6e068d82b7f3a985ffdd4dda92a1c2bd546c462cde2822af124c7e1bc4dba2db` | `61e8fe5ca7a6011d5b08eb25ba41821a2ecb4e13b69e3e3d57db6597e6fece90` / `f1e8c42ddcca8aa13a251d58c4fa7477aefb0fe41ab78baf846076b0d8935982` / `6f71252bbfc6c139af5bfe6fbd48db761ecb21786e33d00e12bd58aba6dd1fb5` |
+
+The deck is noise-enabled and not the candidate, so `jitter_row` reports these records `pass`; they are not the DUT PERIOD-JITTER row, which stays `incomplete`. Readings:
+
+1. **The chain's own jitter.** With stationary sources the ten instances behind the first buffer put 3.83, 2.11 and 2.51 ps RMS on the periods of the filtered clock at `T/100`, `T/200` and `T/400`, from 0.55, 0.63 and 0.62 ps on a raw clock that the export under-samples (reading 4); at this spacing the 200 MHz measurement filter, with its slower crossing, reads four to seven times the raw clock. The adjacent-period differences have an RMS of 6.63, 3.65 and 4.36 ps, √3 times the period RMS at each timestep: the periods of a driven chain are differences of independent edge jitters, whose correlation is −½. The numerical floor of this deck is 0.0034 ps at every timestep, so each reading is noise to one part in six hundred or better. Against the draft's 10 ps limit the chain alone carries 21 to 38 % of the amplitude, 4 to 15 % of the power, depending on the timestep; the crystal loop's own jitter adds in quadrature (section 13 estimated 1.1 ps per cycle from the motional resistor).
+2. **The stationary approximation, measured.** Stationary and cyclostationary sources share their streams and shifts, so their difference is the modulation alone: on the filtered periods 3.8280 against 3.8378 ps at `T/100` (+0.26 %), 2.1099 against 1.9831 ps at `T/200` (−6.0 %) and 2.5147 against 2.3739 ps at `T/400` (−5.6 %); on the raw periods +0.9 %, +0.7 % and +0.1 %. For the period jitter of the output chain the period-stationary source of the candidate deck stays within 6 % of the cyclostationary one, although the chain's instances have peak-to-average ratios of 1.5 to 3.3 (section 14): a smaller difference than the change between timesteps, but none of the values is converged, so this is not yet the asymptotic bias. The phase-noise path through the sustaining stage is not measured by this deck.
+3. **Convergence: the pair fails, and a third step does not settle it.** Halving the maximum step and doubling the noise bandwidth changes the filtered period jitter by −44.9 % and −48.3 % from `T/100` to `T/200`, and by +16.1 % and +16.5 % from `T/200` to `T/400`, against the ≤ 5 % the draft requires; the periods of the raw clock change by +12.5 %, then by −2 %, an agreement that reading 4 withdraws. Doubling the noise bandwidth cannot remove jitter, so the larger reading at `T/100` is not physical, and none of this is the step-pattern wander of the deterministic decks of sections 15 and 16: the deterministic chain reads 0.0034 ps at every timestep. It appears only when the edges move, which no deterministic baseline can show. So a deterministic baseline does not bound the numerical jitter of a noise-enabled deck at the same timestep, and the `T/100` setting of the issue is too coarse for the filtered PERIOD-JITTER measurement in this deck. All three decks export at the same spacing, `EXPORT_PER_CYCLE` samples per period, and the filtered edge has a 0.8 ns time constant, two export steps at 100 per period.
+
+4. **The export spacing.** The same `T/200` stationary deck over the last 5,000 periods reads 0.633 / 2.118 ps raw / filtered at 100 samples per period and 7.108 / 2.378 ps at 200 (`export_per_cycle`; decks `05d16fe054400fcf` and `315a447bcd021c7e`, exports `c3496e00c0363d74` and `21a63c5d1457c5ae`, 491 s and 501 s). Halving the export step changes the filtered reading by 12 % and multiplies the raw reading by eleven: the raw edge is under-sampled at 100 per period, so the raw clock's agreement between timesteps above is an artifact of the export, not a converged reading, and the raw-to-filtered ratios of reading 1 are properties of the export. Neither the timestep nor the export spacing has yet given two settings of this deck within 5 % of each other.
+
+### Reproduce
+
+From the repository root with ngspice-47 on `PATH` and `PDK_ROOT` at the pinned install. The map takes 9 min, the resistors and the operating point seconds, the ring 2 min, each chain record 1 to 2 min deterministic and 8 to 29 min noise-enabled.
+
+```sh
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+import json
+from pathlib import Path
+from harness import dut, noise
+
+build = Path("sim/noise-qualification/_build")
+table_path = Path("sim/noise-qualification/switching-sources.json")
+fx = dut.FIXTURES["N"]
+lines = dut.load_dut()
+full = noise.switching_noise(dut.NOMINAL, fx, lines, build / "switching", 6.0e-3)
+table_path.write_text(json.dumps(noise.switching_source_table(full), indent=1) + "\n")
+
+op = noise.operating_point(dut.NOMINAL, fx, lines, ("vdd", "xin", "xout", "x1.nbias"), build / "op")
+resistors = noise.dut_resistors(lines)
+known = {"xrbias": 87768.778854, "xrf": 1030678.919}
+bias = {r["name"]: (op["vdd"] - op["x1.nbias"]) / known[r["name"]] for r in resistors}
+refs = {r["name"]: noise.resistor_reference(r, dut.NOMINAL, bias[r["name"]], build / "res" / r["name"])
+        for r in resistors}
+print(op, json.dumps(refs))
+print(noise.resistor_model_probe(known["xrbias"], bias["xrbias"], 25.0, build / "probe"))
+
+injection = noise.dut_injection(full["devices"], lines, {k: v["resistance"] for k, v in refs.items()}, 25.0, 2.5e-9)
+print(len(injection.sources), len(injection.lines), noise.stream_correlation(injection.sources, 20_000))
+for name, options in (("det", {}), ("motional", {"nt": 2.5e-9, "source": "held"}),
+                      ("all", {"nt": 2.5e-9, "source": "held", "injection": injection})):
+    row = noise.ring_growth(dut.NOMINAL, fx, lines, build / "ring" / name, **options)
+    print(name, row["rate_per_s"], [p["irms"] for p in row["trajectory"]])
+
+t, columns = noise.parse_wrdata(build / "switching" / "trajectory" / "nodes.txt")
+names = [noise.node_alias(node) for node in full["nodes"]]
+drive_t, drive_y = t[-40:], columns[names.index("n_xout")][-40:]
+records = [s for s in injection.sources if s.get("device") in noise.BUFFER_DEVICES]
+profiles = {d["name"]: {"thermal": d["thermal_profile"], "flicker": d["flicker_profile_at_offset"]}
+            for d in full["devices"]}
+level = 0.5 * dut.NOMINAL.vdd
+for per_cycle in (100, 200, 400):
+    for mode, recs, pro in (("det", [], None), ("stationary", records, None), ("cyclostationary", records, profiles)):
+        work = build / "chain" / f"{mode}_t{per_cycle}"
+        deck = noise.buffer_deck(dut.NOMINAL, fx, lines, drive_t, drive_y, recs, per_cycle, {100: 2.5e-9, 200: 1.25e-9, 400: 0.625e-9}[per_cycle],
+                                 noise.JIT_CYCLES, profiles=pro)
+        path, _ = noise.run_deck(deck, work, "chain", 4000)
+        tj, (raw, filtered) = noise.parse_wrdata(work / "jit.txt")
+        for label, y in (("raw", raw), ("filtered", filtered)):
+            wander = noise.period_wander(noise.crossings(tj, y, level, rising=True))
+            print(mode, per_cycle, label, noise.jitter_row(tj, y, deck, level)["rms_ps"],
+                  wander["adjacent_difference_rms_ps"], noise._sha256(path)[:16])
+for export in (100, 200):
+    work = build / "chain" / f"stationary_t200_5000_x{export}"
+    deck = noise.buffer_deck(dut.NOMINAL, fx, lines, drive_t, drive_y, records, 200, 1.25e-9, 5000,
+                             export_per_cycle=export)
+    path, _ = noise.run_deck(deck, work, "chain", 4000)
+    tj, (raw, filtered) = noise.parse_wrdata(work / "jit.txt")
+    print("stationary", 200, export, [noise.jitter_row(tj, y, deck, level)["rms_ps"] for y in (raw, filtered)],
+          noise._sha256(path)[:16])
+PYCODE
+```
+
+`PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.DutSourceInjection test_noise.OutputChainDeck` runs the hermetic checks (the shifted sequence, the network's return node and modulation, the resistor instances, their series source and reference decks, the model probe deck, the injection of every instance with distinct streams and shifts, the decks that carry it and their ineligibility, the chain's instances, drive, modulator and decks); the suite is 191 tests.
+
+### What remains unmeasured (supersedes section 16)
+
+The DUT PHASE-NOISE and PERIOD-JITTER rows: no settled noise-enabled run of the whole candidate exists, because the deck with every held source costs 1.8 s per µs at `T/40`; the settled runs need a cheaper source set and the batch fleet, then the `T/100` and `T/200` pair with the level correction of each stream at +10 kHz. The timestep and the export spacing at which the filtered period jitter of the output chain alone converges: `T/100`, `T/200` and `T/400` at 100 samples per period and `T/200` at 200 read 3.83, 2.11, 2.51 and 2.38 ps, none within 5 % of the last, and the raw clock's reading is an artifact of the export until the spacing resolves its edge. The growth-rate bias of the full source set is unmeasured (the ring estimator needs sources that switch on after the bias settles). The cyclostationary error of the stationary source is measured for the output chain's period jitter only (0.3 % at `T/100`), not for the sustaining stage's path to phase noise. The resistor's 1/f noise is omitted (31.5 dB below its thermal noise at the offset); the resistor body's thermal noise has no AC reference in this engine. The cost reduction of the source set, a held hash white to the tolerance at +10 kHz, the stream structure at other windows, the settling time and the clock duty/level rows (for #12), all non-nominal P, M and G conditions (#8), `fnoicor`, non-typical sections and other temperatures remain open. The noise decks are still not part of a `klt sim` request.
+
+## 18. Corrected flicker modulation, resistor injection and bias probes — 2026-12-22
+
+Both autonomous DUT rows remain `incomplete`. This entry supersedes the section 17 cyclostationary comparisons, resistor readings and full-injection ring record. Conditions were nominal N, tt, 3.30 V, 25 °C, candidate v1 (SHA-256 `e044b9693a4ae6ad`, first 16), ngspice-47 built 2026-12-07, and gf180mcuD at open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`.
+
+### Output-chain modulation
+
+The section 17 generator multiplied only the first of 67 flicker poles by the phase profile. This withdraws all three cyclostationary chain records (`T/100`, `T/200`, `T/400`), their raw, filtered and block statistics, and the claim that the stationary approximation stays within 6%. The error of that approximation awaits a new series. The deterministic and stationary chain runs used no modulator. The stationary filtered results of 3.8280, 2.1099 and 2.5147 ps still fail the timestep convergence test.
+
+The corrected generator multiplies the sum of the poles by the profile. With all 67 pole voltages fixed at 1 V, the simulator measured 0 A through the sense source at 0 V modulation and −41.861996 µA at 1 V. The latter agrees with the signed sum of all pole gains. Control deck and export SHA-256 prefixes are `94074c1398a0ec36` and `27c05b5ab67cb801`.
+
+### Resistor bias, spectra and transfer
+
+The enabled operating point gives VDD = 3.30 V, nbias = 1.17965 V and XIN = XOUT = 1.70088 V. Each bias below uses the voltage between that instance's own pins. The section 17 recipe inadvertently used VDD − nbias for XRF. Its reported +10 kHz excess also included thermal roll-off through the pin capacitance. The corrected extraction sums the squared terminal densities for each component separately.
+
+| Instance | Measured R (Ω) | DC bias (µA) | Injected current PSD (A²/Hz) | Terminal thermal PSD at 100 MHz (V²/Hz) | Terminal flicker PSD at 10 kHz (V²/Hz) | Deck / export SHA-256 prefixes |
+|---|---:|---:|---:|---:|---:|---|
+| XRBIAS | 87,768.778854 | 24.15836 | 1.87602 × 10⁻²⁵ | 2.78690 × 10⁻¹⁸ | 1.01151 × 10⁻¹⁸ | `43d35ea634950028` / `402c7b63142692ca` |
+| XRF | 1,030,678.919 | 0 | 1.59755 × 10⁻²⁶ | 3.74519 × 10⁻²¹ | 0 | `3a841c9baf7ca215` / `bbfe49c901abba78` |
+
+XRBIAS terminal flicker at the offset is 31.55 dB below its nominal open-circuit Johnson PSD. XRF's zero reading applies at its enabled **DC** bias. Neither reading establishes a flicker bound over a switching cycle. The transient still omits resistor flicker.
+
+The standalone body/terminal model probe now selects each frequency from the exported sweep. The earlier column headed “100 MHz” sampled 10 MHz. At the XRBIAS operating current the corrected values are:
+
+| Model | PSD at 10 kHz (V²/Hz) | PSD at 100 MHz (V²/Hz) |
+|---|---:|---:|
+| Constant body resistance | 1.4451668562 × 10⁻¹⁵ | 1.4451668558 × 10⁻¹⁵ |
+| Voltage-dependent body | 0 | 0 |
+| One terminal resistor | 1.9556593301 × 10⁻¹⁸ | 1.4499544685 × 10⁻¹⁸ |
+
+Probe deck SHA-256 prefix `eb1a4c169dd79ce4`. The pinned engine supplies no body thermal noise in this AC analysis. The transient uses the measured pin-to-pin resistance to calculate a held Norton current of density `4 k T / R` across the two signal pins, with both original pin capacitors connected to bulk.
+
+For the transfer control, the measured pin drives 20 pF with bulk at ground. A unit AC stimulus replaces the held sequence with the normalization for 1 V equivalent open-circuit noise. The reference drives the return of a second, identically loaded PDK instance with an ideal 1 V AC source. Only the resistive branch couples that drive to the measured pin. The check compares the **complex** voltage ratio on a 20-point-per-decade sweep from 10 kHz to 1 GHz and separately at the 200 MHz filter corner.
+
+| Instance | Magnitude at 10 kHz | At 100 MHz | At 200 MHz | Maximum relative complex error vs reference | Deck / sweep / 200 MHz export SHA-256 prefixes |
+|---|---:|---:|---:|---:|---|
+| XRBIAS | 0.993970 | 9.06506 × 10⁻⁴ | 4.53253 × 10⁻⁴ | 1.02 × 10⁻¹¹ | `1d7888da3443338a` / `7993cef7b7fdc278` / `80e28c5b8246bf4a` |
+| XRF | 0.610309 | 7.70434 × 10⁻⁵ | 3.85217 × 10⁻⁵ | 3.83 × 10⁻¹¹ | `579e5ae930ede577` / `c88cb14db3ab3fc4` / `2125327d337a0dc9` |
+
+### Full-injection ring and bandwidth settings
+
+Section 17's 60 µs full-source ring (`86ebf2fca6ba293b`), its window currents, fitted growth and runtime extrapolations used the former series voltage sources outside the three-terminal PDK models. The deterministic and motional-only controls contained neither injected resistor. The output-chain decks contained no resistor instances.
+
+The three runs below used the same nominal fixture, seed 20261221, `tmax = T/40`, and 10 µs windows ending at 20, 30, 40, 50 and 60 µs. The simulator returns amperes. The section 17 table labelled the currents in µA, but the reproduced control values are in **nA**.
+
+| Sources | Window RMS currents (nA) | Fitted rate (s⁻¹) | Wall time (s) | Deck SHA-256 prefix |
+|---|---|---:|---:|---|
+| Deterministic | 6.488, 6.765, 7.166, 7.591, 8.041 | +5,443.09 | 4.1 | `ae94869e0d1d554b` |
+| Crystal only, 2.5 ns hold | 6.536, 6.811, 7.239, 7.684, 8.173 | +5,674.98 | 4.1 | `3295d308697e4429` |
+| Crystal, MOS and parallel resistor sources, all at 2.5 ns | 4.990, 4.999, 5.234, 5.952, 6.507 | +7,054.50 | 230.2 | `2d895565f9a56098` |
+
+The full-source `ss.txt` SHA-256 prefix is `d046769de85242fa`. The injected sources change the initial operating point and the measured trajectory. A fit over these five startup windows cannot establish growth-rate bias, settling, phase noise or jitter.
+
+The deck builder rejects an injection rendered at 2.5 ns when the requested hold interval is 1.25 ns. Rebuilding it at 1.25 ns gives the same interval on every held card. A settling run can also omit the crystal source (`nt=None`) or put it in the isolated RC control. In either case the 47 connected injection sources remain active, the header reports `sources=devices,resistors` and their own `injection_nt`, and the DUT rows remain ineligible.
+
+### Reproduce
+
+Run the two transfer and modulation controls and the deck consistency tests from the repository root:
+
+```sh
+PDK_ROOT="$HOME/.ciel" PYTHONPATH=sim:sim/tests python3 -m unittest -v \
+  test_benches.NoiseControlBenches.test_flicker_modulator_scales_every_pole \
+  test_benches.DeviceNoiseBenches.test_resistor_johnson_transfer_through_jitter_band \
+  test_noise.DutSourceInjection test_noise.OutputChainDeck
+```
+
+The following replaces the resistor and ring portion of section 17's recipe. It reads the committed stationary source map. The three ring runs and the bias probes produce their decks, logs and exports in separate directories.
+
+```sh
+PDK_ROOT="$HOME/.ciel" PYTHONPATH=sim python3 - <<'PY'
+import json
+from pathlib import Path
+from harness import dut, noise
+
+root = Path("sim/noise-qualification")
+work = root / "_build" / "section18"
+lines, fx = dut.load_dut(), dut.FIXTURES["N"]
+op = noise.operating_point(dut.NOMINAL, fx, lines, ("vdd", "x1.nbias", "xin", "xout"), work / "op")
+volts = {**op, "nbias": op["x1.nbias"]}
+refs = {}
+for r in noise.dut_resistors(lines):
+    name = r["name"]
+    resistance = noise.resistor_reference(r, dut.NOMINAL, 0.0, work / "ohms" / name)["resistance"]
+    current = (volts[r["p"]] - volts[r["m"]]) / resistance
+    refs[name] = noise.resistor_reference(r, dut.NOMINAL, current, work / name)
+print(op, refs)
+rb = refs["xrbias"]
+print(noise.resistor_model_probe(rb["resistance"], rb["current"], 25.0, work / "probe"))
+
+table = json.loads((root / "switching-sources.json").read_text())
+resistances = {name: ref["resistance"] for name, ref in refs.items()}
+inj = noise.dut_injection(table["devices"], lines, resistances, 25.0, 2.5e-9)
+held = {"nt": 2.5e-9, "source": "held"}
+for name, options in (("det", {}), ("motional", held), ("ring", {**held, "injection": inj})):
+    print(name, noise.ring_growth(dut.NOMINAL, fx, lines, work / name, **options))
+PY
+```

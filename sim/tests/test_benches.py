@@ -294,6 +294,25 @@ class JohnsonNoiseBench(BenchCase):
 
 @unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")
 class NoiseControlBenches(BenchCase):
+    def test_flicker_modulator_scales_every_pole(self):
+        # Fix every pole at 1 V. Sweeping the modulator from zero to one
+        # measures both the residual current and the full sum of gains.
+        sections = noise.flicker_sections(4.587e-16, 0.95, 2e-9)
+        lines = noise.flicker_network_lines("fl", "out", 4.587e-16, 0.95, 2e-9, mod="mod")
+        deck = "\n".join([
+            "* Flicker modulation control", *lines,
+            *(f"V{k} fl{k} 0 1" for k in range(len(sections))),
+            "Vsense out 0 0", "Vmod mod 0 0", ".control", "set wr_singlescale",
+            "dc Vmod 0 1 1", "wrdata response.txt i(Vsense)", ".endc", ".end", "",
+        ])
+        directory = Path(self.work.name) / "modulation"
+        noise.run_deck(deck, directory, "control")
+        modulation, (current,) = noise.parse_wrdata(directory / "response.txt")
+        self.assertEqual(modulation, [0.0, 1.0])
+        self.assertEqual(current[0], 0.0)
+        full = sum(gain for _, gain, _, _ in sections)
+        self.assertAlmostEqual(-current[1] / full, 1.0)
+
     def test_planted_phase_deck_has_sampling_margin(self):
         directory = Path(self.work.name) / "24mhz"
         deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 200e-6)
@@ -394,6 +413,50 @@ class DeviceNoiseBenches(BenchCase):
         self.env = patch.dict(os.environ, PDK_ROOT=pdk_root())
         self.env.start()
         self.addCleanup(self.env.stop)
+
+    def test_resistor_johnson_transfer_through_jitter_band(self):
+        for resistor in noise.dut_resistors(dut.load_dut()):
+            name = resistor["name"]
+            with self.subTest(name=name):
+                directory = Path(self.work.name) / name
+                ref = noise.resistor_reference(resistor, dut.NOMINAL, 0.0, directory)
+                self.assertEqual(ref["flicker_psd"], 0.0)
+                self.assertGreater(ref["thermal_psd"], 0.0)
+                # Drive the emitted source with a unit equivalent open-circuit
+                # voltage. Only replace the sequence, retaining its normalization,
+                # orientation and the original PDK terminal connections.
+                nt = 2.5e-9
+                r = ref["resistance"]
+                injected = noise.resistor_noise_lines(resistor, r, 25.0, nt, 0, 0)
+                unit = noise.trnoise_na(noise.thermal_psd(r, 25.0), nt)
+                injected[-1] = injected[-1].replace(noise.held_noise_expression(nt), f"(v(stim)/{unit!r})")
+                p, m, b = (resistor[k] for k in ("p", "m", "b"))
+                # In the reference the ideal source drives the return. Its
+                # own pin capacitance draws current from the ideal source;
+                # only the resistive branch drives the measured pin.
+                deck = "\n".join([
+                    "* Johnson transfer, 20 pF load", *dut.model_lines(dut.NOMINAL), *injected,
+                    f"Vreturn {m} 0 0", f"Vbulk {b} 0 0", f"Cload {p} 0 20p",
+                    (f"Xref ref stim 0 {resistor['model']} r_length={resistor['r_length']!r} "
+                     f"r_width={resistor['r_width']!r}"),
+                    "Cref ref 0 20p", "Vstim stim 0 dc 0 ac 1",
+                    ".control", "set wr_singlescale", "set numdgt=12", "ac dec 20 10k 1g",
+                    f"wrdata sweep.txt mag(v({p})) mag(v(ref)) mag(v({p})/v(ref)-1)",
+                    "ac lin 1 200meg 200meg",
+                    f"wrdata edge.txt mag(v({p})) mag(v(ref)) mag(v({p})/v(ref)-1)",
+                    ".endc", ".end", "",
+                ])
+                noise.run_deck(deck, directory, "transfer")
+                for output in ("sweep.txt", "edge.txt"):
+                    f, (measured, reference, error) = noise.parse_wrdata(directory / output)
+                    self.assertTrue(all(value > 0 for value in reference))
+                    self.assertLess(max(error), 1e-8)
+                    if output == "edge.txt":
+                        self.assertEqual(f, [noise.FILTER_FC])
+                        self.assertLess(measured[0], 1e-3)
+                    else:
+                        self.assertLessEqual(f[0], noise.OFFSET)
+                        self.assertGreaterEqual(f[-1], noise.FILTER_FC)
 
     def test_flicker_generator_level_is_measurable(self):
         gain = noise.flicker_gain(0.95, noise.DEVICE_FLICKER_NT, Path(self.work.name) / "gain", t_end=6e-3)

@@ -103,6 +103,7 @@ import math
 import re
 from array import array
 from bisect import bisect_right
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import dut, spice
@@ -150,7 +151,7 @@ HELD_SCALE = math.sqrt(3.0)
 SOURCES = ("trnoise", "held")
 HELD_SOURCE_RE = re.compile(
     r"\b[vi]\s*=\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*\*\s*[+-]?(?:\d+\.?\d*|\.\d+)"
-    r"(?:e[+-]?\d+)?\s*\*\s*\(+\s*sin\(\s*floor\(\s*time\s*/"
+    r"(?:e[+-]?\d+)?\s*\*\s*\(+\s*sin\(\s*\(?\s*floor\(\s*time\s*/"
 )
 RING_WINDOW_S = 10e-6
 # EN falls 2.5 ns after the last window: a TRNOISE interval of 2, 2.5, 4 or
@@ -175,10 +176,11 @@ def trnoise_na(psd: float, nt: float) -> float:
     return math.sqrt(psd / (2.0 * nt))
 
 
-def held_sample(n: int, stream: int = 0) -> float:
+def held_sample(n: int, stream: int = 0, shift: int = 0) -> float:
     """Python reference of sample ``n`` of :func:`held_noise_expression`."""
     if not 0 <= stream < HELD_SOURCES:
         raise ValueError(f"stream {stream!r} is outside 0..{HELD_SOURCES - 1}")
+    n += shift
     total = 0.0
     for c, m in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS]:
         x = math.sin(n * c) * m
@@ -186,7 +188,7 @@ def held_sample(n: int, stream: int = 0) -> float:
     return HELD_SCALE * (total - HELD_TERMS / 2.0)
 
 
-def held_noise_expression(nt: float, stream: int = 0) -> str:
+def held_noise_expression(nt: float, stream: int = 0, shift: int = 0) -> str:
     """A deterministic noise sequence held for ``nt`` seconds, as a B-source
     expression of ``time``: the sum of ``HELD_TERMS`` fractional hashes of
     the index of the current interval, ``floor(time / nt)``. The value is a
@@ -194,26 +196,32 @@ def held_noise_expression(nt: float, stream: int = 0) -> str:
     the integration is never restarted, unlike ``TRNOISE``. The sequence is
     reproducible for a given simulator build. The nominal low-frequency
     one-sided PSD is ``2 NA^2 NT`` for independent unit-variance samples.
-    The hold multiplies the sequence spectrum by ``(sin(pi*f*nt)/(pi*f*nt))^2``."""
+    The hold multiplies the sequence spectrum by ``(sin(pi*f*nt)/(pi*f*nt))^2``.
+    ``shift`` advances the sequence index by that integer number of samples:
+    two sources on one stream at different shifts are two windows of the same
+    realization, with the stream's spectral structure (:func:`stream_correlation`)."""
     if not nt > 0.0 or not math.isfinite(nt):
         raise ValueError("the hold interval must be positive and finite")
     if not 0 <= stream < HELD_SOURCES:
         raise ValueError(f"stream {stream!r} is outside 0..{HELD_SOURCES - 1}")
+    if not isinstance(shift, int) or isinstance(shift, bool) or shift < 0:
+        raise ValueError("the sequence shift must be a non-negative integer number of samples")
+    index = "floor(time/" f"{nt!r})" if not shift else f"(floor(time/{nt!r}){shift:+d})"
     terms = []
     for c, m in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS]:
-        x = f"sin(floor(time/{nt!r})*{c!r})*{m!r}"
+        x = f"sin({index}*{c!r})*{m!r}"
         terms.append(f"({x}-floor({x}))")
     return f"{HELD_SCALE!r}*({'+'.join(terms)}-{HELD_TERMS / 2.0!r})"
 
 
-def white_noise(na: float, nt: float, source: str = "trnoise", stream: int = 0) -> str:
+def white_noise(na: float, nt: float, source: str = "trnoise", stream: int = 0, shift: int = 0) -> str:
     """White noise of RMS ``na`` held ``nt`` seconds, as the ``TRNOISE(...)``
     parameters of an independent source or as the value expression of a held
     B-source."""
     if source == "trnoise":
         return f"TRNOISE({na!r} {nt!r} 0 0)"
     if source == "held":
-        return f"{na!r}*{held_noise_expression(nt, stream)}"
+        return f"{na!r}*{held_noise_expression(nt, stream, shift)}"
     raise ValueError(f"unknown noise source {source!r}; expected one of {SOURCES}")
 
 
@@ -591,11 +599,10 @@ def _row_excitation(deck: str) -> tuple[bool, bool]:
                 held_sources.add(command)
     effective_disabled = disabled if transient_disabled is None else transient_disabled
     sources = held_sources if effective_disabled else held_sources | trnoise_sources
-    if has_dut:
-        # In the generated DUT decks only the series crystal source excites
-        # the oscillator. Device and buffer noise coverage is still incomplete.
-        return bool(sources & {"vnrm", "bnrm"}), False
-    return bool(sources), bool(sources)
+    # The isolated RC control was excluded above. Injected devices and
+    # resistors also excite the DUT when the crystal source is absent.
+    # A DUT deck still lacks end-to-end source calibration.
+    return bool(sources), bool(sources) and not has_dut
 
 
 def noise_enabled(deck: str) -> bool:
@@ -779,20 +786,24 @@ def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: fl
 
 def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], nt: float,
                    t_end: float, tmax_per_cycle: int = EXPORT_PER_CYCLE, seed: int = SEED,
-                   source: str = "trnoise", stream: int = 0, jitter_filter: str = "deck") -> str:
+                   source: str = "trnoise", stream: int = 0, jitter_filter: str = "deck",
+                   injection: Injection | None = None) -> str:
     """Noise-enabled transient of the candidate: the harness DUT deck of
     ``sim/harness/dut.py`` with EN held high, the motional-resistor noise source
     (a ``TRNOISE`` source, or a held B-source with ``source="held"``) and the
     200 MHz measurement filter on CLK_OUT (50 fF). The export grid is
     ``EXPORT_PER_CYCLE`` samples per nominal period. ``jitter_filter`` is
     ``"deck"`` for that filter, or ``"digital"`` to leave it out of the deck
-    and export the raw clock alone, for :func:`single_pole` to filter."""
+    and export the raw clock alone, for :func:`single_pole` to filter.
+    ``injection`` (:func:`dut_injection`) adds the transient noise sources of
+    the candidate's own MOS instances and resistors."""
     _check_filter(jitter_filter)
     tstep = fixture.t_cycle / EXPORT_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
     if source == "trnoise":
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_end])
+    sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=True) if injection else ""
     return "\n".join([
         f"* pierce_osc noise {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         (
@@ -800,14 +811,16 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
             f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
             + ("" if source == "trnoise" else f" source={source}")
             + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}")
+            + sources
         ),
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
-        *dut_lines,
+        *(dut_lines if injection is None else injection.dut_lines),
         "VDD vdd 0 {vdd_val}",
         f"VEN en 0 PWL(0 0 {dut.T_RAMP!r} {{vdd_val}} {t_end!r} {{vdd_val}})",
         "X1 vdd 0 xin xout en clk pierce_osc_v1",
         *crystal_noise_lines(fixture, condition.temp_c, nt, source, stream),
+        *(() if injection is None else injection.lines),
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
         *(filter_lines() if jitter_filter == "deck" else []),
@@ -853,7 +866,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                       nt: float | None = None, tmax_per_cycle: int = 40, jit_cycles: int = 0,
                       seed: int = SEED, source: str = "trnoise", stream: int = 0,
                       dangling: bool = False, node_vectors: tuple[str, ...] = (),
-                      jitter_filter: str = "deck") -> str:
+                      jitter_filter: str = "deck", injection: Injection | None = None) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -861,9 +874,9 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     of the last ``SS_CYCLES`` nominal periods before EN falls (``ss.txt``:
     differential crystal voltage, motional current, CLK_OUT, feed current; the
     block of :func:`harness.dut.fine_window_lines` the feasibility deck uses).
-    ``nt`` adds the motional-resistor thermal noise; without it the deck is
-    deterministic. ``source`` selects the ``TRNOISE`` source or the held
-    B-source (:func:`held_noise_expression`). ``dangling`` puts that source
+    ``nt`` adds the motional-resistor thermal noise; without it the crystal is
+    noiseless. Device and resistor injection is independent of the crystal.
+    ``source`` selects the ``TRNOISE`` source or the held B-source (:func:`held_noise_expression`). ``dangling`` puts that source
     into an RC connected to nothing else instead of the crystal, so the
     numerical effect of the noise alone can be measured. ``jit_cycles`` adds
     the 200 MHz measurement filter on CLK_OUT and exports the last
@@ -873,7 +886,9 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     export the raw clock alone: :func:`settling_result` then filters the
     exported record. ``node_vectors`` are node voltages of the same
     ``ss.txt`` interval exported to ``nodes.txt`` (the settled trajectory the
-    switching biases of :func:`switching_noise` are sampled from)."""
+    switching biases of :func:`switching_noise` are sampled from).
+    ``injection`` (:func:`dut_injection`) adds the transient noise sources of
+    the candidate's own MOS instances and resistors."""
     _check_filter(jitter_filter)
     tstep = fixture.t_cycle / dut.SAMPLES_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
@@ -905,6 +920,9 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                *([f"let clkfj = v(clkf)[{nj},{n_en}]"] if deck_filter else []),
                f"let tj = time[{nj},{n_en}]", "setscale tj",
                "wrdata jit.txt clkj" + (" clkfj" if deck_filter else ""), "setscale ts"]
+    sources = ""
+    if injection is not None:
+        sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=nt is not None and not dangling)
     aliases = [node_alias(node) for node in node_vectors]
     if len(set(aliases)) != len(aliases):
         raise ValueError("node vectors need distinct aliases")
@@ -917,16 +935,17 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
         f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
         + ("" if source == "trnoise" else f" source={source}{' dangling' if dangling else ''}")
-        + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}"),
+        + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}") + sources,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
-        *dut_lines,
+        *(dut_lines if injection is None else injection.dut_lines),
         "VDD vdd 0 {vdd_val}",
         f"VEN en 0 PWL(0 0 {dut.T_RAMP!r} {{vdd_val}} {t_en_fall!r} {{vdd_val}} "
         f"{t_en_fall + dut.T_RAMP!r} 0 {t_end!r} 0)",
         "X1 vdd 0 xin xout en clk pierce_osc_v1",
         *crystal,
         *extra,
+        *(() if injection is None else injection.lines),
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
         *(filter_lines() if jit_cycles and jitter_filter == "deck" else []),
@@ -975,6 +994,7 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
                   "low_max": max(c["low"] for c in last), "high_min": min(c["high"] for c in last)},
         "motional": window,
         "noise_enabled": noise_enabled(deck),
+        "sources": deck_sources(deck),
     }
     if (directory / "jit.txt").is_file():
         tj, jit_columns = parse_wrdata(directory / "jit.txt")
@@ -1013,14 +1033,15 @@ def growth_rate(trajectory: list[dict], windows: list[tuple[float, float]]) -> f
 def ring_growth(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], directory: Path,
                 nt: float | None = None, source: str = "trnoise", stream: int = 0, dangling: bool = False,
                 t_en_fall: float = RING_EN_FALL_S, step: float = RING_WINDOW_S, window_cycles: int = 240,
-                tmax_per_cycle: int = 40, seed: int = SEED) -> dict:
+                tmax_per_cycle: int = 40, seed: int = SEED, injection: Injection | None = None) -> dict:
     """Growth rate of the candidate's motional ring in ``dut_settling_deck``
     windows of ``window_cycles`` nominal periods ending every ``step`` until
     ``t_en_fall``: the numerical bias of a noise source on a high-Q ring is the
-    difference from the deterministic deck (``nt`` of ``None``)."""
+    difference from the deterministic deck (both ``nt`` and ``injection`` absent). ``injection``
+    adds the candidate's own device and resistor sources."""
     windows = settling_windows(t_en_fall, step, fixture, window_cycles)
     deck = dut_settling_deck(condition, fixture, dut_lines, t_en_fall, t_en_fall + 2.0 * dut.T_RAMP, windows,
-                             nt, tmax_per_cycle, 0, seed, source, stream, dangling)
+                             nt, tmax_per_cycle, 0, seed, source, stream, dangling, injection=injection)
     _, log = run_deck(deck, directory, "ring")
     measures = dut.parse_measures(log)
     trajectory = []
@@ -1030,7 +1051,7 @@ def ring_growth(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
         k += 1
     return {"rate_per_s": growth_rate(trajectory, windows), "trajectory": trajectory,
             "deck_sha256": _sha256(directory / "ring.sp"), "nt": nt, "source": source, "stream": stream,
-            "dangling": dangling, "tmax_per_cycle": tmax_per_cycle}
+            "dangling": dangling, "tmax_per_cycle": tmax_per_cycle, "sources": deck_sources(deck)}
 
 
 def device_noise_deck(model: str, w: float, length: float, vgs: float, vds: float, temp_c: float,
@@ -1229,22 +1250,26 @@ def flicker_ripple_db(a: float, alpha: float, nt: float, per_octave: int = 8, **
 
 
 def flicker_network_lines(prefix: str, out: str, a: float, alpha: float, nt: float, stream: int = 0,
-                          **band: float) -> list[str]:
+                          ref: str = "0", shift: int = 0, mod: str | None = None, **band: float) -> list[str]:
     """The held 1/f source as SPICE lines: a B-source of the unit-variance
     held sequence of ``stream``, one low-pass section per pole and a current
-    source ``B<prefix>`` from ``out`` to ground that sums the sections with
-    their gains. ``stream`` is independent of the white source it
+    source ``B<prefix>`` from ``out`` to ``ref`` that sums the sections with
+    their gains, scaled by ``v(mod)`` when ``mod`` names a node (the
+    cyclostationary modulation of a periodically driven instance).
+    ``stream`` is independent of the white source it
     complements when the two differ. An ``.ic`` line starts every section
     discharged: at the operating point the sections would otherwise all sit
     on the input, a step of the sum of the gains that the slowest pole takes
     milliseconds to forget."""
     sections = flicker_sections(a, alpha, nt, **band)
     wide = f"{prefix}w"
+    summed = "+".join(f"{gain!r}*v({prefix}{k})" for k, (_, gain, _, _) in enumerate(sections))
+    current = f"v({mod})*({summed})" if mod else summed
     return [
-        f"B{wide} {wide} 0 V = {white_noise(1.0, nt, 'held', stream)}",
+        f"B{wide} {wide} 0 V = {white_noise(1.0, nt, 'held', stream, shift)}",
         *(line for k, (pole, gain, resistance, capacitance) in enumerate(sections)
           for line in (f"R{prefix}{k} {wide} {prefix}{k} {resistance!r}", f"C{prefix}{k} {prefix}{k} 0 {capacitance!r}")),
-        f"B{prefix} {out} 0 I = " + "+".join(f"{gain!r}*v({prefix}{k})" for k, (_, gain, _, _) in enumerate(sections)),
+        f"B{prefix} {out} {ref} I = {current}",
         ".ic " + " ".join(f"V({prefix}{k})=0" for k in range(len(sections))),
     ]
 
@@ -1693,6 +1718,473 @@ def switching_noise(condition: dut.Condition, fixture: dut.Fixture, dut_lines: l
                      **switching_summary(s, offset)} for dev, s in zip(devices, spectra)],
         "trajectory_deck_sha256": _sha256(path), "ss_sha256": _sha256(trajectory / "ss.txt"),
         "nodes_sha256": _sha256(trajectory / "nodes.txt"), "map_deck_sha256": _sha256(map_path),
+    }
+
+
+# --------------------------------------------------------------------------
+# Transient noise sources of the candidate's own devices. ngspice-47 evaluates
+# the BSIM4 and the resistor noise of the pinned models only in the AC
+# ``.noise`` analysis, so a DUT transient carries them as explicit held
+# sources (:func:`dut_injection`): a white current source across drain and
+# source of every MOS instance at its period-stationary thermal level
+# (:func:`switching_summary`), the held 1/f network of its fitted flicker law
+# between the same nodes, and the thermal current source across the resistive path
+# of each resistor instance. The stationary source is exact for a
+# device at a steady bias and an approximation for a switching one, whose
+# noise it spreads over the whole period: its power is right and its
+# phase is not, which the peak-to-average ratio of the instance bounds.
+X1_CARD = "X1 vdd 0 xin xout en clk pierce_osc_v1"
+RESISTOR_MODELS = ("ppolyf_u_1k",)
+# A 1/f source below this share of its instance's thermal PSD at the
+# PHASE-NOISE offset is below it at every frequency above the offset and is
+# left out of the deck.
+FLICKER_SHARE_MIN = 1e-2
+# Sequence shifts of the sources of the candidate, in samples of their
+# stream: the crystal source keeps shift 0.
+SOURCE_SHIFT_STRIDE = 1_000_003
+# Probe current for pin-to-pin resistance and frequency for terminal thermal PSD.
+RESISTOR_PROBE_CURRENT = 1e-3
+RESISTOR_THERMAL_F = 1e8
+_RESISTOR_RE = re.compile(
+    r"^(?P<name>[Xx]\w+)\s+(?P<p>\S+)\s+(?P<m>\S+)\s+(?P<b>\S+)\s+(?P<model>\S+)(?P<params>.*)$")
+
+
+@dataclass(frozen=True)
+class Injection:
+    """Transient noise sources of the candidate's own devices and resistors,
+    for the ``injection`` argument of the DUT decks: ``lines`` are the
+    top-level current sources of the MOS instances, ``dut_lines`` the
+    candidate body with a noise source across each resistor, ``sources`` one
+    record per source. The rendering is specific to the input netlist,
+    resistor temperature and hold interval."""
+    lines: tuple[str, ...]
+    dut_lines: tuple[str, ...]
+    sources: tuple[dict, ...]
+    candidate: tuple[str, ...]
+    temp_c: float
+    nt: float
+
+    def deck_metadata(self, dut_lines: list[str], temp_c: float, nt: float | None, *, crystal: bool) -> str:
+        """Check the rendered cards and describe the sources connected in this deck."""
+        if nt is not None and self.nt != nt:
+            raise ValueError("injection hold interval differs from the deck; rebuild the injection")
+        if self.temp_c != temp_c or self.candidate != tuple(dut_lines):
+            raise ValueError("injection temperature or candidate differs from the deck")
+        groups = ["crystal"] if crystal else []
+        kinds = {record["kind"] for record in self.sources}
+        if kinds & {"white", "flicker"}:
+            groups.append("devices")
+        if "resistor" in kinds:
+            groups.append("resistors")
+        return f" injection_source=held injection_nt={self.nt!r} sources={','.join(groups)}"
+
+
+def deck_sources(deck: str) -> tuple[str, ...]:
+    """The noise sources a generated deck declares in its header
+    (``sources=``); empty for a deck that declares none."""
+    match = re.search(r"^\* .*\bsources=([\w,]+)", deck, re.MULTILINE)
+    return tuple(match[1].split(",")) if match else ()
+
+
+def dut_resistors(dut_lines: list[str]) -> list[dict]:
+    """The thin-film resistor instances of the candidate's subcircuit body:
+    the card as written (``line``), its name and its plus, minus and bulk
+    nodes as the body names them, the model and ``r_length`` / ``r_width``."""
+    out = []
+    for raw in dut_lines:
+        line = re.split(r";|\s\$", raw, maxsplit=1)[0].strip()
+        match = _RESISTOR_RE.match(line)
+        if match and match["model"].lower() in RESISTOR_MODELS:
+            params = dict(p.lower().split("=") for p in match["params"].split())
+            out.append({
+                "line": line, "name": match["name"].lower(), "model": match["model"].lower(),
+                **{key: match[key].lower() for key in ("p", "m", "b")},
+                "r_length": _spice_value(params["r_length"]), "r_width": _spice_value(params["r_width"]),
+            })
+    return out
+
+
+def resistor_reference_deck(resistor: dict, condition: dut.Condition, current: float,
+                            probe_current: float = RESISTOR_PROBE_CURRENT) -> str:
+    """One resistor instance of the candidate driven by ``probe_current`` at
+    the operating point and by ``current`` in the AC ``.noise``: the thermal
+    and flicker noise of the pinned model as one-sided voltage PSDs across
+    the resistor, and the voltage that reads its resistance."""
+    return "\n".join([
+        "* GF180 resistor at its bias -- GENERATED by sim/harness/noise.py",
+        *dut.model_lines(condition),
+        f"X1 p n 0 {resistor['model']} r_length={resistor['r_length']!r} r_width={resistor['r_width']!r}",
+        "Vm n 0 0",
+        f"Ib 0 p dc {probe_current!r} ac 1",
+        ".control", "set numdgt=10", "set noaskquit", "set num_threads=1", "set wr_singlescale",
+        "op", "print v(p) v(n)",
+        f"alter ib = {current!r}",
+        "noise v(p,n) ib dec 10 1e3 1e8 1", "setplot noise1",
+        ("wrdata resn.txt onoise_spectrum onoise_r.x1.rt1_thermal onoise_r.x1.rt2_thermal "
+         "onoise_r.x1.rt1_1overf onoise_r.x1.rt2_1overf"),
+        ".endc", ".end", "",
+    ])
+
+
+def _frequency_index(frequencies: list[float], target: float) -> int:
+    """Locate a measured frequency, allowing for rounding in the SPICE export."""
+    for index, frequency in enumerate(frequencies):
+        if math.isclose(frequency, target, rel_tol=1e-8):
+            return index
+    raise ValueError(f"resistor noise sweep lacks a sample at {target:g} Hz")
+
+
+def resistor_reference(resistor: dict, condition: dut.Condition, current: float,
+                       directory: Path) -> dict:
+    """Read the pin-to-pin resistance and sum the terminal resistors' output
+    noise powers at the applied DC bias: thermal PSD at ``RESISTOR_THERMAL_F``
+    and flicker PSD at the PHASE-NOISE offset (both in V²/Hz)."""
+    path, log = run_deck(resistor_reference_deck(resistor, condition, current), directory, "res")
+    probe = {node: float(value) for node, value in re.findall(r"^v\((\w+)\)\s*=\s*([-+0-9.eE]+)", log, re.MULTILINE)}
+    frequencies, (_, thermal1, thermal2, flicker1, flicker2) = parse_wrdata(directory / "resn.txt")
+    high = _frequency_index(frequencies, RESISTOR_THERMAL_F)
+    offset = _frequency_index(frequencies, OFFSET)
+    return {
+        "name": resistor["name"], "resistance": (probe["p"] - probe["n"]) / RESISTOR_PROBE_CURRENT,
+        "current": current, "thermal_psd": thermal1[high]**2 + thermal2[high]**2,
+        "flicker_psd": flicker1[offset]**2 + flicker2[offset]**2,
+        "deck_sha256": _sha256(path), "export_sha256": _sha256(directory / "resn.txt"),
+    }
+
+
+def resistor_model_probe_deck(resistance: float, current: float, temp_c: float) -> str:
+    """Three resistors of the pinned resistor models at one bias current, each
+    behind its own source, for the AC ``.noise``: the body model of
+    ``ppolyf_u_1k`` with a constant ``r`` (``lin``), the same made dependent
+    on its own voltage as the PDK's body resistor is (`` beh``), and the
+    terminal model at its sheet resistance (``term``). The models are copied
+    from the PDK's subcircuit, where they are local to it."""
+    return "\n".join([
+        "* GF180 resistor models: body, voltage-dependent body, terminal -- GENERATED by sim/harness/noise.py",
+        ".model probe_body r af=1 kf=2.62e-26 noise=1",
+        ".model probe_term r af=1 kf=2.62e-26 rsh=85.45 tnom=25",
+        f".temp {temp_c!r}",
+        f"Ilin 0 lin dc {current!r} ac 1",
+        f"Rlin lin 0 probe_body r={resistance!r}",
+        f"Ibeh 0 beh dc {current!r} ac 1",
+        f"Rbeh beh 0 probe_body r='{resistance!r}*(1+0*abs(v(beh)))'",
+        f"Iterm 0 term dc {current!r} ac 1",
+        "Rterm term 0 probe_term l=1u w=0.9704u",
+        ".control", "set numdgt=10", "set noaskquit", "set num_threads=1",
+        "set wr_singlescale",
+        *(line for name, plot in (("lin", "noise1"), ("beh", "noise3"), ("term", "noise5"))
+          for line in (f"noise v({name}) i{name} dec 10 1e3 1e8 1", f"setplot {plot}",
+                       f"wrdata {name}.txt onoise_spectrum")),
+        ".endc", ".end", "",
+    ])
+
+
+def resistor_model_probe(resistance: float, current: float, temp_c: float, directory: Path) -> dict:
+    """:func:`resistor_model_probe_deck` read back: the one-sided noise PSD
+    of each resistor at the PHASE-NOISE offset and at ``RESISTOR_THERMAL_F``
+    (V^2/Hz)."""
+    run_deck(resistor_model_probe_deck(resistance, current, temp_c), directory, "probe")
+    result = {}
+    for name in ("lin", "beh", "term"):
+        frequencies, (density,) = parse_wrdata(directory / f"{name}.txt")
+        result[name] = {"offset": density[_frequency_index(frequencies, OFFSET)]**2,
+                        "thermal": density[_frequency_index(frequencies, RESISTOR_THERMAL_F)]**2}
+    return result
+
+
+def operating_point_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str],
+                         nodes: tuple[str, ...]) -> str:
+    """The candidate with EN held at VDD and the harness crystal and load, at
+    the operating point only: the enabled DC operating point the resistor
+    currents of the bias network are read from."""
+    return "\n".join([
+        "* pierce_osc operating point -- GENERATED by sim/harness/noise.py",
+        *dut.model_lines(condition),
+        f".param vdd_val={condition.vdd!r}",
+        *dut_lines,
+        "VDD vdd 0 {vdd_val}",
+        "VEN en 0 {vdd_val}",
+        X1_CARD,
+        *dut.crystal_lines(fixture),
+        *dut.load_lines(fixture),
+        "Rload clk 0 1e9",
+        ".control", "set noaskquit", "set num_threads=1",
+        "op", "print " + " ".join(f"v({node})" for node in nodes),
+        ".endc", ".end", "",
+    ])
+
+
+def operating_point(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str],
+                    nodes: tuple[str, ...], directory: Path) -> dict[str, float]:
+    """Node voltages of the enabled operating point (:func:`operating_point_deck`)."""
+    _, log = run_deck(operating_point_deck(condition, fixture, dut_lines, nodes), directory, "op")
+    return {node: float(value) for node, value in re.findall(r"^v\(([\w.]+)\)\s*=\s*([-+0-9.eE]+)", log, re.MULTILINE)}
+
+
+def resistor_current_psd(resistance: float, temp_c: float) -> float:
+    """One-sided Johnson current PSD in A²/Hz across the measured resistance."""
+    if not math.isfinite(resistance) or resistance <= 0:
+        raise ValueError("resistor injection needs a positive finite resistance")
+    return 4.0 * K_B * (T_ABS + temp_c) / resistance
+
+
+def resistor_noise_lines(resistor: dict, resistance: float, temp_c: float, nt: float,
+                         stream: int, shift: int) -> list[str]:
+    """Keep both pin-to-bulk capacitors on their pins and put a Norton
+    current source of one-sided PSD ``4 k T / R`` across the resistive path.
+    Positive current raises the plus-terminal voltage at open circuit."""
+    na = trnoise_na(resistor_current_psd(resistance, temp_c), nt)
+    return [
+        resistor["line"],
+        f"Bn{resistor['name'][1:]} {resistor['m']} {resistor['p']} I = {white_noise(na, nt, 'held', stream, shift)}",
+    ]
+
+
+def device_streams(devices: list[dict]) -> list[tuple[int, int]]:
+    """``(white stream, 1/f stream)`` of every instance in order. The white
+    sources of the NMOS instances alternate on streams 0 and 1 and those of
+    the PMOS instances on streams 2 and 3, and each instance's 1/f network
+    takes the other pair: no instance's white and 1/f source share a stream,
+    and the devices of one type that conduct together (the input pair, the
+    mirror load, the NAND pull-ups, its series pull-down) alternate."""
+    seen = {model: 0 for model in sorted({dev["model"] for dev in devices})}
+    out = []
+    for dev in devices:
+        k = seen[dev["model"]]
+        seen[dev["model"]] = k + 1
+        nmos = dev["model"].startswith("nfet")
+        out.append((k % 2 if nmos else 2 + k % 2, 2 + k % 2 if nmos else k % 2))
+    return out
+
+
+def device_noise_lines(device: dict, white: dict, flicker: dict | None, nt: float,
+                       modulators: tuple[str | None, str | None] = (None, None)) -> list[str]:
+    """The transient noise sources of one MOS instance on its top-level
+    drain and source nodes: the held white current source of the record
+    ``white``, and the held 1/f network of the record ``flicker`` between the
+    same nodes. ``modulators`` name the nodes whose voltage scales each
+    source (:func:`profile_modulator`): a stationary source without one."""
+    suffix = device["name"][1:]
+    na = trnoise_na(white["psd"], nt)
+    white_mod, flicker_mod = modulators
+    lines = [f"Bw{suffix} {device['d']} {device['s']} I = {white_noise(na, nt, 'held', white['stream'], white['shift'])}"
+             + (f"*v({white_mod})" if white_mod else "")]
+    if flicker is not None:
+        lines += flicker_network_lines(f"f{suffix}", device["d"], flicker["a"], flicker["alpha"], nt,
+                                       flicker["stream"], device["s"], flicker["shift"], flicker_mod)
+    return lines
+
+
+def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[str, float],
+                  temp_c: float, nt: float) -> Injection:
+    """The transient noise sources of the candidate for the DUT decks.
+    ``summary`` is the ``devices`` list of :func:`switching_noise` (the AC
+    noise of every instance at the biases of its settled trajectory, one
+    entry per instance of ``dut_lines``): each instance gets its white
+    source of period-stationary PSD and, unless its 1/f noise at the
+    PHASE-NOISE offset is below ``FLICKER_SHARE_MIN`` of its thermal noise,
+    its 1/f network. ``resistances`` maps the name of each resistor instance
+    of the candidate to the measured resistance of :func:`resistor_reference`
+    whose parallel source carries ``4 k T / R`` (A²/Hz). Every source has its own
+    ``(stream, shift)`` (:func:`device_streams`, ``SOURCE_SHIFT_STRIDE``)."""
+    devices = dut_devices("\n".join([*dut_lines, X1_CARD]))
+    by_name = {entry["name"]: entry for entry in summary}
+    if len(by_name) != len(summary) or not {dev["name"] for dev in devices} <= by_name.keys():
+        raise ValueError("the switching summary needs exactly one entry per candidate instance")
+    resistors = dut_resistors(dut_lines)
+    if set(resistances) != {r["name"] for r in resistors}:
+        raise ValueError("every resistor instance of the candidate needs its measured resistance")
+    shifts = itertools.count(1)
+    sources: list[dict] = []
+    lines: list[str] = []
+    for dev, (white_stream, flicker_stream) in zip(devices, device_streams(devices)):
+        entry = by_name[dev["name"]]
+        white = {"kind": "white", "device": dev["name"], "psd": entry["thermal_psd"], "stream": white_stream,
+                 "shift": SOURCE_SHIFT_STRIDE * next(shifts)}
+        fit = entry["flicker_fit"]
+        flicker = None
+        if fit["a"] > 0.0 and entry["flicker_at_offset"] >= FLICKER_SHARE_MIN * entry["thermal_psd"]:
+            flicker = {"kind": "flicker", "device": dev["name"], "a": fit["a"], "alpha": fit["alpha"],
+                       "psd": entry["flicker_at_offset"], "stream": flicker_stream,
+                       "shift": SOURCE_SHIFT_STRIDE * next(shifts)}
+            sources.append(flicker)
+        sources.append(white)
+        lines += device_noise_lines(dev, white, flicker, nt)
+    body = []
+    for raw in dut_lines:
+        found = next((r for r in resistors if r["line"] == re.split(r";|\s\$", raw, maxsplit=1)[0].strip()), None)
+        if found is None:
+            body.append(raw)
+            continue
+        stream, shift = len(sources) % HELD_SOURCES, SOURCE_SHIFT_STRIDE * next(shifts)
+        sources.append({"kind": "resistor", "device": found["name"], "resistance": resistances[found["name"]],
+                        "psd": resistor_current_psd(resistances[found["name"]], temp_c), "stream": stream, "shift": shift})
+        body += resistor_noise_lines(found, resistances[found["name"]], temp_c, nt, stream, shift)
+    return Injection(tuple(lines), tuple(body), tuple(sources), tuple(dut_lines), temp_c, nt)
+
+
+# The output chain of the candidate behind the first buffer: B1, B2, the
+# NAND with EN and the output inverter. Driven by one recorded period of the
+# crystal node it is a periodically excited circuit, so its instances can
+# carry their true cyclostationary noise: the white source of an instance is
+# scaled by the square root of its thermal profile over the period
+# (:func:`profile_modulator`), where the candidate deck itself, whose period
+# is its own to find, has to use the period-stationary source.
+BUFFER_DEVICES = ("mb1n", "mb1p", "mb2n", "mb2p", "mnda", "mndb", "mndc", "mndd", "moutn", "moutp")
+
+
+def buffer_devices(dut_lines: list[str]) -> list[dict]:
+    """The MOS instances of the output chain (:func:`dut_devices` of the
+    candidate), their nodes on the top level of the candidate deck."""
+    devices = [dev for dev in dut_devices("\n".join([*dut_lines, X1_CARD])) if dev["name"] in BUFFER_DEVICES]
+    if {dev["name"] for dev in devices} != set(BUFFER_DEVICES):
+        raise ValueError("the candidate needs every instance of the output chain")
+    return devices
+
+
+def drive_period(t: list[float], y: list[float]) -> float:
+    """The period of :func:`drive_lines`: ``len(y)`` sample intervals of the
+    record."""
+    if len(t) != len(y) or len(y) < 3 or any(b <= a for a, b in itertools.pairwise(t)):
+        raise ValueError("the drive needs an increasing record of at least three samples")
+    return (t[-1] - t[0]) / (len(t) - 1) * len(y)
+
+
+def drive_lines(t: list[float], y: list[float]) -> list[str]:
+    """One recorded period of the crystal node as ``Vdrive``, a repeating
+    ideal voltage source on ``xout``: the ``len(y)`` samples of the record
+    from ``t`` and ``y``, closed by the first sample one spacing later, so
+    the drive repeats every :func:`drive_period`."""
+    spacing = drive_period(t, y) / len(y)
+    points = [(k * spacing, value) for k, value in enumerate(y)] + [(len(y) * spacing, y[0])]
+    return ["Vdrive xout 0 PWL(" + " ".join(f"{at!r} {value!r}" for at, value in points) + ") r=0"]
+
+
+def profile_modulator(name: str, profile: list[float], period: float) -> list[str]:
+    """A repeating voltage source of one period whose square is the
+    ``profile`` relative to its mean: a staircase of ``len(profile)`` steps,
+    the square root of ``profile[k]`` over the mean on step ``k``. A white
+    source it scales has the thermal PSD of its instance at that phase of
+    the period, and the period average of its square is one."""
+    if len(profile) < 2 or sum(profile) <= 0.0 or period <= 0.0:
+        raise ValueError("the modulator needs a positive profile and a period")
+    mean = sum(profile) / len(profile)
+    width = period / len(profile)
+    points = [(at, math.sqrt(value / mean)) for k, value in enumerate(profile) for at in (k * width, (k + 1) * width)]
+    return [f"V{name} {name} 0 PWL(" + " ".join(f"{at!r} {value!r}" for at, value in points) + ") r=0"]
+
+
+def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], drive_t: list[float],
+                drive_y: list[float], records: list[dict], tmax_per_cycle: int, nt: float, cycles: int,
+                seed: int = SEED, profiles: dict[str, dict] | None = None,
+                export_per_cycle: int = EXPORT_PER_CYCLE) -> str:
+    """Noise-enabled transient of the output chain (:func:`buffer_devices`)
+    with EN at VDD, CLK_OUT on the 50 fF load behind the 200 MHz measurement
+    filter, and one recorded period of the crystal node (``drive_t``,
+    ``drive_y``, :func:`drive_lines`) on its input. ``records`` are
+    the ``injection`` source records of the chain's instances: without
+    ``profiles`` each source is period-stationary; with ``profiles`` (per
+    instance its ``thermal`` and ``flicker`` profiles over the drive period)
+    every source is scaled by the square root of its profile
+    (:func:`profile_modulator`), the cyclostationary source of an instance
+    whose bias is periodic with the drive; the 1/f profile is the one read
+    at the PHASE-NOISE offset, applied at every frequency. An empty ``records`` is the
+    deterministic deck. The transient runs ten ``cycles`` longer (the 1/f
+    sources' poles above the record's lowest frequency settle there); the
+    last ``cycles`` nominal periods of CLK_OUT and the filtered clock are
+    exported to ``jit.txt`` at ``export_per_cycle`` samples per period
+    (``EXPORT_PER_CYCLE`` by default)."""
+    tstep = fixture.t_cycle / export_per_cycle
+    tmax = fixture.t_cycle / tmax_per_cycle
+    check_export_grid(tstep, tmax)
+    devices = {dev["name"]: dev for dev in buffer_devices(dut_lines)}
+    n_end = round(cycles * 1.1) * export_per_cycle
+    t_end = n_end * tstep
+    first = n_end - cycles * export_per_cycle
+    body = [f"{dev['name'].upper()} {dev['d']} {dev['g']} {dev['s']} {dev['b']} {dev['model']} "
+            f"w={dev['w']!r} l={dev['l']!r} m={dev['m']!r}" for dev in devices.values()]
+    by_kind = {(r["kind"], r["device"]): r for r in records}
+    if not {r["device"] for r in records} <= devices.keys() or len(by_kind) != len(records):
+        raise ValueError("the records must name the chain's instances once per kind")
+    lines: list[str] = []
+    for name, dev in devices.items():
+        white, flicker = by_kind.get(("white", name)), by_kind.get(("flicker", name))
+        if white is None and flicker is not None:
+            raise ValueError("a 1/f record needs the white record of its instance")
+        if white is None:
+            continue
+        modulators = (None, None)
+        if profiles is not None:
+            period = drive_period(drive_t, drive_y)
+            thermal = profiles[name]["thermal"]
+            lines += profile_modulator(f"mw{name[1:]}", thermal, period)
+            modulators = (f"mw{name[1:]}", None)
+            if flicker is not None:
+                lines += profile_modulator(f"mf{name[1:]}", profiles[name]["flicker"], period)
+                modulators = (modulators[0], f"mf{name[1:]}")
+        lines += device_noise_lines(dev, white, flicker, nt, modulators)
+    return "\n".join([
+        f"* pierce_osc output chain {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
+        f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
+        f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
+        + (" sources=chain" if records else "") + (" modulated" if profiles is not None else ""),
+        *dut.model_lines(condition),
+        f".param vdd_val={condition.vdd!r}",
+        *body,
+        "VDD vdd 0 {vdd_val}",
+        "VEN en 0 {vdd_val}",
+        *drive_lines(drive_t, drive_y),
+        *dut.load_lines(fixture)[-1:],
+        "Rload clk 0 1e9",
+        *filter_lines(),
+        *lines,
+        ".options method=trap interp",
+        *_control(["op", "print v(vdd)"],
+                  f"{tstep!r} {t_end!r} 0 {tmax!r}",
+                  [f"let clkj = v(clk)[{first},{n_end}]", f"let clkfj = v(clkf)[{first},{n_end}]",
+                   f"let tj = time[{first},{n_end}]", "setscale tj", "wrdata jit.txt clkj clkfj"],
+                  seed),
+    ])
+
+
+def stream_correlation(sources: list[dict], samples: int) -> dict:
+    """The largest Pearson correlation, over the first ``samples`` of their
+    unit sequences, between any two sources that share a stream, and the
+    root mean square over those pairs. Two sources at one shift would read
+    1; independent sequences read about ``1 / sqrt(samples)``."""
+    groups: dict[int, list[dict]] = {}
+    for source in sources:
+        groups.setdefault(source["stream"], []).append(source)
+    worst, squares, pairs = 0.0, 0.0, 0
+    for stream, group in groups.items():
+        columns = [[held_sample(n, stream, s["shift"]) for n in range(samples)] for s in group]
+        means = [sum(c) / samples for c in columns]
+        for i, j in itertools.combinations(range(len(group)), 2):
+            num = sum((a - means[i]) * (b - means[j]) for a, b in zip(columns[i], columns[j]))
+            den = math.sqrt(sum((a - means[i]) ** 2 for a in columns[i])
+                            * sum((b - means[j]) ** 2 for b in columns[j]))
+            r = num / den
+            squares += r * r
+            pairs += 1
+            if abs(r) > abs(worst):
+                worst = r
+    return {"worst_r": worst, "rms_r": math.sqrt(squares / pairs) if pairs else math.nan, "pairs": pairs,
+            "samples": samples}
+
+
+def switching_source_table(result: dict) -> dict:
+    """The committed form of a :func:`switching_noise` result: its provenance
+    and, per instance, the period-stationary source ``dut_injection`` builds
+    the transient sources from, without the per-sample profiles."""
+    keys = ("name", "model", "w", "l", "m", "d", "g", "s", "b", "samples", "thermal_psd", "thermal_peak_psd",
+            "thermal_peak_ratio", "flicker_fit", "flicker_at_offset", "flicker_corner_hz", "other_fraction")
+    return {
+        "condition": result["condition"], "fixture": result["fixture"], "t_en_fall": result["t_en_fall"],
+        "tmax_per_cycle": result["tmax_per_cycle"], "offset_hz": result["offset_hz"],
+        "trajectory_deck_sha256": result["trajectory_deck_sha256"], "ss_sha256": result["ss_sha256"],
+        "nodes_sha256": result["nodes_sha256"], "map_deck_sha256": result["map_deck_sha256"],
+        "stability": result["settled"]["stability"],
+        "devices": [{key: dev[key] for key in keys} for dev in result["devices"]],
     }
 
 
