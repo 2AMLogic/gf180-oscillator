@@ -84,12 +84,13 @@
  },
  "rerun": {
   "all": "python3 layout/run_checks.py",
-  "all_reports": "python3 layout/run_checks.py",
   "build": "python3 layout/build_pierce_osc_v3.py",
   "build_check": "python3 layout/build_pierce_osc_v3.py --check",
   "cell_hash": "klt cell-hash layout/gds/pierce_osc_v3.gds --cell pierce_osc_v3",
   "drc": "klt drc layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --portable-paths",
   "drc_native": "klt drc layout/gds/pierce_osc_v3.gds --engine both --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --deck-var variant=gf180mcuD --deck-var run_mode=deep",
+  "lvs": "python3 layout/run_checks.py",
+  "lvs_check": "klt lvs --check layout/reports/pierce_osc_v3.lvs.json",
   "pin_check": "python3 layout/toolchain_pin.py check"
  },
  "results": {
@@ -663,6 +664,7 @@
     "XIN": "XIN",
     "XOUT": "XOUT"
    },
+   "request": "run_checks.py generates a temporary JSON request and passes it to klt lvs.",
    "status": "match"
   }
  },

@@ -323,6 +323,7 @@ def check_lvs(report):
     return {
         "status": report["status"],
         "counts": report["counts"],
+        "request": "run_checks.py generates a temporary JSON request and passes it to klt lvs.",
         "pins_paired": {p: paired[p] for p in PINS},
         "options": report["options"],
         "option_reasons": LVS_OPTION_REASONS,
@@ -510,7 +511,8 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found):
             "drc": f"klt drc {gds_relative()} --deck {DECK} --pdk {PDK} --top {TOP} --portable-paths",
             "drc_native": f"klt drc {gds_relative()} --engine both --deck {DECK} --pdk {PDK} --top {TOP} "
             + " ".join(f"--deck-var {v}" for v in NATIVE_DECK_VARS),
-            "all_reports": "python3 layout/run_checks.py",
+            "lvs": "python3 layout/run_checks.py",
+            "lvs_check": f"klt lvs --check layout/reports/{TOP}.lvs.json",
             "cell_hash": f"klt cell-hash {gds_relative()} --cell {TOP}",
             "all": "python3 layout/run_checks.py",
         },

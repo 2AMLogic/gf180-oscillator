@@ -136,6 +136,8 @@ def _parameters(tokens, where):
         key, sep, value = token.partition("=")
         if sep:
             named[key.lower()] = value
+        elif named:
+            raise ValueError(f"{where}: positional token {token!r} follows a parameter assignment")
         else:
             positional.append(token)
     for key in named:

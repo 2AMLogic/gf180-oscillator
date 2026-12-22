@@ -34,7 +34,7 @@ The runner does, in order, and stops at the first failure:
 6. Two planted defects through the same two functions (`reports/control-planted-*.json`).
 7. `reports/pierce_osc_v3.identity.json`, which ties the reports to the netlist hash, the GDS hash and cell hash, the PDK variant and revision, the `klt` commit, both KLayout versions, the deck identities and the rerun commands.
 
-The runner needs the GF180 PDK (`klt pdk find --pdk gf180mcuD`) and, for step 4, a standalone `klayout` application of at least 0.30.9. `--skip-native-deck` omits step 4 on a host without one. The reports carry repository-relative paths, and every one of them is the same bytes on each run except the native DRC report, which embeds the deck's own log with its timestamps. CI has neither, so it re-hashes the committed DRC and LVS reports against the committed GDS and netlist (`klt drc --check`, `klt lvs --check`) and runs the hermetic tests (`test_pierce_osc_v3.py`); the DRC and LVS runs are repeated only where the PDK is installed.
+The runner needs the GF180 PDK (`klt pdk find --pdk gf180mcuD`) and, for step 4, a standalone `klayout` application of at least 0.30.9. `--skip-native-deck` omits step 4 on a host without one. The reports carry repository-relative paths. DRC reports record when the host synced its PDK installation, and the native DRC report also embeds the deck's timestamped log. These timestamps can differ between runs. CI runs without the PDK or standalone KLayout. It re-hashes the committed DRC and LVS reports against the committed GDS and netlist (`klt drc --check`, `klt lvs --check`) and runs the hermetic tests (`test_pierce_osc_v3.py`); the DRC and LVS runs are repeated only where the PDK is installed.
 
 ### How it is built
 

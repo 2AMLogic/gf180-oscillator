@@ -64,6 +64,8 @@ class Netlist(unittest.TestCase):
             path = Path(scratch) / "bad.spice"
             for card in (
                 "M1 a b c d nfet_06v0 w=1u l=1u",  # not a 3.3 V model
+                "M1 a b w=1u a b nfet_03v3 l=1u",  # nodes after a parameter
+                "M1 a b a b w=1u nfet_03v3 l=1u",  # model after a parameter
                 "M1 a b c d nfet_03v3 w=1u",  # no l
                 "M1 a b c d nfet_03v3 w=1u l=1u m=0",  # m must be positive
                 "X1 a b ppolyf_u_1k r_length=1u r_width=1u",  # two-terminal resistor
@@ -287,6 +289,12 @@ class Evidence(unittest.TestCase):
             self.record["klt"]["git_commit"], "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2"
         )
         self.assertEqual(self.record["pdk"]["variant"], "gf180mcuD")
+
+    def test_record_names_how_to_rerun_each_layout_check(self):
+        commands = self.record["rerun"]
+        for step in ("build", "drc", "drc_native", "lvs", "lvs_check"):
+            with self.subTest(step=step):
+                self.assertTrue(commands[step].strip())
 
     def test_drc_report_is_bound_to_the_gds_and_is_clean(self):
         self.assertEqual(

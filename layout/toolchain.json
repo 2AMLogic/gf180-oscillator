@@ -85,7 +85,11 @@
     "with `cell-hash`, and reads the installed identity with `version`, which",
     "toolchain_pin.py itself already relied on. All four are exposed by the pinned",
     "build c3e630d28f19, so the pin did not move; klt_last_verified_commit and",
-    "klayout_package_min are unchanged."
+    "klayout_package_min are unchanged.",
+    "",
+    "PDK IDENTITY (2026-12-22, issue #41). The runner uses `klt pdk find`",
+    "to record the gf180mcuD revision. Include `pdk` in the capability check",
+    "so a missing command is reported before rebuilding the layout."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klt_required_commands": [
@@ -95,7 +99,8 @@
     "lvs",
     "cell-hash",
     "signoff",
-    "version"
+    "version",
+    "pdk"
   ],
   "klt_last_verified_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klayout_package_min": "klayout>=0.30"
