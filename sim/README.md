@@ -322,9 +322,11 @@ section 17 cyclostationary comparisons after correcting the flicker modulator.
 Section 20 reads the grid of `noise-qualification/chain_grid.py` on the fleet
 through `T/800`, and a series at one hold interval (one sequence of every
 source at one bandwidth, only the step and the export differing): the step
-alone moves the filtered reading by about 30 % per halving down to `T/400`, so
-the scatter is a timestep error and not the statistics of the record, and no
-setting has yet been confirmed within 5 % by the next finer one.
+alone lowers the filtered reading by 28 to 42 % per halving down to `T/800`
+(3.84 to 1.19 ps), so the scatter is a timestep error and not the statistics
+of the record, and no setting has yet been confirmed within 5 % by the next
+finer one. The candidate with every source reads 53.8 ps filtered at `T/100`
+from a `jit.txt` of 40 samples per cycle, a reading the record leaves open.
 
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
