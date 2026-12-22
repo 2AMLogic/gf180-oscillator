@@ -2522,8 +2522,17 @@ def held_spectrum(stream: int, nt: float, start_s: float, duration_s: float, fre
     return out
 
 
+_DIGEST_BLOCK_BYTES = 256 * 1024
+
+
 def _sha256(path: Path | str) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    """Digest of the file's bytes, read in blocks: a waveform export is tens
+    of megabytes and is verified at sealing and again at collection."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        while block := stream.read(_DIGEST_BLOCK_BYTES):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _operating_point(log: str, parameter: str) -> float | None:
