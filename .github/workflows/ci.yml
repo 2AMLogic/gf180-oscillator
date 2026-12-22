@@ -16,7 +16,8 @@ name: CI
 #                  read as a pass.
 #   toolchain-pin  installs klt at the commit layout/toolchain.json pins and
 #                  checks the install against the pin (recorded commit,
-#                  required commands, signoff).
+#                  required commands, signoff) and runs the synthetic GDS
+#                  physical acceptance tests with its KLayout Python package.
 #   reuse-check    scripts/reuse-check.py on the committed reuse.lock.json;
 #                  its exit status is the step's status.
 #
@@ -93,6 +94,8 @@ jobs:
           pip install "$spec"
       - name: layout/toolchain_pin.py check
         run: python3 layout/toolchain_pin.py check
+      - name: AREA and AREA-EFF geometry controls (no PDK)
+        run: python3 -m unittest discover -s layout -p "test_measure_area.py" -v
 
   reuse-check:
     name: reuse.lock.json
