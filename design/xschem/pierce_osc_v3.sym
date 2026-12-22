@@ -1,0 +1,27 @@
+v {xschem version=3.4.7 file_version=1.2}
+K {type=subcircuit
+format="@name @pinlist @symname"
+template="name=x1"
+}
+G {}
+V {}
+S {}
+E {}
+B 5 -2.5 -202.5 2.5 -197.5 {name=VDD dir=inout pinnumber=1}
+B 5 -2.5 197.5 2.5 202.5 {name=VSS dir=inout pinnumber=2}
+B 5 -202.5 -62.5 -197.5 -57.5 {name=XIN dir=inout pinnumber=3}
+B 5 -202.5 -2.5 -197.5 2.5 {name=XOUT dir=inout pinnumber=4}
+B 5 -202.5 57.5 -197.5 62.5 {name=EN dir=in pinnumber=5}
+B 5 197.5 -2.5 202.5 2.5 {name=CLKOUT dir=out pinnumber=6}
+L 4 -200 -200 200 -200 {}
+L 4 200 -200 200 200 {}
+L 4 200 200 -200 200 {}
+L 4 -200 200 -200 -200 {}
+T {@symname} -190 -222 0 0 0.3 0.3 {}
+T {@name} 90 -222 0 0 0.3 0.3 {}
+T {VDD} 10 -190 0 0 0.2 0.2 {layer=7}
+T {VSS} 10 170 0 0 0.2 0.2 {layer=7}
+T {XIN} -190 -77 0 0 0.2 0.2 {layer=7}
+T {XOUT} -190 -17 0 0 0.2 0.2 {layer=7}
+T {EN} -190 43 0 0 0.2 0.2 {layer=7}
+T {CLKOUT} 120 -17 0 0 0.2 0.2 {layer=7}

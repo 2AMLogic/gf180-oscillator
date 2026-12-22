@@ -2,10 +2,11 @@ name: CI
 
 # Headless checks for the sim/ harness and this repo's toolchain pins. No
 # GF180 PDK, no xschem and no KLayout application binary is needed anywhere:
-# the harness is stdlib-only and the benches run an ideal crystal and an
-# ideal sustaining stage in ngspice.
+# the harness is stdlib-only, the benches run an ideal crystal and an
+# ideal sustaining stage in ngspice, and the schematic's netlist is compared
+# as two committed files.
 #
-# Four jobs, because they do not share a toolchain dependency:
+# Five jobs, because they do not share a toolchain dependency:
 #
 #   unit-tests     hermetic: python3 only. The simulator benches skip here
 #                  (ngspice is not installed), which is what proves the
@@ -18,6 +19,11 @@ name: CI
 #                  checks the install against the pin (recorded commit,
 #                  required commands, signoff) and runs the synthetic GDS
 #                  physical acceptance tests with its KLayout Python package.
+#   netlist-agreement  python3 only: the committed `klt netlist` export of
+#                  design/xschem/pierce_osc_v3.sch must equal the committed
+#                  reference design/netlist/pierce_osc_v3.spice device for
+#                  device, and the comparator must still report the two
+#                  planted differences under design/xschem/controls.
 #   reuse-check    scripts/reuse-check.py on the committed reuse.lock.json;
 #                  its exit status is the step's status.
 #
@@ -96,6 +102,25 @@ jobs:
         run: python3 layout/toolchain_pin.py check
       - name: AREA and AREA-EFF geometry controls (no PDK)
         run: python3 -m unittest discover -s layout -p "test_measure_area.py" -v
+
+  netlist-agreement:
+    name: design/xschem export vs design/netlist reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: compare_netlist.py reference vs xschem export
+        # Compares the two committed files: the reference netlist is the
+        # design of record, the export is what `klt netlist` made of the
+        # schematic. Exit 0 only when every device is equal.
+        run: python3 design/xschem/compare_netlist.py design/netlist/pierce_osc_v3.spice design/xschem/pierce_osc_v3.spice
+      - name: design/xschem/test_compare_netlist.py
+        # The same agreement, plus the planted controls: one changed
+        # dimension and one swapped connection must each be reported.
+        run: python3 -m unittest discover -s design/xschem -t design/xschem -p "test_compare_netlist.py" -v
 
   reuse-check:
     name: reuse.lock.json

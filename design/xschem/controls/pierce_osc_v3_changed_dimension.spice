@@ -1,0 +1,50 @@
+** klt-netlist-inputs: {"pdk_variant": "gf180mcuD", "rcfile": "xschemrc", "xschem_version": "3.4.7"}
+** sch_path: design/xschem/pierce_osc_v3.sch
+.subckt pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT
+*.iopin VDD
+*.iopin VSS
+*.iopin XIN
+*.iopin XOUT
+*.ipin EN
+*.opin CLKOUT
+MENP enb EN VDD VDD pfet_03v3 w=4u l=0.5u m=1
+MENN enb EN VSS VSS nfet_03v3 w=2u l=0.5u m=1
+MP1 n1 pg VDD VDD pfet_03v3 w=2u l=1u m=1
+MN1 n1 n1 VSS VSS nfet_03v3 w=24u l=0.5u m=1
+MSTART n1 enb VDD VDD pfet_03v3 w=0.5u l=40u m=1
+MP2 pg pg VDD VDD pfet_03v3 w=2u l=1u m=1
+MN2 pg n1 ns VSS nfet_03v3 w=96u l=0.5u m=1
+XRS ns VSS VSS ppolyf_u_1k r_length=12u r_width=2u m=1
+MRESET pg EN VDD VDD pfet_03v3 w=2u l=0.5u m=1
+XRD n1 gd VSS ppolyf_u_1k r_length=200u r_width=1u m=1
+XCD gd VSS cap_mim_2f0_m4m5_noshield c_length=16u c_width=16u m=1
+XCA XIN gd cap_mim_2f0_m4m5_noshield c_length=11u c_width=11u m=1
+MPF q pg VDD VDD pfet_03v3 w=3u l=1u m=1
+MN4 q q VSS VSS nfet_03v3 w=24u l=0.5u m=1
+MDET q gd VSS VSS nfet_03v3 w=12u l=0.5u m=1
+XRQ q gq VSS ppolyf_u_1k r_length=200u r_width=1u m=1
+XCQ gq VSS cap_mim_2f0_m4m5_noshield c_length=22u c_width=22u m=1
+MPG pgg pgg VDD VDD pfet_03v3 w=2u l=1u m=1
+MN5 pgg gq VSS VSS nfet_03v3 w=24u l=0.5u m=1
+MRESETG pgg EN VDD VDD pfet_03v3 w=2u l=0.5u m=1
+MGAINP XOUT pgg VDD VDD pfet_03v3 w=80u l=1u m=1
+MGAINN XOUT XIN VSS VSS nfet_03v3 w=90u l=0.5u m=10
+XC2 XOUT VSS cap_mim_2f0_m4m5_noshield c_length=63.3u c_width=63.3u m=1
+MLIM2 XOUT XOUT XIN VSS nfet_03v3 w=40u l=0.28u m=1
+MCLOUT XOUT enb VSS VSS nfet_03v3 w=24u l=0.28u m=1
+XRF XIN XOUT VSS ppolyf_u_1k r_length=1000u r_width=1u m=1
+MLIM1 XIN XIN XOUT VSS nfet_03v3 w=40u l=0.28u m=1
+MCLIN XIN enb VSS VSS nfet_03v3 w=24u l=0.28u m=1
+XC1 XIN VSS cap_mim_2f0_m4m5_noshield c_length=63.3u c_width=63.3u m=1
+MPB3 nb pg VDD VDD pfet_03v3 w=2u l=1u m=1
+MNB nb nb VSS VSS nfet_03v3 w=1u l=0.5u m=1
+XRSN sn nb VSS ppolyf_u_1k r_length=200u r_width=1u m=1
+XCSN XIN sn cap_mim_2f0_m4m5_noshield c_length=16u c_width=16u m=1
+MSENSP sense sp VDD VDD pfet_03v3 w=3u l=0.5u m=1
+MSENSN sense sn VSS VSS nfet_03v3 w=3u l=0.5u m=1
+XRSP sp pg VSS ppolyf_u_1k r_length=200u r_width=1u m=1
+XCSP XIN sp cap_mim_2f0_m4m5_noshield c_length=16u c_width=16u m=1
+MSRESET sense EN VDD VDD pfet_03v3 w=2u l=0.5u m=1
+MOUTP CLKOUT sense VDD VDD pfet_03v3 w=12u l=0.5u m=1
+MOUTN CLKOUT sense VSS VSS nfet_03v3 w=5u l=0.5u m=1
+.ends

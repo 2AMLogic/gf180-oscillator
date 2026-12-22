@@ -62,11 +62,25 @@
     "(.github/workflows/ci.yml) installs the pin and checks the required",
     "commands through layout/toolchain_pin.py, the one shared implementation",
     "that paragraph asks for. This paragraph is appended, not edited into",
-    "the earlier one, per the append-only rule above."
+    "the earlier one, per the append-only rule above.",
+    "",
+    "SCHEMATIC EXPORT (recorded 2026-12-22, issue #40). `netlist` joined",
+    "klt_required_commands because design/xschem/pierce_osc_v3.sch is",
+    "exported headlessly with `klt netlist`, never by calling xschem",
+    "directly, and the committed export design/xschem/pierce_osc_v3.spice is",
+    "compared device for device with design/netlist/pierce_osc_v3.spice by",
+    "design/xschem/compare_netlist.py, which CI runs without xschem or the",
+    "PDK. The export was made with this pin: `klt version --format json`",
+    "reports git_commit c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2, klayout",
+    "0.30.14, xschem 3.4.7 and gf180mcuD at open_pdks",
+    "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7. `klt netlist --check` against",
+    "the committed export reports `match`. `lvs` is not added here: the LVS",
+    "runner belongs to #41 and adds it when it exists."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klt_required_commands": [
     "drc",
+    "netlist",
     "signoff"
   ],
   "klt_last_verified_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
