@@ -506,6 +506,20 @@ class ParseTests(unittest.TestCase):
             self.assertAlmostEqual(c["idd"], 650e-6)
         self.assertAlmostEqual(envelope[1]["t_end"] - envelope[0]["t_end"], period)
 
+    def test_cycle_envelope_reads_each_cycle_from_one_crossing_scan(self):
+        period = dut.FIXTURES["N"].t_cycle
+        t = [(k + 0.25) * period / 400 for k in range(1601)]
+        voltage = [math.sin(dut.TAU * time / period) for time in t]
+        current = [math.sqrt(2) * 2e-3 * math.sin(dut.TAU * time / period) for time in t]
+        with patch.object(dut.measure, "crossings", wraps=dut.measure.crossings) as scan:
+            envelope = list(dut.cycle_envelope(t, voltage, current))
+        self.assertEqual(scan.call_count, 1)
+        centres = dut.measure.cycle_rms(t, current)
+        self.assertEqual(len(envelope), len(centres))
+        self.assertEqual([c["k"] for _, c in envelope], list(range(len(centres))))
+        for (ta, cycle), (tc, irms) in zip(envelope, centres, strict=True):
+            self.assertEqual((0.5 * (ta + cycle["t_end"]), cycle["irms"]), (tc, irms))
+
     def test_h_no_oscillation_short_record_has_ten_ms_deadline(self):
         text = "0 0 0 0 0 0 0 1e-6\n1e-9 0 1e-9 0 1e-9 0 1e-9 1e-6\n"
         out = dut.analyze_tran("i_off = -2e-6\nclk_off_max = 0\n", text,
