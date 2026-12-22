@@ -760,7 +760,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     enabled interval. The simulator measures the swing and motional RMS current
     in each ``windows`` interval, so a long record exports only the fine record
     of the last ``SS_CYCLES`` nominal periods before EN falls (``ss.txt``:
-    differential crystal voltage, motional current, CLK_OUT, feed current).
+    differential crystal voltage, motional current, CLK_OUT, feed current; the
+    block of :func:`harness.dut.fine_window_lines` the feasibility deck uses).
     ``nt`` adds the motional-resistor thermal noise; without it the deck is
     deterministic. ``source`` selects the ``TRNOISE`` source or the held
     B-source (:func:`held_noise_expression`). ``dangling`` puts that source
@@ -776,7 +777,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
     n_en = round(t_en_fall / tstep)
-    ss = dut.SS_CYCLES * dut.SAMPLES_PER_CYCLE
+    first = n_en - dut.SS_CYCLES * dut.SAMPLES_PER_CYCLE
     if nt is None:
         crystal = dut.crystal_lines(fixture)
         extra: list[str] = []
@@ -804,7 +805,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     if len(set(aliases)) != len(aliases):
         raise ValueError("node vectors need distinct aliases")
     nodes = [line for node, alias in zip(node_vectors, aliases)
-             for line in (f"let {alias} = v({node})[{n_en - ss},{n_en}]",)]
+             for line in (f"let {alias} = v({node})[{first},{n_en}]",)]
     if node_vectors:
         nodes.append("wrdata nodes.txt " + " ".join(aliases))
     return "\n".join([
@@ -828,12 +829,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         *_control(["op", "print v(vdd)"],
                   f"{tstep!r} {t_end!r} 0 {tmax!r}",
                   ["let vd = v(xin,xout)", "let im = i(lm)", *measures,
-                   f"let vds = vd[{n_en - ss},{n_en}]",
-                   f"let ims = im[{n_en - ss},{n_en}]",
-                   f"let clks = v(clk)[{n_en - ss},{n_en}]",
-                   f"let ivs = (-i(vdd))[{n_en - ss},{n_en}]",
-                   f"let ts = time[{n_en - ss},{n_en}]", "setscale ts",
-                   "wrdata ss.txt vds ims clks ivs", *jit, *nodes],
+                   *dut.fine_window_lines(first, n_en), *jit, *nodes],
                   seed),
     ])
 
