@@ -1,0 +1,12 @@
+{
+ "message": "enabled waveform does not cover the requested measurement interval",
+ "simulation": {
+  "deck_sha256": "8ba813a25ee1996cc90acd6e237c332b8b64d84ed1fe5684e825498293304ccc",
+  "duration_s": 266.042,
+  "engine_version": "47",
+  "exit_code": 0,
+  "status": "pass"
+ },
+ "status": "error",
+ "unit": "tran_N_tt_25c_3.30v"
+}

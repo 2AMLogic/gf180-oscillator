@@ -1,0 +1,29 @@
+* gf180-oscillator v2: AC-coupled complementary gain with a differential limiter
+.subckt pierce_osc_v2 VDD VSS XIN XOUT EN CLKOUT
+MENP enb EN VDD VDD pfet_03v3 w=4u l=0.5u
+MENN enb EN VSS VSS nfet_03v3 w=2u l=0.5u
+* PMOS bias replica, cut off and reset on disable.
+MBIAS pb pb VDD VDD pfet_03v3 w=12u l=0.5u
+XRB pb rb VSS ppolyf_u_1k r_length=96u r_width=1u
+MEN rb EN VSS VSS nfet_03v3 w=4u l=0.28u
+MRESET pb EN VDD VDD pfet_03v3 w=2u l=0.5u
+* Separate DC gate biases and in-phase AC gate voltages.
+MGAINN XOUT XIN VSS VSS nfet_03v3 w=96u l=0.5u
+MGAINP XOUT gp VDD VDD pfet_03v3 w=96u l=0.5u m=2
+XRGP gp pb VSS ppolyf_u_1k r_length=100u r_width=1u
+XCC XIN gp cap_mim_2f0_m4m5_noshield c_length=40u c_width=40u
+XRF XIN XOUT VSS ppolyf_u_1k r_length=1000u r_width=1u
+* Opposing diode-connected MOS channels shunt large differential excursions.
+MLIM1 XIN XIN XOUT VSS nfet_03v3 w=40u l=0.28u
+MLIM2 XOUT XOUT XIN VSS nfet_03v3 w=40u l=0.28u
+XC1 XIN VSS cap_mim_2f0_m4m5_noshield c_length=63.3u c_width=63.3u
+XC2 XOUT VSS cap_mim_2f0_m4m5_noshield c_length=63.3u c_width=63.3u
+MCLIN XIN enb VSS VSS nfet_03v3 w=24u l=0.28u
+MCLOUT XOUT enb VSS VSS nfet_03v3 w=24u l=0.28u
+* Scaled sense replica of the gain devices, with a common-source output.
+MSENSN sense XIN VSS VSS nfet_03v3 w=6u l=0.5u
+MSENSP sense gp VDD VDD pfet_03v3 w=12u l=0.5u
+MOUTP CLKOUT sense VDD VDD pfet_03v3 w=12u l=0.5u
+MOUTN CLKOUT sense VSS VSS nfet_03v3 w=5u l=0.5u
+MSRESET sense EN VDD VDD pfet_03v3 w=2u l=0.5u
+.ends pierce_osc_v2

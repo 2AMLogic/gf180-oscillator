@@ -1,0 +1,46 @@
+{
+ "backend": "local-parallel",
+ "models": {
+  "pdk": "gf180mcuD"
+ },
+ "decks": [
+  {
+   "id": "ac_N_tt_25c_3.30v",
+   "deck": "ac_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_N_tt_25c_3.30v",
+   "deck": "tran_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 7575
+  },
+  {
+   "id": "ac_N_ss_125c_2.97v",
+   "deck": "ac_N_ss_125c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_N_ss_125c_2.97v",
+   "deck": "tran_N_ss_125c_2.97v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 7575
+  }
+ ],
+ "options": {
+  "max_workers": 4,
+  "timeout_s": 1800
+ }
+}

@@ -1,0 +1,1208 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "local-parallel",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 50,
+  "passed": 50,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "ac_N_tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.141,
+      "engine_version": "47",
+      "deck": "ac_N_tt_25c_3.30v.spice",
+      "deck_sha256": "562e3ee59ec6c27a5c10e20febb98adbc371dbd8a8272a8f71ac0c39c32ff5b7",
+      "stdout": "ac_N_tt_25c_3.30v/stdout.bin",
+      "stderr": "ac_N_tt_25c_3.30v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 526.014,
+      "engine_version": "47",
+      "deck": "tran_N_tt_25c_3.30v.spice",
+      "deck_sha256": "db7bd53d3cee3ecf5a9e77e9a32af323d74dee395afb057a9dc524cb84ae07c5",
+      "stdout": "tran_N_tt_25c_3.30v/stdout.bin",
+      "stderr": "tran_N_tt_25c_3.30v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ss_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.107,
+      "engine_version": "47",
+      "deck": "ac_N_ss_-40c_2.97v.spice",
+      "deck_sha256": "629167d991a67dd78575af4bedac2e0a8ee854f3069c7743515a46f566d79ee8",
+      "stdout": "ac_N_ss_-40c_2.97v/stdout.bin",
+      "stderr": "ac_N_ss_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ss_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 549.921,
+      "engine_version": "47",
+      "deck": "tran_N_ss_-40c_2.97v.spice",
+      "deck_sha256": "258591c343ac2f6f85693e328a47ba38f504ed74d98877aed0f82aa0ab86e61f",
+      "stdout": "tran_N_ss_-40c_2.97v/stdout.bin",
+      "stderr": "tran_N_ss_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ss_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.1,
+      "engine_version": "47",
+      "deck": "ac_N_ss_-40c_3.63v.spice",
+      "deck_sha256": "4a0f0428e7fa6cae3f1af14e9752b82b9458a7d0cc9712041162c13dba304f69",
+      "stdout": "ac_N_ss_-40c_3.63v/stdout.bin",
+      "stderr": "ac_N_ss_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ss_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 532.433,
+      "engine_version": "47",
+      "deck": "tran_N_ss_-40c_3.63v.spice",
+      "deck_sha256": "c1f11a094c5697eb63b2662691e177394c99f33622f88a0afa5063d5237aaae7",
+      "stdout": "tran_N_ss_-40c_3.63v/stdout.bin",
+      "stderr": "tran_N_ss_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ss_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.14,
+      "engine_version": "47",
+      "deck": "ac_N_ss_25c_2.97v.spice",
+      "deck_sha256": "66f5f00d053cc1d27ca20191be1dee3018f14260c19f88d7ab771177d245c501",
+      "stdout": "ac_N_ss_25c_2.97v/stdout.bin",
+      "stderr": "ac_N_ss_25c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ss_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 504.364,
+      "engine_version": "47",
+      "deck": "tran_N_ss_25c_2.97v.spice",
+      "deck_sha256": "5f4b80b4cfc09412403ed83728de3ebe9ac776ac42150dd282cfffa646c3b9cf",
+      "stdout": "tran_N_ss_25c_2.97v/stdout.bin",
+      "stderr": "tran_N_ss_25c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ss_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.097,
+      "engine_version": "47",
+      "deck": "ac_N_ss_25c_3.63v.spice",
+      "deck_sha256": "8349abfba1c5498cc149a57520df0f4dd4fa02291e56e3b1c8a5cd38e8fcea22",
+      "stdout": "ac_N_ss_25c_3.63v/stdout.bin",
+      "stderr": "ac_N_ss_25c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ss_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 517.285,
+      "engine_version": "47",
+      "deck": "tran_N_ss_25c_3.63v.spice",
+      "deck_sha256": "bd281b8b1fb58b3be4cac304fc04a5dc1fada498f983634bce22eb51896a2ef1",
+      "stdout": "tran_N_ss_25c_3.63v/stdout.bin",
+      "stderr": "tran_N_ss_25c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ss_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.096,
+      "engine_version": "47",
+      "deck": "ac_N_ss_125c_2.97v.spice",
+      "deck_sha256": "795c02832a2d39ed1cb3e88b823fe24d80d9c06c97ef0863fb3e4b2b56b836d6",
+      "stdout": "ac_N_ss_125c_2.97v/stdout.bin",
+      "stderr": "ac_N_ss_125c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ss_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 535.064,
+      "engine_version": "47",
+      "deck": "tran_N_ss_125c_2.97v.spice",
+      "deck_sha256": "686cd82f3f1f5ebe57b1c87a7838a2d1810d8f5347c027f63f29b3280ee42b10",
+      "stdout": "tran_N_ss_125c_2.97v/stdout.bin",
+      "stderr": "tran_N_ss_125c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ss_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.102,
+      "engine_version": "47",
+      "deck": "ac_N_ss_125c_3.63v.spice",
+      "deck_sha256": "ab90f6737fa32e26cbbd4760f4a31e624cb1707a9146e9e2a4acb6e9820cf862",
+      "stdout": "ac_N_ss_125c_3.63v/stdout.bin",
+      "stderr": "ac_N_ss_125c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ss_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 536.556,
+      "engine_version": "47",
+      "deck": "tran_N_ss_125c_3.63v.spice",
+      "deck_sha256": "f2818e11648536afb0987f82d3cae20cf76b53f45abfbf02d5474fde95851197",
+      "stdout": "tran_N_ss_125c_3.63v/stdout.bin",
+      "stderr": "tran_N_ss_125c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ff_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.108,
+      "engine_version": "47",
+      "deck": "ac_N_ff_-40c_2.97v.spice",
+      "deck_sha256": "8bd72912655147f5eef575de6515413e4535bd8fdbb06cde1a624eeaf92ca674",
+      "stdout": "ac_N_ff_-40c_2.97v/stdout.bin",
+      "stderr": "ac_N_ff_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ff_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 534.795,
+      "engine_version": "47",
+      "deck": "tran_N_ff_-40c_2.97v.spice",
+      "deck_sha256": "c1fb52d11ca471b63ad4946a419fa9f9391a22e8b21cd173c43ce2e278e6e1b2",
+      "stdout": "tran_N_ff_-40c_2.97v/stdout.bin",
+      "stderr": "tran_N_ff_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ff_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.099,
+      "engine_version": "47",
+      "deck": "ac_N_ff_-40c_3.63v.spice",
+      "deck_sha256": "5e9431e1a75d8935353c13cf08ec12fa17cfb156eb31d95161a15b8c8d9e094a",
+      "stdout": "ac_N_ff_-40c_3.63v/stdout.bin",
+      "stderr": "ac_N_ff_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ff_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 524.685,
+      "engine_version": "47",
+      "deck": "tran_N_ff_-40c_3.63v.spice",
+      "deck_sha256": "b011c57660fdbd7a045583342159c714a782a5d2366409cd718f5a1283e2781a",
+      "stdout": "tran_N_ff_-40c_3.63v/stdout.bin",
+      "stderr": "tran_N_ff_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ff_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.169,
+      "engine_version": "47",
+      "deck": "ac_N_ff_25c_2.97v.spice",
+      "deck_sha256": "76689e03dad318543e9052042664bdf9f14bdfd63f3c99c0679acc6ff14f8567",
+      "stdout": "ac_N_ff_25c_2.97v/stdout.bin",
+      "stderr": "ac_N_ff_25c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ff_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 527.959,
+      "engine_version": "47",
+      "deck": "tran_N_ff_25c_2.97v.spice",
+      "deck_sha256": "b3ac55fcc3fa9a1f128030903c3b5869c8554955af4390797db6188273342fc9",
+      "stdout": "tran_N_ff_25c_2.97v/stdout.bin",
+      "stderr": "tran_N_ff_25c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ff_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.109,
+      "engine_version": "47",
+      "deck": "ac_N_ff_25c_3.63v.spice",
+      "deck_sha256": "4199a721b2d580585a3af124b80470a798041c03b46adae31cc94726c7a3613d",
+      "stdout": "ac_N_ff_25c_3.63v/stdout.bin",
+      "stderr": "ac_N_ff_25c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ff_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 528.143,
+      "engine_version": "47",
+      "deck": "tran_N_ff_25c_3.63v.spice",
+      "deck_sha256": "b38d21817d078993ea63bf0d1b17e2a961579ab08cb774a8f08420ec318d7ae4",
+      "stdout": "tran_N_ff_25c_3.63v/stdout.bin",
+      "stderr": "tran_N_ff_25c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ff_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.246,
+      "engine_version": "47",
+      "deck": "ac_N_ff_125c_2.97v.spice",
+      "deck_sha256": "d3f9f052e08d3d9678b7c29dfbe53fa979addb4c973ad997fe529df347f95b19",
+      "stdout": "ac_N_ff_125c_2.97v/stdout.bin",
+      "stderr": "ac_N_ff_125c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ff_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 528.896,
+      "engine_version": "47",
+      "deck": "tran_N_ff_125c_2.97v.spice",
+      "deck_sha256": "61461fee9f51a7005638e4035ca1a74fed713f608583f86fc9af1af1091f92f5",
+      "stdout": "tran_N_ff_125c_2.97v/stdout.bin",
+      "stderr": "tran_N_ff_125c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_ff_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.191,
+      "engine_version": "47",
+      "deck": "ac_N_ff_125c_3.63v.spice",
+      "deck_sha256": "e8bc2bb279a261be1bead74cde072bca5915bf80f010920987d22e0707df7d1b",
+      "stdout": "ac_N_ff_125c_3.63v/stdout.bin",
+      "stderr": "ac_N_ff_125c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_ff_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 490.788,
+      "engine_version": "47",
+      "deck": "tran_N_ff_125c_3.63v.spice",
+      "deck_sha256": "a180850e14539cf8650be6aa9796e3579a4a365992fc8d44eeaf8111bb6b57e2",
+      "stdout": "tran_N_ff_125c_3.63v/stdout.bin",
+      "stderr": "tran_N_ff_125c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_sf_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.135,
+      "engine_version": "47",
+      "deck": "ac_N_sf_-40c_2.97v.spice",
+      "deck_sha256": "2f5829f3ee10be9ce28d0546b2b1d86be06643529f58d45df6dc05d9b01fb5e0",
+      "stdout": "ac_N_sf_-40c_2.97v/stdout.bin",
+      "stderr": "ac_N_sf_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_sf_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 503.054,
+      "engine_version": "47",
+      "deck": "tran_N_sf_-40c_2.97v.spice",
+      "deck_sha256": "86c7a4fc8ccd1a4240144e14b8e632929f5dd25ec0779c366687d80535989882",
+      "stdout": "tran_N_sf_-40c_2.97v/stdout.bin",
+      "stderr": "tran_N_sf_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_sf_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.183,
+      "engine_version": "47",
+      "deck": "ac_N_sf_-40c_3.63v.spice",
+      "deck_sha256": "a4a34053871fe75862bf3983949b1c9e7f1bf6d5e784a468991ed2736f0f1d46",
+      "stdout": "ac_N_sf_-40c_3.63v/stdout.bin",
+      "stderr": "ac_N_sf_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_sf_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 535.36,
+      "engine_version": "47",
+      "deck": "tran_N_sf_-40c_3.63v.spice",
+      "deck_sha256": "125148c2e6a0f060e82b00efd8a9aa75179a3022112bd1f0bb5ea5d5e3d88d03",
+      "stdout": "tran_N_sf_-40c_3.63v/stdout.bin",
+      "stderr": "tran_N_sf_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_sf_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.119,
+      "engine_version": "47",
+      "deck": "ac_N_sf_25c_2.97v.spice",
+      "deck_sha256": "373fb381a2e1bd44e7dfe08d016278d62a56fa76a588bb4f13d008f4a1609557",
+      "stdout": "ac_N_sf_25c_2.97v/stdout.bin",
+      "stderr": "ac_N_sf_25c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_sf_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 525.808,
+      "engine_version": "47",
+      "deck": "tran_N_sf_25c_2.97v.spice",
+      "deck_sha256": "6c462e831d356c0e0fd3b0f3d3ce7f21ab93d795a4fdfc0f43eb524025de39d6",
+      "stdout": "tran_N_sf_25c_2.97v/stdout.bin",
+      "stderr": "tran_N_sf_25c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_sf_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.095,
+      "engine_version": "47",
+      "deck": "ac_N_sf_25c_3.63v.spice",
+      "deck_sha256": "d797ff2b01ae92bfab9c3f5f1a76d976e2826809cb1b338bc9794b72610baca0",
+      "stdout": "ac_N_sf_25c_3.63v/stdout.bin",
+      "stderr": "ac_N_sf_25c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_sf_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 517.612,
+      "engine_version": "47",
+      "deck": "tran_N_sf_25c_3.63v.spice",
+      "deck_sha256": "1938517ff0f427e96dfbdf8327cc3fa28a9c0733468d8fcae91705912e4c1667",
+      "stdout": "tran_N_sf_25c_3.63v/stdout.bin",
+      "stderr": "tran_N_sf_25c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_sf_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.182,
+      "engine_version": "47",
+      "deck": "ac_N_sf_125c_2.97v.spice",
+      "deck_sha256": "c3b05d47e23f99efe0c1e7e3eb46505678460d2c6e17ed7598477aebc877f6f6",
+      "stdout": "ac_N_sf_125c_2.97v/stdout.bin",
+      "stderr": "ac_N_sf_125c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_sf_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 504.281,
+      "engine_version": "47",
+      "deck": "tran_N_sf_125c_2.97v.spice",
+      "deck_sha256": "c2cb53d153c30905ca89042b9cfa0aa59a2c06495b5ff7efdda2034d0dc811cd",
+      "stdout": "tran_N_sf_125c_2.97v/stdout.bin",
+      "stderr": "tran_N_sf_125c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_sf_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.116,
+      "engine_version": "47",
+      "deck": "ac_N_sf_125c_3.63v.spice",
+      "deck_sha256": "624433b1bdc55ec1fb666cf951780cf903a4ba0151adfbe5dcfb04c7a1447c27",
+      "stdout": "ac_N_sf_125c_3.63v/stdout.bin",
+      "stderr": "ac_N_sf_125c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_sf_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 528.181,
+      "engine_version": "47",
+      "deck": "tran_N_sf_125c_3.63v.spice",
+      "deck_sha256": "1a86d56187ad703207a65ad1d35d1d20afc73dda7a5dc7475e7e6115279522f5",
+      "stdout": "tran_N_sf_125c_3.63v/stdout.bin",
+      "stderr": "tran_N_sf_125c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_fs_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.17,
+      "engine_version": "47",
+      "deck": "ac_N_fs_-40c_2.97v.spice",
+      "deck_sha256": "baf0e6c51d1d6e9cb56fc2254655b15fc6511245ed241889fcdba5d0372c1f85",
+      "stdout": "ac_N_fs_-40c_2.97v/stdout.bin",
+      "stderr": "ac_N_fs_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_fs_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 516.004,
+      "engine_version": "47",
+      "deck": "tran_N_fs_-40c_2.97v.spice",
+      "deck_sha256": "3150a66d35539b09d898cdc4730ae6e26521a9a82be3ea660c9eea331ebbc656",
+      "stdout": "tran_N_fs_-40c_2.97v/stdout.bin",
+      "stderr": "tran_N_fs_-40c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_fs_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.219,
+      "engine_version": "47",
+      "deck": "ac_N_fs_-40c_3.63v.spice",
+      "deck_sha256": "0e4ef650a41aecad35de006791020ec2e03a6ba2934e8b1f3ea21db3f178edbd",
+      "stdout": "ac_N_fs_-40c_3.63v/stdout.bin",
+      "stderr": "ac_N_fs_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_fs_-40c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 526.326,
+      "engine_version": "47",
+      "deck": "tran_N_fs_-40c_3.63v.spice",
+      "deck_sha256": "b52407e41c0b0b719c8794860286f5a4bb80b30e1a41bd3012b3c80187d9dc79",
+      "stdout": "tran_N_fs_-40c_3.63v/stdout.bin",
+      "stderr": "tran_N_fs_-40c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_fs_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.207,
+      "engine_version": "47",
+      "deck": "ac_N_fs_25c_2.97v.spice",
+      "deck_sha256": "fc6da0245bd8f4f11f9dbcc8d6ff1d1a1b7d614a6317317846aef0c0b7c45806",
+      "stdout": "ac_N_fs_25c_2.97v/stdout.bin",
+      "stderr": "ac_N_fs_25c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_fs_25c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 530.607,
+      "engine_version": "47",
+      "deck": "tran_N_fs_25c_2.97v.spice",
+      "deck_sha256": "23cfcff7aeb183974e70b925bde4d6fd4279802672b5c55c4f97f77f7d90f615",
+      "stdout": "tran_N_fs_25c_2.97v/stdout.bin",
+      "stderr": "tran_N_fs_25c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_fs_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.215,
+      "engine_version": "47",
+      "deck": "ac_N_fs_25c_3.63v.spice",
+      "deck_sha256": "797c7cf581eca6b7b3b028c02488f10132107c3cfb44536dac8007ff084ff7ab",
+      "stdout": "ac_N_fs_25c_3.63v/stdout.bin",
+      "stderr": "ac_N_fs_25c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_fs_25c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 518.859,
+      "engine_version": "47",
+      "deck": "tran_N_fs_25c_3.63v.spice",
+      "deck_sha256": "8a8e91ac9c96a5d21ea95a98b975e3343b9806169c5fd30c6ebd091189db71fd",
+      "stdout": "tran_N_fs_25c_3.63v/stdout.bin",
+      "stderr": "tran_N_fs_25c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_fs_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.164,
+      "engine_version": "47",
+      "deck": "ac_N_fs_125c_2.97v.spice",
+      "deck_sha256": "5f1101ed8f0d244879169e7582902f0fc0f3cddc5656dcef6d4fe5da86b0ca44",
+      "stdout": "ac_N_fs_125c_2.97v/stdout.bin",
+      "stderr": "ac_N_fs_125c_2.97v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_fs_125c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 509.837,
+      "engine_version": "47",
+      "deck": "tran_N_fs_125c_2.97v.spice",
+      "deck_sha256": "5f7284d8a08de8708dc2e8bf260e0e302a4903e6cff7abc4fbbac78d41f5a3e6",
+      "stdout": "tran_N_fs_125c_2.97v/stdout.bin",
+      "stderr": "tran_N_fs_125c_2.97v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "ac_N_fs_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.23,
+      "engine_version": "47",
+      "deck": "ac_N_fs_125c_3.63v.spice",
+      "deck_sha256": "0b45f4f9476fd7e376beebf824d03c6d4f81bcf59dbf65217dd6a666b19590f3",
+      "stdout": "ac_N_fs_125c_3.63v/stdout.bin",
+      "stderr": "ac_N_fs_125c_3.63v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_fs_125c_3.63v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 279.014,
+      "engine_version": "47",
+      "deck": "tran_N_fs_125c_3.63v.spice",
+      "deck_sha256": "358afb9b81a54115b5755cbe7fc7c6b0d2ec151a66a85c759e1c5c4e941aebef",
+      "stdout": "tran_N_fs_125c_3.63v/stdout.bin",
+      "stderr": "tran_N_fs_125c_3.63v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.8.dev201+gc3e630d28f19",
+    "max_workers": 12,
+    "threads_per_worker": 1,
+    "ngspice_init": {
+      "source": "thread_pin",
+      "lines": [
+        "set num_threads=1"
+      ],
+      "sha256": "sha256:2ef8c1ce0b4d65b62053c99e75b2bad1d1158582c6ca6cfc19b1e255c84ecfbc"
+    },
+    "engine_host": "local"
+  }
+}

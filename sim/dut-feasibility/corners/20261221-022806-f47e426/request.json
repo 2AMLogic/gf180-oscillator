@@ -1,0 +1,29 @@
+{
+ "backend": "local-parallel",
+ "models": {
+  "pdk": "gf180mcuD"
+ },
+ "decks": [
+  {
+   "id": "ac_N_tt_25c_3.30v",
+   "deck": "ac_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "tran_N_tt_25c_3.30v",
+   "deck": "tran_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 3600
+  }
+ ],
+ "options": {
+  "max_workers": 4,
+  "timeout_s": 1800
+ }
+}
