@@ -264,6 +264,11 @@ it out of the deck, exports the raw clock alone and `settling_result` applies
 for a deck-filtered record, `filter_agreement` (the deck-filtered crossings
 matched by time to the digital filter of the raw record of the same run,
 within a quarter of the shortest observed inter-crossing interval).
+It interpolates the rising crossings of the filtered clock once: the
+agreement matches every one of them, and the row and its wander share the
+last 10,001, or all of a shorter record. `edge_jitter_row` and
+`edge_filter_agreement` are the row and the agreement from crossings already
+measured; `jitter_row` and `filter_agreement` take the waveform.
 Short jitter records report the available periods, and unavailable
 statistics are NaN. Export spacing limits the accuracy of digital filtering
 of an unresolved edge (noise qualification record, section 16).

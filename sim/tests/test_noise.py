@@ -201,6 +201,11 @@ class MeasurementFilter(unittest.TestCase):
             self.assertAlmostEqual(agreement["rms_ps"], 200.0, delta=0.1)
             self.assertAlmostEqual(agreement["mean_ps"], 200.0, delta=0.1)
             self.assertAlmostEqual(agreement["max_ps"], 200.0, delta=0.1)
+        # Crossings measured beforehand give the same agreement, and it
+        # needs all of them: a window of the list leaves the rest unmatched.
+        measured = noise.crossings(t, missing, 1.65)
+        self.assertEqual(noise.edge_filter_agreement(t, raw, measured, 1.65), interior)
+        self.assertEqual(noise.edge_filter_agreement(t, raw, measured[-4:], 1.65)["crossings"], 4)
 
         # A half-cycle displacement cannot establish a same-cycle match.
         inverted = [3.3 - v for v in digital]
@@ -315,6 +320,27 @@ class PeriodJitterControls(unittest.TestCase):
             self.assertEqual(row["periods"], max(0, crossings - 1))
             self.assertTrue(math.isnan(row["rms_ps"]))
             self.assertEqual(row["status"], "incomplete")
+
+    def test_row_of_measured_crossings_is_the_waveform_row(self):
+        shifts = [1e-12 * (1 if k % 2 == 0 else -1) for k in range(noise.CROSSINGS + 40)]
+        t, y = _edge_points(24e6, shifts, 3.3)
+        filtered = noise.single_pole(t, y, noise.FILTER_FC)
+        edges = noise.crossings(t, filtered, 1.65)
+        self.assertEqual(len(edges), noise.CROSSINGS + 40)
+        row = noise.jitter_row(t, filtered, self.NOISY, 1.65)
+        self.assertEqual(row["periods"], noise.CROSSINGS - 1)
+        self.assertEqual(row["status"], "pass")
+        # The row reads the last 10,001 of a longer list, or a list cut to them.
+        self.assertEqual(noise.edge_jitter_row(edges, self.NOISY), row)
+        self.assertEqual(noise.edge_jitter_row(edges[-noise.CROSSINGS:], self.NOISY), row)
+        # The excitation and period-count checks are the waveform row's.
+        quiet = noise.edge_jitter_row(edges, "V1 a 0 SIN(0 1 1e6)")
+        self.assertFalse(quiet["noise_enabled"])
+        self.assertEqual(quiet["status"], "incomplete")
+        short = noise.edge_jitter_row(edges[-noise.CROSSINGS + 1:], self.NOISY)
+        self.assertEqual(short["periods"], noise.CROSSINGS - 2)
+        self.assertEqual(short["status"], "incomplete")
+        self.assertEqual(noise.edge_jitter_row(edges, self.NOISY, limit=1.0)["status"], "fail")
 
     def test_noise_enabled_reads_the_deck(self):
         self.assertTrue(noise.noise_enabled(noise.johnson_deck(1e6, 1e-12, 0.5e-9, 400e-6, 25.0)))
@@ -688,13 +714,30 @@ class BreakpointCoincidence(unittest.TestCase):
             deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 8.0000005e-3, 8.1200005e-3,
                                            [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES,
                                            source="held")
-            result = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
+            scanned: list[list[float]] = []
+            crossings = noise.crossings
+
+            def scan(t, y, *args, **kwargs):
+                scanned.append(y)
+                return crossings(t, y, *args, **kwargs)
+
+            with patch.object(noise, "crossings", scan):
+                result = noise.settling_result(log, work, deck, dut.NOMINAL, fixture)
+            # One crossing scan per waveform: the raw clock, the deck-filtered
+            # clock and the digital filter of the raw clock.
+            self.assertEqual(len(scanned), 3)
+            self.assertEqual(len({id(y) for y in scanned}), 3)
             # the same run exported for the digital filter: the raw clock alone
             (work / "jit.txt").write_text("".join(f"{a!r} {b!r}\n" for a, b in zip(tj, yj)))
             digital_deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 8.0000005e-3, 8.1200005e-3,
                                                    [(0.989e-3, 1e-3)], nt=4e-9, jit_cycles=noise.JIT_CYCLES,
                                                    source="held", jitter_filter="digital")
-            digital = noise.settling_result(log, work, digital_deck, dut.NOMINAL, fixture)
+            scanned.clear()
+            with patch.object(noise, "crossings", scan):
+                digital = noise.settling_result(log, work, digital_deck, dut.NOMINAL, fixture)
+            # The raw clock and its digital filter.
+            self.assertEqual(len(scanned), 2)
+            self.assertEqual(len({id(y) for y in scanned}), 2)
 
             # Exercise the settling entry point with a full raw record and
             # a short or absent filtered crossing list, and vice versa.
@@ -746,6 +789,8 @@ class BreakpointCoincidence(unittest.TestCase):
         self.assertAlmostEqual(jitter["unfiltered_rms_ps"], 419.6, delta=0.2)
         self.assertAlmostEqual(jitter["wander"]["adjacent_difference_rms_ps"], 2.0 * 419.6, delta=0.5)
         self.assertEqual(len(jitter["wander"]["block_sd_ps"]), 20)
+        # the wander is of the periods of the row
+        self.assertEqual(jitter["wander"]["rms_ps"], jitter["rms_ps"])
         # here the "deck-filtered" column is the raw record itself: the digital
         # filter only delays it, by the same amount at every edge
         agreement = result["filter_agreement"]
