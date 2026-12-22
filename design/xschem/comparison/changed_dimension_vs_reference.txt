@@ -3,7 +3,7 @@ reference: design/netlist/pierce_osc_v3.spice
   .subckt pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT
   40 devices: 7 cap_mim_2f0_m4m5_noshield, 14 nfet_03v3, 13 pfet_03v3, 6 ppolyf_u_1k
 export: design/xschem/controls/pierce_osc_v3_changed_dimension.spice
-  sha256 3c9625c23d6d3474ce8be437f04c3e90e11b22feae8b307493e6ed2a14f13bef
+  sha256 956550a3b1909dbbccc44a94f05036c7f4a3b635450378a9d26ca050116ef872
   .subckt pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT
   40 devices: 7 cap_mim_2f0_m4m5_noshield, 14 nfet_03v3, 13 pfet_03v3, 6 ppolyf_u_1k
 

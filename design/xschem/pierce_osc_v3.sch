@@ -4,11 +4,10 @@ K {}
 V {}
 S {}
 E {}
-B 20 -300 6520 720 {}
-C {devices/ipin.sym} 100 -200 0 0 {name=pVDD lab=VDD}
-C {devices/ipin.sym} 300 -200 0 0 {name=pVSS lab=VSS}
-C {devices/ipin.sym} 500 -200 0 0 {name=pXIN lab=XIN}
-C {devices/ipin.sym} 700 -200 0 0 {name=pXOUT lab=XOUT}
+C {devices/iopin.sym} 100 -200 0 0 {name=pVDD lab=VDD}
+C {devices/iopin.sym} 300 -200 0 0 {name=pVSS lab=VSS}
+C {devices/iopin.sym} 500 -200 0 0 {name=pXIN lab=XIN}
+C {devices/iopin.sym} 700 -200 0 0 {name=pXOUT lab=XOUT}
 C {devices/ipin.sym} 900 -200 0 0 {name=pEN lab=EN}
 C {devices/opin.sym} 1100 -200 0 0 {name=pCLKOUT lab=CLKOUT}
 T {Enable inverter (enb)} 140 120 0 0 0.4 0.4 {layer=15}

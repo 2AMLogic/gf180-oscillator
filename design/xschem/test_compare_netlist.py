@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import io
 import os
+import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
+from decimal import Decimal
 from pathlib import Path
 
 import compare_netlist as cn
@@ -53,15 +55,22 @@ def mismatch_lines(text: str) -> list[str]:
 
 class Comparator(unittest.TestCase):
     def test_spice_values_compare_numerically(self):
-        self.assertEqual(cn.spice_value("4u"), 4e-6)
+        self.assertEqual(cn.spice_value("4u"), Decimal("4e-6"))
         self.assertEqual(cn.spice_value("4.0u"), cn.spice_value("4e-6"))
         self.assertEqual(cn.spice_value("1000u"), cn.spice_value("1m"))
-        self.assertEqual(cn.spice_value("1meg"), 1e6)
-        self.assertEqual(cn.spice_value("2"), 2.0)
+        self.assertEqual(cn.spice_value("1meg"), 1_000_000)
+        self.assertEqual(cn.spice_value("1mil"), cn.spice_value("25.4u"))
+        self.assertEqual(cn.spice_value("2"), 2)
         self.assertEqual(cn.spice_value("'foo'"), "foo")
 
+    def test_significant_digits_survive_suffix_conversion_and_reporting(self):
+        width = "2.00000000000000000000000000001"
+        value = cn.spice_value(width + "u")
+        self.assertEqual(value, Decimal(width + "e-6"))
+        self.assertEqual(cn.format_value(value), width + "u")
+
     def test_m_defaults_to_one(self):
-        self.assertEqual(cn.spice_value("1"), 1.0)
+        self.assertEqual(cn.spice_value("1"), 1)
         explicit = cn.parse_device("M1 d g s b nfet w=1u l=1u m=1", 1)
         implicit = cn.parse_device("M1 d g s b nfet w=1u l=1u", 1)
         self.assertEqual(explicit.params, implicit.params)
@@ -76,10 +85,37 @@ class Comparator(unittest.TestCase):
     def test_continuations_and_inline_comments(self):
         card = "X1 a b r\n+ w=1u l=2u $ comment\n"
         sub = cn.parse_netlist(f".subckt s\n{card}.ends s\n", "x")
-        self.assertEqual(sub.devices["X1"].params, {"w": 1e-6, "l": 2e-6, "m": 1.0})
+        self.assertEqual(sub.devices["X1"].params, {"w": Decimal("1e-6"), "l": Decimal("2e-6"), "m": 1})
 
 
 class Agreement(unittest.TestCase):
+    def test_equivalent_and_changed_resistor_width(self):
+        original = EXPORT.read_text()
+        card = "XRS ns VSS VSS ppolyf_u_1k r_length=12u r_width="
+        self.assertIn(card + "2u", original)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "export.spice"
+            path.write_text(original.replace(card + "2u", card + "2000n"))
+            code, report = run(REFERENCE, path)
+            self.assertEqual(code, 0, report)
+            self.assertIn("result: MATCH (40/40 devices equal)", report)
+
+            path.write_text(original.replace(card + "2u", card + "2001n"))
+            code, report = run(REFERENCE, path)
+            self.assertEqual(code, 1, report)
+            self.assertIn("r_width: reference 2u, export 2.001u", report)
+
+    def test_extra_ends_is_a_parse_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "extra_ends.spice"
+            path.write_text(EXPORT.read_text() + ".ends\n")
+            errors = io.StringIO()
+            with redirect_stderr(errors):
+                code, report = run(REFERENCE, path)
+            self.assertEqual(code, 2)
+            self.assertIn(".ends", errors.getvalue())
+            self.assertEqual(report, "")
+
     def test_export_equals_reference(self):
         code, text = run(REFERENCE, EXPORT)
         self.assertEqual(code, 0, text)

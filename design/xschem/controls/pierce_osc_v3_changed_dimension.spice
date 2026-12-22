@@ -1,10 +1,10 @@
 ** klt-netlist-inputs: {"pdk_variant": "gf180mcuD", "rcfile": "xschemrc", "xschem_version": "3.4.7"}
 ** sch_path: design/xschem/pierce_osc_v3.sch
 .subckt pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT
-*.ipin VDD
-*.ipin VSS
-*.ipin XIN
-*.ipin XOUT
+*.iopin VDD
+*.iopin VSS
+*.iopin XIN
+*.iopin XOUT
 *.ipin EN
 *.opin CLKOUT
 MENP enb EN VDD VDD pfet_03v3 w=4u l=0.5u m=1

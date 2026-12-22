@@ -39,20 +39,23 @@ import hashlib
 import re
 import sys
 from dataclasses import dataclass, field
+from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, DecimalException, Inexact
 
 _SCALE = {
-    "t": 1e12,
-    "g": 1e9,
-    "meg": 1e6,
-    "k": 1e3,
-    "m": 1e-3,
-    "u": 1e-6,
-    "n": 1e-9,
-    "p": 1e-12,
-    "f": 1e-15,
-    "a": 1e-18,
-    "mil": 25.4e-6,
+    "t": Decimal("1e12"),
+    "g": Decimal("1e9"),
+    "meg": Decimal("1e6"),
+    "k": Decimal("1e3"),
+    "": Decimal(1),
+    "m": Decimal("1e-3"),
+    "u": Decimal("1e-6"),
+    "n": Decimal("1e-9"),
+    "p": Decimal("1e-12"),
+    "f": Decimal("1e-15"),
+    "a": Decimal("1e-18"),
+    "mil": Decimal("25.4e-6"),
 }
+_ENGINEERING_SUFFIX = {scale.adjusted(): suffix for suffix, scale in _SCALE.items() if suffix != "mil"}
 _NUMBER = re.compile(r"^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([a-zA-Z]*)$")
 
 
@@ -90,30 +93,32 @@ def spice_value(text: str) -> object:
     if not match:
         return text.lower()
     mantissa, suffix = match.groups()
-    if not suffix:
-        return float(mantissa)
-    if suffix.lower() in _SCALE:
-        return float(mantissa) * _SCALE[suffix.lower()]
-    return text.lower()
-
-
-_SCALES = sorted(
-    [(scale, suffix) for suffix, scale in _SCALE.items() if suffix != "mil"] + [(1.0, "")],
-    key=lambda item: -item[0],
-)
+    scale = _SCALE.get(suffix.lower())
+    if scale is None:
+        return text.lower()
+    try:
+        number = Decimal(mantissa)
+        # The product needs at most the sum of the two coefficient lengths.
+        precision = len(number.as_tuple().digits) + len(scale.as_tuple().digits)
+        context = Context(prec=precision, Emin=MIN_EMIN, Emax=MAX_EMAX)
+        context.traps[Inexact] = True
+        return context.multiply(number, scale).normalize(context)
+    except DecimalException as exc:
+        raise NetlistError(f"numeric parameter out of range: {text}") from exc
 
 
 def format_value(value: object) -> str:
     """``4e-06`` -> ``4u``, ``1e-03`` -> ``1m``, ``10.0`` -> ``10``."""
-    if not isinstance(value, float):
+    if not isinstance(value, Decimal):
         return str(value)
     if value == 0:
         return "0"
-    for scale, suffix in _SCALES:
-        scaled = value / scale
-        if 1 <= abs(scaled) < 1000:
-            return f"{scaled:.10g}{suffix}"
-    return f"{value:.10g}"
+    power = (value.adjusted() // 3) * 3
+    if power not in _ENGINEERING_SUFFIX:
+        return str(value)
+    sign, digits, exponent = value.as_tuple()
+    scaled = Decimal((sign, digits, exponent - power))
+    return f"{scaled:f}{_ENGINEERING_SUFFIX[power]}"
 
 
 def tokenize(text: str) -> list[str]:
@@ -181,7 +186,7 @@ def parse_device(text: str, number: int) -> Device:
             model = token
     if model is None:
         raise NetlistError(f"line {number}: {name!r} has no model or subcircuit name")
-    params.setdefault("m", 1.0)
+    params.setdefault("m", Decimal(1))
     return Device(name, model, nodes, params, number)
 
 
@@ -199,8 +204,8 @@ def parse_netlist(text: str, label: str) -> Subcircuit:
                     raise NetlistError(f"{label} line {number}: .subckt without a name")
                 sub = Subcircuit(parts[1], parts[2:], {})
             elif keyword == ".ends":
-                if sub is None:
-                    raise NetlistError(f"{label} line {number}: .ends without .subckt")
+                if sub is None or ended:
+                    raise NetlistError(f"{label} line {number}: .ends without an open .subckt")
                 ended = True
             else:
                 raise NetlistError(f"{label} line {number}: {keyword} is not allowed in a subcircuit block")

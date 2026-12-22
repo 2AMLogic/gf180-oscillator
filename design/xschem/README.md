@@ -23,10 +23,10 @@ klayout 0.30.14), xschem 3.4.7 and gf180mcuD at open_pdks
 `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`:
 
 ```sh
-export PDK_ROOT=<the gf180mcuD install, with gf180mcuD/ beneath it>
+export PDK_ROOT="$HOME/.ciel"  # parent of gf180mcuD/ on the recorded host
 klt netlist design/xschem/pierce_osc_v3.sch --pdk gf180mcuD \
   --rcfile "$PDK_ROOT/gf180mcuD/libs.tech/xschem/xschemrc" \
-  --block --relative-paths --canonical-wrap \
+  --block --relative-paths --canonical-wrap --erc \
   -o design/xschem/pierce_osc_v3.spice
 ```
 
@@ -34,9 +34,10 @@ klt netlist design/xschem/pierce_osc_v3.sch --pdk gf180mcuD \
 file can be `.include`d; `--relative-paths` and `--canonical-wrap` make the
 bytes independent of the checkout path and of the host's line wrapping. The
 committed file is byte-identical to a fresh run
-(SHA-256 `8d4d72b55a415cb92ede460de1c66342bf75deb91e21ddff279d314bac6583e3`).
-The staleness gate for the committed export is the same command with
-`--check` in place of `-o`; it reported `status: match` on 2026-12-22.
+(SHA-256 `6555f383639c20e6a096c1d88ad8cd7b934a9af8f777adb0bb885a33315b4435`).
+To check the committed export, add `--check` to the command above and keep
+`-o design/xschem/pierce_osc_v3.spice`. With `--erc` enabled, the check
+reported `status: match` on 2026-12-22.
 
 The installed `klt` on a shared host is not necessarily the pin. Check it with
 `python3 layout/toolchain_pin.py check`, or run the pinned build in a
@@ -60,8 +61,9 @@ uv run --no-project --with "$(python3 layout/toolchain_pin.py install-spec)" \
 - **Models.** `model=` is set on every instance. The capacitors set
   `model=cap_mim_2f0_m4m5_noshield`, the reference's MIM, where the stock
   symbol defaults to `cap_mim_2f0fF`.
-- **Pins.** The `.subckt` pin order is the file order of the `ipin`/`opin`
-  symbols on the sheet, so they are written `VDD VSS XIN XOUT EN CLKOUT`.
+- **Pins.** The sheet and block symbol declare `VDD VSS XIN XOUT` bidirectional
+  (`iopin`), `EN` input (`ipin`), and `CLKOUT` output (`opin`). The sheet
+  lists those six ports in the exported `.subckt` order.
 - **Nets.** Every node is a named net: ports, `lab_wire` labels on the
   cross-block signals and `VDD`/`VSS` labels on the supply pins. No
   xschem-generated `netN` name appears in the export. The power symbols
