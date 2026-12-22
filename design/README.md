@@ -1,9 +1,12 @@
 # design
 
-Schematics (xschem) and the committed candidate netlists. The first candidate
-is a hand-written SPICE subcircuit that the DUT benches of `sim/` compose
-into their decks; drawing it as an xschem schematic and netlisting it with
-`klt netlist` is left to the layout issue (#7), which needs the symbols anyway.
+Schematics (xschem) and the committed candidate netlists. The candidates are
+hand-written SPICE subcircuits that the DUT benches of `sim/` compose into
+their decks, and the committed netlist is the reference. Candidate v3 is also
+drawn as an xschem schematic, [`xschem/pierce_osc_v3.sch`](xschem/pierce_osc_v3.sch);
+its headless `klt netlist` export is compared device for device with the
+reference netlist in [`xschem/README.md`](xschem/README.md), and CI reruns that
+comparison on every change.
 
 ## Candidate v1: `netlist/pierce_osc_v1.spice`
 
@@ -239,6 +242,21 @@ limiter pair of v2, and instantiates the same four gf180mcuD device types.
 Its SHA-256 is `e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f`
 (source commit `1c1d6d0`). Every record below embeds that netlist in its
 decks, and the collector checks the hash.
+
+### Schematic and export
+
+[`xschem/pierce_osc_v3.sch`](xschem/pierce_osc_v3.sch) draws the candidate
+with the gf180mcuD xschem symbols, and
+[`xschem/pierce_osc_v3.sym`](xschem/pierce_osc_v3.sym) is its six-pin block
+symbol. The headless `klt netlist` export of the drawing,
+[`xschem/pierce_osc_v3.spice`](xschem/pierce_osc_v3.spice), is the same
+circuit as the reference netlist: `xschem/compare_netlist.py` finds the same
+`.subckt` pin order and all 40 instances equal in model, terminals and
+dimensions ([report](xschem/comparison/export_vs_reference.txt)). The
+reference netlist stays what the records embed and what the layout is matched
+against; the export is evidence about the drawing, not a second reference.
+The export command, tool revisions and the planted-difference controls are
+recorded in [`xschem/README.md`](xschem/README.md).
 
 ### What changed from v2 and why
 

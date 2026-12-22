@@ -99,9 +99,12 @@ class ToolchainPinTests(unittest.TestCase):
             check=False,
         )
 
-    def test_committed_pin_is_well_formed_and_pins_signoff(self):
+    def test_committed_pin_is_well_formed_and_pins_its_commands(self):
         pin = self.tp.load_pin(PIN_PATH)
         self.assertIn("drc", pin["klt_required_commands"])
+        self.assertIn("gen", pin["klt_required_commands"])
+        self.assertIn("netlist", pin["klt_required_commands"])
+        self.assertIn("lvs", pin["klt_required_commands"])
         self.assertIn("signoff", pin["klt_required_commands"])
         self.assertTrue(pin["klt_install"].endswith("@" + pin["klt_last_verified_commit"]))
 
@@ -116,17 +119,23 @@ class ToolchainPinTests(unittest.TestCase):
         self.assertEqual(self.tp.check(pin, identity), [])
         result = self.run_check(PIN_PATH, identity)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("exposes drc, signoff", result.stdout)
+        self.assertIn(
+            "exposes drc, gen, netlist, lvs, cell-hash, signoff, version", result.stdout
+        )
 
     def test_a_missing_pinned_command_fails_and_names_the_fix(self):
         pin = self.tp.load_pin(PIN_PATH)
         identity = {"git_commit": pin["klt_last_verified_commit"], "commands": [{"name": "drc"}]}
         self.assertEqual(
             self.tp.check(pin, identity),
-            ["installed klt does not expose the pinned command 'signoff'"],
+            [
+                f"installed klt does not expose the pinned command '{name}'"
+                for name in ("gen", "netlist", "lvs", "cell-hash", "signoff", "version")
+            ],
         )
         result = self.run_check(PIN_PATH, identity)
         self.assertEqual(result.returncode, 1)
+        self.assertIn("'lvs'", result.stderr)
         self.assertIn("'signoff'", result.stderr)
         self.assertIn(pin["klt_install"], result.stderr)
 
