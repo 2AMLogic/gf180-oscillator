@@ -12,6 +12,11 @@ _None yet._
 
 ### 2026-12-22
 
+- **PR #35**: feat: add amplitude-regulated v3 oscillator candidate with evidence
+- **PR #34**: feat(noise): cheaper injected sources, fleet runs and the chain grid
+- **PR #33**: refactor(dut): build the cycle envelope from one crossing scan
+- **Issue #30** (closed): Reduce high-loss crystal drive and nominal supply current from the v2 schematic baseline
+- **Issue #32** (closed): Use the same motional-cycle boundaries for envelope timing and RMS
 - **PR #28**: feat(noise): route the noise decks through klt sim deck-list requests
 - **PR #29**: feat: add differential-limited Pierce candidate v2 and feasibility comparison
 - **Issue #12** (closed): Iterate Pierce oscillator schematic against measured feasibility misses
