@@ -1,0 +1,405 @@
+{
+ "backend": "batch",
+ "current_controls": {
+  "active_H": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0013,
+    "limit_a": 0.0012,
+    "lo_a": 0.0013,
+    "mean_a": 0.0013,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 5.9999999999999995e-05,
+    "lo_w": 5.9999999999999995e-05,
+    "value_w": 5.9999999999999995e-05,
+    "verdict": "pass"
+   }
+  },
+  "active_N": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.00065,
+    "limit_a": 0.0006,
+    "lo_a": 0.00065,
+    "mean_a": 0.00065,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 1.9999999999999998e-05,
+    "lo_w": 1.9999999999999998e-05,
+    "value_w": 1.9999999999999998e-05,
+    "verdict": "pass"
+   }
+  },
+  "drive_240uW": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0012,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00023999999999999998,
+    "lo_w": 0.00023999999999999998,
+    "value_w": 0.00023999013059853279,
+    "verdict": "fail"
+   }
+  },
+  "profile_H": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0012,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00011759999999999999,
+    "lo_w": 0.00011759999999999999,
+    "value_w": 0.00011759999999999999,
+    "verdict": "fail"
+   }
+  },
+  "profile_N": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0006,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 7.999999999999999e-05,
+    "lo_w": 7.999999999999999e-05,
+    "value_w": 7.999999999999999e-05,
+    "verdict": "pass"
+   }
+  },
+  "slow_drift_exact": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.000603,
+    "limit_a": 0.0006,
+    "lo_a": 0.000603,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.000101,
+    "lo_w": 0.000101,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "fail"
+   },
+   "stability_ok": true
+  },
+  "slow_drift_spanning": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.000604,
+    "limit_a": 0.0006,
+    "lo_a": 0.000599,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "incomplete"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00010200000000000001,
+    "lo_w": 9.899999999999998e-05,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "incomplete"
+   },
+   "stability_ok": true
+  },
+  "slow_drift_windows": {
+   "active": {
+    "bounded": false,
+    "hi_a": 0.0005993449359202148,
+    "limit_a": 0.0006,
+    "lo_a": 0.0005993393365562057,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "incomplete"
+   },
+   "drive": {
+    "bounded": false,
+    "hi_w": 9.977929471914561e-05,
+    "lo_w": 9.977743035707841e-05,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "incomplete"
+   },
+   "stability_ok": true
+  },
+  "standby_leakage": {
+   "clk_max_v": 0,
+   "max_a": 2e-06,
+   "mean_a": 2e-06,
+   "verdict": "fail"
+  }
+ },
+ "date": "2026-12-22T17:38:35.991976+00:00",
+ "dut": "pierce_osc_v3",
+ "dut_sha256": "e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f",
+ "esr_controls": [
+  {
+   "ac_bundle": "20261222-172041-6ddc170",
+   "clock_max_v": 0.000257081,
+   "clock_min_v": 0.000256226,
+   "clock_start": {
+    "first_end_s": null,
+    "first_rise_s": null,
+    "hold_end_s": null,
+    "longest_run_cycles": 0,
+    "observed_until_s": 0.0012,
+    "status": "not_observed"
+   },
+   "condition": "ff_25c_3.63v",
+   "early_rms_a": 2.6335642354092473e-09,
+   "enabled_s": 0.0012,
+   "end_s": 0.0003685857324540285,
+   "envelope_cycles": 28731,
+   "envelope_vpp_last": 5.249998298508668e-15,
+   "fixture": "N",
+   "i_off": {
+    "clk_max_v": 3.0598e-09,
+    "max_a": 3.06318e-08,
+    "mean_a": 7.54812e-09,
+    "verdict": "incomplete"
+   },
+   "kind": "esr_control",
+   "late_rms_a": 1.3137504510586775e-13,
+   "message": "518 motional cycles in the last 520-cycle window, mean period 4.175e-08, mean swing 4.981e-15",
+   "motional_window": {
+    "cycles": 256,
+    "i_act_a": 0.000606635989427717,
+    "irms_a": 1.2191139596625492e-19,
+    "vpp_v": 4.9743649498006215e-15
+   },
+   "observed_condition": {
+    "temp_c": 25.0,
+    "vdd_v": 3.63,
+    "vss_v": 0.0
+   },
+   "observed_s": 0.0003585857324540285,
+   "r_m_ohm": 1443.23704174,
+   "r_neg_max_ohm": 721.61852087,
+   "record_s": 0.00132,
+   "samples_per_cycle": 40,
+   "simulation": {
+    "deck_sha256": "eb61b63e9565d656e8dd48e8f0981f21ca789c5c81d4f13f753e4ef536768fb2",
+    "duration_s": 120.476,
+    "engine_version": "47",
+    "exit_code": 0,
+    "status": "pass"
+   },
+   "start_s": 1e-05,
+   "status": "no_oscillation",
+   "step_divisor": 40,
+   "t90": {
+    "deadline_s": 0.002,
+    "detail": "no sustained oscillation or steady-state reference within the enabled record",
+    "verdict": "incomplete"
+   },
+   "tau_s": 3.585857324540285e-05,
+   "timeout_s": 1800,
+   "unit": "control_esr_N_ff_25c_3.63v",
+   "verdict": "pass"
+  }
+ ],
+ "fixtures": {
+  "N": {
+   "c_0": 1.2e-12,
+   "c_ext": 9e-12,
+   "c_load_rated": 1e-11,
+   "c_m": 3.4e-15,
+   "c_pad": 2e-12,
+   "f_s": 23996358.0,
+   "l_m": 0.01293810529292808,
+   "leg_pf": 19.5,
+   "name": "N",
+   "q": 97536.21232849004,
+   "r_m": 20.0
+  }
+ },
+ "git": {
+  "branch": "feature/issue-30",
+  "commit": "ba0621ea19b7588bb236f09d85428c8eca7f2aad",
+  "dirty": false,
+  "short": "ba0621e"
+ },
+ "ngspice_version": "47",
+ "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+ "points": [
+  {
+   "ac": {
+    "f_root_hz": 24000547.300986927,
+    "kind": "ac",
+    "margin": 10.610236539976627,
+    "observed_condition": {
+     "temp_c": 25.0,
+     "vdd_v": 3.3,
+     "vss_v": 0.0
+    },
+    "r_neg_ohm": 636.6141923985977,
+    "re_zosc_ohm": -636.6141923985977,
+    "simulation": {
+     "deck_sha256": "48ab3a1e7c175e6c238bd79f0b9776a5206b2f7357adf758d29ed9f0e7aad383",
+     "duration_s": 0.326,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_tt_25c_3.30v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.3020655741,
+   "clk_low_max_v": -0.0011550837017,
+   "clk_off_max_v": 2.57738e-08,
+   "clock_start": {
+    "first_end_s": 0.000478637145524733,
+    "first_rise_s": 0.0004785954552778896,
+    "hold_end_s": 0.0004799731603978137,
+    "longest_run_cycles": 17278,
+    "observed_until_s": 0.0012,
+    "status": "observed"
+   },
+   "condition": {
+    "id": "tt_25c_3.30v",
+    "mos_section": "typical",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "tt",
+    "temp_c": 25.0,
+    "vdd": 3.3
+   },
+   "duty": 0.49076136621719935,
+   "duty_range": [
+    0.48221744278548256,
+    0.49621888471464376
+   ],
+   "f_out_hz": 23950764.71020064,
+   "f_root_hz": 24000547.300986927,
+   "fixture": "N",
+   "i_act_uA": 127.85703719668241,
+   "i_off_uA": 0.008426639999999999,
+   "irms_a": 0.000640296631681526,
+   "margin": 10.610236539976627,
+   "motional_window_cycles": 256,
+   "observed_envelope": {
+    "checkpoints": [
+     {
+      "cycles": 256,
+      "first_end_s": 0.0009893160144653255,
+      "last_end_s": 0.0009999628990142882,
+      "mean_irms_a": 0.0006397568633197839,
+      "mean_vpp_v": 1.0273005891928786
+     },
+     {
+      "cycles": 256,
+      "first_end_s": 0.0011893521869943834,
+      "last_end_s": 0.0011999990712541402,
+      "mean_irms_a": 0.0006402966316815663,
+      "mean_vpp_v": 1.028108956659701
+     }
+    ],
+    "compatible_since_deadline": null,
+    "in_band_observed_suffix_s": 0.0007734974023937188,
+    "reference_source": "observed final motional window only",
+    "t90_s": 0.00058101846030742
+   },
+   "p_xtal_interval_uw": [
+    8.198227730521594,
+    8.201054317402287
+   ],
+   "p_xtal_uw": 8.199595530854157,
+   "pull_ac_ppm": 22.804207788551523,
+   "pull_ppm": -2051.470408306666,
+   "r_neg_ohm": 636.6141923985977,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 1.2385091625695477e-05,
+     "w1": 0.0006402887016473295,
+     "w2": 0.0006402966316815663
+    },
+    "ok": false,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": 1.548416429382963,
+     "w1": 4.1752255666395006e-08,
+     "w2": 4.1752320316273644e-08
+    },
+    "vpp": {
+     "rel_change": 1.1220859282196749e-05,
+     "w1": 1.028097420523217,
+     "w2": 1.028108956659701
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": false,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 2052.7843327722285,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.027955283164048,
+    1.028262790875046
+   ],
+   "vpp_v": 1.028108956659701
+  }
+ ],
+ "record_id": "20261222-173835-ba0621e",
+ "simulation_environment": {
+  "engine": "ngspice",
+  "engine_host": "worker",
+  "engine_version": "47",
+  "klt_version": "0.10.0",
+  "max_workers": 8
+ },
+ "supersedes": "",
+ "supersession_reason": "",
+ "title": "pierce_osc_v3, N fixture, 1 condition",
+ "toolchain": {
+  "conforms": true,
+  "drift": [],
+  "drift_allowed": false,
+  "pinned": true,
+  "pins": {
+   "ngspice_min_major": 47,
+   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+   "python_min": "3.10"
+  }
+ },
+ "transient_settings": [
+  {
+   "enabled_s": 0.0012,
+   "samples_per_cycle": 40,
+   "step_divisor": 40
+  }
+ ]
+}

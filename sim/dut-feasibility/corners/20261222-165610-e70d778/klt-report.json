@@ -1,0 +1,156 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "batch",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 2,
+  "passed": 2,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "ac_N_tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.183,
+      "engine_version": "47",
+      "deck": "ac_N_tt_25c_3.30v.spice",
+      "deck_sha256": "48ab3a1e7c175e6c238bd79f0b9776a5206b2f7357adf758d29ed9f0e7aad383",
+      "stdout": "ac_N_tt_25c_3.30v/stdout.bin",
+      "stderr": "ac_N_tt_25c_3.30v/stderr.bin",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    },
+    {
+      "id": "tran_N_tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 961.738,
+      "engine_version": "47",
+      "deck": "tran_N_tt_25c_3.30v.spice",
+      "deck_sha256": "3de3af1b4f0cf2bb0928bebbbce9c7ac32f65c9b6ee1d646cffbe0cf0a409c36",
+      "stdout": "tran_N_tt_25c_3.30v/stdout.bin",
+      "stderr": "tran_N_tt_25c_3.30v/stderr.bin",
+      "outputs": [
+        "ss.txt",
+        "env.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": []
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.0",
+    "max_workers": 8,
+    "engine_host": "worker",
+    "remote": {
+      "provider": "aws-batch-fleet",
+      "job_id": "klt-sim-e1fef0942050",
+      "capacity": "spot",
+      "image_profile": "simlong",
+      "region": "us-east-1",
+      "instance_type": "m6i.4xlarge",
+      "lifecycle": "spot",
+      "spot": true,
+      "state": "done",
+      "exit_code": "0",
+      "concurrency": "1",
+      "physical_cores": "8",
+      "elapsed_seconds": 975,
+      "runner_klt_version": "0.10.0",
+      "client_klt_version": "0.10.11.dev396+gade847473ac6",
+      "runner_compatibility": "match",
+      "runner_request_features": {
+        "required": [
+          "decks"
+        ],
+        "missing": [],
+        "status": "supported"
+      },
+      "worker_environment": {
+        "capture": "ok",
+        "simulator": {
+          "requested_binary": "ngspice",
+          "binary_source": "PATH",
+          "selected_path": "/usr/local/bin/ngspice",
+          "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+          "version_probe": "ok"
+        },
+        "pdk": {
+          "variant": "gf180mcuD",
+          "root": "/opt/pdk",
+          "stamp_scheme": "sources-sha256",
+          "stamp_sha256": "4ca10280ae9f293aa1ff69f0060a52e0026929111bda881503717469b429ce67",
+          "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+          "models_staged": false,
+          "stamp_scope": "executed",
+          "install": null,
+          "store_layout": "flat"
+        },
+        "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+        "omp_num_threads": null,
+        "image_manifest": null,
+        "model_inputs": null,
+        "model_inputs_closure": null,
+        "diagnostics": [],
+        "pdk_stamp_comparison": {
+          "status": "match"
+        },
+        "ngspice_init": null,
+        "threads_per_worker": null
+      },
+      "runner_model_inputs": null,
+      "capacity_wait": {
+        "requested_s": 600.0,
+        "source": "flag",
+        "waited_s": 0.0,
+        "attempts": 0
+      },
+      "job_ceiling": {
+        "basis": "conservative_serial_bound",
+        "unit_count": 1,
+        "job_unit_count": 1,
+        "per_unit_timeout_s": 9000.0,
+        "overhead_s": 120.0,
+        "job_bound_s": 9120.0,
+        "max_job_seconds": 7200.0,
+        "max_job_seconds_source": "fleet_config",
+        "exceeds_ceiling": true,
+        "check": "warn",
+        "max_units_per_job": 0,
+        "recommended_hosts": null,
+        "warning": "batch job bound 9120s (options.timeout_s 9000s x 1 units + 120s; a conservative fully-serial upper bound, not a runtime estimate) exceeds the fleet's whole-job ceiling of 7200s (max_job_seconds from fleet_config); a job still running at the ceiling is killed and every unit is reported batch_job_timeout. No remote.hosts value fits: a single unit's bound exceeds the ceiling -- lower options.timeout_s to at most 7080s",
+        "image_profile": "simlong"
+      },
+      "models_lib_comparison": {
+        "status": "not_comparable",
+        "reason": "runner_hash_unavailable"
+      }
+    }
+  }
+}
