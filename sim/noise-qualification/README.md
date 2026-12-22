@@ -848,3 +848,86 @@ PYCODE
 ### What remains unmeasured (supersedes section 14)
 
 The DUT PHASE-NOISE and PERIOD-JITTER rows and their `T/100` / `T/200` convergence pair; the `T/200` half of the deterministic baseline, which bounds the 4.87 ps wander of the `T/100` deck; the +10 kHz transient check of the device sources (the 50 ms record with both sources, above); the injection of the held white and 1/f sources into the candidate's deck (25 instances, each with its period-stationary thermal level and flicker fit from the table of section 14) and the cyclostationary error of that approximation for the switching devices (peak-to-average 1.5 to 3.7); the resistor (bias and feedback) thermal noise; a held hash whose sequence is white to the ±1.5 dB tolerance at +10 kHz in every stream (streams 1, 2 and 3 read −4.2, −4.2 and +4.1 dB there over 50 ms at 2 ns, stream 0 +1.5 dB), or the per-deck level correction of each source; the settling time and the clock duty/level rows (duty 0.659 at `T/100`, for #12); all non-nominal P, M and G conditions (#8); `fnoicor`, non-typical sections and other temperatures. The noise decks are still not part of a `klt sim` request.
+
+## 16. Where the period wander of the deterministic decks comes from: the clock export and the measurement filter — 2026-12-22
+
+This entry takes up two items of section 15: the `T/200` half of the deterministic baseline and the filterless twin of its note 3. It also asks where the numerical period wander comes from: the 200 MHz measurement filter in the deck, which section 13 found changing the solver's step sequence, or the export of the clock itself. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`: no noise-enabled DUT run was made and the device sources are not yet injected into the candidate. ngspice-47 (build dated 2026-12-07), `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` at `fbdb04d` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), single local units on a host at load averages of 10 to 86.
+
+### Two forms of the measurement filter (`jitter_filter`)
+
+`dut_settling_deck` and `dut_noise_deck` take `jitter_filter`. `"deck"` is the filter built from ideal elements in the deck, as before. `"digital"` leaves it out of the deck, exports the raw clock alone, and `settling_result` applies `single_pole` to the exported record. `"digital"` changes nothing else: the `ss.txt` of the `T/40` filterless record below is byte-identical to section 14's trajectory run (`e53381f9bee519e0`). Every jitter record now carries `wander` and `unfiltered_wander` (`period_wander`: the RMS of the periods about their mean, the RMS of their adjacent differences, and the standard deviation and the mean of each block of 500 periods), and a deck-filtered record carries `filter_agreement`: the RMS, mean and largest difference between its deck-filtered crossings and those of the digital filter applied to the raw column of the same run.
+
+### The export floor, hermetically
+
+The crossings are interpolated between exported samples, and a clock edge the export step does not resolve cannot be placed to better than a fraction of that step once it has been sampled, whatever filters the record afterwards. Known answer (`test_noise.MeasurementFilter.test_export_step_bounds_the_floor_of_the_digital_filter`): a noiseless 3.3 V trapezoid at 23.9508 MHz (2050 ppm below 24 MHz, so the sampling phase drifts against the edges), 10,000 adjacent periods, `single_pole` applied to the sampled record. Period wander, RMS in ps:
+
+| Edge ramp | 40 per cycle (`T/40`, the settling deck's export) | 100 per cycle (`T/100`, the noise deck's) | 200 per cycle |
+|---|---:|---:|---:|
+| 0.4 ns | 101.65 | 21.07 | 7.77 |
+| 0.6 ns | 69.11 | 24.80 | 3.78 |
+| 0.8 ns | 43.33 | 9.38 | 8.76 |
+| 1.0 ns | 11.31 | 10.23 | 3.82 |
+
+The departure follows where the ramp's corners fall between the samples and does not fall monotonically with the ramp. The unfiltered crossing of the same record reads 0.00 ps for the 0.8 and 1.0 ns ramps at 100 and 200 per cycle, where the filtered crossing still moves: the unfiltered crossing sits on a chord whose ends are on the ramp, while the filter weighs the whole edge and the chord across each cut corner is too shallow.
+
+### The deterministic decks at 6 ms
+
+`dut_settling_deck(dut.NOMINAL, FIXTURES["N"], load_dut(), 6e-3, 6.12e-3, settling_windows(6e-3, 1e-3, N), tmax_per_cycle=…, jit_cycles=10050, jitter_filter=…)`: the last 10,000 adjacent CLK_OUT periods of the 40-samples-per-cycle `jit.txt`, and `dut.stability` on the last 512 motional cycles.
+
+| Deck | Swing change | Current change | Period change | Feed current | Raw RMS (ps) | Filtered RMS (ps) | Adjacent-difference RMS, raw / filtered (ps) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `T/40`, filter in the deck (section 13) | 1.5 × 10⁻⁵ | 3.4 × 10⁻⁵ | −15.4 ppm | — | 409.0 | 399.4 | — |
+| `T/40`, filterless, digital filter | 1.8 × 10⁻⁶ | 1.5 × 10⁻⁶ | +4.55 ppm | 400.1 µA | 262.88 | 259.89 | 381.64 / 375.78 |
+| `T/100`, filter in the deck (section 15) | −8.5 × 10⁻⁶ | −4.2 × 10⁻⁷ | −42.2 ppm | 401.0 µA | 12.87 | 4.87 | 1.41 / 0.74 |
+| `T/100`, filterless, digital filter | 1.3 × 10⁻⁵ | 9.8 × 10⁻⁷ | +8.50 ppm | 407.2 µA | 21.77 | 18.23 | 29.12 / 26.35 |
+| `T/200`, filter in the deck | 1.8 × 10⁻⁶ | 5.4 × 10⁻⁷ | −2.40 ppm | 396.3 µA | 5.62 | 1.25 | 0.44 / 0.13 |
+
+The per-block standard deviations of the two filterless records are 262.45 to 263.82 ps raw and 259.61 to 260.96 ps filtered at `T/40`, and 21.06 to 22.48 ps raw and 17.72 to 18.71 ps filtered at `T/100`; their block means stay within 0.24 ps and alternate between 41679.3 and 41681.1 ps. CLK_OUT of the `T/100` filterless record: 23.9905 MHz, duty 0.659, low maximum −0.009 V, high minimum 3.309 V; crystal swing 4.6309 Vpp, motional current 2.7323 mA RMS.
+
+* **The export floor.** The `T/40` filterless record carries a single sample on each clock edge (−0.030 V, 2.632 V, 3.376 V at 1.04 ns spacing around a rising crossing). Its period departures are a chord quantization: mostly below 30 ps, with isolated single-cycle jumps close to 1 ns. It reads 262.88 ps raw and 259.89 ps after the digital filter, which cannot recover an edge the export did not sample. The 399.4 ps of the deck-filtered `T/40` record of section 13 is the same floor; the deck filter adds 146 ps to the raw record and the −200 ppm period shift.
+* **At `T/100` the filter in the deck is what makes the record resolvable.** The solver steps are finer than the export, and the filterless raw record reads 21.77 ps; the digital filter leaves 18.23 ps, cycle to cycle (26.35 ps between adjacent periods). The deck-filtered record of section 15 reads 4.87 ps of slow wander (0.74 ps between adjacent periods): the filter smooths the edge before the export, so the chords resolve its crossing. The same filter after the export cannot.
+* **The filter's effect on the solver is separate and persists at `T/100`.** With the filter in the deck the adjacent-window period changes by −42.2 ppm and the feed current is 401.0 µA; without it +8.50 ppm and 407.2 µA. Most of the −42 ppm of section 15 is the filter's; the filterless deck does not meet the 1 ppm period criterion at 6 ms either (4.55 ppm at `T/40`, 8.50 ppm at `T/100`; 0.03 ppm at 12 ms in section 11), so a filterless twin demonstrates settling only at the longer enabled interval.
+
+* **The `T/200` baseline.** With the filter in the deck the deterministic record reads **1.247 ps** RMS of slow wander: 0.13 ps between adjacent periods, block standard deviations of 1.14 to 1.32 ps and block means of 41669.69 to 41670.33 ps, against 4.87 ps at `T/100` and 399.4 ps at `T/40`. From `T/100` to `T/200` the wander falls by 3.9 for a halved step: the square of the step, not its fourth power, so a `T/400` deck would carry about 0.3 ps. The adjacent-window period change is −2.40 ppm (the filter's perturbation of the solver shrinking with the step; −42.2 ppm at `T/100`), the amplitude and current are settled, and the 1 ppm period criterion still fails for the deterministic deck at 6 ms. CLK_OUT 23.99974 MHz (−10.8 ppm), duty 0.657, low maximum −5 µV, high minimum 3.300 V; feed current 396.3 µA. The raw column reads 5.62 ps and the digital filter applied to it 4.80 ps; `filter_agreement` puts the deck-filtered crossings 251.44 ps RMS (largest 396.22 ps) from the digitally filtered ones of the same run, the chord quantization of its unresolved raw edge.
+
+Consequences for the rows:
+
+1. The measurement filter has to act before the export. `jitter_filter="digital"` is kept as the diagnostic that separates the export floor from the filter's effect on the solver, not as the filter of the PERIOD-JITTER row.
+2. The numerical floor of the PERIOD-JITTER row at `T/100` is the 4.87 ps slow wander of the deck-filtered record. It is not the export floor, which the deck filter removes, and it is not physical.
+3. A `T/100` / `T/200` pair of a noise record would compare a 4.87 ps numerical wander against a 1.25 ps one. The physical period jitter of the candidate is of the order of a picosecond (section 13: 1.1 ps per cycle from the motional resistor alone), so the change of that pair would be the numerics rather than the noise, and the `T/200` floor equals the quantity to be measured. The PERIOD-JITTER row needs a deck at `T/400` or finer (about 0.3 ps by the square of the step), where a 6 ms deterministic record takes about 2 h and a 45 ms noise record about 14 h on one unit here, or a way to carry the filter that does not touch the solver. The 45 ms noise record at `T/100` and its `T/200` pair remain unrun.
+
+| Run | Simulation (s) | Deck SHA-256 | `ss.txt` SHA-256 | `jit.txt` SHA-256 |
+|---|---:|---|---|---|
+| `T/40`, filterless, digital filter | 1222 | `46146f4a423ad9155bd9965020f3e31e8e555235def391d09293accdddf3eef8` | `e53381f9bee519e00a76626653513e0c82842039c48946f6b8d06b7d62c285a4` | `3c6dd2a0db200f5c88fbf63e9a84ff8edc8af7b79f128a7945015c5c3899f0fc` |
+| `T/100`, filterless, digital filter | 1325 | `436f2ea01c1a2c0ab9404af009ce7c181001b663227673f434baac166461df7f` | `f2ab161dfe3764ddc5c8c6b324f92fddf51a714cdf083396335acd808e581aec` | `d52028d97303e5b169b4afe39b04b669f4420188c99f255e2d211ec42581f42a` |
+| `T/200`, filter in the deck | 3319 | `81f625edd648990ff73fd23ca36fa37ecf730ac19a9737ef29bb34353d924f8a` | `d5a4d0a8c50dec471906e396902d11fe7d4ad932f022a8f8e814c817994bb159` | `53d189bcf941b9faae25a4ed113c3a8756b9f5ea45c130a045ee1ae87faa5fa4` |
+
+### Reproduce
+
+From the repository root with ngspice-47 on `PATH` and `PDK_ROOT` at the pinned install. On this host the `T/40` record took 20 min, the `T/100` 22 min and the `T/200` 55 min; the hermetic floor takes a few seconds.
+
+```sh
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+from pathlib import Path
+from harness import dut, noise
+
+build = Path("sim/noise-qualification/_build")
+fx = dut.FIXTURES["N"]
+for name, per_cycle, jitter_filter in (("t40", 40, "digital"), ("t100", 100, "digital"), ("t200", 200, "deck")):
+    work = build / "filter" / name
+    deck = noise.dut_settling_deck(dut.NOMINAL, fx, dut.load_dut(), 6e-3, 6.12e-3, noise.settling_windows(6e-3, 1e-3, fx),
+                                   tmax_per_cycle=per_cycle, jit_cycles=noise.JIT_CYCLES, jitter_filter=jitter_filter)
+    path, log = noise.run_deck(deck, work, "base", 9000)
+    result = noise.settling_result(log, work, deck, dut.NOMINAL, fx)
+    jitter = result["jitter"]
+    print(name, result["stability"]["period"]["change_ppm"], jitter["unfiltered_rms_ps"], jitter["rms_ps"],
+          jitter["unfiltered_wander"]["adjacent_difference_rms_ps"], jitter["wander"]["adjacent_difference_rms_ps"],
+          result.get("filter_agreement"))
+PYCODE
+```
+
+`PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.MeasurementFilter` runs the hermetic checks (the two filtered records against each other, the wander views, the export floor of the digital filter); `test_noise.BreakpointCoincidence` and `test_noise.DutNoiseDeck` cover the `jitter_filter` decks and the one-column record.
+
+### What remains unmeasured (supersedes section 15)
+
+The DUT PHASE-NOISE and PERIOD-JITTER rows and their convergence pair: the numerical floor of the jitter record is 1.25 ps at `T/200` with the measurement filter in the deck, of the order of the physical jitter, so the pair that can show a ≤ 5 % change is `T/200` against `T/400` or finer, and a 45 ms noise record at those steps (about 7 h at `T/200` on one unit here) belongs on the batch fleet; the noise decks are still not part of a `klt sim` request; the settling demonstration of a noise deck, since the deterministic deck still fails the 1 ppm adjacent-window period criterion at 6 ms with the filter (−2.40 ppm at `T/200`) and without it (8.50 ppm at `T/100`) and passes it only at 12 ms (section 11); the export step of the jitter record, which `check_export_grid` ties to the solver step and which leaves a 4.80 ps chord-quantization floor on the raw column of the `T/200` trajectory; the injection of the held white and 1/f sources into the candidate's deck (25 instances, each with its period-stationary thermal level and flicker fit from the table of section 14) and the cyclostationary error of that approximation for the switching devices (peak-to-average 1.5 to 3.7); the resistor (bias and feedback) thermal noise; a held hash whose sequence is white to the ±1.5 dB tolerance at +10 kHz in every stream (streams 1, 2 and 3 read −4.2, −4.2 and +4.1 dB there over 50 ms at 2 ns, stream 0 +1.5 dB), or the per-deck level correction of each source; the +10 kHz transient check of the device sources (the 50 ms record with both sources, section 15); the settling time and the clock duty/level rows (duty 0.657 at `T/200`, for #12); all non-nominal P, M and G conditions (#8); `fnoicor`, non-typical sections and other temperatures.
