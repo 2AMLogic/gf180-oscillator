@@ -2,6 +2,7 @@
 pinned specification draft must come out at their known answers, and each row
 check must reject the control it was designed to reject."""
 import hashlib
+import importlib.util
 import json
 import math
 import random
@@ -1498,6 +1499,182 @@ class DutSourceInjection(unittest.TestCase):
         self.assertLess(abs(result["worst_r"]), 0.04)
 
 
+class CheaperSourceSet(unittest.TestCase):
+    """The cheaper form of the 1/f networks: a native summer, one pole per
+    octave and a section level below the engine's truncation floors, with the
+    hold a whole number of the deck's steps."""
+
+    A = 4.587e-16
+    RESISTANCES = {"xrbias": 87768.778854, "xrf": 1030678.919}
+
+    def test_native_summer_is_one_controlled_source_per_section(self):
+        sections = noise.flicker_sections(self.A, 0.95, 2e-9)
+        behavioural = noise.flicker_network_lines("fl", "d", self.A, 0.95, 2e-9, 1, "s", 3)
+        native = noise.flicker_network_lines("fl", "d", self.A, 0.95, 2e-9, 1, "s", 3, summer="native")
+        body = 1 + 2 * len(sections)
+        # The input sequence, the sections and their initial condition are the recorded network's.
+        self.assertEqual(native[:body], behavioural[:body])
+        self.assertEqual(native[-1], behavioural[-1])
+        self.assertEqual(native[body:-1], [f"Gfl{k} d s fl{k} 0 {gain!r}" for k, (_, gain, _, _) in enumerate(sections)])
+        self.assertEqual(behavioural[body:-1],
+                         ["Bfl d s I = " + "+".join(f"{gain!r}*v(fl{k})" for k, (_, gain, _, _) in enumerate(sections))])
+        modulated = noise.flicker_network_lines("fl", "d", self.A, 0.95, 2e-9, 1, "s", 3, "m", summer="native")
+        self.assertEqual(modulated[body:-1],
+                         [*(f"Gfl{k} 0 fls fl{k} 0 {gain!r}" for k, (_, gain, _, _) in enumerate(sections)),
+                          "Rfls fls 0 1", "Bfl d s I = v(m)*v(fls)"])
+        with self.assertRaisesRegex(ValueError, "summer"):
+            noise.flicker_network_lines("fl", "d", self.A, 0.95, 2e-9, summer="xspice")
+        with self.assertRaisesRegex(ValueError, "summer"):
+            noise.dut_injection([], dut.load_dut(), self.RESISTANCES, 25.0, 2.5e-9, summer="xspice")
+
+    def test_level_scales_the_sections_and_not_the_output(self):
+        level = noise.FLICKER_LEVEL_QUIET
+        sections = noise.flicker_sections(self.A, 0.95, 2e-9)
+        quiet = noise.flicker_network_lines("fl", "d", self.A, 0.95, 2e-9, 1, "s", 3, summer="native", level=level)
+        self.assertEqual(quiet[0], f"Bflw flw 0 V = {level!r}*{noise.held_noise_expression(2e-9, 1, 3)}")
+        gains = [float(line.split()[-1]) for line in quiet if line.startswith("Gfl")]
+        self.assertEqual(len(gains), len(sections))
+        for gain, (_, unit, _, _) in zip(gains, sections):
+            self.assertAlmostEqual(gain * level / unit, 1.0)
+        behavioural = noise.flicker_network_lines("fl", "d", self.A, 0.95, 2e-9, 1, "s", 3, level=level)
+        self.assertTrue(behavioural[-2].startswith(f"Bfl d s I = {sections[0][1] / level!r}*v(fl0)+"))
+        # The largest swing of a section's charge at a sample change stays
+        # four decades below ngspice's chgtol (1e-14 C).
+        swing = noise.FLICKER_CAPACITANCE * level * noise.HELD_SCALE * noise.HELD_TERMS
+        self.assertLess(swing, 1e-14 * 1e-3)
+        # The input is still a held source of the deck.
+        self.assertTrue(noise.noise_enabled("\n".join(quiet)))
+        for bad in (0.0, -1.0, math.inf):
+            with self.assertRaisesRegex(ValueError, "level"):
+                noise.flicker_network_lines("fl", "d", self.A, 0.95, 2e-9, level=bad)
+
+    def test_one_pole_per_octave_follows_the_law_as_closely(self):
+        self.assertEqual(noise.FLICKER_POLES_CHEAP, 1)
+        for nt in (2.5e-9, 1.25e-9, 0.625e-9):
+            for alpha in (0.95, 1.12):
+                cheap = noise.flicker_ripple_db(self.A, alpha, nt, poles_per_octave=noise.FLICKER_POLES_CHEAP)
+                dense = noise.flicker_ripple_db(self.A, alpha, nt)
+                self.assertLessEqual(cheap, noise.FLICKER_RIPPLE_DB, (nt, alpha))
+                self.assertLessEqual(cheap, dense, (nt, alpha))
+                sections = noise.flicker_sections(self.A, alpha, nt, per_octave=noise.FLICKER_POLES_CHEAP)
+                self.assertEqual(len(sections), 23)
+                self.assertAlmostEqual(sections[0][0], noise.FLICKER_FMIN * 2.0 ** -noise.FLICKER_LOW_OCTAVES)
+                self.assertAlmostEqual(sections[-1][0], noise.FLICKER_FMAX * 2.0 ** noise.FLICKER_HIGH_OCTAVES,
+                                       delta=0.05 * sections[-1][0])
+        self.assertEqual(noise.flicker_ripple_db(self.A, 0.95, 2e-9, poles_per_octave=noise.FLICKER_POLES_PER_OCTAVE),
+                         noise.flicker_ripple_db(self.A, 0.95, 2e-9))
+
+    def test_reference_is_the_exact_response_of_the_sections(self):
+        nt = 2e-9
+        band = {"fmin": 1e6, "fmax": 2e6, "per_octave": 1, "low_octaves": 0, "high_octaves": 0}
+        sections = noise.flicker_sections(self.A, 0.95, nt, **band)
+        self.assertEqual([round(pole) for pole, _, _, _ in sections], [1_000_000, 2_000_000])
+        samples = [noise.held_sample(n, 1, 3) for n in range(3)]
+
+        def section(pole: float, t: float) -> float:
+            rate, value = 2.0 * math.pi * pole, 0.0
+            index = int(t // nt)
+            for n in range(index):
+                value = samples[n] + (value - samples[n]) * math.exp(-rate * nt)
+            return samples[index] + (value - samples[index]) * math.exp(-rate * (t - index * nt))
+
+        times = [0.0, 0.5e-9, 2.5e-9, 3e-9, 4.5e-9]
+        got = noise.flicker_network_reference(self.A, 0.95, nt, times, 1, 3, **band)
+        self.assertEqual(got[0], 0.0)
+        for t, value in zip(times[1:], got[1:]):
+            expected = sum(gain * section(pole, t) for pole, gain, _, _ in sections)
+            self.assertNotEqual(expected, 0.0)
+            self.assertAlmostEqual(value / expected, 1.0, places=12)
+        with self.assertRaisesRegex(ValueError, "ascending"):
+            noise.flicker_network_reference(self.A, 0.95, nt, [1e-9, 0.5e-9], **band)
+
+    def test_hold_is_a_whole_number_of_steps(self):
+        cycle = dut.FIXTURES["N"].t_cycle
+        self.assertEqual(noise.hold_steps(2.5e-9, cycle / 100), 6)
+        self.assertEqual(noise.hold_steps(1.25e-9, cycle / 200), 6)
+        self.assertEqual(noise.hold_steps(0.625e-9, cycle / 400), 6)
+        self.assertEqual(noise.hold_steps(cycle / 20, cycle / 40), 2)
+        for nt, tmax in ((2.5e-9, cycle / 40), (1e-9, cycle / 40), (0.4e-9, cycle / 100)):
+            with self.assertRaisesRegex(ValueError, "whole number"):
+                noise.hold_steps(nt, tmax)
+        for nt, tmax in ((0.0, 1e-9), (1e-9, 0.0)):
+            with self.assertRaisesRegex(ValueError, "positive"):
+                noise.hold_steps(nt, tmax)
+
+    def test_solver_points_and_their_accounting(self):
+        t = [0.0, 1e-11, 3e-11, 1.03e-9, 2.03e-9, 3.03e-9, 3.5e-9]
+        self.assertEqual(noise.uniform_span(t), (2, 5))
+        self.assertEqual(noise.uniform_span([0.0, 1e-9, 2e-9]), (0, 2))
+        with self.assertRaises(ValueError):
+            noise.uniform_span([0.0, 1e-9])
+        log = "Transient timepoints = 19268\nRejected timepoints = 11\n"
+        self.assertEqual(noise.transient_points(log), {"accepted": 19268, "rejected": 11})
+        with self.assertRaisesRegex(ValueError, "rusage"):
+            noise.transient_points("Total analysis time (seconds) = 1.2\n")
+        probe = noise.flicker_network_probe_deck(self.A, 0.95, 2.5e-9, 1e-4, 4e-10, tmax=4e-10, account=True,
+                                                 interp=False, summer="native", level=noise.FLICKER_LEVEL_QUIET,
+                                                 per_octave=noise.FLICKER_POLES_CHEAP)
+        self.assertIn("tran 4e-10 0.0001 0 4e-10\nrusage all\nwrdata pf.txt v(n)", probe)
+        self.assertNotIn(".options interp", probe)
+        self.assertEqual(sum(line.startswith("Gfl") for line in probe.splitlines()), 23)
+        with self.assertRaises(ValueError):
+            noise.flicker_network_probe_deck(self.A, 0.95, 2.5e-9, 1e-4, 4e-10, tmax=5e-10)
+        # The recorded probe is unchanged by the new options.
+        self.assertIn(".options interp\n", noise.flicker_network_probe_deck(self.A, 0.95, 2e-9, 4e-3, 20e-9))
+        self.assertIn("tran 2e-08 0.004 0 2e-09\nwrdata pf.txt v(n)",
+                      noise.flicker_network_probe_deck(self.A, 0.95, 2e-9, 4e-3, 20e-9))
+
+    def test_cheaper_injection_is_the_same_sources_in_another_form(self):
+        lines, fixture = dut.load_dut(), dut.FIXTURES["N"]
+        devices = noise.dut_devices("\n".join([*lines, noise.X1_CARD]))
+        summary = [{"name": dev["name"], "thermal_psd": 1e-23 * (k + 1), "flicker_at_offset": 1e-21,
+                    "flicker_fit": {"a": 1e-16, "alpha": 0.95 if dev["model"].startswith("nfet") else 1.12,
+                                    "log_residual": 0.0}}
+                   for k, dev in enumerate(devices)]
+        recorded = noise.dut_injection(summary, lines, self.RESISTANCES, 25.0, 2.5e-9)
+        cheap = noise.dut_injection(summary, lines, self.RESISTANCES, 25.0, 2.5e-9, summer="native",
+                                    poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+        # Every source keeps its level, stream and shift; only the networks' cards differ.
+        self.assertEqual(cheap.sources, recorded.sources)
+        self.assertEqual(cheap.dut_lines, recorded.dut_lines)
+        self.assertEqual([line for line in cheap.lines if line.startswith("Bw")],
+                         [line for line in recorded.lines if line.startswith("Bw")])
+        networks = sum(source["kind"] == "flicker" for source in cheap.sources)
+        self.assertEqual(networks, len(devices))
+        self.assertEqual(sum(line.startswith("G") for line in cheap.lines), 23 * networks)
+        self.assertEqual(sum(line.startswith("C") for line in cheap.lines), 23 * networks)
+        self.assertEqual(sum(line.startswith("C") for line in recorded.lines), 67 * networks)
+        # The only behavioural sources left are the held sequences.
+        self.assertTrue(all("floor(time/" in line for line in cheap.lines if line.startswith("B")))
+        self.assertEqual(sum(line.startswith("Bf") for line in cheap.lines), networks)
+        self.assertEqual((cheap.summer, cheap.poles_per_octave, cheap.level), ("native", 1, 1e-9))
+        self.assertEqual((recorded.summer, recorded.poles_per_octave, recorded.level), ("behavioural", 3, 1.0))
+        args = dut.NOMINAL, fixture, lines
+        deck = noise.dut_settling_deck(*args, 6e-3, 6.12e-3, [], nt=2.5e-9, tmax_per_cycle=100, source="held",
+                                       injection=cheap)
+        self.assertIn(" injection_source=held injection_nt=2.5e-09 flicker_summer=native "
+                      "flicker_poles_per_octave=1 flicker_level=1e-09 sources=crystal,devices,resistors\n", deck)
+        self.assertEqual(noise.deck_sources(deck), ("crystal", "devices", "resistors"))
+        self.assertEqual(noise._row_excitation(deck), (True, False))
+        self.assertNotIn("flicker_summer", noise.dut_settling_deck(*args, 6e-3, 6.12e-3, [], nt=2.5e-9,
+                                                                   source="held", injection=recorded))
+        # Nothing in a deck with quiet sections refines the step at a sample
+        # change, so its hold must be a whole number of maximum steps.
+        with self.assertRaisesRegex(ValueError, "whole number"):
+            noise.dut_settling_deck(*args, 6e-3, 6.12e-3, [], nt=2.5e-9, tmax_per_cycle=40, source="held",
+                                    injection=cheap)
+        with self.assertRaisesRegex(ValueError, "whole number"):
+            noise.dut_noise_deck(*args, 2.5e-9, 6e-3, 120, source="held", injection=cheap)
+        noise.dut_noise_deck(*args, 2.5e-9, 6e-3, 100, source="held", injection=cheap)
+        even = noise.dut_injection(summary, lines, self.RESISTANCES, 25.0, fixture.t_cycle / 20, summer="native",
+                                   poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+        noise.dut_settling_deck(*args, 6e-3, 6.12e-3, [], nt=fixture.t_cycle / 20, tmax_per_cycle=40, source="held",
+                                injection=even)
+        # The recorded 1 V decks keep building at any step: the engine refines their sample changes.
+        noise.dut_settling_deck(*args, 6e-3, 6.12e-3, [], nt=2.5e-9, tmax_per_cycle=40, source="held",
+                                injection=recorded)
+
+
 class OutputChainDeck(unittest.TestCase):
     """The output chain driven by one recorded period of the crystal node: the
     deck, its periodic drive, and the modulator that makes the chain's sources
@@ -1615,6 +1792,35 @@ class OutputChainDeck(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "white record"):
             noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
                               self.records()[:1], 100, 2.5e-9, 10050)
+
+    def test_recorded_grid_cells_compose_to_their_hashes(self):
+        # The cells of the noise record (sections 19 and 20) from the committed
+        # source table and drive: ``decks`` refuses a cell whose SHA-256 is not
+        # the recorded one, so a change to a deck's bytes fails here.
+        path = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "chain_grid.py"
+        spec = importlib.util.spec_from_file_location("chain_grid", path)
+        grid = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(grid)
+        self.assertEqual([(directory, hold, suffix) for directory, _, hold, suffix in grid.GRIDS],
+                         [("batch-grid", None, ""), ("batch-grid-t800", None, ""),
+                          ("batch-grid-hold", 2.5e-9, "_h2500ps")])
+        cycle = dut.FIXTURES["N"].t_cycle
+        for _, cells, hold, suffix in grid.GRIDS:
+            built = grid.decks(cells, hold, suffix)
+            self.assertEqual(list(built), [f"chain_t{steps}_x{export}{suffix}" for steps, export, _, _ in cells])
+            for (steps, export, timeout_s, _), (deck, timeout) in zip(cells, built.values()):
+                self.assertEqual(timeout, timeout_s)
+                self.assertGreaterEqual(export, 100)
+                self.assertLessEqual(export, steps)
+                # A cell halves the hold with the step, or keeps one hold at every step.
+                self.assertEqual(noise.hold_steps(grid.HOLD_S[steps] if hold is None else hold, cycle / steps),
+                                 6 if hold is None else 6 * steps // 100)
+                self.assertIn("wrdata jit.txt", deck)
+        # The one-hold series starts from the recorded T/100 cell: its hold is that cell's.
+        self.assertEqual(grid.SAME_HOLD_S, grid.HOLD_S[100])
+        with patch.object(grid, "HOLD_S", {**grid.HOLD_S, 800: 0.3e-9}), \
+                self.assertRaisesRegex(SystemExit, "differs from the recorded"):
+            grid.decks(grid.FINE)
 
 
 class KltDeckList(unittest.TestCase):

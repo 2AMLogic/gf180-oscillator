@@ -578,8 +578,7 @@ def _extreme(t: list[float], y: list[float], k0: int, k1: int, high: bool) -> fl
 
 def cycle_envelope(t: list[float], vd: list[float], im: list[float]):
     """Yield sample-interpolated swing and RMS for each complete motional cycle."""
-    edges = measure.crossings(t, im)
-    for k, ((ta, tb), (_, irms)) in enumerate(zip(pairwise(edges), measure.cycle_rms(t, im))):
+    for k, (ta, tb, irms) in enumerate(measure.cycle_rms_windows(t, im)):
         k0, k1 = bisect_left(t, ta), bisect_right(t, tb)
         if k1 - k0 < 8:
             continue

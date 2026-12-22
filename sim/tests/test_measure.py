@@ -138,6 +138,26 @@ class EnvelopeTests(unittest.TestCase):
                 self.assertEqual(cycles[0][0], centre)
                 self.assertAlmostEqual(cycles[0][1], math.sqrt(mean_square))
 
+    def test_cycle_rms_windows_pair_each_cycle_with_its_integral(self):
+        t = list(range(9))
+        for y, mean_square, window in (
+            ([-1, 0, 1, 0, -1, 0, 1, 0, -1], 1 / 3, (1.0, 5.0)),
+            ([-1, 1, 1, -1, -1, 1, 1, -1, -1], 2 / 3, (0.5, 4.5)),
+        ):
+            with self.subTest(y=y):
+                triples = measure.cycle_rms_windows(t, y)
+                self.assertEqual([(ta, tb) for ta, tb, _ in triples], [window])
+                self.assertAlmostEqual(triples[0][2], math.sqrt(mean_square))
+        t, y = growing_sine(0.0, fx.F_L, cycles=50, amplitude=2e-4)
+        full = measure.cycle_rms_windows(t, y)
+        centres = measure.cycle_rms(t, y)
+        self.assertEqual(len(full), len(centres))
+        for (ta, tb, rms), (tc, centre_rms) in zip(full, centres, strict=True):
+            self.assertEqual((tc, centre_rms), (0.5 * (ta + tb), rms))
+            self.assertTrue(fx.within(rms, 2e-4 / math.sqrt(2.0), 1e-3))
+        ta, tb = full[10][0], full[40][1]
+        self.assertEqual(measure.cycle_rms_windows(t, y, t_start=ta, t_end=tb), full[10:41])
+
     def test_flat_trace_has_no_whole_cycles(self):
         t, y = [0, 1, 2], [1, 1, 1]
         self.assertEqual(measure.cycle_rms(t, y), [])
