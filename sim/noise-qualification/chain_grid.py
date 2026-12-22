@@ -5,7 +5,8 @@ The decks are built from the committed source table (``switching-sources.json``)
 and the committed drive (``chain-drive.json``), checked against the recorded
 SHA-256 prefixes, packed under the ``simlong`` job ceiling and written as
 ``request-<n>.json`` under ``_build/fleet/batch-grid/decks``. Each member is then
-dry-run; nothing is submitted. Run from anywhere with ``klt`` on ``PATH``:
+dry-run and must come back ``valid``, or the script exits non-zero; nothing is
+submitted. Run from anywhere with ``klt`` on ``PATH``:
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/chain_grid.py
 """
@@ -13,7 +14,6 @@ dry-run; nothing is submitted. Run from anywhere with ``klt`` on ``PATH``:
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -61,12 +61,10 @@ def main() -> int:
     for k, request in enumerate(noise.klt_requests(units)):
         path = out / "decks" / f"request-{k}.json"
         path.write_text(json.dumps(request, indent=1) + "\n")
-        done = subprocess.run(["klt", "sim", str(path), "--backend", "batch", "--dry-run", "-o", str(out / f"out-{k}"),
-                               "--format", "json"], capture_output=True, text=True, check=False)
-        if done.returncode != 0:
-            raise SystemExit(f"klt sim exited {done.returncode}: {done.stderr[-2000:]}{done.stdout[-2000:]}")
-        report = json.loads(done.stdout)
-        print(path.relative_to(HERE), report["status"], [u["id"] for u in report["units"]])
+        plan = noise.klt_sim(path, out / f"out-{k}", "--backend", "batch", "--dry-run")
+        print(path.relative_to(HERE), plan.get("status"), [u["id"] for u in plan.get("units", [])])
+        if not plan.get("dry_run") or plan.get("status") != "valid":
+            raise SystemExit(f"{path.name}: the dry run is not valid: {plan}")
     return 0
 
 

@@ -1200,11 +1200,13 @@ PY
 
 ## 19. The noise decks on the batch fleet: the `klt sim` deck-list path — 2026-12-22
 
-This entry takes up the fleet path that sections 16 to 18 list among what remains unmeasured: the noise decks were not part of a `klt sim` request, and the settled noise-enabled runs of the whole candidate (hours per record) cannot be made on a shared worker. The harness now composes them for the fleet (`compose`, `klt_request`, `klt_requests`, `collected_units`), the path is proven end to end on the local backend, the batch requests validate by dry run, and two fleet submissions were refused for capacity. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`: no noise-enabled run of the candidate was made in this entry. ngspice-47 (build dated 2026-12-07), klt 0.10.11.dev254+gbac42b3ebdb9, `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` at `c3967e2` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), one local unit on a host at load averages of 4 to 12.
+This entry takes up the fleet path that sections 16 to 18 list among what remains unmeasured: the noise decks were not part of a `klt sim` request, and the settled noise-enabled runs of the whole candidate (hours per record) cannot be made on a shared worker. The harness now composes them for the fleet (`compose`, `klt_request`, `klt_requests`), runs and seals a request (`klt_sim`, `seal_report`) and reads it back (`collected_units`), the path is proven end to end on the local backend, the batch requests validate by dry run, and two fleet submissions were refused for capacity. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`: no noise-enabled run of the candidate was made in this entry. ngspice-47 (build dated 2026-12-07), klt 0.10.11.dev254+gbac42b3ebdb9, `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` at `c3967e2` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`), one local unit on a host at load averages of 4 to 12.
 
 ### What the fleet path is
 
-`klt sim` runs a request carrying a `decks` list verbatim: each deck in an isolated directory under `ngspice -b`, its stdout and stderr captured, and the files it declares reported present or missing; nothing is composed, graded or rewritten, and the deck's `$PDK_ROOT/...` includes are left to the executing host (klt sim documentation, "Pre-composed decks"). That is the transport the generated decks need, since their evidence is minted from the raw exports by `settling_result`, `phase_row` and `jitter_row`. `compose` writes each deck as `<id>.spice` with the `wrdata` files it writes (`deck_outputs`) and its timeout; `klt_request` builds the request with the engine pinned to `sim/toolchain.json`'s ngspice major (`engine_version`), the worker's PDK revision graded against the submitting host's install on collection (`require_pdk_match`), and on `batch` the `simlong` profile (a 7200 s whole-job ceiling against the default profile's 3600 s), `capacity_wait_s` of 600 s and `job_ceiling_check: "enforce"`. A deck whose own timeout cannot fit under the ceiling is refused by `klt_requests` before anything is written: it cannot run on the fleet as one unit. `klt_requests` takes the ceiling from the selected `image_profile` (3600 s for `sim`, 7200 s for `simlong`). `collected_units` reads a report back bound to the composed bytes: it refuses a unit whose executed SHA-256 differs from the deck on disk, and accepts a passed unit only when the runner's `unit.json` in its directory names the same deck and run and its recorded output hashes match the files, so a directory reused by another run is refused. A unit that did not pass keeps its diagnostics and claims no output; one that never ran claims no log either.
+`klt sim` runs a request carrying a `decks` list verbatim: each deck in an isolated directory under `ngspice -b`, its stdout and stderr captured, and the files it declares reported present or missing; nothing is composed, graded or rewritten, and the deck's `$PDK_ROOT/...` includes are left to the executing host (klt sim documentation, "Pre-composed decks"). That is the transport the generated decks need, since their evidence is minted from the raw exports by `settling_result`, `phase_row` and `jitter_row`. `compose` writes each deck as `<id>.spice` with the `wrdata` files it writes (`deck_outputs`) and its timeout; `klt_request` builds the request with the engine pinned to `sim/toolchain.json`'s ngspice major (`engine_version`), the worker's PDK revision graded against the submitting host's install on collection (`require_pdk_match`), and on `batch` the `simlong` profile (a 7200 s whole-job ceiling against the default profile's 3600 s), `capacity_wait_s` of 600 s and `job_ceiling_check: "enforce"`. A deck whose own timeout cannot fit under the ceiling is refused by `klt_requests` before anything is written: it cannot run on the fleet as one unit. `klt_requests` takes the ceiling from the selected `image_profile` (3600 s for `sim`, 7200 s for `simlong`) and counts the fleet's 120 s against it. A caller's `reserve_s` may add to those 120 s and is refused below them, because the fleet adds them whatever the caller budgets: two 1750 s decks are 3620 s against the 3600 s of `sim` and are two requests.
+
+`klt_sim` runs a request and seals its report in the same step (`seal_report`). klt's report names each unit's files and not their content, and a later run into the same directory replaces those files and the runner's `unit.json` under a report that can be the same document: the same deck with a different included file reports the same `deck_sha256`, and the durations are rounded (klayout-tools#10397). So the SHA-256 of every declared output and of both engine streams is taken once, when the run returns, into a `manifest` on each unit of the report, which is also written beside klt's own as `sealed-report.json`. A passed unit is sealed only when the runner's `unit.json` names the composed deck and the reported run and its recorded output hashes match the files. An output directory takes one execution: `klt_sim` refuses one that already holds a sealed run before klt starts, and a directory is sealed once. `collected_units` reads a sealed report back and holds every file it reads to that manifest: it refuses a unit whose executed SHA-256 differs from the deck on disk, a unit that ran and whose report carries no manifest, and an output or stream whose bytes differ from the manifest, whatever the `unit.json` beside it now says. A unit that did not pass keeps its diagnostics and claims no output; one that never ran claims no log either. What the seal cannot cover is the interval before it: a report sealed by hand after another run has come back into its directory under an identical report takes that run's files, and only the runner can close that (klayout-tools#10397). `klt_sim` leaves no step of its own in that interval.
 
 ### Local backend: the same bytes as `ngspice -b`
 
@@ -1249,50 +1251,50 @@ Read together at one record length, the grid is the timestep-and-export comparis
 
 ### Reproduce
 
-From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The local reference pair takes about 80 s and the dry runs seconds.
+From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The local reference pair takes about 80 s and the dry run seconds. Each execution writes its own directory under `_build/fleet`. The command exits non-zero, with the unit's diagnostics, unless the local unit passes, its `clk.txt` has the SHA-256 of the direct run's, and the batch request dry-runs `valid`; a failure of klt itself raises with what it printed.
 
 ```sh
 PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
-import json, subprocess, time
+import json, time
 from pathlib import Path
 from harness import dut, noise
 
-build = Path("sim/noise-qualification/_build/fleet")
-fx = dut.FIXTURES["N"]
-deck = noise.dut_noise_deck(dut.NOMINAL, fx, dut.load_dut(), 2.5e-9, 200e-6, source="held")
+build = Path("sim/noise-qualification/_build/fleet") / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+unit_id = "ref_200us_t100"
+deck = noise.dut_noise_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 2.5e-9, 200e-6, source="held")
 t0 = time.time()
 path, _ = noise.run_deck(deck, build / "ref", "ref", 1800)
-print("run_deck", round(time.time() - t0, 1), noise._sha256(path), noise._sha256(build / "ref" / "clk.txt"))
-units = noise.compose(build / "local" / "decks", {"ref_200us_t100": (deck, 900.0)})
-for backend in ("local", "batch"):
-    request = build / backend / "decks" / "request.json"
-    request.parent.mkdir(parents=True, exist_ok=True)
-    (build / backend / "decks" / "ref_200us_t100.spice").write_text(deck)
-    request.write_text(json.dumps(noise.klt_request(units, backend=backend), indent=1) + "\n")
-    argv = ["klt", "sim", str(request), "-o", str(build / backend / "out"), "--format", "json"]
-    argv += [] if backend == "local" else ["--dry-run", "--wait-for-capacity", "600"]
-    done = subprocess.run(argv, capture_output=True, text=True)
-    if done.returncode not in (0, 3, 4):
-        raise SystemExit(f"klt sim exited {done.returncode}: {done.stderr[-2000:]}{done.stdout[-2000:]}")
-    report = json.loads(done.stdout)
-    if report.get("dry_run"):  # nothing executed: the report names what would be staged
-        print(backend, report["status"], [f["name"] for f in report["staged_files"]])
-    else:
-        unit = report["units"][0]
-        print(backend, done.returncode, report["status"], unit["deck_sha256"], unit.get("host_resolved"))
-    if backend == "local":
-        print(noise.collected_units(report, build / backend / "out", build / backend / "decks")["ref_200us_t100"]["files"])
+direct = noise._sha256(build / "ref" / "clk.txt")
+print("run_deck", round(time.time() - t0, 1), noise._sha256(path), direct)
+units = noise.compose(build / "decks", {unit_id: (deck, 900.0)})
+
+def request(backend):
+    path = build / "decks" / f"{backend}.json"
+    path.write_text(json.dumps(noise.klt_request(units, backend=backend), indent=1) + "\n")
+    return path
+
+report = noise.klt_sim(request("local"), build / "local", "--backend", "local")
+unit = noise.collected_units(report, build / "local", build / "decks")[unit_id]
+if unit["status"] != "pass":
+    raise SystemExit(f"local unit {unit['status']}: {unit.get('diagnostics')}\n{unit['log'][-2000:]}")
+print("local", report["status"], unit["duration_s"], unit["deck_sha256"], unit["files"], unit.get("host_resolved"))
+if unit["files"].get("clk.txt") != direct:
+    raise SystemExit(f"local clk.txt {unit['files'].get('clk.txt')} differs from the direct run's {direct}")
+plan = noise.klt_sim(request("batch"), build / "batch", "--backend", "batch", "--dry-run", "--wait-for-capacity", "600")
+print("batch", plan.get("status"), [f["name"] for f in plan.get("staged_files", [])])
+if not plan.get("dry_run") or plan.get("status") != "valid":
+    raise SystemExit(f"batch dry run is not valid: {plan}")
 PYCODE
 ```
 
-The batch invocation without `--dry-run` is the submission of the table above. The chain grid's requests are composed and dry-run with:
+The batch call without `--dry-run`, into a directory of its own, is the submission of the table above. The chain grid's requests are composed and dry-run with:
 
 ```sh
 PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/chain_grid.py
 ```
 
-It writes the two members and submits nothing; they are submitted together with `klt sim --backend batch --batch-set <dir>/request-0.json <dir>/request-1.json --wait-for-capacity 600`. The drive is the last 40 samples of `n_xout` in the section 14 `T/40` trajectory (about 10 min to regenerate with that section's recipe; `chain-drive.json` records the trajectory's deck and export hashes). `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.KltDeckList` runs the hermetic checks (the composed units and their refusals, the request's pins and profile, the packing under the ceiling, the collected report bound to the composed bytes); `test_benches.KltDeckListBenches` runs the local control.
+It exits non-zero unless both members dry-run `valid`, writes the two members and submits nothing; they are submitted together with `klt sim --backend batch --batch-set <dir>/request-0.json <dir>/request-1.json --wait-for-capacity 600 -o <out>`. Each member's report then comes back in its own directory (`<out>/request-0` and `<out>/request-1`; klt sim documentation, "Submitting a set of requests") and is sealed there with `seal_report` as the set returns, before anything else is run into `<out>`. The drive is the last 40 samples of `n_xout` in the section 14 `T/40` trajectory (about 10 min to regenerate with that section's recipe; `chain-drive.json` records the trajectory's deck and export hashes). `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.KltDeckList` runs the hermetic checks (the composed units and their refusals, the request's pins and profile, the packing under the ceiling and never under less than the fleet's reserve, the seal and its refusals, a rerun into a sealed directory refused under an identical report, the runner's one execution per directory, the collected report bound to the composed bytes); `test_benches.KltDeckListBenches` runs the local control and the same rerun through klt itself: one deck run twice into one directory with only an included file changed, where klt's two unit reports differ in nothing but the duration.
 
 ### What remains unmeasured (supersedes section 18)
 
-A fleet run of any noise deck: both submissions were refused for capacity (`batch_no_capacity`, 288 vCPU running against the 224 vCPU budget), so the fleet's engine, PDK stamp and instance speed against the local record are unmeasured; the one-deck request and the chain grid are composed and dry-run valid. The chain grid itself: the six stationary decks at 5,000 periods, and whether any timestep and export spacing bring its filtered period jitter within 5 % of the next. The settled noise-enabled runs of the whole candidate remain unrun: the deck with every held source costs about 1.8 s per µs at `T/40` locally (section 17), so 6 ms is about 3 h there, beyond the fleet's 7200 s ceiling as one unit — it needs the cheaper source set of section 17 before any fleet path can carry it, and the 12 ms and 45 ms records more so. A split of a deck list by the fleet client (klayout-tools#10375). The +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, and both DUT rows.
+A fleet run of any noise deck: both submissions were refused for capacity (`batch_no_capacity`, 288 vCPU running against the 224 vCPU budget), so the fleet's engine, PDK stamp and instance speed against the local record are unmeasured, and the seal of a collected report (`klt_sim`, `seal_report`) has been taken on local-backend runs only; the one-deck request and the chain grid are composed and dry-run valid. The chain grid itself: the six stationary decks at 5,000 periods, and whether any timestep and export spacing bring its filtered period jitter within 5 % of the next. The settled noise-enabled runs of the whole candidate remain unrun: the deck with every held source costs about 1.8 s per µs at `T/40` locally (section 17), so 6 ms is about 3 h there, beyond the fleet's 7200 s ceiling as one unit — it needs the cheaper source set of section 17 before any fleet path can carry it, and the 12 ms and 45 ms records more so. A split of a deck list by the fleet client (klayout-tools#10375). The +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, and both DUT rows.

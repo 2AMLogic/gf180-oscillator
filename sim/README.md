@@ -279,11 +279,18 @@ its deck timeouts and (klt 0.10.11, klayout-tools#10375) ignores the split
 flags, so `klt_requests` packs decks into requests whose bounds each fit the
 selected profile's ceiling and
 the caller submits them with `--batch-set`; a deck that cannot finish inside
-the ceiling cannot run on the fleet as one unit. A run longer than a session
-is submitted with `--submit-only` and collected with `--attach <job id>`;
-`collected_units` binds the report to the composed bytes (refuses an
-executed deck whose SHA-256 differs, and a passed unit whose `unit.json` does
-not match its deck, run and output files) and returns each unit's log, output
+the ceiling cannot run on the fleet as one unit. The bound counts the fleet's
+120 s: `reserve_s` may add to it and is refused below it. A run longer than a
+session is submitted with `--submit-only` and collected with `--attach <job id>`.
+`klt_sim` runs a request and seals its report as it returns (`seal_report`):
+klt's report names a unit's files and not their content, and a later run into
+the same directory replaces them under a report that can be identical
+(klayout-tools#10397), so the SHA-256 of each output and stream is taken once
+into the report and written beside it as `sealed-report.json`. An output
+directory takes one execution; a sealed one is refused before klt starts.
+`collected_units` reads a sealed report back (refuses an executed deck whose
+SHA-256 differs, a unit that ran without a manifest, and any output or stream
+whose bytes differ from it) and returns each unit's log, output
 directory and output hashes for `settling_result`, `phase_row` and
 `jitter_row`. A single unit also runs on `--backend local`, byte-identical to
 `run_deck` (noise qualification record, section 19).
@@ -294,4 +301,4 @@ directory and output hashes for `settling_result`, `phase_row` and
 python3 -m unittest discover -s sim/tests -t sim/tests
 ```
 
-Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow, the breakpoint guard and the device-source parameter derivation). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. `KltDeckListBenches` also needs `klt` on PATH (a one-deck `klt sim` request over the local backend, about a second). The GF180 PDK is needed by `test_dut.py`'s `DutPdkBench` (one AC deck of the candidate) and `test_benches.py`'s `DeviceNoiseBenches` (the 1/f generator level and the device-source calibration, about a minute); both skip without an install at `PDK_ROOT` or `~/.ciel`.
+Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow, the breakpoint guard and the device-source parameter derivation). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. `KltDeckListBenches` also needs `klt` on PATH (one-deck `klt sim` requests over the local backend, a few seconds). The GF180 PDK is needed by `test_dut.py`'s `DutPdkBench` (one AC deck of the candidate) and `test_benches.py`'s `DeviceNoiseBenches` (the 1/f generator level and the device-source calibration, about a minute); both skip without an install at `PDK_ROOT` or `~/.ciel`.

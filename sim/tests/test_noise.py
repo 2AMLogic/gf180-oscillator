@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import random
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -1656,7 +1657,8 @@ class KltDeckList(unittest.TestCase):
         for unit_id, (deck, timeout_s) in (("a/b", ("".join(self.DECK), 1.0)), ("..", ("".join(self.DECK), 1.0)),
                                            ("x", ("".join(self.DECK), 0.0)), ("x", ("".join(self.DECK), math.inf)),
                                            ("x", ("* none\n.end\n", 1.0)),
-                                           ("x", ("* reserved\nwrdata stdout.bin v(1)\n", 1.0))):
+                                           ("x", ("* reserved\nwrdata stdout.bin v(1)\n", 1.0)),
+                                           (noise.KLT_SEALED_REPORT, ("".join(self.DECK), 1.0))):
             with self.subTest(unit=unit_id, timeout=timeout_s), self.assertRaises(ValueError):
                 noise.compose(self.root / "refused", {unit_id: (deck, timeout_s)})
         self.assertFalse((self.root / "refused").exists())
@@ -1697,18 +1699,42 @@ class KltDeckList(unittest.TestCase):
         split = noise.klt_requests(pair, image_profile="sim")
         self.assertEqual([[d["id"] for d in r["decks"]] for r in split], [["u0"], ["u1"]])
         self.assertEqual({r["batch"]["image_profile"] for r in split}, {"sim"})
-        for options in ({"image_profile": "sim", "max_job_s": 7200}, {"image_profile": "other"}):
+        for options in ({"image_profile": "sim", "max_job_s": 7200}, {"image_profile": "sim", "max_job_s": math.nan},
+                        {"image_profile": "other"}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 noise.klt_requests(pair, **options)
 
-    def record(self, unit: dict, udir: Path) -> None:
-        """The runner's ``unit.json`` beside a unit's outputs."""
+    def test_requests_never_pack_under_less_than_the_fleet_reserve(self):
+        # The fleet bounds a job at the sum of its deck timeouts plus 120 s:
+        # two 1750 s decks are 3620 s against the 3600 s of ``sim``.
+        pair = [{"id": f"u{k}", "deck": f"u{k}.spice", "outputs": ["o.txt"], "timeout_s": 1750.0} for k in range(2)]
+        self.assertEqual([[d["id"] for d in r["decks"]] for r in noise.klt_requests(pair, image_profile="sim")],
+                         [["u0"], ["u1"]])
+        for reserve_s in (60, 119.9, 0, -1, math.nan):
+            with self.subTest(reserve_s=reserve_s), self.assertRaisesRegex(ValueError, "below the 120 s the fleet adds"):
+                noise.klt_requests(pair, image_profile="sim", reserve_s=reserve_s)
+        # At the ceiling exactly a group still fits; a larger reserve only splits sooner.
+        fit = [{**unit, "timeout_s": 1740.0} for unit in pair]
+        self.assertEqual(len(noise.klt_requests(fit, image_profile="sim")), 1)
+        self.assertEqual(len(noise.klt_requests(fit, image_profile="sim", reserve_s=120)), 1)
+        self.assertEqual(len(noise.klt_requests(fit, image_profile="sim", reserve_s=121)), 2)
+        with self.assertRaisesRegex(ValueError, "exceeds the fleet's 3600 s job ceiling"):
+            noise.klt_requests(fit, image_profile="sim", reserve_s=math.inf)
+
+    def leave(self, unit: dict, udir: Path, run: str = "", **files: str) -> None:
+        """A unit directory as the runner leaves it: recreated, with both
+        streams, the outputs the unit reports and its ``unit.json``."""
+        if udir.exists():
+            shutil.rmtree(udir)
+        udir.mkdir(parents=True)
+        for name in ("stdout.bin", "stderr.bin", *unit["outputs"]):
+            (udir / name).write_text(files.get(name, f"{name} of run {run}"))
         (udir / "unit.json").write_text(json.dumps({
             "record_version": 1, "key": {"deck_sha256": unit["deck_sha256"]}, "result": unit,
             "output_sha256": {name: hashlib.sha256((udir / name).read_bytes()).hexdigest()
                               for name in unit["outputs"]}}))
 
-    def test_collected_units_refuse_the_output_of_another_run(self):
+    def test_seal_refuses_a_unit_record_of_another_run(self):
         # Two runs under one unit id with different decks, as a retry that
         # reuses an output directory leaves them.
         runs = []
@@ -1716,56 +1742,176 @@ class KltDeckList(unittest.TestCase):
             self.root = Path(self.work.name) / f"run{k}"
             units = noise.compose(self.root / "decks", {"u": (f"* {k}\n" + "".join(self.DECK), seconds)})
             report = self.report(units)
-            udir = self.root / "out" / "u"
-            udir.mkdir(parents=True)
-            for name in ("out.txt", "raw.txt", "stdout.bin", "stderr.bin"):
-                (udir / name).write_text(f"{name} of run {k}")
-            self.record(report["units"][0], udir)
+            self.leave(report["units"][0], self.root / "out" / "u", str(k))
             runs.append((report, self.root / "out", self.root / "decks"))
         (report, out, decks), (_, other, _) = runs
-        self.assertEqual(noise.collected_units(report, out, decks)["u"]["status"], "pass")
         with self.assertRaisesRegex(ValueError, "different deck or version"):
-            noise.collected_units(report, other, decks)
+            noise.seal_report(report, other, decks)
         rerun = {"units": [{**report["units"][0], "duration_s": 9.0}]}
         with self.assertRaisesRegex(ValueError, "different run"):
-            noise.collected_units(rerun, out, decks)
+            noise.seal_report(rerun, out, decks)
         (out / "u" / "out.txt").write_text("overwritten")
         with self.assertRaisesRegex(ValueError, "differs from the unit record"):
-            noise.collected_units(report, out, decks)
+            noise.seal_report(report, out, decks)
         (out / "u" / "unit.json").unlink()
         with self.assertRaisesRegex(ValueError, "no readable unit record"):
-            noise.collected_units(report, out, decks)
+            noise.seal_report(report, out, decks)
+        # A refused seal claims neither directory.
+        self.assertFalse((out / noise.KLT_SEALED_REPORT).exists() or (other / noise.KLT_SEALED_REPORT).exists())
+        self.leave(report["units"][0], out / "u", "0")
+        sealed = noise.seal_report(report, out, decks)
+        self.assertEqual(json.loads((out / noise.KLT_SEALED_REPORT).read_text()), sealed)
+        self.assertEqual(sealed["units"][0]["manifest"], {"version": 1, "outputs": {
+            name: hashlib.sha256(f"{name} of run 0".encode()).hexdigest() for name in ("out.txt", "raw.txt")}, "streams": {
+            name: hashlib.sha256(f"{name} of run 0".encode()).hexdigest() for name in ("stdout.bin", "stderr.bin")}})
+        self.assertNotIn("manifest", report["units"][0])
+        # One execution, one directory; and a sealed report is not sealed again elsewhere.
+        with self.assertRaisesRegex(ValueError, "already holds a sealed run"):
+            noise.seal_report(report, out, decks)
+        with self.assertRaisesRegex(ValueError, "already sealed"):
+            noise.seal_report(sealed, self.root / "elsewhere", decks)
+
+    def test_collected_units_refuse_a_rerun_into_the_sealed_directory(self):
+        # One deck, one unit id, one output directory, run twice: the deck and
+        # the rounded duration match, so klt's two reports are one document,
+        # and only the waveform differs (an included file changed in between).
+        units = noise.compose(self.root / "decks", {"u": ("".join(self.DECK), 600.0)})
+        report, out, decks = self.report(units), self.root / "out", self.root / "decks"
+        same = {"stdout.bin": "the same banner", "stderr.bin": ""}
+        self.leave(report["units"][0], out / "u", "first", **same)
+        sealed = noise.seal_report(report, out, decks)
+        first = hashlib.sha256(b"out.txt of run first").hexdigest()
+        self.assertEqual(noise.collected_units(sealed, out, decks)["u"]["files"]["out.txt"], first)
+        # The retry: the runner replaces the directory and its unit.json, which agree with each other.
+        self.leave(report["units"][0], out / "u", "retry", **same)
+        self.assertEqual(self.report(units), report)
+        self.assertNotEqual(hashlib.sha256((out / "u" / "out.txt").read_bytes()).hexdigest(), first)
+        with self.assertRaisesRegex(ValueError, "'out.txt' differs from the sealed manifest"):
+            noise.collected_units(sealed, out, decks)
+        # The retry's own report was never sealed, and this directory takes no second seal.
+        with self.assertRaisesRegex(ValueError, "not sealed"):
+            noise.collected_units(self.report(units), out, decks)
+        with self.assertRaisesRegex(ValueError, "already holds a sealed run"):
+            noise.seal_report(self.report(units), out, decks)
+        # A later session reads the sealed report from the directory: the same refusal.
+        with self.assertRaisesRegex(ValueError, "differs from the sealed manifest"):
+            noise.collected_units(json.loads((out / noise.KLT_SEALED_REPORT).read_text()), out, decks)
+        # The first run's bytes are accepted again; a log that is not the sealed run's is not.
+        self.leave(report["units"][0], out / "u", "first", **same)
+        self.assertEqual(noise.collected_units(sealed, out, decks)["u"]["files"]["out.txt"], first)
+        (out / "u" / "stdout.bin").write_text("another banner")
+        with self.assertRaisesRegex(ValueError, "'stdout.bin' differs from the sealed manifest"):
+            noise.collected_units(sealed, out, decks)
+        # A manifest that does not cover the unit is not a seal.
+        self.leave(report["units"][0], out / "u", "first", **same)
+        entry = sealed["units"][0]
+        for manifest, why in (({**entry["manifest"], "version": 2}, "different version"),
+                              ({**entry["manifest"], "outputs": {"out.txt": first}}, "does not cover"),
+                              ({**entry["manifest"], "streams": {}}, "does not cover"),
+                              ({"version": 1}, "not sealed"), (None, "not sealed")):
+            with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError, why):
+                noise.collected_units({"units": [{**entry, "manifest": manifest}]}, out, decks)
 
     def test_collected_units_bind_the_report_to_the_composed_bytes(self):
         units = noise.compose(self.root / "decks", self.decks())
-        report = self.report(units)
+        report, out, decks = self.report(units), self.root / "out", self.root / "decks"
         for unit in report["units"]:
-            udir = self.root / "out" / unit["id"]
-            udir.mkdir(parents=True)
-            (udir / "stdout.bin").write_text("stdout of " + unit["id"])
-            (udir / "out.txt").write_text("0 1\n1 2\n")
-            (udir / "raw.txt").write_text("0 3\n")
-            (udir / "stderr.bin").write_text("")
-            self.record(unit, udir)
-        collected = noise.collected_units(report, self.root / "out", self.root / "decks")
+            self.leave(unit, out / unit["id"], **{"stdout.bin": "stdout of " + unit["id"], "stderr.bin": "",
+                                                  "out.txt": "0 1\n1 2\n", "raw.txt": "0 3\n"})
+        collected = noise.collected_units(noise.seal_report(report, out, decks), out, decks)
         self.assertEqual(list(collected), ["det_t100", "all_t200"])
         self.assertEqual(collected["det_t100"]["log"], "stdout of det_t100\n\n")
         self.assertEqual(collected["det_t100"]["deck_text"], "".join(self.DECK))
-        self.assertEqual(collected["det_t100"]["directory"], self.root / "out" / "det_t100")
+        self.assertEqual(collected["det_t100"]["directory"], out / "det_t100")
         self.assertEqual(collected["det_t100"]["files"], {"out.txt": hashlib.sha256(b"0 1\n1 2\n").hexdigest(),
                                                           "raw.txt": hashlib.sha256(b"0 3\n").hexdigest()})
         self.assertEqual(collected["det_t100"]["duration_s"], 1.5)
-        with self.assertRaisesRegex(ValueError, "different deck"):
-            noise.collected_units(self.report(units[:1], deck_sha256="0" * 64), self.root / "out", self.root / "decks")
+        for refused in (noise.collected_units, noise.seal_report):
+            with self.subTest(refused=refused.__name__), self.assertRaisesRegex(ValueError, "different deck"):
+                refused(self.report(units[:1], deck_sha256="0" * 64), self.root / "other", decks)
+        with self.assertRaisesRegex(ValueError, "passed without the composed deck"):
+            noise.collected_units(self.report(units[:1], deck_sha256=None), out, decks)
+        # A unit the runner never executed, and one it killed: neither claims
+        # an output, and a directory an earlier run left behind is not the
+        # unrun unit's.
         unrun = {"id": "all_t200", "deck": "all_t200.spice", "status": "error", "exit_code": None,
                  "deck_sha256": None, "outputs": [], "missing_outputs": ["out.txt"],
                  "diagnostics": [{"severity": "error", "code": "batch_no_capacity", "message": "refused"}]}
-        # A directory an earlier run left behind is not the unrun unit's.
-        lost = noise.collected_units({"units": [unrun]}, self.root / "out", self.root / "decks")
+        killed = {**self.report(units[:1], status="timeout", exit_code=None, timed_out=True, outputs=[],
+                                missing_outputs=["out.txt", "raw.txt"])["units"][0],
+                  "diagnostics": [{"severity": "error", "code": "timeout", "message": "killed"}]}
+        again = self.root / "again"
+        self.leave(killed, again / "det_t100", **{"stdout.bin": "partial", "stderr.bin": ""})
+        shutil.copytree(out / "all_t200", again / "all_t200")
+        lost = noise.collected_units({"units": [unrun]}, again, decks)
         self.assertEqual((lost["all_t200"]["log"], lost["all_t200"]["files"]), ("", {}))
-        self.assertEqual(lost["all_t200"]["missing_outputs"], ["out.txt"])
-        self.assertEqual(lost["all_t200"]["diagnostics"], unrun["diagnostics"])
-        self.assertEqual(noise.collected_units({"mode": "decks", "units": []}, self.root / "out", self.root / "decks"), {})
+        with self.assertRaisesRegex(ValueError, "not sealed"):
+            noise.collected_units({"units": [killed]}, again, decks)
+        sealed = noise.seal_report({"mode": "decks", "status": "error", "units": [killed, unrun]}, again, decks)
+        self.assertEqual(sealed["units"][1]["manifest"], {"version": 1, "outputs": {}, "streams": {}})
+        failed = noise.collected_units(sealed, again, decks)
+        self.assertEqual((failed["det_t100"]["log"], failed["det_t100"]["files"]), ("partial\n\n", {}))
+        self.assertEqual(failed["det_t100"]["diagnostics"], killed["diagnostics"])
+        self.assertEqual((failed["all_t200"]["log"], failed["all_t200"]["files"]), ("", {}))
+        self.assertEqual(failed["all_t200"]["missing_outputs"], ["out.txt"])
+        self.assertEqual(failed["all_t200"]["diagnostics"], unrun["diagnostics"])
+        (again / "det_t100" / "stdout.bin").write_text("of another run")
+        with self.assertRaisesRegex(ValueError, "'stdout.bin' differs from the sealed manifest"):
+            noise.collected_units(sealed, again, decks)
+        self.assertEqual(noise.collected_units({"mode": "decks", "units": []}, out, decks), {})
+
+    def klt(self, document: dict, returncode: int = 0, stderr: str = "", leave=lambda: None):
+        """``klt sim`` replaced by a process that leaves ``leave()`` behind
+        and prints ``document``; the argument vectors it was started with."""
+        started: list[list[str]] = []
+
+        def run(argv, **_):
+            started.append(argv)
+            leave()
+            return subprocess.CompletedProcess(argv, returncode, json.dumps(document), stderr)
+
+        return started, patch.object(noise.subprocess, "run", run)
+
+    def test_klt_sim_seals_the_run_it_started_and_takes_one_run_per_directory(self):
+        units = noise.compose(self.root / "decks", {"u": ("".join(self.DECK), 600.0)})
+        request, out = self.root / "decks" / "request.json", self.root / "out"
+        request.write_text(json.dumps(noise.klt_request(units, backend="local")))
+        report = self.report(units)
+        started, klt = self.klt(report, leave=lambda: self.leave(report["units"][0], out / "u", "first"))
+        with klt:
+            sealed = noise.klt_sim(request, out, "--backend", "local")
+            self.assertEqual(started, [["klt", "sim", str(request), "-o", str(out), "--format", "json",
+                                        "--backend", "local"]])
+            self.assertEqual(json.loads((out / noise.KLT_SEALED_REPORT).read_text()), sealed)
+            self.assertEqual(noise.collected_units(sealed, out, self.root / "decks")["u"]["files"]["out.txt"],
+                             hashlib.sha256(b"out.txt of run first").hexdigest())
+            # The sealed directory is refused before klt is started again.
+            with self.assertRaisesRegex(ValueError, "already holds a sealed run"):
+                noise.klt_sim(request, out, "--backend", "local")
+            self.assertEqual(len(started), 1)
+        # A unit that did not pass is sealed too; the caller gates on the status.
+        killed = self.report(units, status="timeout", exit_code=None, timed_out=True, outputs=[],
+                             missing_outputs=["out.txt", "raw.txt"])
+        _, klt = self.klt({**killed, "status": "error"}, returncode=4,
+                          leave=lambda: self.leave(killed["units"][0], self.root / "late" / "u", "late"))
+        with klt:
+            late = noise.klt_sim(request, self.root / "late", "--backend", "local")
+        self.assertEqual((late["status"], late["units"][0]["manifest"]["outputs"]), ("error", {}))
+        self.assertEqual(sorted(late["units"][0]["manifest"]["streams"]), ["stderr.bin", "stdout.bin"])
+        # Nothing ran: a dry-run plan and a submit-only receipt come back as printed, unsealed.
+        for k, document in enumerate(({"mode": "decks", "dry_run": True, "status": "valid", "staged_files": [],
+                                       "units": [{key: units[0][key] for key in ("id", "deck", "outputs")}]},
+                                      {"schema_version": 1, "status": "submitted", "job_id": "klt-sim-0", "unit_count": 1})):
+            _, klt = self.klt(document)
+            with self.subTest(document=document["status"]), klt:
+                self.assertEqual(noise.klt_sim(request, self.root / f"plan{k}", "--dry-run"), document)
+                self.assertFalse((self.root / f"plan{k}").exists())
+        # Any other exit is the tool's failure, with what it printed.
+        for returncode in (1, 2, 3):
+            _, klt = self.klt({"error": {"code": "batch_job_ceiling_exceeded"}}, returncode, "klt sim: error: refused")
+            with self.subTest(returncode=returncode), klt, self.assertRaisesRegex(
+                    RuntimeError, f"exited {returncode}: klt sim: error: refused.*batch_job_ceiling_exceeded"):
+                noise.klt_sim(request, self.root / "failed")
 
 
 if __name__ == "__main__":
