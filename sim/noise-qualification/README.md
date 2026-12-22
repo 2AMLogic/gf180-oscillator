@@ -1616,3 +1616,179 @@ A collected candidate run is read with `noise.settling_result(unit["log"], out /
 ### What remains unmeasured (supersedes section 19)
 
 A timestep at which the filtered period jitter of the output chain is confirmed by the next finer one: at one 2.5 ns hold the step alone lowers the reading by 28.5 %, 30.3 % and 41.7 % per halving down to `T/800` (1.19 ps) without flattening, and the cells that halve the hold with the step scatter between 2.1 and 2.8 ps through `T/800`. Whether that error is the engine's step refinement at the sample changes of the 1 V sections — the chain deck with the quiet form, which `buffer_deck` does not yet compose — and the noise bandwidth beyond which the chain's own jitter stops growing are untested. What the 53.8 ps of the candidate's filtered periods at `T/100` with every source is: the same deck at a finer step and with a `jit.txt` export of at least 200 samples per cycle (the settling deck exports 40). The settled candidate with every source at `T/200`, and at 12 ms, where its period settles: 6 ms took 5614 s at `T/100`, so either is beyond the fleet's 7200 s ceiling as one unit, and the 45 ms PHASE-NOISE record more so; the harness has no way to continue one transient across jobs. The +10 kHz level correction of every stream of a real deck and the end-to-end validation of the injected sources on the settled candidate (criterion 3). The level of the held white sources in the earlier `T/40` decks held 2.5 ns (2.4 steps per hold), and the cause of the two samples in 400,000 at which the engine's sequence differs from the Python reference. A split of a deck list by the fleet client (klayout-tools#10375). Both DUT rows.
+
+## 21. The chain in the cheaper form, the step's own export grid, and what the candidate's `T/100` period reading is — 2026-12-22
+
+This entry takes up the first two items of section 20's list. `buffer_deck` now composes the output chain in the cheaper form of the sources, and the one-hold series of section 20 ran in that form on the fleet: a third to a quarter of the cost, half the `T/100` reading, and no convergence in the step through `T/800` either. `dut_settling_deck` exports at the step's own grid (`jit_per_cycle`), and the candidate's `T/100` record was read at that grid with the deterministic and the motional-only deck, with the measurement filter in the deck and out of it. The deterministic deck carries 73 ps of cycle-to-cycle period error with the filter in the deck, which a locked step pattern ends at 5.8 ms; with the filter out of it the same deck reads 11.6 ps of slow wander, the export floor of its own edge. Section 20's 53.8 ps is that error, not the candidate's jitter. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`. Submitting host: ngspice-47 (build dated 2026-12-07), klt 0.10.11.dev396+gade847473ac6, PDK `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`. Fleet: `m6i.4xlarge` and `m7i.4xlarge` Spot instances, runner klt 0.10.0 (`runner_compatibility: match`), ngspice-47, PDK stamp `match` at collection (`require_pdk_match`), profile `simlong`. `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`, unchanged since section 19).
+
+### The chain at one hold in the cheaper form of its sources
+
+`chain_grid.py` composes `batch-grid-quiet`: the steps and exports of section 20's one-hold series with every 1/f network in the form of the candidate's decks (`summer="native"`, `FLICKER_POLES_CHEAP`, sections at `FLICKER_LEVEL_QUIET`), so that no section capacitor is above the engine's error floors and nothing refines the step at a sample change (section 20). `hold_steps` is applied by `buffer_deck` at that level. One sequence at one bandwidth in every cell, 5,000 periods, as before. Job `klt-sim-4ba0373c646b` (launched 17:28:00 UTC, 404 s, a pool of four), every unit `pass` and `exit_code` 0:
+
+| Cell | Deck SHA-256 (first 16) | `jit.txt` SHA-256 (first 16) | Unit time (s) | Raw RMS (ps) | Filtered RMS (ps) | Filtered adjacent differences (ps) |
+|---|---|---|---:|---:|---:|---:|
+| `chain_t100_x100_q` | `40440f7e22f65464` | `fc267346bfff2cb9` | 125.2 | 0.4707 | **1.9820** | 3.446 |
+| `chain_t200_x200_q` | `35888a80dfe1a6b3` | `2f06fdb3aeaeea5c` | 157.6 | 5.1588 | **1.8651** | 3.243 |
+| `chain_t400_x200_q` | `4e951a64e5b86484` | `07db705b1407d88f` | 234.5 | 5.2056 | **2.1903** | 3.813 |
+| `chain_t800_x200_q` | `3ee1e618c1037fd7` | `41ca8d17bc327140` | 392.2 | 1.8379 | **1.1568** | 2.014 |
+
+The same steps at the same hold in the 1 V form are section 20's `chain_t100_x100` and its `_h2500ps` cells:
+
+| Step at the 2.5 ns hold | 1 V form, filtered RMS (ps) | Quiet form, filtered RMS (ps) | Change from the step before, 1 V form | Quiet form |
+|---|---:|---:|---:|---:|
+| `T/100`, 100 samples per cycle | 3.8375 | 1.9820 | | |
+| `T/200`, 200 samples | 2.9357 | 1.8651 | −23.5 % | −5.9 % |
+| `T/400`, 200 samples | 2.0472 | 2.1903 | −30.3 % | +17.4 % |
+| `T/800`, 200 samples | 1.1941 | 1.1568 | −41.7 % | −47.1 % |
+
+Readings:
+
+1. **The 1 V sections were about half of the `T/100` reading.** At the same hold, step and export the quiet form reads 1.98 ps where the 1 V form reads 3.84 ps: the engine's refinement at the sample changes of the 1 V sections was adding 1.9 ps to the `T/100` reading, as section 20 conjectured. At `T/800` the two forms read the same (1.16 against 1.19 ps); between, the quiet form is below the 1 V form at `T/200` (1.87 against 2.94 ps) and level with it at `T/400`.
+2. **The quiet form does not converge in the step either.** 1.98, 1.87, 2.19 and 1.16 ps from `T/100` to `T/800`: −5.9 %, then +17.4 %, then −47.1 %. Within each record the standard deviations of the ten blocks of 500 periods lie within 5 % of one another (1.92 to 2.06 ps at `T/100`, 1.12 to 1.23 ps at `T/800`), so the scatter between steps is not the statistics of a 5,000-period record. The finest cell is again the lowest reading, and the last halving moves it more than any before.
+3. **The quiet form costs a third to a quarter.** 125 s against 555 s at `T/100` and 392 s against 1,302 s at `T/800`: the refinements of the 1 V sections were most of the chain deck's cost as well. The raw clock still does not converge in the export at 200 samples per cycle (0.47, 5.16, 5.21 and 1.84 ps), as in section 20, and the row reads the filtered clock.
+4. **What the row can take.** Every cell at `T/200` and finer lies between 1.16 and 2.19 ps, under a quarter of the draft's 10 ps limit in amplitude, and no pair of steps is within 5 %. This deck bounds the chain's own filtered period jitter above by 2.2 ps and does not measure it to the convergence the draft asks for at any step through `T/800`.
+
+### The step's own export grid
+
+`dut_settling_deck(…, jit_per_cycle=N)` puts every export of the deck, `jit.txt` and `ss.txt` alike, on a grid of `N` samples per nominal period; the 40 of the recorded decks is a grid that slides through the edges, since the candidate's period is not the nominal one (section 20). The grid cannot be finer than the step (`check_export_grid`, unchanged): in a 120 µs probe of the settling deck with `tstep` at `T/200` and `tmax` at `T/100`, this engine's output vector carried the first half of the span at `tstep` and then one point at `tstop`, so a slice of it by index reads the wrong span. A `T/100` deck therefore reads at most 100 samples per period, the grid of `dut_noise_deck`. The defaults leave every recorded deck unchanged.
+
+**The grid enters the solver's trajectory.** The fine record's motional RMS current is 2.7323 mA in every 40-sample `T/100` deck of sections 15 and 20, on either host, and 2.7370 to 2.7378 mA in the four 100-sample decks below. A reading at another grid is therefore another trajectory, and two grids are not two readings of one waveform.
+
+### The candidate's `T/100` record at 100 samples per period with the filter in the deck: the step pattern, not the noise
+
+Decks at `T/100`, 6 ms, the last 10,000 CLK_OUT periods exported at 100 samples per period, EN held, held sources of 2.5 ns (six steps), `jitter_filter="deck"` as in sections 13 to 20. The deterministic and the motional-only deck ran as job `klt-sim-7e376d033d3b` (launched 17:16:02 UTC, 1468 s, a pool of two); every source as job `klt-sim-ea31258d28c4` (launched 17:15:30 UTC), the deck of section 20 at this grid. Every unit `pass` and `exit_code` 0:
+
+| Deck | Deck SHA-256 (first 16) | `jit.txt` (first 16) | `ss.txt` (first 16) | Unit (s) | Swing w1 / w2 (V) | Current w1 / w2 (mA) | Period change (ppm) | Raw RMS (ps) | Filtered RMS (ps) | Filtered adjacent (ps) |
+|---|---|---|---|---:|---|---|---:|---:|---:|---:|
+| Deterministic | `7009f3c78dfd4253` | `71a268ae09d3fa79` | `84ba72bd135c6660` | 1431.2 | 4.630897 / 4.630903 | 2.737025 / 2.737029 | 0.0036 | 60.94 | **54.24** | 93.05 |
+| Motional only | `e154f4ee0edf99d0` | `5787b3e4468bc04b` | `3e99cf6a7d742337` | 1456.3 | 4.630960 / 4.631067 | 2.737010 / 2.737062 | 17.6 | 83.89 | **74.62** | 127.90 |
+| Every source, 40 samples (section 20) | `fd446cbce42419b6` | `b15ded591df6119a` | `4a9ebc24cfb29bcc` | 5613.6 | 4.630946 / 4.631039 | 2.732297 / 2.732339 | 38.9 | 93.59 | **53.81** | 84.31 |
+| Every source, 100 samples | `e69b7c42f3193480` | `97dbbdf27dafe2e7` | `27da15685dc2415b` | 6056.1 | 4.631051 / 4.631094 | 2.737075 / 2.737086 | 21.2 | 54.13 | **46.87** | 70.78 |
+
+Readings:
+
+1. **The deterministic deck reads 54 ps at this grid, and its record has two regimes.** Over the first 5,500 periods of the record (5.58 to 5.81 ms) the periods leave their mean by ±20 to ±55 ps from one cycle to the next: the RMS of adjacent differences is 120 to 130 ps filtered and 131 to 150 ps raw in every block of 500, and the running standard deviation over 200 periods is 65 to 92 ps. At about period 5,500 it falls to 3 ps within 200 periods, then to 1 ps, and stays there: adjacent differences of 0.8 ps filtered and 0.6 to 0.7 ps raw to the end of the record. The deck has no source, so all of it is the solver's. Its fine record of the last 520 cycles lies in the second regime, and `dut.stability` reads the period settled (0.0036 ppm) where the 40-sample deck read −42.2 ppm (section 15).
+2. **The motional-only deck stays in the first regime for the whole record.** 74.6 ps filtered and 83.9 ps raw, block standard deviations of 69 to 82 ps in all twenty blocks, adjacent differences of 127.9 ps: 1.71 times the RMS, the ratio of edges independent of one another (√3) rather than of independent periods (√2). The deterministic deck shows that this step produces a cycle-to-cycle period error of this size with no source at all; a sample change every six steps keeps the step pattern from the periodic orbit that the deterministic deck falls into at 5.81 ms. Whether any part of the 74.6 ps is the crystal's noise is not resolved by these two decks, and the deterministic deck's 73 ps says the reading cannot show it.
+3. **Section 20's 53.8 ps is this error.** It is the size of the two decks without a device source at this grid, and the deck-filtered chain of section 17 read 3.84 ps with its own sources at the same step: at `T/100` the filter in the deck turns the solver's step pattern into a period error five times the chain's own jitter, in a deck with no noise source. That reading is not a measurement of the candidate's jitter, and section 20's open question (its export, its step, or jitter of the candidate) is answered for the first two.
+4. **The pole of the deck filter is the cause, and the next subsection tests it.** The 0.8 ns pole is two maximum steps wide at `T/100`; section 13 found the step pattern it imposes on the solver, and the `T/200` deterministic deck of section 16, where the pole is four steps wide, read 1.25 ps, the second regime's value here, at 40 samples per period.
+5. **The every-source deck reads the same regime.** 46.9 ps filtered and 54.1 ps raw at this grid, where section 20 read 53.8 and 93.6 at 40 samples: block standard deviations of 42 to 55 ps in all twenty blocks, adjacent differences of 70.8 ps, 1.51 times the RMS. The deck with the 47 device and resistor sources reads less than the deterministic deck and the motional-only deck beside it, so the size of this error is set by how the step pattern is perturbed and not by the number of sources, and nothing in it is a reading of the candidate's jitter. Its fine record reads the motional current at 2.7371 mA, the 100-sample value. It took 6056 s of its 6900 s timeout: the export at this grid costs 8 % over the 40-sample deck.
+
+### The filter out of the deck: the export floor of the candidate's own edge
+
+The same deterministic and motional-only decks with `jitter_filter="digital"` (section 16): no filter in the deck, the raw clock exported at 100 samples per period, the 200 MHz filter applied to the record by `settling_result`. Job `klt-sim-31c9a973476e` (launched 18:13:51 UTC, 1401 s, a pool of two), every unit `pass` and `exit_code` 0:
+
+| Deck | Deck SHA-256 (first 16) | `jit.txt` (first 16) | `ss.txt` (first 16) | Unit (s) | Current w1 / w2 (mA) | Period change (ppm) | Raw RMS (ps) | Raw adjacent (ps) | Filtered RMS (ps) | Filtered adjacent (ps) |
+|---|---|---|---|---:|---|---:|---:|---:|---:|---:|
+| Deterministic | `a2a143ce571bfa1d` | `28e65caf0eaab17c` | `c4251e7a6825f392` | 1345.7 | 2.737818 / 2.737822 | 22.9 | 15.58 | 5.2 | **11.62** | 3.1 |
+| Motional only | `ee4b04910ea79d7b` | `5b460b5ef9cb998e` | `80ba359b78055f86` | 1389.2 | 2.736990 / 2.737017 | −1.3 | 17.65 | 29.0 | **16.75** | 28.4 |
+
+Readings:
+
+6. **Without the filter the deterministic deck reads 11.6 ps, and it is slow wander.** The block standard deviations are 11.6 to 11.7 ps in all twenty blocks against adjacent differences of 3.1 ps: the period error is a smooth function of the edge's phase on the export grid (the first periods leave the mean by −2.7, −0.1, +6.6, +19.3, +32.7, +40.5, +32.1, +25.0 ps), and the block means repeat with a period of three blocks. The edge is sampled every 0.42 ns and the crossing is read on the chord through its two samples, 0.98 V at −132 ps and 3.11 V at +285 ps about one rising crossing. This is the export floor of section 16 (9 to 21 ps there at 100 samples per cycle, for ramps of 0.4 to 1.0 ns), read on the candidate's own edge.
+7. **With the filter in the deck the same deck read five times that, cycle to cycle.** 54.2 against 11.6 ps, and 93 against 3.1 ps between adjacent periods. The filter's pole is the difference between the decks: two maximum steps wide at `T/100`, it makes the solver refine its step at every edge of the filtered clock, and the refined pattern gives each edge an error of its own. The filterless deck is also cheaper (1346 against 1431 s) and no deck of this entry with the filter out of it has shown the lock.
+8. **The motional-only deck adds a cycle-to-cycle component.** 16.75 ps filtered with 28.4 ps between adjacent periods, where the deterministic deck has 3.1 ps: in quadrature over the deterministic deck's wander, about 12 ps of cycle-to-cycle error that appears with the held source. Reading 1 shows that the solver at this step has a periodic orbit it can fall into and that the sample changes keep it out of; whether this component is the crystal's noise or the step pattern's response to the sample changes, this deck cannot say.
+9. **What the PERIOD-JITTER measurement takes from this.** The filter belongs out of the deck at `T/100`: with it in, a noiseless deck reads 54 to 73 ps, five times the draft's 10 ps limit; out, it reads 11.6 ps, the floor of a 0.42 ns export grid under an edge of a few hundred picoseconds. That floor is set by the grid and not by the step, so it falls with the export, and with it the step: the `T/200` pair the draft asks for, with the filter out of the deck and 200 samples per period, is the next measurement.
+
+### Fleet operation
+
+10. **The chain request waited out its capacity window once.** Submitted while the two candidate jobs held 32 vCPU of the 64 of the `simlong` slice, it came back after its 600 s without a receipt; resubmitted at 17:28:00 UTC it launched at once and ran in 404 s.
+11. **`--attach` on a running job waits for its end.** The first read attached to the every-source job while it was running and was killed at its tool timeout; a job is read once its state is `done`, one job per call.
+12. **The status of a running deck list does not advance** (klayout-tools#9712, section 20): `elapsed_seconds` stays at 3 and `updated_at` at launch until the job ends. The twin reported `running` for 24 minutes and ended in 1468 s.
+
+### Reproduce
+
+From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The chain series is `chain_grid.py`'s fourth grid; the candidate decks are composed here, submitted, and collected by attaching to the job id.
+
+```sh
+# Compose and dry-run the four grids (the three recorded ones keep their hashes), then submit the quiet series:
+PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/chain_grid.py
+PDK_ROOT=$HOME/.ciel klt sim sim/noise-qualification/_build/fleet/batch-grid-quiet/decks/request-0.json \
+    --backend batch --submit-only --wait-for-capacity 600 --format json -o <receipt-dir>
+```
+
+```sh
+# Compose and dry-run the candidate decks of the two subsections above (filter in the deck: ``full`` and
+# ``twin``; filter out: ``fulldig`` and ``twindig``), each as one one-job request:
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+import json
+from pathlib import Path
+from harness import dut, noise
+
+build = Path("sim/noise-qualification/_build/s21")
+fx, lines = dut.FIXTURES["N"], dut.load_dut()
+table = json.loads(Path("sim/noise-qualification/switching-sources.json").read_text())
+res = {"xrbias": 87768.778854, "xrf": 1030678.919}
+cheap = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+t_en, windows, t_end = 6e-3, noise.settling_windows(6e-3, 1e-3, fx), 6e-3 + 0.12e-3
+common = dict(nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, source="held", jit_per_cycle=100)
+decks = {}
+for form, tag in (("deck", ""), ("digital", "_dig")):
+    decks[f"dut_t100_6ms_x100{tag}"] = (noise.dut_settling_deck(
+        dut.NOMINAL, fx, lines, t_en, t_end, windows, injection=noise.dut_injection(
+            table["devices"], lines, res, dut.NOMINAL.temp_c, 2.5e-9, **cheap), jitter_filter=form, **common), 6900.0)
+    decks[f"dut_t100_6ms_det_x100{tag}"] = (noise.dut_settling_deck(
+        dut.NOMINAL, fx, lines, t_en, t_end, windows, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES,
+        jitter_filter=form, jit_per_cycle=100), 2400.0)
+    decks[f"dut_t100_6ms_mot_x100{tag}"] = (noise.dut_settling_deck(
+        dut.NOMINAL, fx, lines, t_en, t_end, windows, jitter_filter=form, **common), 2400.0)
+    for group, members in ((f"full{tag}", (f"dut_t100_6ms_x100{tag}",)),
+                           (f"twin{tag}", (f"dut_t100_6ms_det_x100{tag}", f"dut_t100_6ms_mot_x100{tag}"))):
+        out = build / group
+        units = noise.compose(out / "decks", {name: decks[name] for name in members})
+        (request,) = noise.klt_requests(units, max_workers=len(members))
+        path = out / "decks" / "batch.json"
+        path.write_text(json.dumps(request, indent=1) + "\n")
+        plan = noise.klt_sim(path, out / "dry", "--backend", "batch", "--dry-run")
+        print(group, noise.hashlib.sha256(decks[members[0]][0].encode()).hexdigest(), plan.get("status"))
+PYCODE
+PDK_ROOT=$HOME/.ciel klt sim sim/noise-qualification/_build/s21/full/decks/batch.json \
+    --backend batch --submit-only --wait-for-capacity 600 --format json -o <receipt-dir>
+```
+
+```sh
+# Collect a finished job into a new directory and read its decks (a chain cell with jitter_row and period_wander;
+# a candidate deck with settling_result, whose ``jitter`` carries the filtered row, the wander of its periods and,
+# for a two-column record, filter_agreement):
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <request.json> <job-id> <out-dir> <<'PYCODE'
+import sys
+from pathlib import Path
+from harness import dut, noise
+
+request, job, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+report = noise.klt_sim(request, out, "--backend", "batch", "--attach", job)
+level = 0.5 * dut.NOMINAL.vdd
+for name, unit in noise.collected_units(report, out, request.parent).items():
+    print(name, unit["status"], unit.get("duration_s"), unit["deck_sha256"], unit["files"])
+    if unit["status"] != "pass":
+        continue
+    if name.startswith("chain_"):
+        t, (raw, filtered) = noise.parse_wrdata(out / name / "jit.txt")
+        for label, y in (("raw", raw), ("filtered", filtered)):
+            wander = noise.period_wander(noise.crossings(t, y, level, rising=True))
+            print(" ", label, wander["rms_ps"], wander["adjacent_difference_rms_ps"])
+    else:
+        result = noise.settling_result(unit["log"], out / name, unit["deck_text"], dut.NOMINAL, dut.FIXTURES["N"])
+        print(" ", result["stability"], result["jitter"])
+PYCODE
+```
+
+The two regimes of the deterministic record are read block by block (seconds):
+
+```sh
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <collected-dir>/dut_t100_6ms_det_x100/jit.txt <<'PYCODE'
+import sys
+from harness import dut, noise
+
+t, (raw, filtered) = noise.parse_wrdata(sys.argv[1])
+for label, y in (("raw", raw), ("filtered", filtered)):
+    edges = noise.crossings(t, y, 0.5 * dut.NOMINAL.vdd, rising=True)[-10001:]
+    wander = noise.period_wander(edges)
+    print(label, wander["rms_ps"], [round(sd, 1) for sd in wander["block_sd_ps"]])
+PYCODE
+```
+
+`PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.OutputChainDeck test_noise.BreakpointCoincidence` runs the hermetic checks of this entry (the chain deck in the cheaper form, its modulator product, the whole-number hold, the four grids at their recorded hashes, the settling deck's export grid and its refusals). The engine behaviour that keeps the grid at or above the step is the probe of the first subsection of the export grid above, not a test.
+
+### What remains unmeasured (supersedes section 20)
+
+A `T/200` noise-enabled record with the filter out of the deck and 200 samples per period, beside a `T/100` one read the same way: the halved-step, doubled-bandwidth pair the draft asks for, on a deck whose numerical floor is the export's and not the step pattern's. The filterless `T/100` deck costs 1346 s deterministic and 1389 s with the motional source for 6 ms, so `T/200` is about twice that, and with every source beyond one job again (6056 s at `T/100` with the filter at this grid). The every-source deck with the filter out of the deck at `T/100`, 100 samples per period (`dut_t100_6ms_x100_dig`, deck SHA-256 `6218ed1ee934b3fb32126746da94ab833cb7553f4ab526d40cf4f8e57b9a97d2`) was submitted as job `klt-sim-e3500a9ffa17` at 18:12:52 UTC and had not ended when this entry was written: its reading is not recorded here, and the Reproduce block above collects it. Whether the cycle-to-cycle component of the motional-only deck (reading 8) is the crystal's noise or the step pattern's response to the sample changes. A convergence of the chain's filtered period jitter in the step: no pair within 5 % through `T/800` in either form of the sources, with the lowest reading 1.16 ps. The lock of the step pattern: what ends the first regime of the deterministic deck at 5.81 ms, whether a filterless deck with sources has one, and whether a finer step removes that regime. The continuation of one transient across jobs, still missing: a state export is not had from this engine's `linearize` with a resolution argument or `wrdata … all` (a probe left the grid at `tstep` and wrote the scale alone), so it is per-node slices of the last point. The +10 kHz level correction of every stream of a real deck and the end-to-end validation of the injected sources on the settled candidate (criterion 3), the level of the held white sources in the earlier `T/40` decks held 2.5 ns, the cause of the two samples in 400,000 at which the engine's sequence differs from the Python reference, and a split of a deck list by the fleet client (klayout-tools#10375), all as in section 20. Both DUT rows.
