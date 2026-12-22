@@ -29,9 +29,12 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
+from statistics import variance
+from unittest.mock import patch
 
 import _fixture as fx
-from harness import bvd, measure, spice
+from harness import bvd, dut, measure, noise, spice
 
 TOL = 0.01
 HIGH_ESR = 5.0
@@ -272,6 +275,277 @@ class ForcedKnownAnswers(BenchCase):
             fx.within(measure.clock_duty(t, clk, fx.V_DD), math.acos(reference) / math.pi, TOL),
             measure.clock_duty(t, clk, fx.V_DD),
         )
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")
+class JohnsonNoiseBench(BenchCase):
+    def test_capacitor_variance_agrees_with_kt_over_c(self):
+        # 1,000 RC time constants and 20 noise samples per RC keep the deck
+        # small and the statistical scatter well inside the 25% tolerance.
+        directory = Path(self.work.name)
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0)
+        noise.run_deck(deck, directory, "johnson")
+        t, (cap, source) = noise.parse_wrdata(directory / "ktc.txt")
+        measured = variance(v for ti, v in zip(t, cap) if ti >= 0.5e-6)
+        expected = 1.380649e-23 * 298.15 / 1e-12
+        self.assertAlmostEqual(measured, expected, delta=0.25 * expected)
+        self.assertGreater(variance(source), measured)
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")
+class NoiseControlBenches(BenchCase):
+    def test_flicker_modulator_scales_every_pole(self):
+        # Fix every pole at 1 V. Sweeping the modulator from zero to one
+        # measures both the residual current and the full sum of gains.
+        sections = noise.flicker_sections(4.587e-16, 0.95, 2e-9)
+        lines = noise.flicker_network_lines("fl", "out", 4.587e-16, 0.95, 2e-9, mod="mod")
+        deck = "\n".join([
+            "* Flicker modulation control", *lines,
+            *(f"V{k} fl{k} 0 1" for k in range(len(sections))),
+            "Vsense out 0 0", "Vmod mod 0 0", ".control", "set wr_singlescale",
+            "dc Vmod 0 1 1", "wrdata response.txt i(Vsense)", ".endc", ".end", "",
+        ])
+        directory = Path(self.work.name) / "modulation"
+        noise.run_deck(deck, directory, "control")
+        modulation, (current,) = noise.parse_wrdata(directory / "response.txt")
+        self.assertEqual(modulation, [0.0, 1.0])
+        self.assertEqual(current[0], 0.0)
+        full = sum(gain for _, gain, _, _ in sections)
+        self.assertAlmostEqual(-current[1] / full, 1.0)
+
+    def test_planted_phase_deck_has_sampling_margin(self):
+        directory = Path(self.work.name) / "24mhz"
+        deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 200e-6)
+        noise.run_deck(deck, directory, "planted")
+        t, (clk,) = noise.parse_wrdata(directory / "pn.txt")
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertAlmostEqual(row["carrier_hz"], 24e6, delta=1e3)
+        self.assertLess(noise.uniform_step(t) * row["carrier_hz"], 1 / 8)
+        self.assertFalse(row["spectra_qualified"])
+
+    def test_planted_phase_deck_through_full_measurement(self):
+        # Carrier-independent control at 1 MHz keeps the simulator export
+        # small. Use twice the recorded duration to reduce single-bin sampling
+        # variance: TRNOISE varies between runs even with a fixed seed.
+        directory = Path(self.work.name) / "1mhz"
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 64e-3)
+        noise.run_deck(deck, directory, "planted")
+        t, (clk,) = noise.parse_wrdata(directory / "pn.txt")
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertTrue(row["spectra_qualified"], row)
+        self.assertAlmostEqual(row["l_dbc_hz"], -120.0, delta=3.0)
+        self.assertTrue(row["noise_enabled"])
+        self.assertEqual(row["status"], "fail")
+
+    def test_disabled_transient_noise_cannot_pass_phase(self):
+        directory = Path(self.work.name) / "disabled-phase"
+        deck = noise.planted_phase_deck(2e-12, 1e6, 3.3, 96e-9, 32e-3)
+        deck = (deck.replace("unset notrnoise", "set notrnoise")
+                .replace("+ V(np4)", "+ V(np4) + 1e-5*sin(2*pi*1e4*time)")
+                .replace("wrdata pn.txt v(out)", "wrdata pn.txt v(out) v(nk)"))
+        noise.run_deck(deck, directory, "disabled")
+        t, (clk, source) = noise.parse_wrdata(directory / "pn.txt")
+        self.assertTrue(all(v == 0.0 for v in source))
+        row = noise.phase_row(t, clk, deck, 1.65)
+        self.assertTrue(row["spectra_qualified"])
+        self.assertLess(row["l_dbc_hz"], noise.L_LIMIT)
+        self.assertGreater(row["l_dbc_hz"], noise.NUMERICAL_FLOOR)
+        self.assertFalse(row["noise_enabled"])
+        self.assertEqual(row["status"], "incomplete")
+
+    def test_disabled_transient_noise_cannot_pass_jitter(self):
+        directory = Path(self.work.name) / "disabled"
+        deck = "\n".join([
+            "* Disabled TRNOISE control",
+            "Vclk clkraw 0 SIN(1.65 1.65 24.001e6)",
+            "Vn clk clkraw DC 0 TRNOISE(1e-3 4e-9 0 0)",
+            *noise.filter_lines(),
+            ".options interp",
+            ".control", "set num_threads=1", "set wr_singlescale", "set numdgt=10",
+            "set notrnoise", "tran 1n 430u 0 0.5n",
+            "wrdata clk.txt v(clkf) v(clk,clkraw)", ".endc", ".end", "",
+        ])
+        noise.run_deck(deck, directory, "disabled")
+        t, (clk, source) = noise.parse_wrdata(directory / "clk.txt")
+        self.assertTrue(all(v == 0.0 for v in source))
+        row = noise.jitter_row(t, clk, deck, 1.65)
+        self.assertEqual(row["periods"], 10_000)
+        self.assertGreater(row["rms_ps"], noise.NOISELESS_PS)
+        self.assertFalse(row["noise_enabled"])
+        self.assertEqual(row["status"], "incomplete")
+        short = noise.jitter_row(t[:1000], clk[:1000], deck, 1.65)
+        self.assertEqual(short["periods"], len(measure.crossings(t[:1000], clk[:1000], 1.65)) - 1)
+        self.assertEqual(short["status"], "incomplete")
+
+    def test_held_source_charges_the_capacitor_to_kt_over_c(self):
+        # The held B-source needs no breakpoint rule: 5 ns samples with a 5 ns
+        # maximum step meet the export grid exactly.
+        deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
+        self.assertNotIn("TRNOISE(", deck)
+        self.assertIn("Bn n1 0 V = ", deck)
+        expected = 1.380649e-23 * 298.15 / 1e-12
+        variances = []
+        for flag in ("unset", "set"):
+            with self.subTest(flag=flag):
+                directory = Path(self.work.name) / f"johnson-held-{flag}"
+                configured = deck.replace("unset notrnoise", f"{flag} notrnoise")
+                noise.run_deck(configured, directory, "johnson")
+                t, (cap, source) = noise.parse_wrdata(directory / "ktc.txt")
+                measured = variance(v for ti, v in zip(t, cap) if ti >= 0.5e-6)
+                self.assertAlmostEqual(measured, expected, delta=0.25 * expected)
+                self.assertGreater(variance(source), measured)
+                self.assertTrue(noise.noise_enabled(configured))
+                variances.append((measured, variance(source)))
+        self.assertEqual(variances[0], variances[1])
+
+
+def pdk_root() -> str | None:
+    """The installed gf180mcuD the device-noise benches need, or None."""
+    root = os.environ.get("PDK_ROOT", str(Path.home() / ".ciel"))
+    return root if (Path(root) / "gf180mcuD" / "SOURCES").is_file() else None
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE) and pdk_root(), "ngspice or gf180mcuD is not installed")
+class DeviceNoiseBenches(BenchCase):
+    """The calibrated GF180 transient noise sources against the AC analysis."""
+
+    def setUp(self):
+        self.env = patch.dict(os.environ, PDK_ROOT=pdk_root())
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_resistor_johnson_transfer_through_jitter_band(self):
+        for resistor in noise.dut_resistors(dut.load_dut()):
+            name = resistor["name"]
+            with self.subTest(name=name):
+                directory = Path(self.work.name) / name
+                ref = noise.resistor_reference(resistor, dut.NOMINAL, 0.0, directory)
+                self.assertEqual(ref["flicker_psd"], 0.0)
+                self.assertGreater(ref["thermal_psd"], 0.0)
+                # Drive the emitted source with a unit equivalent open-circuit
+                # voltage. Only replace the sequence, retaining its normalization,
+                # orientation and the original PDK terminal connections.
+                nt = 2.5e-9
+                r = ref["resistance"]
+                injected = noise.resistor_noise_lines(resistor, r, 25.0, nt, 0, 0)
+                unit = noise.trnoise_na(noise.thermal_psd(r, 25.0), nt)
+                injected[-1] = injected[-1].replace(noise.held_noise_expression(nt), f"(v(stim)/{unit!r})")
+                p, m, b = (resistor[k] for k in ("p", "m", "b"))
+                # In the reference the ideal source drives the return. Its
+                # own pin capacitance draws current from the ideal source;
+                # only the resistive branch drives the measured pin.
+                deck = "\n".join([
+                    "* Johnson transfer, 20 pF load", *dut.model_lines(dut.NOMINAL), *injected,
+                    f"Vreturn {m} 0 0", f"Vbulk {b} 0 0", f"Cload {p} 0 20p",
+                    (f"Xref ref stim 0 {resistor['model']} r_length={resistor['r_length']!r} "
+                     f"r_width={resistor['r_width']!r}"),
+                    "Cref ref 0 20p", "Vstim stim 0 dc 0 ac 1",
+                    ".control", "set wr_singlescale", "set numdgt=12", "ac dec 20 10k 1g",
+                    f"wrdata sweep.txt mag(v({p})) mag(v(ref)) mag(v({p})/v(ref)-1)",
+                    "ac lin 1 200meg 200meg",
+                    f"wrdata edge.txt mag(v({p})) mag(v(ref)) mag(v({p})/v(ref)-1)",
+                    ".endc", ".end", "",
+                ])
+                noise.run_deck(deck, directory, "transfer")
+                for output in ("sweep.txt", "edge.txt"):
+                    f, (measured, reference, error) = noise.parse_wrdata(directory / output)
+                    self.assertTrue(all(value > 0 for value in reference))
+                    self.assertLess(max(error), 1e-8)
+                    if output == "edge.txt":
+                        self.assertEqual(f, [noise.FILTER_FC])
+                        self.assertLess(measured[0], 1e-3)
+                    else:
+                        self.assertLessEqual(f[0], noise.OFFSET)
+                        self.assertGreaterEqual(f[-1], noise.FILTER_FC)
+
+    def test_flicker_generator_level_is_measurable(self):
+        gain = noise.flicker_gain(0.95, noise.DEVICE_FLICKER_NT, Path(self.work.name) / "gain", t_end=6e-3)
+        self.assertGreater(gain["psd"], 0.0)
+        self.assertGreater(gain["k"], 0.0)
+
+    def test_device_sources_match_the_ac_noise(self):
+        # A 6 ms record checks 100 kHz and 1 MHz. The 10 kHz reading needs
+        # ten 5 ms segments (at least 50 ms).
+        result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0,
+                                              Path(self.work.name) / "cal", record_s=6e-3)
+        # Twelve segments at 100 kHz leave more than a decibel of scatter on
+        # that reading and the realization changes between runs. The 1 MHz
+        # check uses 120 segments.
+        self.assertAlmostEqual(result["nalpha"], 0.95, delta=0.01)
+        self.assertNotIn(1e4, result["total_check"])
+        self.assertIn(1e5, result["total_check"])
+        self.assertIn(1e7, result["thermal_check"])  # Diagnostic due to aliasing.
+        self.assertLessEqual(abs(result["thermal_check"][1e6]["db"]), noise.DEVICE_THERMAL_TOL_DB, result)
+        self.assertLessEqual(abs(result["thermal_check"][1e5]["db"]), 3.0, result)
+        self.assertLessEqual(abs(result["total_check"][1e6]["db"]), 1.5, result)
+
+    def test_held_flicker_network_follows_its_law(self):
+        # Two milliseconds check the network alone at 1 and 2 MHz (40 and 80
+        # segments). The level of a 1/f process scatters by a decibel or two
+        # between realizations, so each reading is held to its analytic value
+        # and the pair to the law.
+        a, alpha = 4.587e-16, 0.95
+        work = Path(self.work.name) / "heldflicker"
+        noise.run_deck(noise.flicker_network_probe_deck(a, alpha, noise.DEVICE_NT, 2e-3, noise.DEVICE_EXPORT_STEP),
+                       work, "probe")
+        t, (current,) = noise.parse_wrdata(work / "pf.txt")
+        readings = []
+        for frequency in (1e6, 2e6):
+            psd = noise.voltage_psd(t, current, [frequency], noise.segments_for(frequency))[frequency]
+            deviation = 10.0 * math.log10(psd / (a * frequency ** -alpha))
+            self.assertLessEqual(abs(deviation - noise.flicker_response_db(frequency, a, alpha, noise.DEVICE_NT)),
+                                 3.0, deviation)
+            readings.append(deviation)
+        self.assertLessEqual(abs(sum(readings) / len(readings)), 2.0, readings)
+
+    def test_switching_noise_deck_matches_the_single_bias_deck(self):
+        # One instance at one bias in the multi-bias deck reads the same AC
+        # noise as the single-device deck of section 10 (one process, a second).
+        work = Path(self.work.name) / "switching"
+        device = {"model": "nfet_03v3", "w": 80e-6, "l": 0.5e-6, "m": 1.0}
+        sweep = noise.switching_noise_deck([device], [[(1.0, 1.5, 0.0), (1.0, 1.5, 0.8)]], 25.0,
+                                           fmin=1e2, fmax=1e7, per_decade=4)
+        noise.run_deck(sweep, work / "map", "map")
+        spectra = noise.read_switching_noise(work / "map", [device], [[(0, 0, 0)] * 2])
+        noise.run_deck(noise.device_noise_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0), work / "ac", "devac")
+        reference = noise.read_device_noise(work / "ac" / "devn.txt")
+        for key in ("f", "thermal", "flicker", "total"):
+            for value, expected in zip(spectra[0][0][key], reference[key]):
+                self.assertAlmostEqual(value / expected, 1.0, delta=1e-6, msg=key)
+        # The body effect of the sampled bulk: the same gate and drain bias
+        # with the source 0.8 V above the bulk changes the device's noise.
+        self.assertNotAlmostEqual(spectra[0][1]["thermal"][0] / spectra[0][0]["thermal"][0], 1.0, delta=0.05)
+        summary = noise.switching_summary(spectra[0])
+        self.assertLess(abs(summary["other_fraction"]), 1e-6)
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE) and pdk_root(), "ngspice or gf180mcuD is not installed")
+class HeldNoiseRingBench(BenchCase):
+    """The candidate's seeded ring in its first 50 us: a noise source that
+    restarts the integration damps it, the held B-source does not."""
+
+    def setUp(self):
+        self.env = patch.dict(os.environ, PDK_ROOT=pdk_root())
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_held_noise_leaves_the_ring_growth_unchanged(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        work = Path(self.work.name)
+        deterministic = noise.ring_growth(dut.NOMINAL, fixture, lines, work / "det")
+        self.assertGreater(deterministic["rate_per_s"], 1000.0)
+        self.assertTrue(all(p["irms"] > 0.0 for p in deterministic["trajectory"]))
+        for nt in (4e-9, 2.5e-9):
+            for dangling in (True, False):
+                held = noise.ring_growth(dut.NOMINAL, fixture, lines, work / f"held-{nt}-{dangling}",
+                                         nt, "held", dangling=dangling)
+                if dangling:
+                    self.assertEqual(held["trajectory"], deterministic["trajectory"])
+                self.assertAlmostEqual(held["rate_per_s"] / deterministic["rate_per_s"], 1.0, delta=0.1)
+        # Same deck and interval with TRNOISE: the restart of every sample
+        # boundary exceeds the growth rate and the seed ring decays.
+        restart = noise.ring_growth(dut.NOMINAL, fixture, lines, work / "trnoise", 4e-9, dangling=True)
+        self.assertLess(restart["rate_per_s"], 0.0)
 
 
 if not shutil.which(spice.NGSPICE):

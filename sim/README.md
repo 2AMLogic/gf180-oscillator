@@ -99,10 +99,208 @@ The 90% crossing and the start of the observed 1% suffix in this object
 use the last observed window as a provisional reference. The graded timing
 rows require a bound on the remaining drift.
 
+## Noise measurement flow (`harness/noise.py`)
+
+PHASE-NOISE and PERIOD-JITTER of the buffered clock into 50 fF, against the
+pinned specification draft `e51a57f` (issue #6; record under
+`noise-qualification/`). ngspice-47 has no `pss` and open-source Xyce 7.10 has
+no oscillator or transient noise analysis, so both rows come from the
+noise-enabled transient ngspice does offer: `TRNOISE()` independent sources
+(Gaussian samples of RMS `NA` spaced `NT` and joined linearly), or the held
+behavioural source selected with `source="held"`. Both use the nominal
+low-frequency one-sided normalization `2 NA^2 NT`. The held B-source hashes
+`floor(time / NT)` and repeats on this simulator build. Its zero-order hold
+multiplies the sequence PSD by `(sin(π f NT)/(π f NT))²`. At 200 MHz the
+hold alone costs 3.92 dB at `NT = 2.5 ns` and 0.91 dB at `1.25 ns`.
+Section 13 of the qualification record measures the stream dependence at
++10 kHz. PHASE-NOISE is the one-sided phase PSD of
+the CLK_OUT fundamental at +10 kHz by demodulation (ENBW ≤ 1 kHz, ≥ 20 averaged
+spectra), reported as `L = 10 log10(S_phi/2)`; PERIOD-JITTER is the sample
+standard deviation of the 10,000 periods between 10,001 interpolated rising
+half-supply crossings of the 200 MHz single-pole filtered output. A record too
+short, or a noiseless one, leaves its row `incomplete`. The phase demodulator
+filters harmonics on the uniform input grid before downsampling and discards
+anti-alias filter initialization. Each non-overlapping Hann segment contributes
+one density at exactly +10 kHz. At a 100 kHz demodulated sample rate, collect
+at least 30.2 ms of usable data for 20 segments of 1.51 ms each. The planted
+deck uses 16 export samples per nominal carrier period and band-limits the
+phase modulation to separate it from the mixer images. The DUT deck uses 100
+export samples per nominal period. An exported record is accepted when every
+sample lies on the ideal uniform grid to within 1e-3 of a step or 1e-9 of the
+record (the rounded export times and this build's slow grid drift) and is put
+on that grid before it is demodulated. Use `phase_row(t, clk, deck, level)` for
+PHASE-NOISE and `jitter_row(t, filtered_clk, deck, level)` for PERIOD-JITTER.
+Both return a `status` that excludes the disconnected RC control and keeps
+motional-only DUT measurements `incomplete`, with the measured values available
+for diagnosis. The effective `notrnoise` setting disables only `TRNOISE`.
+A phase trace with too few crossings to measure the carrier
+returns zero spectra and an incomplete status. A short jitter trace reports the
+observed period count. The generated transient controls explicitly enable
+TRNOISE with `unset notrnoise`. The [phase-noise calibration and example](noise-qualification/README.md#7-phase-noise-bandwidth-calibration-and-row-correction--2026-12-21)
+show how to reproduce these measurements.
+
+Engine behavior observed on ngspice-47 and recorded under
+`noise-qualification/`:
+
+* A `TRNOISE` interval boundary must not meet a piecewise-linear breakpoint
+  (EN ramp, seed release): the transient aborts with `timestep too small`.
+  `check_noise_interval` refuses such a deck; choose an interval that does not
+  divide the breakpoints.
+* For the DUT decks, `check_export_grid` requires `tmax <= TSTEP`. The nominal
+  DUT runs exported at the requested spacing with equal steps, while larger
+  solver steps can leave missing rows. The noise deck defaults to `T/100`
+  for both steps and linearizes the exported clock signals onto that grid.
+  The settling deck defaults to `T/40` for both steps.
+* Export at more than twice the noise bandwidth after any measurement filter,
+  or the out-of-band noise aliases into the record (a 250 MHz-wide source
+  exported at 50 MS/s reads ten times its PSD).
+* The `1/f` term `TRNOISE(0 NT NALPHA NAMP)` follows `NALPHA` only up to about
+  1 MHz and then flattens into a white floor that grows as `NT` shrinks;
+  `NALPHA` of 2 yields no output. Its level is measured (`flicker_gain`), not
+  derived.
+* Every `TRNOISE` sample boundary restarts the integration and costs a
+  high-Q ring a fixed fraction of its amplitude (1.24e-4 at `tmax = T/40`,
+  scaling with `tmax^2`): a numerical decay of `1.24e-4 / NT` per second for
+  the N fixture, whatever deck the source is in. The candidate cannot start
+  with `NT` below 22 ns and needs `NT` of about 2 µs to keep the growth-rate
+  bias under 1 %, so only narrow-band noise (the motional resistor's) can be
+  injected into its transient on this engine — and an interval near the
+  carrier period puts a hold null on the carrier: a source held 40 ns shows
+  strong attenuation at 24 MHz (−28 dB for the zero-order hold). In the
+  disconnected RC control (`dangling=True`), `ring_growth` with the held
+  source reproduces deterministic growth at `NT` of 2.5 and 4 ns
+  (`tmax = T/40`). With `TRNOISE` at 4 ns the same control decays.
+* The 200 MHz measurement filter (the period-jitter row's, built by
+  `filter_lines`) changes the solver's step sequence and with it the
+  numerically biased steady state of the candidate: at `T/40` a deterministic
+  deck with the filter settles 0.013 % lower in swing and about 200 ppm lower
+  in period than without it, at `T/100` its adjacent-window period changes by
+  −42 ppm against +8.5 ppm without it, and at `T/200` by −2.4 ppm. Applying
+  the filter before export smooths the clock edge. Applying it digitally
+  (`jitter_filter="digital"`) to a sparsely sampled edge can introduce
+  crossing errors, as demonstrated by the noiseless trapezoid control.
+  The filterless deterministic decks read 260 ps of digitally filtered
+  period wander at `T/40` and 18 ps at `T/100`, while the deck-filtered
+  baselines read 4.87 ps at `T/100` and 1.25 ps at `T/200` (noise
+  qualification record, section 16). Differences between the decks include
+  changes in the solver trajectory. Start the noise-enabled convergence
+  comparison at `T/100` and `T/200`, doubling noise bandwidth at the finer
+  step. Refine further if the measured jitter change exceeds 5%.
+
+Device noise: ngspice evaluates the BSIM4 thermal and flicker noise of the
+GF180 devices only in the AC `.noise` analysis. `calibrate_device_noise`
+derives the transient sources of one device at one bias from that analysis —
+a white `TRNOISE` current source (`NA` from the thermal component, `NT` of
+2 ns) and a 1/f one (`NAMP` and `NALPHA` from the flicker fit at `DEVICE_NT`
+and `DEVICE_FLICKER_NT`) across drain and source — and compares the transient
+with the AC analysis through a 1 MHz sense filter. The 10 kHz check needs
+ten 5 ms segments (at least 50 ms). The thermal tolerance applies through
+1 MHz and the AC total tolerance through 5 MHz. The 10 MHz readings are
+diagnostic because of residual thermal aliasing and the flicker cutoff.
+The calibration covers one bias; `source="held"` selects the held white
+source and `flicker="held"` the held 1/f network, so that no `TRNOISE`
+source remains in the deck. Its white readings are those of the sequence on
+the record, so they are the same for every device.
+
+The held 1/f network (`flicker_network_lines`, `flicker_sections`): the unit
+variance held sequence of another stream through 67 first-order RC low-pass
+sections whose poles run from 39 Hz to 164 MHz, summed in amplitude with
+gains proportional to `f^-alpha/2`. The sum of such sections follows any
+`a f^-alpha` with alpha near 1 (the GF180 flicker exponents are 0.95 and
+1.12) without a measured generator level; `flicker_response_db` is its
+analytic deviation from the law and `flicker_ripple_db` the largest one over
+the band from +10 kHz to 5 MHz (within `FLICKER_RIPPLE_DB`, reached at the
+band edges; the law is held to 0.4 dB from +10 kHz to 1 MHz). The level of
+a held stream is not white at every offset (`held_spectrum`), so the
+calibration reports the level of each of its streams at the check
+frequencies over the record (`sequence_level`) and `flicker_stream` selects
+the network's. An `.ic` line starts the sections
+discharged, since the operating point would otherwise place the input on
+every capacitor. Above 5 MHz the network falls below the law and the white
+source carries the total.
+
+Switching-bias coverage: `switching_noise` exports every node the candidate's
+instances touch from a settled `dut_settling_deck` (`node_vectors`), samples
+the `(vgs, vds, vsb)` of each of the 25 instances over the last nominal
+period (`dut_devices`, `switching_biases`) and evaluates the AC `.noise` of
+each instance at each sample in one simulator process (`switching_noise_deck`).
+`switching_summary` gives the period-stationary source of an instance (the
+time-average of its cyclostationary noise), its peak-to-average thermal ratio
+and the share of the AC total that the two transient sources do not carry.
+The held source's level is read per stream, interval and record with
+`held_spectrum` (the sequence alone, relative to `2 NA^2 NT`) and
+`hold_power_db` (the zero-order hold); it is flat within ±0.2 dB from 24 MHz
+to 200 MHz and departs from nominal by up to −6.4 dB at +10 kHz.
+
+Candidate settling: `dut_settling_deck` holds EN until `t_en_fall`, measures
+the swing and motional RMS current in each window of `settling_windows` inside
+the simulator and exports the fine record of the last 520 nominal periods
+(`ss.txt`); with `jit_cycles` it exports the last cycles of CLK_OUT and the
+filtered clock (`jit.txt`). `jitter_filter` selects where the 200 MHz
+measurement filter acts: `"deck"` (default) builds it from ideal elements in
+the deck and exports the filtered clock beside the raw one; `"digital"` leaves
+it out of the deck, exports the raw clock alone and `settling_result` applies
+`single_pole` to it. `settling_result` reads a run back: trajectory,
+`dut.stability`, the clock of the last window and the jitter row with
+`period_wander` (the sample standard deviation of the periods and each
+500-period block, RMS of adjacent period differences, and block means) and,
+for a deck-filtered record, `filter_agreement` (the deck-filtered crossings
+matched by time to the digital filter of the raw record of the same run,
+within a quarter of the shortest observed inter-crossing interval).
+Short jitter records report the available periods, and unavailable
+statistics are NaN. Export spacing limits the accuracy of digital filtering
+of an unresolved edge (noise qualification record, section 16).
+
+The candidate's own noise in its deck: `dut_injection(summary, dut_lines,
+resistances, temp_c, nt)` builds the transient sources of every instance from
+a `switching_noise` result (the committed form is
+`noise-qualification/switching-sources.json`) and from the measured resistance
+of each resistor instance (`dut_resistors`, `resistor_reference`): a held
+white current source across drain and source at the period-averaged thermal
+PSD, the held 1/f network of the fitted flicker law between the same nodes
+unless it is below 1 % of the thermal noise at the offset, and a held current
+source of `4 k T / R` across each resistor. Its pin-to-bulk capacitors stay
+on the original pins. The `injection` argument of
+`dut_noise_deck`, `dut_settling_deck` and `ring_growth` adds them; the deck
+header lists the connected source groups (`deck_sources`) and the held
+injection interval (`injection_nt`). Rebuild the injection when changing the
+hold interval for a bandwidth comparison. In a settling deck, `nt=None`
+omits crystal noise and still permits device and resistor excitation.
+Every source has its own `(stream, shift)` — `held_noise_expression` advances
+the sequence by an integer number of samples and `device_streams` alternates
+the NMOS white sources on streams 0 and 1, the PMOS ones on 2 and 3, with
+each 1/f network on the other pair — and `stream_correlation` reads their
+mutual correlation over a window. ngspice-47's `.noise` evaluates no noise
+for a resistor whose value depends on a node voltage, so the body of the
+PDK's `ppolyf_u_1k` is silent in the AC analysis (`resistor_model_probe`);
+the transient source carries the Johnson noise of the measured resistance
+instead. The deck is still ineligible for both rows: the level of the held
+streams at +10 kHz needs its per-deck correction, and the stationary source
+of a switching instance is an approximation. Section 18 of the noise
+qualification record gives the short full-injection ring run and resistor
+transfer controls.
+
+The output chain alone: `buffer_deck` puts the ten instances behind the first
+buffer on the top level, EN at VDD, CLK_OUT on the 50 fF load behind the
+measurement filter, and drives their input with one recorded period of the
+crystal node (`drive_lines`, a repeating PWL source), so the chain is
+periodically excited and settled from its first period. With the injection's
+source records its sources are period-stationary; with their `thermal` and
+`flicker` profiles as well, each source is scaled by the square root of its
+profile over the drive period (`profile_modulator`), the cyclostationary
+source of a periodically driven instance. The last `cycles` periods of CLK_OUT
+and the filtered clock are exported to `jit.txt` at `export_per_cycle` samples
+per period (100 by default). The deck is not the candidate: its `jitter_row`
+status measures the chain, not the DUT row (noise qualification record,
+section 17). The stationary chain measurements did not converge across
+`T/100`, `T/200` and `T/400`, nor between 100 and 200 export samples per period; at 100
+per period the raw clock's edge is under-sampled. Section 18 withdraws the
+section 17 cyclostationary comparisons after correcting the flicker modulator.
+
 ## Tests
 
 ```
 python3 -m unittest discover -s sim/tests -t sim/tests
 ```
 
-Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`. The simulator benches in `test_benches.py` run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. Only `test_dut.py`'s `DutPdkBench` needs the GF180 PDK (one AC deck of the candidate; it skips without an install at `PDK_ROOT` or `~/.ciel`).
+Hermetic (stdlib Python only): `test_bvd.py`, `test_measure.py`, `test_repo_checks.py`, `test_dut.py`, `test_noise.py` (the planted phase-noise and period-jitter controls of the noise flow, the breakpoint guard and the device-source parameter derivation). The simulator benches in `test_benches.py`, including the Johnson capacitor-variance check, simulator phase controls and disabled-TRNOISE checks for both rows, run when `ngspice` is on PATH and skip otherwise; `OSC_REQUIRE_NGSPICE=1` makes that skip a failure, which is how CI runs them. The GF180 PDK is needed by `test_dut.py`'s `DutPdkBench` (one AC deck of the candidate) and `test_benches.py`'s `DeviceNoiseBenches` (the 1/f generator level and the device-source calibration, about a minute); both skip without an install at `PDK_ROOT` or `~/.ciel`.

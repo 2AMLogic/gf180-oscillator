@@ -8,7 +8,17 @@
     "                     were taken on an install at this revision.",
     "  ngspice_min_major  a floor. 47 is the engine the records were taken on",
     "                     (2026-12-20); an older ngspice is unverified here.",
-    "  python_min         a floor; the harness is stdlib-only."
+    "  python_min         a floor; the harness is stdlib-only.",
+    "  noise              not a separate pin: the same ngspice is the noise engine",
+    "                     (issue #6). It has no pss; transient noise is the",
+    "                     TRNOISE() source type (low-frequency one-sided PSD",
+    "                     2*NA^2*NT) or the held behavioural B-source of",
+    "                     harness/noise.py (nominal low-frequency normalization,",
+    "                     zero-order hold, reproducible correlated sequence, no",
+    "                     restart in the ring control). BSIM4 thermal/flicker noise exists only",
+    "                     in the AC .noise analysis. Xyce 7.10.0 (open source) has",
+    "                     neither oscillator noise nor transient noise. See",
+    "                     sim/noise-qualification/README.md."
   ],
   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
   "ngspice_min_major": 47,
