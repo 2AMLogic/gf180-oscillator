@@ -26,10 +26,10 @@ Conventions this module fixes:
   decks also build it from ideal elements (``filter_lines``) so the simulator
   applies it before the crossings are interpolated (``jitter_filter="deck"``,
   the default), or leave it out and export the raw clock for
-  :func:`single_pole` (``jitter_filter="digital"``). The two differ by the
-  export: a clock edge the export step does not resolve cannot be placed to
-  better than a fraction of that step once it has been sampled
-  (:func:`period_wander`, noise qualification record, section 16).
+  :func:`single_pole` (``jitter_filter="digital"``). The export limits the
+  accuracy of filtering a sampled clock edge; including the filter in the
+  deck also changes the solver trajectory (noise qualification record,
+  section 16).
 * The phase PSD is one-sided, in rad^2/Hz. The demodulator rejects the
   mixer images and clock harmonics on the input grid before reducing the
   sample rate. A linear trend is removed
@@ -254,7 +254,7 @@ def period_jitter(edge_times: list[float]) -> dict:
 WANDER_BLOCK = 500
 
 
-def _rms_ps(values: list[float]) -> float:
+def _sample_sd_ps(values: list[float]) -> float:
     if len(values) < 2:
         return float("nan")
     mean = sum(values) / len(values)
@@ -267,17 +267,22 @@ def period_wander(edge_times: list[float], block: int = WANDER_BLOCK) -> dict:
     (:func:`period_jitter`), the RMS of the adjacent period differences (only
     the cycle-to-cycle part of the departure; a slow wander leaves little
     there) and, per consecutive ``block`` of periods, the standard deviation
-    about the block mean and the block mean itself (stationarity). On a
-    deterministic deck every departure is numerical."""
+    about the block mean and the block mean itself (stationarity). Short
+    records retain the available periods and use NaN where a statistic
+    cannot be computed."""
     if block < 2:
         raise ValueError("a wander block needs at least two periods")
     periods = [b - a for a, b in itertools.pairwise(edge_times)]
+    differences = [b - a for a, b in itertools.pairwise(periods)]
     whole = len(periods) // block * block
     blocks = [periods[k:k + block] for k in range(0, whole, block)]
     return {
-        "rms_ps": _rms_ps(periods),
-        "adjacent_difference_rms_ps": _rms_ps([b - a for a, b in itertools.pairwise(periods)]),
-        "block_sd_ps": [_rms_ps(b) for b in blocks],
+        "rms_ps": _sample_sd_ps(periods),
+        "adjacent_difference_rms_ps": (
+            math.sqrt(sum(d * d for d in differences) / len(differences)) * 1e12
+            if differences else float("nan")
+        ),
+        "block_sd_ps": [_sample_sd_ps(b) for b in blocks],
         "block_mean_ps": [sum(b) / len(b) * 1e12 for b in blocks], "block": block,
     }
 
@@ -287,14 +292,32 @@ def filter_agreement(t: list[float], raw: list[float], filtered: list[float], le
     rising ``level`` crossings of the deck-filtered clock against those of the
     digital single-pole filter (:func:`single_pole`) applied to the raw
     exported clock of the same record, as RMS, mean and largest differences
-    in ps over the crossings the two share."""
+    in ps over the crossings the two share. Match in time within a quarter of
+    the shortest observed inter-crossing interval in either record. This
+    conservative bound makes the matches one-to-one even when a crossing is
+    clipped or missing. If no matches can be established, the count is zero
+    and the statistics are NaN."""
     digital = single_pole(t, raw, FILTER_FC)
     deck = crossings(t, filtered, level, rising=True)
     off_deck = crossings(t, digital, level, rising=True)
-    count = min(len(deck), len(off_deck))
-    delta = [(a - b) * 1e12 for a, b in zip(deck[-count:], off_deck[-count:])]
+    bound = min((b - a for edges in (deck, off_deck)
+                 for a, b in itertools.pairwise(edges)), default=0.0) / 4.0
+    delta = []
+    i = j = 0
+    while i < len(deck) and j < len(off_deck):
+        difference = deck[i] - off_deck[j]
+        if abs(difference) < bound:
+            delta.append(difference * 1e12)
+            i += 1
+            j += 1
+        elif difference < 0.0:
+            i += 1
+        else:
+            j += 1
     if not delta:
-        raise ValueError("the records share no rising crossing")
+        return {"rms_ps": float("nan"), "mean_ps": float("nan"),
+                "max_ps": float("nan"), "crossings": 0}
+    count = len(delta)
     mean = sum(delta) / len(delta)
     return {"rms_ps": math.sqrt(sum(d * d for d in delta) / len(delta)), "mean_ps": mean,
             "max_ps": max(abs(d) for d in delta), "crossings": count}
@@ -815,8 +838,8 @@ JIT_CYCLES = 10_050
 # qualification record, sections 13 and 15). "digital" leaves it out of the
 # deck: the raw clock is exported alone and the exact single-pole response
 # (:func:`single_pole`) is applied afterwards, which separates that
-# perturbation from the export floor but cannot recover an edge the export
-# did not sample (section 16).
+# perturbation from digital filtering of the exported waveform. Digital
+# filtering cannot recover the shape of an unresolved edge (section 16).
 FILTERS = ("deck", "digital")
 
 
@@ -962,8 +985,8 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
             result["filter_agreement"] = filter_agreement(tj, raw, filtered, level)
         else:
             filtered = single_pole(tj, raw, FILTER_FC)
-        raw_edges = rising_crossings(tj, raw, level)
-        edges = rising_crossings(tj, filtered, level)
+        raw_edges = crossings(tj, raw, level, rising=True)[-CROSSINGS:]
+        edges = crossings(tj, filtered, level, rising=True)[-CROSSINGS:]
         result["jitter"] = jitter_row(tj, filtered, deck, level)
         if not result["settled"]:
             result["jitter"]["status"] = "incomplete"

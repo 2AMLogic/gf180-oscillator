@@ -145,14 +145,17 @@ Engine behavior observed on ngspice-47 and recorded under
   numerically biased steady state of the candidate: at `T/40` a deterministic
   deck with the filter settles 0.013 % lower in swing and about 200 ppm lower
   in period than without it, at `T/100` its adjacent-window period changes by
-  −42 ppm against +8.5 ppm without it, and at `T/200` by −2.4 ppm. The filter
-  is also what makes the 40-samples-per-cycle jitter record resolvable: the
-  exported clock carries a single sample on its edge, and the same filter
-  applied after the export (`jitter_filter="digital"`) cannot recover it —
-  260 ps of chord quantization at `T/40` and 18 ps at `T/100`, against 4.87 ps
-  with the filter in the deck at `T/100` and 1.25 ps at `T/200` (noise
-  qualification record, section 16). The DUT noise deck carries the filter at
-  `T/100`; a convergence pair for the row needs `T/400` or finer.
+  −42 ppm against +8.5 ppm without it, and at `T/200` by −2.4 ppm. Applying
+  the filter before export smooths the clock edge. Applying it digitally
+  (`jitter_filter="digital"`) to a sparsely sampled edge can introduce
+  crossing errors, as demonstrated by the noiseless trapezoid control.
+  The filterless deterministic decks read 260 ps of digitally filtered
+  period wander at `T/40` and 18 ps at `T/100`, while the deck-filtered
+  baselines read 4.87 ps at `T/100` and 1.25 ps at `T/200` (noise
+  qualification record, section 16). Differences between the decks include
+  changes in the solver trajectory. Start the noise-enabled convergence
+  comparison at `T/100` and `T/200`, doubling noise bandwidth at the finer
+  step. Refine further if the measured jitter change exceeds 5%.
 
 Device noise: ngspice evaluates the BSIM4 thermal and flicker noise of the
 GF180 devices only in the AC `.noise` analysis. `calibrate_device_noise`
@@ -209,13 +212,14 @@ the deck and exports the filtered clock beside the raw one; `"digital"` leaves
 it out of the deck, exports the raw clock alone and `settling_result` applies
 `single_pole` to it. `settling_result` reads a run back: trajectory,
 `dut.stability`, the clock of the last window and the jitter row with
-`period_wander` (the RMS of the periods about their mean, of their adjacent
-differences and per 500-period block: the numerical wander of a deterministic
-deck) and, for a deck-filtered record, `filter_agreement` (the deck-filtered
-crossings against the digital filter of the raw record of the same run). The
-export step bounds what either filter can resolve: a clock edge the export
-does not sample within itself wanders by a fraction of the step
-(noise qualification record, section 16).
+`period_wander` (the sample standard deviation of the periods and each
+500-period block, RMS of adjacent period differences, and block means) and,
+for a deck-filtered record, `filter_agreement` (the deck-filtered crossings
+matched by time to the digital filter of the raw record of the same run,
+within a quarter of the shortest observed inter-crossing interval).
+Short jitter records report the available periods, and unavailable
+statistics are NaN. Export spacing limits the accuracy of digital filtering
+of an unresolved edge (noise qualification record, section 16).
 
 ## Tests
 
