@@ -269,10 +269,11 @@ unmeasured until layout.
 ### V3 evidence
 
 The contract is v2's: the fixtures and limits of draft `e51a57f` (operator
-ruling r45-d06), a physical-Q start, the same decks and extractors. The
-runs differ in one respect. They executed on the batch fleet (KLT 0.10.0,
-ngspice 47, gf180mcuD at open_pdks `f6eeac7` as stamped by the worker),
-where v2 ran local-parallel. Each record's bundle holds the request, the
+ruling r45-d06), a physical-Q start, and the harness's deck generator and
+extractors as merged on `main` at `4f02a65`. The runs differ from v2's in
+where they ran: on the batch fleet (KLT 0.10.0, ngspice 47, gf180mcuD at
+open_pdks `f6eeac7` as stamped by the worker), where v2 ran
+local-parallel. Each record's bundle holds the request, the
 execution report and the decks, and gives the replay commands.
 
 | Record | Points | Enabled | Maximum step and export |
