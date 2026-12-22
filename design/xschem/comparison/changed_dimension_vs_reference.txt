@@ -1,0 +1,55 @@
+reference: design/netlist/pierce_osc_v3.spice
+  sha256 e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f
+  .subckt pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT
+  40 devices: 7 cap_mim_2f0_m4m5_noshield, 14 nfet_03v3, 13 pfet_03v3, 6 ppolyf_u_1k
+export: design/xschem/controls/pierce_osc_v3_changed_dimension.spice
+  sha256 3c9625c23d6d3474ce8be437f04c3e90e11b22feae8b307493e6ed2a14f13bef
+  .subckt pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT
+  40 devices: 7 cap_mim_2f0_m4m5_noshield, 14 nfet_03v3, 13 pfet_03v3, 6 ppolyf_u_1k
+
+Devices in reference order. MATCH means model, every terminal and every
+parameter (w, l, m; r_length, r_width; c_length, c_width) are equal.
+
+MATCH    MENP pfet_03v3 enb EN VDD VDD w=4u l=500n m=1
+MATCH    MENN nfet_03v3 enb EN VSS VSS w=2u l=500n m=1
+MATCH    MP1 pfet_03v3 n1 pg VDD VDD w=2u l=1u m=1
+MATCH    MP2 pfet_03v3 pg pg VDD VDD w=2u l=1u m=1
+MATCH    MN1 nfet_03v3 n1 n1 VSS VSS w=24u l=500n m=1
+MATCH    MN2 nfet_03v3 pg n1 ns VSS w=96u l=500n m=1
+MATCH    XRS ppolyf_u_1k ns VSS VSS r_length=12u r_width=2u m=1
+MATCH    MSTART pfet_03v3 n1 enb VDD VDD w=500n l=40u m=1
+MATCH    MRESET pfet_03v3 pg EN VDD VDD w=2u l=500n m=1
+MATCH    XRD ppolyf_u_1k n1 gd VSS r_length=200u r_width=1u m=1
+MATCH    XCA cap_mim_2f0_m4m5_noshield XIN gd c_length=11u c_width=11u m=1
+MATCH    XCD cap_mim_2f0_m4m5_noshield gd VSS c_length=16u c_width=16u m=1
+MATCH    MDET nfet_03v3 q gd VSS VSS w=12u l=500n m=1
+MATCH    MPF pfet_03v3 q pg VDD VDD w=3u l=1u m=1
+MATCH    MN4 nfet_03v3 q q VSS VSS w=24u l=500n m=1
+MATCH    XRQ ppolyf_u_1k q gq VSS r_length=200u r_width=1u m=1
+MATCH    XCQ cap_mim_2f0_m4m5_noshield gq VSS c_length=22u c_width=22u m=1
+MATCH    MN5 nfet_03v3 pgg gq VSS VSS w=24u l=500n m=1
+MATCH    MPG pfet_03v3 pgg pgg VDD VDD w=2u l=1u m=1
+MATCH    MRESETG pfet_03v3 pgg EN VDD VDD w=2u l=500n m=1
+MISMATCH MGAINN nfet_03v3 XOUT XIN VSS VSS w=96u l=500n m=10
+         w: reference 96u, export 90u
+MATCH    MGAINP pfet_03v3 XOUT pgg VDD VDD w=80u l=1u m=1
+MATCH    XRF ppolyf_u_1k XIN XOUT VSS r_length=1m r_width=1u m=1
+MATCH    MLIM1 nfet_03v3 XIN XIN XOUT VSS w=40u l=280n m=1
+MATCH    MLIM2 nfet_03v3 XOUT XOUT XIN VSS w=40u l=280n m=1
+MATCH    XC1 cap_mim_2f0_m4m5_noshield XIN VSS c_length=63.3u c_width=63.3u m=1
+MATCH    XC2 cap_mim_2f0_m4m5_noshield XOUT VSS c_length=63.3u c_width=63.3u m=1
+MATCH    MCLIN nfet_03v3 XIN enb VSS VSS w=24u l=280n m=1
+MATCH    MCLOUT nfet_03v3 XOUT enb VSS VSS w=24u l=280n m=1
+MATCH    MPB3 pfet_03v3 nb pg VDD VDD w=2u l=1u m=1
+MATCH    MNB nfet_03v3 nb nb VSS VSS w=1u l=500n m=1
+MATCH    XRSN ppolyf_u_1k sn nb VSS r_length=200u r_width=1u m=1
+MATCH    XCSN cap_mim_2f0_m4m5_noshield XIN sn c_length=16u c_width=16u m=1
+MATCH    MSENSN nfet_03v3 sense sn VSS VSS w=3u l=500n m=1
+MATCH    XRSP ppolyf_u_1k sp pg VSS r_length=200u r_width=1u m=1
+MATCH    XCSP cap_mim_2f0_m4m5_noshield XIN sp c_length=16u c_width=16u m=1
+MATCH    MSENSP pfet_03v3 sense sp VDD VDD w=3u l=500n m=1
+MATCH    MOUTP pfet_03v3 CLKOUT sense VDD VDD w=12u l=500n m=1
+MATCH    MOUTN nfet_03v3 CLKOUT sense VSS VSS w=5u l=500n m=1
+MATCH    MSRESET pfet_03v3 sense EN VDD VDD w=2u l=500n m=1
+
+result: MISMATCH (39/40 devices equal)
