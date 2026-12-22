@@ -316,6 +316,52 @@ class NoiseControlBenches(BenchCase):
         full = sum(gain for _, gain, _, _ in sections)
         self.assertAlmostEqual(-current[1] / full, 1.0)
 
+    def test_native_summer_and_quiet_level_give_the_behavioural_current(self):
+        # Three forms of one network on one sequence in one deck, each into
+        # 1 ohm: they share the solver's timepoints, so the summer and the
+        # section level are compared and nothing else.
+        a, alpha, nt = 4.587e-16, 0.95, 2e-9
+        deck = "\n".join([
+            "* Summer and section-level control",
+            *noise.flicker_network_lines("fa", "na", a, alpha, nt, 1), "Rna na 0 1",
+            *noise.flicker_network_lines("fb", "nb", a, alpha, nt, 1, summer="native"), "Rnb nb 0 1",
+            *noise.flicker_network_lines("fc", "nc", a, alpha, nt, 1, summer="native",
+                                         level=noise.FLICKER_LEVEL_QUIET, per_octave=noise.FLICKER_POLES_PER_OCTAVE),
+            "Rnc nc 0 1",
+            ".options interp",
+            *noise._control([], "2e-08 2e-05 0 2e-09", ["wrdata forms.txt v(na) v(nb) v(nc)"], noise.SEED),
+        ])
+        directory = Path(self.work.name) / "summer"
+        noise.run_deck(deck, directory, "control")
+        _, (behavioural, native, quiet) = noise.parse_wrdata(directory / "forms.txt")
+        scale = max(abs(v) for v in behavioural)
+        self.assertGreater(scale, 0.0)
+        for other in (native, quiet):
+            self.assertLess(max(abs(x - y) for x, y in zip(behavioural, other)), 1e-6 * scale)
+
+    def test_quiet_network_integrates_at_the_decks_step(self):
+        # 50 us of the cheaper network alone. At six steps per hold no
+        # timepoint is rejected and the current is the closed form of the
+        # sections in band; at 1 V the engine refines every sample change;
+        # at 2.4 steps per hold the fixed-step current departs from it.
+        a, alpha, nt, cycle = 4.587e-16, 0.95, 2.5e-9, dut.FIXTURES["N"].t_cycle
+        work = Path(self.work.name) / "step"
+        options = {"per_octave": noise.FLICKER_POLES_CHEAP}
+        even = noise.flicker_step_check(a, alpha, nt, cycle / 100, 5e-5, work / "even", [1e6, 5e6], **options)
+        self.assertEqual(even["sections"], 23)
+        self.assertEqual(even["timepoints"]["rejected"], 0)
+        self.assertLess(even["timepoints"]["accepted"], 5e-5 / (cycle / 100) + 50)
+        self.assertEqual(sorted(even["readings"]), [1e6, 5e6])
+        for reading in even["readings"].values():
+            self.assertLess(abs(reading["level_db"]), 0.05, even)
+            self.assertLess(reading["error_db"], -40.0, even)
+        loud = noise.flicker_step_check(a, alpha, nt, cycle / 100, 1e-5, work / "loud", [5e6], level=1.0, **options)
+        self.assertGreater(loud["timepoints"]["rejected"], 1000)
+        self.assertGreater(loud["timepoints"]["accepted"], 1e-5 / (cycle / 100) + 50)
+        uneven = noise.flicker_step_check(a, alpha, nt, cycle / 40, 5e-5, work / "uneven", [1e6, 5e6], **options)
+        self.assertEqual(uneven["timepoints"]["rejected"], 0)
+        self.assertGreater(max(reading["error_db"] for reading in uneven["readings"].values()), -25.0, uneven)
+
     def test_planted_phase_deck_has_sampling_margin(self):
         directory = Path(self.work.name) / "24mhz"
         deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 200e-6)

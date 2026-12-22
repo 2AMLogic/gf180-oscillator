@@ -280,6 +280,29 @@ of a switching instance is an approximation. Section 18 of the noise
 qualification record gives the short full-injection ring run and resistor
 transfer controls.
 
+The cheaper form of the same sources, for runs of the settled candidate:
+`dut_injection(..., summer="native", poles_per_octave=FLICKER_POLES_CHEAP,
+level=FLICKER_LEVEL_QUIET)`. `summer="native"` sums a network's sections with
+one linear voltage-controlled current source each in place of one behavioural
+sum; one pole per octave (23 sections for 67) follows `a f^-alpha` as closely
+(`flicker_ripple_db(..., poles_per_octave=1)`); and `level` drives the linear
+sections at 1 nV with the summing gains divided by it, which keeps them under
+the absolute floors of the engine's truncation-error test, so the solver no
+longer refines its step at every sample change of every section. The defaults
+(`"behavioural"`, three poles per octave, 1 V) compose the earlier decks byte
+for byte, and the deck header records any other setting. Without the engine's
+refinement the held sequence is sampled at the solver's own timepoints, which
+is exact in band only when the hold interval is a whole number of maximum
+steps: `hold_steps(nt, tmax)` returns that number or refuses, and a deck with
+a quiet injection is refused at any other hold (`Injection.check_step`).
+`flicker_step_check` is the control: a network alone at `tstep = tmax`,
+exported at the solver's timepoints (`flicker_network_probe_deck(...,
+interp=False, digits=15, account=True)`; `transient_points` reads the accepted
+and rejected timepoints of `rusage all`) and compared with the closed-form
+response of its sections to the same sequence (`flicker_network_reference`).
+Section 20 of the noise qualification record gives the cost profile, the three
+controls and the fleet runs of the candidate with this set.
+
 The output chain alone: `buffer_deck` puts the ten instances behind the first
 buffer on the top level, EN at VDD, CLK_OUT on the 50 fF load behind the
 measurement filter, and drives their input with one recorded period of the
@@ -323,7 +346,13 @@ SHA-256 differs, a unit that ran without a manifest, and any output or stream
 whose bytes differ from it) and returns each unit's log, output
 directory and output hashes for `settling_result`, `phase_row` and
 `jitter_row`. A single unit also runs on `--backend local`, byte-identical to
-`run_deck` (noise qualification record, section 19).
+`run_deck` (noise qualification record, section 19). On the fleet the
+reference deck returned the same bytes from another host and another build of
+ngspice-47, and `noise-qualification/chain_grid.py` composes the chain cells
+of the record with their recorded hashes and dry-runs their requests; a
+running deck list reports no progress until it ends (klayout-tools#9712), a
+cancelled job keeps its instance until its unit ends (klayout-tools#9724), and
+the `simlong` slice carries four 16-vCPU jobs at once (section 20).
 
 ## Tests
 
