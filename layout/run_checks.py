@@ -31,10 +31,9 @@ is then compared with the committed one under ``layout/reports/`` and the
 scratch directory is discarded, so a rerun, a run that skips a step and an
 interrupted run all leave the committed record as it was. ``--record DIR``
 publishes the run instead: once every step has passed, its reports and its
-identity record move into ``DIR`` together. ``DIR`` must not exist, so the
-runner never writes over a record; a later record goes into a new directory
-and says why it supersedes the earlier one (``ROADMAP.md``: a recorded
-result is not deleted or overwritten).
+identity record move into ``DIR`` together. Choose a new directory outside
+every earlier record. A later record says why it supersedes the earlier one
+(``ROADMAP.md``).
 
 The reports carry repository-relative paths (``--portable-paths``), so
 ``klt drc --check`` and ``klt lvs --check`` can re-verify them from any
@@ -591,11 +590,12 @@ def read_record(directory):
 def comparable(record, native_deck):
     """What two runs on one layout must agree on.
 
-    The report hashes are left out: a DRC report carries how the host
-    resolved its PDK and when it synced it, and the native one the deck's
-    timestamped log, so its bytes are its own run's. Without ``native_deck``
-    the three entries only a PDK-native run fills are left out as well."""
+    The build message describes the selected mode. Both modes identify the
+    output by gds.sha256. Report hashes are specific to each run because DRC
+    records include host PDK resolution and sync times, and the native deck
+    logs timestamps. A partial rerun also omits the three native-deck entries."""
     record = copy.deepcopy(record)
+    record.pop("build", None)
     record.pop("reports", None)
     if not native_deck:
         record.pop("klayout_application", None)
@@ -621,23 +621,41 @@ def differences(recorded, rerun, path=""):
     return [f"{path}: record {old[:160]}, this run {new[:160]}"]
 
 
-def publish(reports, target):
-    """Move one complete run into ``target``: every file of it, or nothing.
+def publication_root(target):
+    """Find the first new directory on the path to this record."""
+    for parent in reversed(target.parents):
+        if not parent.exists():
+            return parent
+        require(parent.is_dir(), f"{parent} is not a directory")
+        if (parent / IDENTITY).is_file():
+            raise CheckError(
+                f"{target} is inside the record at {parent}. Choose a sibling directory."
+            )
+    if target.exists() or target.is_symlink():
+        raise CheckError(
+            f"{target} exists. A record is never written over: publish into a new directory."
+        )
+    return target
 
-    The set is staged beside ``target`` and renamed into place in one step,
-    so an interrupted publication leaves no directory that looks like a
-    record, and a ``target`` that appeared meanwhile is not written into."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+
+def publish(reports, target):
+    """Publish the record and any missing parents in one rename.
+
+    If another run publishes a record at a missing ancestor first, the
+    rename fails because that directory is now nonempty."""
+    root = publication_root(target)
     try:
-        for path in sorted(reports.iterdir()):
-            shutil.copy(path, staging / path.name)
-        staging.chmod(0o755)
-        staging.rename(target)
+        with tempfile.TemporaryDirectory(
+            prefix=f".{root.name}.", dir=root.parent
+        ) as staging:
+            staged_root = Path(staging) / root.name
+            staged_record = staged_root / target.relative_to(root)
+            staged_record.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(reports, staged_record)
+            staged_record.chmod(0o755)
+            staged_root.rename(root)
     except OSError as error:
         raise CheckError(f"cannot publish the record as {target}: {error}") from error
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
 
 
 def run_steps(rebuild, native_deck, reports, label):
@@ -694,18 +712,19 @@ def main(argv=None):
     parser.add_argument(
         "--record",
         metavar="DIR",
-        help="publish this run as a new record in DIR, which must not exist; without "
-        "it the run is compared with the committed record and nothing is kept",
+        help="publish this run in a new directory outside every existing record "
+        "(default: compare with the committed record)",
     )
     args = parser.parse_args(argv)
-    target = Path(args.record).resolve() if args.record else None
-    if target is not None and (target.exists() or target.is_symlink()):
-        print(
-            f"ERROR: {args.record} exists. A record is never written over: publish "
-            "into a new directory.",
-            file=sys.stderr,
-        )
-        return 2
+    target = None
+    if args.record is not None:
+        requested = Path(args.record)
+        target = requested.parent.resolve() / requested.name
+        try:
+            publication_root(target)
+        except CheckError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 2
     native_deck = not args.skip_native_deck
     try:
         pin_check()

@@ -482,7 +482,10 @@ class Runner(unittest.TestCase):
 
     def build(self, rebuild):
         self.calls.append("build")
-        return self.record["build"]
+        gds = self.record["gds"]
+        if rebuild:
+            return f"wrote {gds['path']}: sha256 {gds['sha256']}, 216.42 x 121.72 µm, 56 tap strips"
+        return f"{gds['path']}: rebuild is byte-identical (sha256 {gds['sha256']})"
 
     def klt(self, *args, output=None, ok=(0,)):
         command = args[0]
@@ -544,6 +547,25 @@ class Runner(unittest.TestCase):
             rc.read_record(self.reports)["results"]["drc_native"]["status"],
             "clean_outside_density_rules",
         )
+
+    def test_build_and_check_compare_the_gds_in_both_modes(self):
+        for flags, message in (
+            (["--build"], "wrote "),
+            ([], "rebuild is byte-identical"),
+        ):
+            with self.subTest(flags=flags):
+                status, out, err = self.run_checks("--skip-native-deck", *flags)
+                self.assertEqual(status, 0, err)
+                self.assertIn(message, out)
+                self.assertIn("this run agrees with it", out)
+                self.assert_record_untouched()
+
+        recorded = rc.read_record(self.reports)
+        recorded["gds"]["sha256"] = "0" * 64
+        rc.write_json(self.reports / rc.IDENTITY, recorded)
+        status, _, err = self.run_checks("--build", "--skip-native-deck")
+        self.assertEqual(status, 1)
+        self.assertIn("gds.sha256: record", err)
 
     def test_an_interrupted_run_leaves_the_record_and_publishes_nothing(self):
         for step in ("drc", "drc-native", "lvs", "cell-hash"):
@@ -615,6 +637,44 @@ class Runner(unittest.TestCase):
                 self.assertEqual(self.calls, [])
         self.assert_record_untouched()
         self.assertEqual(list(empty.iterdir()), [])
+
+    def test_nested_publication_leaves_the_prior_record_readable(self):
+        alias = self.scratch / "alias"
+        alias.symlink_to(self.reports, target_is_directory=True)
+        for target in (self.reports / "next", alias / "missing" / "next"):
+            with self.subTest(target=target):
+                status, _, err = self.run_checks(
+                    "--skip-native-deck", "--record", str(target)
+                )
+                self.assertEqual(status, 2, err)
+                self.assertIn("inside", err)
+                self.assertEqual(self.calls, [])
+        status, _, err = self.run_checks("--skip-native-deck")
+        self.assertEqual(status, 0, err)
+        self.assert_record_untouched()
+
+        sibling = self.scratch / "archive" / "next"
+        status, _, err = self.run_checks("--skip-native-deck", "--record", str(sibling))
+        self.assertEqual(status, 0, err)
+        record = rc.read_record(sibling)
+        status, _, _ = self.run_checks("--record", str(sibling / "later"))
+        self.assertEqual(status, 2)
+        self.assertEqual(rc.read_record(sibling), record)
+
+    def test_concurrent_publication_at_a_missing_parent_preserves_that_record(self):
+        parent = self.scratch / "archive"
+        rename = Path.rename
+
+        def publish_parent_first(staged, destination):
+            rename(self.reports, parent)
+            return rename(staged, destination)
+
+        with (
+            mock.patch.object(Path, "rename", publish_parent_first),
+            self.assertRaisesRegex(rc.CheckError, "cannot publish"),
+        ):
+            rc.publish(self.COMMITTED, parent / "subdir" / "next")
+        self.assertEqual(rc.read_record(parent), self.record)
 
     def test_reports_of_two_runs_are_not_read_as_one_record(self):
         native = self.reports / "pierce_osc_v3.drc-native.json"
