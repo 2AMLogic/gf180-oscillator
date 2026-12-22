@@ -1,0 +1,671 @@
+{
+ "build": "layout/gds/pierce_osc_v3.gds: rebuild is byte-identical (sha256 864c557cab4aef3f4c2c2e3471b08882434736125e0408326948b8981b5fbe19)",
+ "decks": {
+  "drc_curated": {
+   "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+   "name": "gf180mcu",
+   "released": false
+  },
+  "drc_native": {
+   "content_hash": "sha256:e7c7d2597890cfcb4cf0e5312f5652051a119fb3e1cc1772a6e5c04594bc65d8",
+   "name": "gf180mcu.drc",
+   "options": {
+    "run_mode": "deep",
+    "variant": "gf180mcuD"
+   },
+   "released": false,
+   "tree": {
+    "content_hash": "sha256:8af3b4875893f3ffbff639bd7e2966c5e3b9b27f70d03e86d6da46ca9510fbc4",
+    "file_count": 6,
+    "release": null
+   }
+  },
+  "lvs_extraction": {
+   "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+   "name": "gf180mcu",
+   "options": {
+    "metal_top": "9K",
+    "mim_cap": "cap_mim_2f0_m4m5_noshield",
+    "poly_res": "1k"
+   },
+   "options_explicit": {
+    "metal_top": false,
+    "mim_cap": true,
+    "poly_res": true
+   },
+   "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05",
+   "released": false
+  }
+ },
+ "gds": {
+  "bbox_um": [
+   0.0,
+   -1.23,
+   216.42,
+   120.49
+  ],
+  "cell_hash": "sha256:bc277f127a1915c1aab82a1e9db5aa9d015de6755423a43509b9786d9b6a52c9",
+  "cells": 81,
+  "path": "layout/gds/pierce_osc_v3.gds",
+  "sha256": "864c557cab4aef3f4c2c2e3471b08882434736125e0408326948b8981b5fbe19"
+ },
+ "klayout_application": {
+  "binary": {
+   "klayout_binary": "klayout",
+   "klayout_binary_sha256": "1e67b171e2582f584cff1e719244bc14a9f24dda04d3228cab1a1c0af4005395"
+  },
+  "version": "0.30.12"
+ },
+ "klt": {
+  "git_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
+  "klayout_version": "0.30.14",
+  "version": "0.10.8.dev201+gc3e630d28f19"
+ },
+ "netlist": {
+  "devices": 40,
+  "path": "design/netlist/pierce_osc_v3.spice",
+  "pins": [
+   "VDD",
+   "VSS",
+   "XIN",
+   "XOUT",
+   "EN",
+   "CLKOUT"
+  ],
+  "sha256": "e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f"
+ },
+ "pdk": {
+  "deck_options": {
+   "mim_cap": "cap_mim_2f0_m4m5_noshield",
+   "poly_res": "1k"
+  },
+  "open_pdks": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "variant": "gf180mcuD"
+ },
+ "rerun": {
+  "all": "python3 layout/run_checks.py",
+  "all_reports": "python3 layout/run_checks.py",
+  "build": "python3 layout/build_pierce_osc_v3.py",
+  "build_check": "python3 layout/build_pierce_osc_v3.py --check",
+  "cell_hash": "klt cell-hash layout/gds/pierce_osc_v3.gds --cell pierce_osc_v3",
+  "drc": "klt drc layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --portable-paths",
+  "drc_native": "klt drc layout/gds/pierce_osc_v3.gds --engine both --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --deck-var variant=gf180mcuD --deck-var run_mode=deep",
+  "pin_check": "python3 layout/toolchain_pin.py check"
+ },
+ "results": {
+  "controls": {
+   "drc": {
+    "control_gds_sha256": "7bcc9767a3ec0b1d6b5fb3b5a697b21edaf2563c435488b4e78585fa463b9050",
+    "planted": "two Metal1 squares 0.10 \u00b5m apart",
+    "rule_counts": {
+     "metal1.space.1": 1
+    },
+    "status": "violations"
+   },
+   "lvs": {
+    "category_counts": {
+     "device.geometry_not_compared": 1,
+     "device.parameter_excluded": 2,
+     "device.placeholder_value": 2,
+     "device.unmatched": 4,
+     "net.merged": 1,
+     "topology": 1,
+     "topology.top_level_pins_anchored": 1
+    },
+    "control_gds_sha256": "5259b2f8b2536fbaa6f1f92a2e3211638c00031684ae15b345d0773c97934376",
+    "planted": "one Via1 at [63.55, 69.33] \u00b5m shorting a column to another net's track",
+    "status": "mismatch"
+   }
+  },
+  "drc": {
+   "approximated_rules": [
+    {
+     "class": "whole_polygon_selection",
+     "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form",
+     "rule": "comp.tap_distance.nwell.lv.1"
+    },
+    {
+     "class": "non_complement_voltage_selection",
+     "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column",
+     "rule": "comp.tap_distance.nwell.lv.1"
+    },
+    {
+     "class": "whole_polygon_selection",
+     "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form",
+     "rule": "comp.tap_distance.psub.lv.1"
+    },
+    {
+     "class": "non_complement_voltage_selection",
+     "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column",
+     "rule": "comp.tap_distance.psub.lv.1"
+    }
+   ],
+   "deck": {
+    "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+    "name": "gf180mcu",
+    "released": false
+   },
+   "rules_checked": [
+    "cap_mk.ongrid.1",
+    "comp.coverage.1",
+    "comp.enclosing.contact.1",
+    "comp.ongrid.1",
+    "comp.space.1",
+    "comp.tap_distance.nwell.lv.1",
+    "comp.tap_distance.psub.lv.1",
+    "comp.width.1",
+    "contact.ongrid.1",
+    "contact.space.1",
+    "contact.width.1",
+    "fusetop.ongrid.1",
+    "metal1.enclosing.contact.1",
+    "metal1.enclosing.via1.1",
+    "metal1.ongrid.1",
+    "metal1.space.1",
+    "metal1.width.1",
+    "metal2.enclosing.via1.1",
+    "metal2.enclosing.via2.1",
+    "metal2.ongrid.1",
+    "metal2.space.1",
+    "metal2.width.1",
+    "metal3.enclosing.via2.1",
+    "metal3.enclosing.via3.1",
+    "metal3.ongrid.1",
+    "metal3.space.1",
+    "metal3.width.1",
+    "metal4.enclosing.via3.1",
+    "metal4.enclosing.via4.1",
+    "metal4.ongrid.1",
+    "metal4.space.1",
+    "metal4.width.1",
+    "metal5.enclosing.via4.1",
+    "metal5.ongrid.1",
+    "metal5.space.1",
+    "metal5.width.1",
+    "mim.enclosing.fusetop.1",
+    "mim.enclosing.via4.1",
+    "mim.space.1",
+    "mim_l_mk.ongrid.1",
+    "nplus.enclosing.comp.1",
+    "nplus.enclosing.poly2.1",
+    "nplus.ongrid.1",
+    "nplus.space.1",
+    "nplus.space.pcomp.1",
+    "nplus.space.pcomp.far.1",
+    "nplus.width.1",
+    "nwell.enclosing.comp.1",
+    "nwell.ongrid.1",
+    "nwell.space.1",
+    "poly2.enclosing.contact.1",
+    "poly2.enclosing.sab.1",
+    "poly2.ongrid.1",
+    "poly2.space.1",
+    "poly2.width.1",
+    "pplus.enclosing.comp.1",
+    "pplus.enclosing.comp.far.1",
+    "pplus.enclosing.poly2.1",
+    "pplus.ongrid.1",
+    "pplus.space.1",
+    "pplus.space.ncomp.1",
+    "pplus.width.1",
+    "res_mk.ongrid.1",
+    "resistor.ongrid.1",
+    "sab.area.1",
+    "sab.ongrid.1",
+    "sab.separation.contact.1",
+    "sab.space.1",
+    "sab.width.1",
+    "via1.ongrid.1",
+    "via1.space.1",
+    "via1.width.1",
+    "via2.ongrid.1",
+    "via2.space.1",
+    "via2.width.1",
+    "via3.ongrid.1",
+    "via3.space.1",
+    "via3.width.1",
+    "via4.ongrid.1",
+    "via4.space.1",
+    "via4.width.1"
+   ],
+   "rules_inapplicable": {
+    "bjt.separation.comp.1": "no_applicable_geometry",
+    "comp.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "comp.space.mv.1": "no_applicable_geometry",
+    "comp.tap_distance.nwell.mv.1": "inapplicable_empty_checked_region",
+    "comp.tap_distance.psub.mv.1": "inapplicable_empty_checked_region",
+    "comp.width.moscap.1": "no_applicable_geometry",
+    "comp.width.mv.1": "no_applicable_geometry",
+    "diode_mk.ongrid.1": "no_applicable_geometry",
+    "dnwell.ongrid.1": "no_applicable_geometry",
+    "drc_bjt.ongrid.1": "no_applicable_geometry",
+    "dualgate.ongrid.1": "no_applicable_geometry",
+    "dualgate.space.1": "no_applicable_geometry",
+    "dualgate.width.1": "no_applicable_geometry",
+    "efuse_mk.enclosing.lvs_source.1": "no_applicable_geometry",
+    "efuse_mk.ongrid.1": "no_applicable_geometry",
+    "efuse_mk.space.1": "no_applicable_geometry",
+    "esd.area.1": "no_applicable_geometry",
+    "esd.holes_area.1": "no_applicable_geometry",
+    "esd.overlap.comp.1": "no_applicable_geometry",
+    "esd.separation.nplus.1": "no_applicable_geometry",
+    "esd.separation.pplus.1": "no_applicable_geometry",
+    "esd.space.1": "no_applicable_geometry",
+    "esd.width.1": "no_applicable_geometry",
+    "ldmos_xtor.enclosing.mvpsd.1": "no_applicable_geometry",
+    "metal1.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal2.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal3.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal4.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal5.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metaltop.ongrid.1": "no_applicable_geometry",
+    "metaltop.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metaltop.space.1": "no_applicable_geometry",
+    "metaltop.width.1": "no_applicable_geometry",
+    "mvpsd.ongrid.1": "no_applicable_geometry",
+    "mvsd.ongrid.1": "no_applicable_geometry",
+    "mvsd.separation.dnwell.1": "no_applicable_geometry",
+    "mvsd.width.1": "no_applicable_geometry",
+    "nwell.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "pad.enclosing.metal5.1": "no_applicable_geometry",
+    "pad.ongrid.1": "no_applicable_geometry",
+    "plfuse.ongrid.1": "no_applicable_geometry",
+    "plfuse.separation.comp.1": "no_applicable_geometry",
+    "plfuse.separation.esd.1": "no_applicable_geometry",
+    "plfuse.separation.nplus.1": "no_applicable_geometry",
+    "plfuse.separation.resistor.1": "no_applicable_geometry",
+    "plfuse.separation.sab.1": "no_applicable_geometry",
+    "poly2.separation.guard_ring_mk.1": "no_applicable_geometry"
+   },
+   "status": "clean",
+   "unmodeled_rules": [
+    "CO.6a",
+    "CO.6b",
+    "DF.15a_MV",
+    "DF.15b_MV",
+    "DF.16_MV",
+    "DF.17_MV",
+    "DF.19_MV",
+    "DF.1b_MV",
+    "DF.2a_MV",
+    "DF.3c_MV",
+    "DF.4a_MV",
+    "DF.4b_MV",
+    "DF.4c_MV",
+    "DF.4d_MV",
+    "DF.4e_MV",
+    "DF.5_MV",
+    "DF.6_MV",
+    "DF.7_MV",
+    "DF.8_MV",
+    "DV.1",
+    "DV.3",
+    "DV.6",
+    "DV.7",
+    "DV.8",
+    "DV.9",
+    "EF.01",
+    "EF.02",
+    "EF.03",
+    "EF.04a",
+    "EF.04b",
+    "EF.04c",
+    "EF.04d",
+    "EF.05",
+    "EF.06",
+    "EF.07",
+    "EF.08",
+    "EF.09",
+    "EF.10",
+    "EF.11",
+    "EF.12",
+    "EF.13",
+    "EF.15",
+    "EF.16a",
+    "EF.16b",
+    "EF.18",
+    "EF.19",
+    "EF.21",
+    "EF.22a",
+    "EF.22b",
+    "ESD.10",
+    "ESD.3a",
+    "ESD.3b",
+    "ESD.4a",
+    "ESD.6",
+    "ESD.7",
+    "ESD.9",
+    "ESD.pl",
+    "GR.1",
+    "GR.11",
+    "GR.3",
+    "GR.4",
+    "GR.6",
+    "LPW.1_MV",
+    "LPW.2a_MV",
+    "LPW.2b_MV",
+    "M1.2b",
+    "M2.2b",
+    "M3.2b",
+    "M4.2b",
+    "M5.2b",
+    "MDN.10a",
+    "MDN.10b",
+    "MDN.10c",
+    "MDN.10d",
+    "MDN.10ei",
+    "MDN.10eii",
+    "MDN.10f",
+    "MDN.11",
+    "MDN.12",
+    "MDN.13a",
+    "MDN.13b",
+    "MDN.13c",
+    "MDN.13d",
+    "MDN.15a",
+    "MDN.15b",
+    "MDN.17",
+    "MDN.2a",
+    "MDN.2b",
+    "MDN.3a",
+    "MDN.3b",
+    "MDN.4a",
+    "MDN.4b",
+    "MDN.5ai",
+    "MDN.5aii",
+    "MDN.5b",
+    "MDN.5c",
+    "MDN.6",
+    "MDN.6a",
+    "MDN.7",
+    "MDN.7a",
+    "MDN.8a",
+    "MDN.8b",
+    "MDN.9",
+    "MDP.1",
+    "MDP.10",
+    "MDP.10a",
+    "MDP.10b",
+    "MDP.11",
+    "MDP.12",
+    "MDP.13a",
+    "MDP.13b",
+    "MDP.13c",
+    "MDP.15",
+    "MDP.16a",
+    "MDP.16b",
+    "MDP.17a",
+    "MDP.17c",
+    "MDP.1a",
+    "MDP.2",
+    "MDP.3",
+    "MDP.3ai",
+    "MDP.3aii",
+    "MDP.3b",
+    "MDP.3c",
+    "MDP.3d",
+    "MDP.4",
+    "MDP.4a",
+    "MDP.4b",
+    "MDP.5",
+    "MDP.5a",
+    "MDP.6a",
+    "MDP.7",
+    "MDP.8",
+    "MDP.9a",
+    "MDP.9b",
+    "MDP.9c",
+    "MDP.9d",
+    "MDP.9ei",
+    "MDP.9eii",
+    "MDP.9f",
+    "MSLOT.1",
+    "MSLOT.2",
+    "MSLOT.3",
+    "MSLOT.4",
+    "MSLOT.5",
+    "MSLOT.6",
+    "MSLOT.7",
+    "MSLOT.8",
+    "MT.2b",
+    "MT.3",
+    "MT.4",
+    "MT30.1a",
+    "MT30.1b",
+    "MT30.2",
+    "MT30.3",
+    "MT30.4",
+    "MT30.5",
+    "MT30.6",
+    "MT30.7",
+    "MT30.8",
+    "NW.1a_MV",
+    "NW.1b_MV",
+    "NW.2a_MV",
+    "NW.2b_MV",
+    "NW.5_MV",
+    "NW.6_MV",
+    "NW.7_MV",
+    "PAD.1",
+    "PAD.10",
+    "PAD.11",
+    "PAD.12",
+    "PAD.13",
+    "PAD.14",
+    "PAD.15",
+    "PAD.16",
+    "PAD.17",
+    "PAD.18",
+    "PAD.19a",
+    "PAD.19b",
+    "PAD.2",
+    "PAD.20",
+    "PAD.5",
+    "PAD.6",
+    "PAD.7",
+    "PAD.8",
+    "PAD.9",
+    "PL.1_MV",
+    "PL.1a_MV",
+    "PL.2_MV",
+    "PL.3b_MV",
+    "PL.4_MV",
+    "PL.5a_MV",
+    "PL.5b_MV",
+    "PL.7_MV",
+    "V1.3c",
+    "V1.3d",
+    "V1.4b",
+    "V1.4c",
+    "V2.3c",
+    "V2.3d",
+    "V2.4b",
+    "V2.4c",
+    "V3.3c",
+    "V3.3d",
+    "V3.4b",
+    "V3.4c",
+    "V4.3c",
+    "V4.3d",
+    "V4.4b",
+    "V4.4c"
+   ]
+  },
+  "drc_native": {
+   "comparison_state": "not_comparable",
+   "deck": {
+    "content_hash": "sha256:e7c7d2597890cfcb4cf0e5312f5652051a119fb3e1cc1772a6e5c04594bc65d8",
+    "name": "gf180mcu.drc",
+    "options": {
+     "run_mode": "deep",
+     "variant": "gf180mcuD"
+    },
+    "released": false,
+    "tree": {
+     "content_hash": "sha256:8af3b4875893f3ffbff639bd7e2966c5e3b9b27f70d03e86d6da46ca9510fbc4",
+     "file_count": 6,
+     "release": null
+    }
+   },
+   "deck_file": "$PDK_ROOT/ciel/gf180mcu/versions/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7/gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc",
+   "deck_vars": {
+    "run_mode": "deep",
+    "variant": "gf180mcuD"
+   },
+   "klayout_binary": {
+    "klayout_binary": "klayout",
+    "klayout_binary_sha256": "1e67b171e2582f584cff1e719244bc14a9f24dda04d3228cab1a1c0af4005395"
+   },
+   "klayout_version": "0.30.12",
+   "rule_categories": 770,
+   "rule_decks_started": 177,
+   "status": "clean_outside_density_rules",
+   "waived": [
+    {
+     "rule": "DCF.1b",
+     "rule_text": "global density of active layers >= 25%"
+    },
+    {
+     "rule": "M1.4",
+     "rule_text": "Metal1 coverage > 30%"
+    },
+    {
+     "rule": "M2.4",
+     "rule_text": "Metal2 coverage > 30%"
+    },
+    {
+     "rule": "M3.4",
+     "rule_text": "Metal3 coverage > 30%"
+    },
+    {
+     "rule": "M5.4",
+     "rule_text": "Metal5 coverage > 30%"
+    },
+    {
+     "rule": "MT.3",
+     "rule_text": "MetalTop coverage > 30%"
+    },
+    {
+     "rule": "PL.8",
+     "rule_text": "Poly2 coverage 14%"
+    }
+   ],
+   "waiver_reason": "each is a coverage rule over the whole die, met by dummy fill at chip assembly; a macro is measured without fill"
+  },
+  "lvs": {
+   "body_verification": "verified",
+   "compared_parameters": {
+    "cap_mim_2f0_m4m5_noshield": [
+     "A",
+     "P"
+    ],
+    "nfet": [
+     "L",
+     "W"
+    ],
+    "pfet": [
+     "L",
+     "W"
+    ],
+    "ppolyf_u_1k": [
+     "L",
+     "W"
+    ]
+   },
+   "counts": {
+    "devices": {
+     "layout": 40,
+     "matched": 40,
+     "reference": 40
+    },
+    "nets": {
+     "layout": 18,
+     "matched": 18,
+     "reference": 18
+    },
+    "pins": {
+     "layout": 6,
+     "matched": 6,
+     "reference": 6
+    }
+   },
+   "deck": {
+    "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+    "name": "gf180mcu",
+    "options": {
+     "metal_top": "9K",
+     "mim_cap": "cap_mim_2f0_m4m5_noshield",
+     "poly_res": "1k"
+    },
+    "options_explicit": {
+     "metal_top": false,
+     "mim_cap": true,
+     "poly_res": true
+    },
+    "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05",
+    "released": false
+   },
+   "findings": [
+    "warning device.geometry_not_compared",
+    "warning device.parameter_excluded",
+    "warning device.parameter_excluded",
+    "warning device.placeholder_value",
+    "warning device.placeholder_value",
+    "warning topology",
+    "warning topology.top_level_pins_anchored"
+   ],
+   "option_reasons": {
+    "anchor_top_level_pins": "asserts each of the six pins against the same-named reference pin",
+    "combine_devices": "folds the fingers of every folded MOS unit and the series segments of every folded resistor on the layout side, and the m=10 expansion of MGAINN on the reference side, so each netlist instance pairs as one device",
+    "compare_mos_flavour": "compares the MOS flavour, so a 3.3 V card pairs only with a 3.3 V device",
+    "compare_parameters": "adds the resistor L/W and capacitor A/P to the compare; without it KLayout compares only the primary R and C, which the reference conversion leaves as placeholders",
+    "strict_top_level_pin_count": "a pin-count difference is a mismatch"
+   },
+   "options": {
+    "anchor_top_level_pins": true,
+    "combine_devices": true,
+    "combine_devices_max_attempts": 25,
+    "combine_devices_per_circuit": null,
+    "compare_mos_flavour": true,
+    "compare_parameters": {
+     "cap_mim_2f0_m4m5_noshield": [
+      "A",
+      "P"
+     ],
+     "ppolyf_u_1k": [
+      "L",
+      "W"
+     ]
+    },
+    "finfet_bulk": null,
+    "flatten_layout": false,
+    "flatten_reference": false,
+    "ignore_mos_bulk": false,
+    "netgen_setup": null,
+    "normalize_stacks": false,
+    "parameter_tolerance": null,
+    "power_connectivity": null,
+    "strict_top_level_pin_count": true,
+    "supply_nets": [
+     "GND",
+     "VCC",
+     "VDD",
+     "VGND",
+     "VPWR",
+     "VSS"
+    ]
+   },
+   "pins_paired": {
+    "CLKOUT": "CLKOUT",
+    "EN": "EN",
+    "VDD": "VDD",
+    "VSS": "VSS",
+    "XIN": "XIN",
+    "XOUT": "XOUT"
+   },
+   "status": "match"
+  }
+ },
+ "schema": "gf180-oscillator.layout.identity/1",
+ "top": "pierce_osc_v3"
+}

@@ -62,12 +62,25 @@
     "(.github/workflows/ci.yml) installs the pin and checks the required",
     "commands through layout/toolchain_pin.py, the one shared implementation",
     "that paragraph asks for. This paragraph is appended, not edited into",
-    "the earlier one, per the append-only rule above."
+    "the earlier one, per the append-only rule above.",
+    "COMMANDS ADDED (recorded 2026-12-22, issue #41). `gen`, `lvs`, `cell-hash` and",
+    "`version` joined klt_required_commands: layout/run_checks.py builds the",
+    "pierce_osc_v3 top cell through `gen` (the `klt gen` entry point, called",
+    "in-process by layout/build_pierce_osc_v3.py), compares it with `lvs`,",
+    "records its geometry with `cell-hash`, and reads the installed identity",
+    "with `version`, which toolchain_pin.py itself already relied on. All four",
+    "are exposed by the pinned build c3e630d28f19, so the pin did not move.",
+    "klt_last_verified_commit is unchanged and klayout_package_min still holds",
+    "(klayout 0.30.14 installed with the pin)."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klt_required_commands": [
     "drc",
-    "signoff"
+    "gen",
+    "lvs",
+    "cell-hash",
+    "signoff",
+    "version"
   ],
   "klt_last_verified_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klayout_package_min": "klayout>=0.30"
