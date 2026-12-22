@@ -6,10 +6,11 @@ and the committed drive (``chain-drive.json``), checked against the recorded
 SHA-256 prefixes, packed under the ``simlong`` job ceiling and written as
 ``request-<n>.json`` under ``_build/fleet/batch-grid/decks`` (the six cells of
 section 19), ``_build/fleet/batch-grid-t800/decks`` (the two ``T/800`` cells
-section 20 added) and ``_build/fleet/batch-grid-hold/decks`` (its four cells
-at one hold interval). Each member is then dry-run and must come back
-``valid``, or the script exits non-zero; nothing is submitted. Run from
-anywhere with ``klt`` on ``PATH``:
+section 20 added), ``_build/fleet/batch-grid-hold/decks`` (its four cells
+at one hold interval) and ``_build/fleet/batch-grid-quiet/decks`` (the same
+steps at that hold in the cheaper form of the sources, section 21). Each
+member is then dry-run and must come back ``valid``, or the script exits
+non-zero; nothing is submitted. Run from anywhere with ``klt`` on ``PATH``:
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/chain_grid.py
 """
@@ -59,12 +60,26 @@ SAME = (
     (400, 200, 1500.0, "e60b12b1f28ee734"),
     (800, 200, 2400.0, "eeb00eef6c42694f"),
 )
-# (directory, cells, the hold of every cell or None for HOLD_S, name suffix)
-GRIDS = (("batch-grid", GRID, None, ""), ("batch-grid-t800", FINE, None, ""),
-         ("batch-grid-hold", SAME, SAME_HOLD_S, "_h2500ps"))
+# The same one-hold series in the cheaper form of the sources (README section
+# 21): the native summer, one pole per octave and sections at 1 nV
+# (``noise.FLICKER_LEVEL_QUIET``), the form of the candidate's decks. At that
+# level no section capacitor is above the engine's error floors, so nothing
+# refines the step at a sample change and the step is the deck's own.
+QUIET = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+QUIET_CELLS = (
+    (100, 100, 800.0, "40440f7e22f65464"),
+    (200, 200, 1500.0, "35888a80dfe1a6b3"),
+    (400, 200, 1500.0, "4e951a64e5b86484"),
+    (800, 200, 2400.0, "3ee1e618c1037fd7"),
+)
+# (directory, cells, the hold of every cell or None for HOLD_S, name suffix,
+#  the form of the 1/f networks: None for the recorded behavioural decks)
+GRIDS = (("batch-grid", GRID, None, "", None), ("batch-grid-t800", FINE, None, "", None),
+         ("batch-grid-hold", SAME, SAME_HOLD_S, "_h2500ps", None),
+         ("batch-grid-quiet", QUIET_CELLS, SAME_HOLD_S, "_q", QUIET))
 
 
-def decks(grid: tuple = GRID, hold: float | None = None, suffix: str = "") -> dict[str, tuple[str, float]]:
+def decks(grid: tuple = GRID, hold: float | None = None, suffix: str = "", form: dict | None = None) -> dict[str, tuple[str, float]]:
     lines, fx = dut.load_dut(), dut.FIXTURES["N"]
     table = json.loads((HERE / "switching-sources.json").read_text())
     drive = json.loads((HERE / "chain-drive.json").read_text())
@@ -76,7 +91,7 @@ def decks(grid: tuple = GRID, hold: float | None = None, suffix: str = "") -> di
     for steps, export, timeout_s, recorded in grid:
         name = f"chain_t{steps}_x{export}{suffix}"
         deck = noise.buffer_deck(dut.NOMINAL, fx, lines, drive["t"], drive["xout"], records, steps,
-                                 HOLD_S[steps] if hold is None else hold, CYCLES, export_per_cycle=export)
+                                 HOLD_S[steps] if hold is None else hold, CYCLES, export_per_cycle=export, **(form or {}))
         digest = noise.hashlib.sha256(deck.encode()).hexdigest()[:16]
         if digest != recorded:
             raise SystemExit(f"{name}: deck SHA-256 {digest} differs from the recorded {recorded}")
@@ -85,9 +100,9 @@ def decks(grid: tuple = GRID, hold: float | None = None, suffix: str = "") -> di
 
 
 def main() -> int:
-    for directory, grid, hold, suffix in GRIDS:
+    for directory, grid, hold, suffix, form in GRIDS:
         out = HERE / "_build" / "fleet" / directory
-        units = noise.compose(out / "decks", decks(grid, hold, suffix))
+        units = noise.compose(out / "decks", decks(grid, hold, suffix, form))
         for k, request in enumerate(noise.klt_requests(units, max_workers=WORKERS)):
             path = out / "decks" / f"request-{k}.json"
             path.write_text(json.dumps(request, indent=1) + "\n")
