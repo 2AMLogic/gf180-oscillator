@@ -861,6 +861,22 @@ class DeviceNoiseCalibration(unittest.TestCase):
         self.assertIn("Ifl d 0 TRNOISE(0.0 4e-08 0.95 4.5e-08)", both)
         self.assertIn('.lib "' + dut.PDK_LIB + '/sm141064.ngspice" typical', both)
 
+    def test_generator_band_refers_each_density_to_the_reference_frequency(self):
+        fs, f_ref, alpha, namp, k = 1.6e6, 100e3, 0.95, 1e-6, 0.3
+        n = 10 * noise.segments_for(f_ref, fs)
+        samples = [0.0] * n
+
+        def power_law(t, current, frequencies, n_seg):
+            return {f: k * namp**2 * f**-alpha for f in frequencies}
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(noise, "run_deck"), \
+                patch.object(noise, "_sha256"), patch.object(noise, "parse_wrdata", return_value=(samples, [samples])), \
+                patch.object(noise, "voltage_psd", side_effect=power_law):
+            gain = noise.flicker_gain(alpha, 40e-9, Path(tmp), namp=namp, f_ref=f_ref, tstep=1 / fs)
+        for measured, expected in zip(gain["band_hz"], [75e3, 87.5e3, 100e3, 112.5e3, 125e3], strict=True):
+            self.assertAlmostEqual(measured, expected)
+        self.assertAlmostEqual(gain["k"], k)
+
     def test_generator_level_needs_ten_segments(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(noise, "run_deck"), \
                 patch.object(noise, "parse_wrdata", return_value=([0.0, 1e-9], [[0.0]])):
@@ -875,6 +891,7 @@ class DeviceNoiseCalibration(unittest.TestCase):
     def test_check_frequencies_use_their_own_segment(self):
         self.assertEqual(noise.segments_for(1e4), 250_000)  # 5 ms at 50 MS/s
         self.assertEqual(noise.segments_for(1e5), 25_000)
+        self.assertEqual(noise.segments_for(1e5, bin_index=noise.DEVICE_TRNOISE_BIN), 4_000)
         self.assertEqual(noise.segments_for(1e7), 250)
         self.assertEqual(noise.segments_for(1e11), 16)
 
@@ -886,7 +903,7 @@ class DeviceNoiseCalibration(unittest.TestCase):
                 patch.object(noise, "run_deck", return_value=(Path(tmp) / "devac.sp", "")), \
                 patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
                 patch.object(noise, "flicker_gain", return_value={"k": 1.0}), \
-                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]):
+                patch.object(noise, "measure_device_transient", side_effect=[(white, {}), (total, {})]):
             result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp))
         self.assertAlmostEqual(result["thermal_db"], 10.0 * math.log10(1.1))
         self.assertGreater(result["thermal_check"][1e7]["db"], noise.DEVICE_THERMAL_TOL_DB)
@@ -1323,7 +1340,7 @@ class HeldFlickerSource(unittest.TestCase):
                 patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
                 patch.object(noise, "flicker_gain") as gain, \
                 patch.object(noise, "held_spectrum", return_value={1e5: 0.8, 1e6: 1.25}) as spectrum, \
-                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]) as transient:
+                patch.object(noise, "measure_device_transient", side_effect=[(white, {}), (total, {})]) as transient:
             result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp),
                                                   source="held", flicker="held", flicker_stream=3)
             with self.assertRaisesRegex(ValueError, "unknown flicker source"):
@@ -1352,7 +1369,7 @@ class HeldFlickerSource(unittest.TestCase):
                 patch.object(noise, "run_deck", return_value=(Path(tmp) / "devac.sp", "")), \
                 patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
                 patch.object(noise, "held_spectrum", return_value={1e5: 0.8}) as spectrum, \
-                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]):
+                patch.object(noise, "measure_device_transient", side_effect=[(white, {}), (total, {})]):
             mixed = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp), flicker="held")
         self.assertEqual([call.args[0] for call in spectrum.call_args_list], [1])
         self.assertEqual(mixed["sequence_level"], {"flicker": {1e5: 10.0 * math.log10(0.8)}})

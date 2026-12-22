@@ -513,20 +513,26 @@ class DeviceNoiseBenches(BenchCase):
         self.assertGreater(gain["k"], 0.0)
 
     def test_device_sources_match_the_ac_noise(self):
-        # A 6 ms record checks 100 kHz and 1 MHz. The 10 kHz reading needs
-        # ten 5 ms segments (at least 50 ms).
-        result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0,
-                                              Path(self.work.name) / "cal", record_s=6e-3)
-        # Twelve segments at 100 kHz leave more than a decibel of scatter on
-        # that reading and the realization changes between runs. The 1 MHz
-        # check uses 120 segments.
+        device = ("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0)
+        work = Path(self.work.name)
+        record_s = 6e-3
+        result = noise.calibrate_device_noise(*device, work / "cal", record_s=record_s)
         self.assertAlmostEqual(result["nalpha"], 0.95, delta=0.01)
         self.assertNotIn(1e4, result["total_check"])
-        self.assertIn(1e5, result["total_check"])
         self.assertIn(1e7, result["thermal_check"])  # Diagnostic due to aliasing.
         self.assertLessEqual(abs(result["thermal_check"][1e6]["db"]), noise.DEVICE_THERMAL_TOL_DB, result)
         self.assertLessEqual(abs(result["thermal_check"][1e5]["db"]), 3.0, result)
-        self.assertLessEqual(abs(result["total_check"][1e6]["db"]), 1.5, result)
+        self.assertLessEqual(abs(result["total_check"][1e5]["db"]), noise.DEVICE_FLICKER_TOL_DB, result)
+        total_limit_db = 1.5
+        self.assertLessEqual(abs(result["total_check"][1e6]["db"]), total_limit_db, result)
+
+        # Double only the injected flicker current amplitude. Read the new
+        # waveform through the same filter and compare to the original AC PSD.
+        deck = noise.device_source_deck(*device, result["nt"], result["na"], result["nalpha"],
+                                        2 * result["namp"], result["flicker_nt"], t_end=record_s)
+        wrong, _ = noise.measure_device_transient(deck, work / "double-flicker", bin_index=noise.DEVICE_TRNOISE_BIN)
+        wrong_db = 10 * math.log10(wrong[1e6] / result["total_check"][1e6]["ac"])
+        self.assertGreater(wrong_db, total_limit_db)
 
     def test_held_flicker_network_follows_its_law(self):
         # Two milliseconds check the network alone at 1 and 2 MHz (40 and 80
