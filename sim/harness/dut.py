@@ -1270,6 +1270,54 @@ def _fmt(value, spec=".3f", scale=1.0, unit=""):
     return f"{value * scale:{spec}}{unit}"
 
 
+#: The backends ``klt sim`` implements (its ``SUPPORTED_BACKENDS``).
+KLT_BACKENDS = ("local", "local-parallel", "remote", "batch")
+#: What can name the backend a run is recorded on, in order of precedence.
+BACKEND_NAMED_BY = {
+    "report": "the execution report",
+    "argument": "`--backend` given to `analyze`",
+    "request": "the `backend` field of the archived request",
+}
+
+
+def supported_backend(value: object, named_by: str = "the record") -> str:
+    """``value`` if it is one of ``KLT_BACKENDS``, else ``ValueError``.
+
+    A record prints its backend inside a shell command that readers are told
+    to run. Any other text could carry further arguments into that command,
+    so it never reaches a record."""
+    if not isinstance(value, str) or value not in KLT_BACKENDS:
+        raise ValueError(f"{named_by} names an unsupported backend {value!r}; "
+                         f"klt sim implements {', '.join(KLT_BACKENDS)}")
+    return value
+
+
+def recorded_backend(report: dict, argument: str | None, request: bytes | None) -> tuple[str, str]:
+    """The backend a run is recorded on and what named it, a key of
+    ``BACKEND_NAMED_BY``.
+
+    The execution report is KLT's own account of the run, so its ``backend``
+    field decides, also against a request that names another backend:
+    ``klt sim --backend`` overrides the request's field. For a report that
+    names none, ``analyze --backend`` states where the run went. Failing
+    that, the archived request's ``backend`` field is used, which is what
+    ``klt sim`` resolves when it is given no flag. No default stands in for
+    a run that none of the three identifies, and the first one that names a
+    backend must name a supported one."""
+    requested = None
+    if request is not None:
+        try:
+            parsed = json.loads(request)
+        except ValueError:
+            parsed = None
+        requested = parsed.get("backend") if isinstance(parsed, dict) else None
+    for source, value in (("report", report.get("backend")), ("argument", argument), ("request", requested)):
+        if value is not None:
+            return supported_backend(value, BACKEND_NAMED_BY[source]), source
+    raise ValueError("neither the execution report nor an archived request names the backend the run used; "
+                     "pass --backend")
+
+
 def replay_lines(record_id: str, backend: str) -> list[str]:
     """The record's instructions for rerunning its archived bundle.
 
@@ -1279,7 +1327,9 @@ def replay_lines(record_id: str, backend: str) -> list[str]:
     batch image profile, stay those of the archived request. A batch submit
     waits out a fleet capacity refusal instead of failing on it. A record
     that ran off-host offers the local worker pool only as a labelled
-    departure, never as the command."""
+    departure, never as the command. Only a supported backend name is
+    printed."""
+    backend = supported_backend(backend)
     local = backend in ("local", "local-parallel")
     flags = f"--backend {backend}" + (" --wait-for-capacity 600" if backend == "batch" else "")
     lines = [
@@ -1499,6 +1549,9 @@ def render_markdown(record: dict) -> str:
         f"drift override: {record['toolchain']['drift_allowed']}.",
         f"- KLT version: {record['simulation_environment'].get('klt_version', 'unknown')}.",
         f"- Decks and per-point evidence: `corners/{record['record_id']}/`.",
+        *([f"- The execution report names no backend. `{record['backend']}` is "
+           f"{BACKEND_NAMED_BY[record['backend_source']]}."]
+          if record.get("backend_source", "report") != "report" else []),
         *replay_lines(record["record_id"], record["backend"]),
         f"- Model sections: MOS `{dict(MOS_SECTIONS)}` (typical / ff / ss / fs / sf), passives",
         f"  {list(PASSIVE_SECTIONS)}; statistical switches off (design.ngspice defaults).",
@@ -1657,9 +1710,14 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: st
 def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fixture], dut: str,
                  backend: str, pdk_version: str, ngspice: str, toolchain_summary: dict,
                  *, decks: dict[str, bytes], supersedes: str = "", supersession_reason: str = "",
-                 report: dict | None = None, candidate: bytes | None = None) -> Path:
+                 report: dict | None = None, candidate: bytes | None = None,
+                 backend_source: str = "report") -> Path:
     """Append-only record: reserve an id, copy the kept evidence into the
-    bundle, write the Markdown exclusively, finalize the bundle."""
+    bundle, write the Markdown exclusively, finalize the bundle. An
+    unsupported backend is refused before an id is reserved."""
+    backend = supported_backend(backend)
+    if backend_source not in BACKEND_NAMED_BY:
+        raise ValueError(f"unknown backend source {backend_source!r}")
     if candidate is None:
         candidate = ("\n".join(load_dut(dut)) + "\n").encode()
     git = git_provenance(REPO_ROOT)
@@ -1702,6 +1760,7 @@ def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fix
         "ngspice_version": ngspice,
         "git": git,
         "backend": backend,
+        "backend_source": backend_source,
         "toolchain": toolchain_summary,
         "simulation_environment": {key: report.get("environment", {}).get(key)
                                    for key in ("engine", "engine_version", "klt_version", "max_workers", "engine_host")},
@@ -1753,7 +1812,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--step-divisor", type=int, default=TMAX_PER_CYCLE, help="maximum integration step is one nominal period divided by this value")
     p.add_argument("--fixtures", default="N,H")
     p.add_argument("--conditions", default="nominal+24", help="nominal+24, nominal, or <mos>_<t>c_<v>v ids")
-    p.add_argument("--backend", default="batch")
+    p.add_argument("--backend", default="batch", choices=KLT_BACKENDS)
     p.add_argument("--max-workers", type=int, default=4)
     p.add_argument("--image-profile", default="",
                    help="batch fleet image profile for a job longer than the default whole-job ceiling (e.g. simlong)")
@@ -1764,7 +1823,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("outdir")
     a.add_argument("--decks", required=True, help="the compose --out directory holding the request")
     a.add_argument("--report", required=True, help="KLT execution report with per-deck SHA-256 and toolchain")
-    a.add_argument("--backend", default="batch")
+    a.add_argument("--backend", choices=KLT_BACKENDS,
+                   help="the backend the run used, read only when the report names none "
+                        "(default: the backend field of the request under --decks)")
     a.add_argument("--allow-toolchain-drift", action="store_true")
     a.add_argument("--supersedes", default="")
     a.add_argument("--supersession-reason", default="")
@@ -1811,7 +1872,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--supersedes and --supersession-reason must be provided together")
     report_bytes = Path(args.report).read_bytes()
     report = json.loads(report_bytes)
-    backend = report.get("backend", args.backend)
+    request_bytes = (build / "request.json").read_bytes() if (build / "request.json").is_file() else None
+    try:
+        backend, backend_source = recorded_backend(report, args.backend, request_bytes)
+    except ValueError as exc:
+        print(f"record refused: {exc}", file=sys.stderr)
+        return 2
     stamp, ngspice = reported_toolchain(report, backend)
     try:
         pins = toolchain.load_pins()
@@ -1830,8 +1896,8 @@ def main(argv: list[str] | None = None) -> int:
     results = []
     sim_units = {u["id"]: u for u in report.get("units", [])}
     decks = {"units.json": manifest_bytes, "klt-report.json": report_bytes}
-    if (build / "request.json").is_file():
-        decks["request.json"] = (build / "request.json").read_bytes()
+    if request_bytes is not None:
+        decks["request.json"] = request_bytes
     candidate = ("\n".join(load_dut(dut)) + "\n").encode()
     for unit in units:
         sim = sim_units.get(unit["id"])
@@ -1864,7 +1930,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{unit['id']}: {result.get('status')} {result.get('message', '')}")
     path = write_record(results, units, fixtures, dut, backend=backend, pdk_version=stamp,
                         ngspice=ngspice, toolchain_summary=tc, supersedes=args.supersedes,
-                        supersession_reason=args.supersession_reason, report=report, decks=decks, candidate=candidate)
+                        supersession_reason=args.supersession_reason, report=report, decks=decks, candidate=candidate,
+                        backend_source=backend_source)
     print(f"wrote {path}")
     return 0
 
