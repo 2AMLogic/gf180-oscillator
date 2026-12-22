@@ -159,7 +159,40 @@ with the AC analysis through a 1 MHz sense filter. The 10 kHz check needs
 ten 5 ms segments (at least 50 ms). The thermal tolerance applies through
 1 MHz and the AC total tolerance through 5 MHz. The 10 MHz readings are
 diagnostic because of residual thermal aliasing and the flicker cutoff.
-The calibration covers one bias.
+The calibration covers one bias; `source="held"` selects the held white
+source and `flicker="held"` the held 1/f network, so that no `TRNOISE`
+source remains in the deck. Its white readings are those of the sequence on
+the record, so they are the same for every device.
+
+The held 1/f network (`flicker_network_lines`, `flicker_sections`): the unit
+variance held sequence of another stream through 67 first-order RC low-pass
+sections whose poles run from 39 Hz to 164 MHz, summed in amplitude with
+gains proportional to `f^-alpha/2`. The sum of such sections follows any
+`a f^-alpha` with alpha near 1 (the GF180 flicker exponents are 0.95 and
+1.12) without a measured generator level; `flicker_response_db` is its
+analytic deviation from the law and `flicker_ripple_db` the largest one over
+the band from +10 kHz to 5 MHz (within `FLICKER_RIPPLE_DB`, reached at the
+band edges; the law is held to 0.4 dB from +10 kHz to 1 MHz). The level of
+a held stream is not white at every offset (`held_spectrum`), so the
+calibration reports the level of each of its streams at the check
+frequencies over the record (`sequence_level`) and `flicker_stream` selects
+the network's. An `.ic` line starts the sections
+discharged, since the operating point would otherwise place the input on
+every capacitor. Above 5 MHz the network falls below the law and the white
+source carries the total.
+
+Switching-bias coverage: `switching_noise` exports every node the candidate's
+instances touch from a settled `dut_settling_deck` (`node_vectors`), samples
+the `(vgs, vds, vsb)` of each of the 25 instances over the last nominal
+period (`dut_devices`, `switching_biases`) and evaluates the AC `.noise` of
+each instance at each sample in one simulator process (`switching_noise_deck`).
+`switching_summary` gives the period-stationary source of an instance (the
+time-average of its cyclostationary noise), its peak-to-average thermal ratio
+and the share of the AC total that the two transient sources do not carry.
+The held source's level is read per stream, interval and record with
+`held_spectrum` (the sequence alone, relative to `2 NA^2 NT`) and
+`hold_power_db` (the zero-order hold); it is flat within ±0.2 dB from 24 MHz
+to 200 MHz and departs from nominal by up to −6.4 dB at +10 kHz.
 
 Candidate settling: `dut_settling_deck` holds EN until `t_en_fall`, measures
 the swing and motional RMS current in each window of `settling_windows` inside

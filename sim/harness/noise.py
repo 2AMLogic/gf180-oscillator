@@ -80,9 +80,14 @@ Engine behavior observed on ngspice-47:
   sequence has long-lag correlations (noise qualification record, section 13).
 
 The device noise of the candidate is not evaluated by ngspice in a transient.
-:func:`calibrate_device_noise` derives ``TRNOISE`` current sources for one
+:func:`calibrate_device_noise` derives the transient current sources for one
 GF180 device at one bias from the AC ``.noise`` components of the device at
-that bias and verifies them against the AC total.
+that bias and verifies them against the AC total. The AC noise of every
+instance of the candidate at the biases of its settled trajectory comes from
+:func:`switching_noise`: one simulator process, one AC analysis per instance
+and sample, and the period-stationary source of each instance. The level of
+the held sequence is read per stream, interval and record by
+:func:`held_spectrum`; its zero-order hold is :func:`hold_power_db`.
 """
 from __future__ import annotations
 
@@ -91,6 +96,7 @@ import hashlib
 import itertools
 import math
 import re
+from array import array
 from bisect import bisect_right
 from pathlib import Path
 
@@ -636,9 +642,14 @@ def _control(extra: list[str], tran: str, exports: list[str], seed: int) -> list
 
 
 def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, seed: int = SEED,
-                 source: str = "trnoise", stream: int = 0) -> str:
+                 source: str = "trnoise", stream: int = 0, export_step: float | None = None,
+                 tmax: float | None = None) -> str:
     """``kT / C`` known answer: the white source calibrated to ``4 k T R`` must
-    charge ``C`` to variance ``k T / C`` and show that PSD at low frequency."""
+    charge ``C`` to variance ``k T / C`` and show that PSD at low frequency.
+    ``export_step`` (default ``nt / 2``) and ``tmax`` (default ``nt``) set the
+    ``linearize`` grid and the solver step: a held source exported well inside
+    its interval shows the zero-order hold's spectral roll-off on the source
+    node."""
     na = trnoise_na(thermal_psd(r, temp_c), nt)
     noise = white_noise(na, nt, source, stream)
     card = f"Vn n1 0 DC 0 {noise}" if source == "trnoise" else f"Bn n1 0 V = {noise}"
@@ -648,7 +659,7 @@ def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, see
         f"Rn n1 n3 {r!r}",
         f"Cn n3 0 {c!r}",
         f".temp {temp_c!r}",
-        *_control([], f"{nt / 2!r} {t_end!r} 0 {nt!r} uic",
+        *_control([], f"{nt / 2 if export_step is None else export_step!r} {t_end!r} 0 {nt if tmax is None else tmax!r} uic",
                   ["linearize v(n3) v(n1)", "wrdata ktc.txt v(n3) v(n1)"], seed),
     ])
 
@@ -743,7 +754,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                       t_en_fall: float, t_end: float, windows: list[tuple[float, float]],
                       nt: float | None = None, tmax_per_cycle: int = 40, jit_cycles: int = 0,
                       seed: int = SEED, source: str = "trnoise", stream: int = 0,
-                      dangling: bool = False) -> str:
+                      dangling: bool = False, node_vectors: tuple[str, ...] = ()) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -757,7 +768,10 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     numerical effect of the noise alone can be measured. ``jit_cycles`` adds
     the 200 MHz measurement filter on CLK_OUT and exports the last
     ``jit_cycles`` nominal periods of CLK_OUT and the filtered clock
-    (``jit.txt``) for the period-jitter row."""
+    (``jit.txt``) for the period-jitter row. ``node_vectors`` are node
+    voltages of the same ``ss.txt`` interval exported to ``nodes.txt`` (the
+    settled trajectory the switching biases of :func:`switching_noise` are
+    sampled from)."""
     tstep = fixture.t_cycle / dut.SAMPLES_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
@@ -786,6 +800,13 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         jit = [f"let clkj = v(clk)[{nj},{n_en}]", f"let clkfj = v(clkf)[{nj},{n_en}]",
                f"let tj = time[{nj},{n_en}]", "setscale tj", "wrdata jit.txt clkj clkfj",
                "setscale ts"]
+    aliases = [node_alias(node) for node in node_vectors]
+    if len(set(aliases)) != len(aliases):
+        raise ValueError("node vectors need distinct aliases")
+    nodes = [line for node, alias in zip(node_vectors, aliases)
+             for line in (f"let {alias} = v({node})[{n_en - ss},{n_en}]",)]
+    if node_vectors:
+        nodes.append("wrdata nodes.txt " + " ".join(aliases))
     return "\n".join([
         f"* pierce_osc settling {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
@@ -812,7 +833,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                    f"let clks = v(clk)[{n_en - ss},{n_en}]",
                    f"let ivs = (-i(vdd))[{n_en - ss},{n_en}]",
                    f"let ts = time[{n_en - ss},{n_en}]", "setscale ts",
-                   "wrdata ss.txt vds ims clks ivs", *jit],
+                   "wrdata ss.txt vds ims clks ivs", *jit, *nodes],
                   seed),
     ])
 
@@ -1011,6 +1032,121 @@ def flicker_namp(psd: float, frequency: float, nalpha: float, k: float) -> float
     return math.sqrt(psd * frequency ** nalpha / k)
 
 
+# Held 1/f source ("held" flicker): the held white sequence of a stream
+# through a sum of first-order low-pass sections with log-spaced poles. All
+# the sections share the input, so they add in amplitude: with a pole density
+# of 1 / ln(r) per e-fold and gains proportional to f_k^(-alpha/2), the sum
+# tends to (ln r / |J(alpha)|) f^(-alpha/2) J(alpha) with
+# J(alpha) = (pi/2) (csc(pi alpha/4) - j sec(pi alpha/4)), |J|^2 being
+# pi^2 / sin^2(pi alpha/2), for any exponent near 1: the GF180 flicker
+# components follow 0.95 (nfet) and 1.12 (pfet). Every section is an ideal
+# RC, so the deck carries no TRNOISE 1/f generator and the integration is
+# never restarted.
+FLICKER_SOURCES = ("trnoise", "held")
+# Band over which the network follows a f^-alpha within FLICKER_RIPPLE_DB:
+# from the PHASE-NOISE offset to the top of the device total check; its top
+# generated pole stays below the Nyquist frequency of holds shorter than 3 ns.
+FLICKER_FMIN = OFFSET
+FLICKER_FMAX = DEVICE_FLICKER_FMAX
+FLICKER_POLES_PER_OCTAVE = 3
+# Octaves of poles beyond each band edge; the tails the network lacks
+# beyond them set its deviation at the edges.
+FLICKER_LOW_OCTAVES = 8
+FLICKER_HIGH_OCTAVES = 5
+FLICKER_CAPACITANCE = 1e-9
+FLICKER_RIPPLE_DB = 0.75
+
+
+def held_input_psd(frequency: float, nt: float) -> float:
+    """One-sided PSD of the unit-variance held sequence at ``frequency``: the
+    nominal ``2 nt`` under the zero-order hold of interval ``nt``."""
+    return trnoise_psd(1.0, nt) * 10.0 ** (hold_power_db(frequency, nt) / 10.0)
+
+
+def flicker_sections(a: float, alpha: float, nt: float, fmin: float = FLICKER_FMIN,
+                     fmax: float = FLICKER_FMAX, per_octave: int = FLICKER_POLES_PER_OCTAVE,
+                     low_octaves: int = FLICKER_LOW_OCTAVES, high_octaves: int = FLICKER_HIGH_OCTAVES
+                     ) -> list[tuple[float, float, float, float]]:
+    """Pole (Hz), gain, resistance (ohm) and capacitance (F) of the low-pass
+    sections that turn the unit-variance held sequence of interval ``nt``
+    into the one-sided PSD ``a f^-alpha`` from ``fmin`` to ``fmax``. The
+    poles span approximately ``fmin / 2^low_octaves`` to
+    ``fmax * 2^high_octaves`` and must stay below the Nyquist frequency
+    ``1 / (2 nt)`` of the held sequence."""
+    if not a > 0.0 or not 0.0 < alpha < 2.0 or not 0.0 < fmin < fmax:
+        raise ValueError("the flicker network needs a > 0, 0 < alpha < 2 and 0 < fmin < fmax")
+    if per_octave < 1 or low_octaves < 0 or high_octaves < 0:
+        raise ValueError("the flicker network needs at least one pole per octave and non-negative margins")
+    low, high = fmin * 2.0 ** -low_octaves, fmax * 2.0 ** high_octaves
+    count = round(math.log2(high / low) * per_octave) + 1
+    highest = low * 2.0 ** ((count - 1) / per_octave)
+    if highest * nt >= 0.5:
+        raise ValueError(f"pole {highest:g} Hz reaches or exceeds the Nyquist frequency of the {nt!r} s hold")
+    ln_r = math.log(2.0) / per_octave
+    shape = math.pi ** 2 / math.sin(math.pi * alpha / 2.0) ** 2
+    sections = []
+    for k in range(count):
+        pole = low * 2.0 ** (k / per_octave)
+        gain = math.sqrt(a * ln_r ** 2 / shape * pole ** -alpha / held_input_psd(pole, nt))
+        sections.append((pole, gain, 1.0 / (2.0 * math.pi * pole * FLICKER_CAPACITANCE), FLICKER_CAPACITANCE))
+    return sections
+
+
+def flicker_response(frequency: float, a: float, alpha: float, nt: float, **band: float) -> complex:
+    """Response of the summed sections to the input sequence at ``frequency``."""
+    return sum(gain / (1.0 + 1j * frequency / pole) for pole, gain, _, _ in flicker_sections(a, alpha, nt, **band))
+
+
+def flicker_response_db(frequency: float, a: float, alpha: float, nt: float, **band: float) -> float:
+    """Deviation in dB of the network's one-sided PSD at ``frequency``, for an
+    input at its nominal held-spectrum level, from the target ``a f^-alpha``."""
+    total = held_input_psd(frequency, nt) * abs(flicker_response(frequency, a, alpha, nt, **band)) ** 2
+    return 10.0 * math.log10(total / (a * frequency ** -alpha))
+
+
+def flicker_ripple_db(a: float, alpha: float, nt: float, per_octave: int = 8, **band: float) -> float:
+    """Largest absolute :func:`flicker_response_db` over the band, at eight
+    points per octave."""
+    fmin, fmax = band.get("fmin", FLICKER_FMIN), band.get("fmax", FLICKER_FMAX)
+    points = round(math.log2(fmax / fmin) * per_octave) + 1
+    return max(abs(flicker_response_db(fmin * 2.0 ** (k / per_octave), a, alpha, nt, **band))
+               for k in range(points))
+
+
+def flicker_network_lines(prefix: str, out: str, a: float, alpha: float, nt: float, stream: int = 0,
+                          **band: float) -> list[str]:
+    """The held 1/f source as SPICE lines: a B-source of the unit-variance
+    held sequence of ``stream``, one low-pass section per pole and a current
+    source ``B<prefix>`` from ``out`` to ground that sums the sections with
+    their gains. ``stream`` is independent of the white source it
+    complements when the two differ. An ``.ic`` line starts every section
+    discharged: at the operating point the sections would otherwise all sit
+    on the input, a step of the sum of the gains that the slowest pole takes
+    milliseconds to forget."""
+    sections = flicker_sections(a, alpha, nt, **band)
+    wide = f"{prefix}w"
+    return [
+        f"B{wide} {wide} 0 V = {white_noise(1.0, nt, 'held', stream)}",
+        *(line for k, (pole, gain, resistance, capacitance) in enumerate(sections)
+          for line in (f"R{prefix}{k} {wide} {prefix}{k} {resistance!r}", f"C{prefix}{k} {prefix}{k} 0 {capacitance!r}")),
+        f"B{prefix} {out} 0 I = " + "+".join(f"{gain!r}*v({prefix}{k})" for k, (_, gain, _, _) in enumerate(sections)),
+        ".ic " + " ".join(f"V({prefix}{k})=0" for k in range(len(sections))),
+    ]
+
+
+def flicker_network_probe_deck(a: float, alpha: float, nt: float, t_end: float, tstep: float,
+                               stream: int = 0, seed: int = SEED, **band: float) -> str:
+    """The held 1/f source of PSD ``a f^-alpha`` into 1 ohm: the exported
+    voltage equals the source current, so its PSD is in A^2/Hz."""
+    return "\n".join([
+        "* Held 1/f source level -- GENERATED by sim/harness/noise.py",
+        *flicker_network_lines("fl", "n", a, alpha, nt, stream, **band),
+        "Rn n 0 1",
+        ".options interp",
+        *_control([], f"{tstep!r} {t_end!r} 0 {min(nt, tstep / 4.0)!r}", ["wrdata pf.txt v(n)"], seed),
+    ])
+
+
 def read_device_noise(path: Path | str) -> dict[str, list[float]]:
     """The AC ``.noise`` export of :func:`device_noise_deck` as one-sided
     drain-current PSDs in A^2/Hz (the transimpedance is 1 ohm, so the exported
@@ -1045,20 +1181,39 @@ def fit_flicker(freqs: list[float], psd: list[float]) -> dict:
 
 
 def device_source_deck(model: str, w: float, length: float, vgs: float, vds: float, temp_c: float,
-                       nt: float, na: float, nalpha: float, namp: float, flicker_nt: float,
+                       nt: float, na: float, nalpha: float, namp: float | None, flicker_nt: float,
                        t_end: float = DEVICE_RECORD, tstep: float = DEVICE_EXPORT_STEP,
-                       section: str = "typical", seed: int = SEED) -> str:
+                       section: str = "typical", seed: int = SEED, source: str = "trnoise",
+                       stream: int = 0, flicker: str = "trnoise", flicker_a: float | None = None,
+                       flicker_stream: int | None = None) -> str:
     """Noise-enabled transient of one GF180 device at a fixed bias with its
-    noise injected by ``TRNOISE`` current sources across drain and source: a
-    white source ``TRNOISE(NA NT 0 0)`` for the channel thermal noise and,
-    when ``namp`` is nonzero, a 1/f source ``TRNOISE(0 flicker_nt NALPHA NAMP)``
-    for the flicker noise. ngspice evaluates the device's own noise only in
-    the AC analysis, so the supply current through the 1 ohm transimpedance is
+    noise injected by current sources across drain and source: a white source
+    (``TRNOISE(NA NT 0 0)``, or the held B-source with ``source="held"``) for
+    the channel thermal noise and, when ``namp`` is nonzero, a 1/f source
+    ``TRNOISE(0 flicker_nt NALPHA NAMP)`` for the flicker noise, or with
+    ``flicker="held"`` the held 1/f network of coefficient ``flicker_a`` and
+    exponent ``nalpha``, on the stream after ``stream`` unless
+    ``flicker_stream`` is given. ngspice evaluates the device's own noise only in the
+    AC analysis, so the supply current through the 1 ohm transimpedance is
     the injected current on the device's DC drain current. Same bias and
     sensing as :func:`device_noise_deck`, followed by the ``DEVICE_SENSE_FC``
     low-pass that reduces aliasing into the sampled band."""
-    flicker = [] if namp == 0.0 else [
-        f"Ifl d 0 TRNOISE(0.0 {flicker_nt!r} {nalpha!r} {namp!r})"]
+    if flicker == "trnoise":
+        flicker_lines = [] if not namp else [
+            f"Ifl d 0 TRNOISE(0.0 {flicker_nt!r} {nalpha!r} {namp!r})"]
+    elif flicker == "held":
+        if flicker_a is None:
+            raise ValueError('the held flicker source needs its coefficient "flicker_a"')
+        flicker_lines = [] if flicker_a == 0.0 else flicker_network_lines(
+            "fl", "d", flicker_a, nalpha, nt, (stream + 1) % HELD_SOURCES if flicker_stream is None else flicker_stream)
+    else:
+        raise ValueError(f"unknown flicker source {flicker!r}; expected one of {FLICKER_SOURCES}")
+    if source == "trnoise":
+        white = f"Ind d 0 TRNOISE({na!r} {nt!r} 0 0)"
+    elif source == "held":
+        white = f"Bnd d 0 I = {white_noise(na, nt, source, stream)}"
+    else:
+        raise ValueError(f"unknown noise source {source!r}; expected one of {SOURCES}")
     return "\n".join([
         f"* GF180 {model} transient noise sources at one bias -- GENERATED by sim/harness/noise.py",
         f'.include "{dut.PDK_LIB}/design.ngspice"',
@@ -1070,8 +1225,8 @@ def device_source_deck(model: str, w: float, length: float, vgs: float, vds: flo
         "Rf out nf 1",
         f"Cf nf 0 {1.0 / (2.0 * math.pi * DEVICE_SENSE_FC)!r}",
         f"M1 d g 0 0 {model} w={w!r} l={length!r}",
-        f"Ind d 0 TRNOISE({na!r} {nt!r} 0 0)",
-        *flicker,
+        white,
+        *flicker_lines,
         ".param vgs_val=" + repr(vgs) + " vds_val=" + repr(vds),
         ".options interp",
         *_control([], f"{tstep!r} {t_end!r} 0 {min(nt, tstep / 4.0)!r}", ["wrdata devt.txt v(nf)"], seed),
@@ -1087,8 +1242,8 @@ def sense_response(frequency: float, fc: float = DEVICE_SENSE_FC) -> float:
     return 1.0 + (frequency / fc) ** 2
 
 
-def _device_transient(deck: str, directory: Path) -> tuple[dict[float, float], dict]:
-    run_deck(deck, directory, "devt")
+def _device_transient(deck: str, directory: Path, timeout: float = 1800.0) -> tuple[dict[float, float], dict]:
+    run_deck(deck, directory, "devt", timeout)
     t, (sensed,) = parse_wrdata(directory / "devt.txt")
     return {f: p * sense_response(f) for f, p in device_psd(t, sensed, sorted(DEVICE_CHECKS)).items()}, {
         "deck_sha256": _sha256(directory / "devt.sp"), "export_sha256": _sha256(directory / "devt.txt"),
@@ -1098,38 +1253,70 @@ def _device_transient(deck: str, directory: Path) -> tuple[dict[float, float], d
 def calibrate_device_noise(model: str, w: float, length: float, vgs: float, vds: float, temp_c: float,
                            directory: Path, nt: float = DEVICE_NT, f_ref: float = DEVICE_F_REF,
                            flicker_nt: float = DEVICE_FLICKER_NT, section: str = "typical",
-                           record_s: float = DEVICE_RECORD, seed: int = SEED) -> dict:
+                           record_s: float = DEVICE_RECORD, seed: int = SEED, source: str = "trnoise",
+                           stream: int = 0, flicker: str = "trnoise", flicker_stream: int | None = None,
+                           timeout: float = 1800.0) -> dict:
     """Calibration of the transient noise sources of one GF180 device at one
     bias. The AC ``.noise`` components of the device at that bias give the
-    white amplitude and the 1/f amplitude and exponent; the 1/f source level
-    is fixed by the measured generator level (:func:`flicker_gain`). Two
-    transients with the sources in parallel with the noiseless device are then
-    compared with the AC analysis at available check frequencies from 10 kHz
-    to 10 MHz. The 10 kHz check requires ten 5 ms segments. The maximum
-    deviation of the white source from AC thermal through
-    ``DEVICE_THERMAL_FMAX`` is ``thermal_db``. The 10 MHz white-source reading
-    remains in ``thermal_check`` as a diagnostic because of residual aliasing.
-    The maximum deviation of both sources from the AC total up to
-    ``DEVICE_FLICKER_FMAX`` is ``flicker_db``. The reading above that band is
-    reported as ``flicker_cutoff_db``, where the generator misses the device's
-    flicker tail. ``ok`` requires both in-band tolerances."""
-    work = directory / f"{model}_{section}_{temp_c:g}c_vgs{vgs:g}_vds{vds:g}"
+    white amplitude and the 1/f amplitude and exponent; the ``TRNOISE`` 1/f
+    source level is fixed by the measured generator level
+    (:func:`flicker_gain`), the held 1/f network by the fitted coefficient
+    itself. Two transients with the sources in parallel with the noiseless
+    device are then compared with the AC analysis at available check
+    frequencies from 10 kHz to 10 MHz. The 10 kHz check requires ten 5 ms
+    segments. The maximum deviation of the white source from AC thermal
+    through ``DEVICE_THERMAL_FMAX`` is ``thermal_db``. The 10 MHz
+    white-source reading remains in ``thermal_check`` as a diagnostic because
+    of residual aliasing. The maximum deviation of both sources from the AC
+    total up to ``DEVICE_FLICKER_FMAX`` is ``flicker_db``. The reading above
+    that band is reported as ``flicker_cutoff_db``, where the generator
+    misses the device's flicker tail. ``ok`` requires both in-band
+    tolerances. ``source`` selects the white source and ``flicker`` the 1/f
+    source (``TRNOISE`` or the held B-source; the held network is built at
+    ``nt``, and ``flicker_nt`` is unused with it); ``flicker_ripple_db`` is the
+    analytic deviation of the held network from the fitted flicker law over
+    its band, and ``sequence_level`` the level of each held stream at the
+    check frequencies over the record, relative to nominal. ``timeout`` is the
+    wall-clock limit of each simulator run: a 50 ms record of the network
+    and the device needs more than the default half hour on one unit."""
+    if flicker not in FLICKER_SOURCES:
+        raise ValueError(f"unknown flicker source {flicker!r}; expected one of {FLICKER_SOURCES}")
+    work = directory / (f"{model}_{section}_{temp_c:g}c_vgs{vgs:g}_vds{vds:g}"
+                        + ("" if source == "trnoise" else f"_held{stream}")
+                        + ("" if flicker == "trnoise" else "_heldflicker"))
     ac_path, ac_log = run_deck(device_noise_deck(model, w, length, vgs, vds, temp_c, section, seed),
                                work / "ac", "devac")
     noise_psd = read_device_noise(work / "ac" / "devn.txt")
     thermal = sum(noise_psd["thermal"]) / len(noise_psd["thermal"])
     fit = fit_flicker(noise_psd["f"], noise_psd["flicker"])
-    gain = flicker_gain(fit["alpha"], flicker_nt, work / "gain", f_ref=f_ref, t_end=record_s, seed=seed)
     at_ref = fit["a"] * f_ref ** -fit["alpha"]
     na = trnoise_na(thermal, nt)
-    namp = flicker_namp(at_ref, f_ref, fit["alpha"], gain["k"])
+    if flicker == "trnoise":
+        gain = flicker_gain(fit["alpha"], flicker_nt, work / "gain", f_ref=f_ref, t_end=record_s, seed=seed)
+        namp, flicker_a, ripple = flicker_namp(at_ref, f_ref, fit["alpha"], gain["k"]), None, None
+    else:
+        gain, namp = None, None
+        flicker_a = fit["a"]
+        ripple = flicker_ripple_db(flicker_a, fit["alpha"], nt)
     thermal_only, thermal_run = _device_transient(
         device_source_deck(model, w, length, vgs, vds, temp_c, nt, na, fit["alpha"], 0.0, flicker_nt,
-                           t_end=record_s, section=section, seed=seed), work / "thermal")
+                           t_end=record_s, section=section, seed=seed, source=source, stream=stream),
+        work / "thermal", timeout)
     total, total_run = _device_transient(
         device_source_deck(model, w, length, vgs, vds, temp_c, nt, na, fit["alpha"], namp, flicker_nt,
-                           t_end=record_s, section=section, seed=seed), work / "total")
+                           t_end=record_s, section=section, seed=seed, source=source, stream=stream,
+                           flicker=flicker, flicker_a=flicker_a, flicker_stream=flicker_stream),
+        work / "total", timeout)
     db = lambda measured, expected: 10.0 * math.log10(measured / expected)  # noqa: E731
+    sequence_level = None
+    if source == "held" or flicker == "held":
+        checks = sorted(DEVICE_CHECKS)
+        level_of = lambda on: {f: db(level, 1.0) for f, level in held_spectrum(on, nt, 0.0, record_s, checks).items()}  # noqa: E731
+        sequence_level = {}
+        if source == "held":
+            sequence_level["white"] = level_of(stream)
+        if flicker == "held":
+            sequence_level["flicker"] = level_of((stream + 1) % HELD_SOURCES if flicker_stream is None else flicker_stream)
     expected_total = {f: fit["a"] * f ** -fit["alpha"] + thermal for f in total}
     thermal_db = max(abs(db(psd, thermal)) for f, psd in thermal_only.items() if f <= DEVICE_THERMAL_FMAX)
     band = [f for f in total if f <= DEVICE_FLICKER_FMAX]
@@ -1137,6 +1324,8 @@ def calibrate_device_noise(model: str, w: float, length: float, vgs: float, vds:
     return {
         "model": model, "section": section, "w": w, "l": length, "vgs": vgs, "vds": vds,
         "temp_c": temp_c, "nt": nt, "flicker_nt": flicker_nt, "f_ref": f_ref, "seed": seed,
+        "source": source, "stream": stream, "flicker": flicker, "flicker_stream": flicker_stream,
+        "flicker_ripple_db": ripple, "sequence_level": sequence_level,
         "gm": _operating_point(ac_log, "gm"), "id": _operating_point(ac_log, "id"),
         "thermal_psd": thermal, "flicker_fit": fit, "flicker_at_ref": at_ref,
         "na": na, "nalpha": fit["alpha"], "namp": namp, "generator": gain,
@@ -1150,6 +1339,280 @@ def calibrate_device_noise(model: str, w: float, length: float, vgs: float, vds:
         "ok": thermal_db <= DEVICE_THERMAL_TOL_DB
         and max(abs(db(total[f], expected_total[f])) for f in band) <= DEVICE_FLICKER_TOL_DB,
     }
+
+
+# Switching-bias noise coverage of the candidate: the AC ``.noise`` of every
+# MOS instance at the biases of its settled trajectory, in one simulator
+# process. The period-stationary source of an instance is the time-average of
+# its cyclostationary noise over one period of that trajectory.
+SWEEP_FMIN = 1e3
+SWEEP_FMAX = 1e8
+SWEEP_PER_DECADE = 10
+_MOS_RE = re.compile(
+    r"^(?P<name>[Mm]\w+)\s+(?P<d>\S+)\s+(?P<g>\S+)\s+(?P<s>\S+)\s+(?P<b>\S+)\s+(?P<model>\S+)(?P<params>.*)$")
+_SCALES = {"t": 1e12, "g": 1e9, "meg": 1e6, "k": 1e3, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12, "f": 1e-15}
+# Held-sequence spectrum: each frequency is read at this bin of its Hann
+# segment, from at least this many segments.
+HELD_BIN = 25
+HELD_MIN_SEGMENTS = 10
+
+
+def _spice_value(token: str) -> float:
+    """A number with the SPICE scale factors the candidate netlist uses."""
+    match = re.fullmatch(r"([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)([A-Za-z]*)", token)
+    if not match or (match[2] and match[2].lower() != "mil" and match[2].lower() not in _SCALES):
+        raise ValueError(f"{token!r} is not a SPICE number")
+    suffix = match[2].lower()
+    return float(match[1]) * (25.4e-6 if suffix == "mil" else _SCALES.get(suffix, 1.0))
+
+
+def node_alias(node: str) -> str:
+    """Vector name of a node voltage in the ``nodes.txt`` export."""
+    return "n_" + re.sub(r"[^a-z0-9_]", "_", node.lower())
+
+
+def dut_devices(deck: str) -> list[dict]:
+    """The MOS instances of the candidate's subcircuit body, their terminals
+    on the top-level nodes of ``deck``: the ``X1`` card maps the formal pins
+    (``VSS`` to ``0``), every other node is the instance's own (``x1.vtail``)."""
+    formal, pins, body = None, None, False
+    devices = []
+    for raw in deck.splitlines():
+        line = re.split(r";|\s\$", raw, maxsplit=1)[0].strip()
+        fields = line.split()
+        if not fields:
+            continue
+        if fields[0].lower() == ".subckt":
+            formal = [p.lower() for p in fields[2:] if "=" not in p]
+            body = True
+            continue
+        if fields[0].lower() == ".ends":
+            body = False
+            continue
+        if fields[0].lower() == "x1" and fields[-1].lower() == "pierce_osc_v1":
+            pins = [p.lower() for p in fields[1:-1]]
+        match = _MOS_RE.match(line) if body else None
+        if match:
+            params = dict(p.lower().split("=") for p in match["params"].split())
+            devices.append({
+                "name": match["name"].lower(), "model": match["model"].lower(),
+                **{key: match[key].lower() for key in ("d", "g", "s", "b")},
+                "w": _spice_value(params["w"]), "l": _spice_value(params["l"]),
+                "m": _spice_value(params.get("m", "1")),
+            })
+    if formal is None or pins is None or len(formal) != len(pins) or not devices:
+        raise ValueError("the deck needs the candidate subcircuit, its X1 card and MOS instances")
+    for dev in devices:
+        for key in ("d", "g", "s", "b"):
+            dev[key] = pins[formal.index(dev[key])] if dev[key] in formal else f"x1.{dev[key]}"
+    return devices
+
+
+def switching_biases(devices: list[dict], node_vectors: tuple[str, ...], t: list[float],
+                     columns: list[list[float]], samples: int = dut.SAMPLES_PER_CYCLE
+                     ) -> list[list[tuple[float, float, float]]]:
+    """``(vgs, vds, vsb)`` of every instance at each of the last ``samples``
+    samples of the exported node record: one nominal period of the settled
+    trajectory."""
+    if len(node_vectors) != len(columns) or len(t) < samples:
+        raise ValueError("need one column per node vector and at least a period of samples")
+    voltage = {node_alias(node): column[-samples:] for node, column in zip(node_vectors, columns)}
+    ground = [0.0] * samples
+    biases = []
+    for dev in devices:
+        nodes = {}
+        for key in ("d", "g", "s", "b"):
+            node = dev[key]
+            if node == "0":
+                nodes[key] = ground
+            elif node_alias(node) not in voltage:
+                raise ValueError(f"node {node!r} of {dev['name']} is not exported")
+            else:
+                nodes[key] = voltage[node_alias(node)]
+        biases.append([(nodes["g"][k] - nodes["s"][k], nodes["d"][k] - nodes["s"][k], nodes["s"][k] - nodes["b"][k])
+                       for k in range(samples)])
+    return biases
+
+
+def switching_noise_deck(devices: list[dict], biases: list[list[tuple[float, float, float]]], temp_c: float,
+                         section: str = "typical", fmin: float = SWEEP_FMIN, fmax: float = SWEEP_FMAX,
+                         per_decade: int = SWEEP_PER_DECADE) -> str:
+    """One deck, one simulator process: every instance on its own bias sources
+    with a noiseless 1 ohm transimpedance at its drain, and the AC ``.noise``
+    of each instance at each of its sampled biases (``alter``, ``noise``,
+    ``wrdata`` per sample). Each instance's loop touches only ground, so the
+    output noise of one is that instance's own; the bulk is at 0 and the
+    source sits at ``vsb``."""
+    if not devices or len(devices) != len(biases) or any(not points for points in biases):
+        raise ValueError("need the biases of every device")
+    netlist, control = [], []
+    # Each ``noise`` command leaves two new plots: its spectrum (odd) and its
+    # integrated noise (even).
+    plot = 0
+    for i, (dev, points) in enumerate(zip(devices, biases)):
+        netlist += [f"Vg{i} g{i} 0 0", f"Vd{i} d{i} 0 0 AC 1", f"Vs{i} s{i} 0 0", f"Hs{i} out{i} 0 Vd{i} 1",
+                    f"M{i} d{i} g{i} s{i} 0 {dev['model']} w={dev['w']!r} l={dev['l']!r} m={dev['m']!r}"]
+        for k, (vgs, vds, vsb) in enumerate(points):
+            plot += 2
+            control += [
+                f"alter vs{i} = {vsb!r}", f"alter vg{i} = {vgs + vsb!r}", f"alter vd{i} = {vds + vsb!r}",
+                f"noise v(out{i}) vd{i} dec {per_decade} {fmin!r} {fmax!r} 1", f"setplot noise{plot - 1}",
+                f"wrdata devn_{i}_{k}.txt onoise_spectrum onoise.m{i}.id onoise.m{i}.1overf",
+            ]
+    return "\n".join([
+        "* GF180 candidate devices at their settled switching biases -- GENERATED by sim/harness/noise.py",
+        f'.include "{dut.PDK_LIB}/design.ngspice"',
+        f'.lib "{dut.PDK_LIB}/sm141064.ngspice" {section}',
+        f".temp {temp_c!r}",
+        *netlist,
+        ".control", "set numdgt=10", "set noaskquit", "set num_threads=1", "set wr_singlescale",
+        *control, ".endc", ".end", "",
+    ])
+
+
+def read_switching_noise(directory: Path, devices: list[dict],
+                         biases: list[list[tuple[float, float, float]]]) -> list[list[dict]]:
+    """The per-sample spectra of :func:`switching_noise_deck` as
+    :func:`read_device_noise` dictionaries."""
+    return [[read_device_noise(directory / f"devn_{i}_{k}.txt") for k in range(len(points))]
+            for i, points in enumerate(biases)]
+
+
+def _log_log(spectrum: dict, key: str, frequency: float) -> float:
+    """PSD of ``key`` at ``frequency``, interpolated in log-log between the
+    sweep points on either side."""
+    fs, psds = spectrum["f"], spectrum[key]
+    if not fs[0] <= frequency <= fs[-1]:
+        raise ValueError(f"{frequency!r} Hz is outside the sweep {fs[0]!r} to {fs[-1]!r} Hz")
+    j = min(bisect_right(fs, frequency) - 1, len(fs) - 2)
+    if psds[j] == 0.0 and psds[j + 1] == 0.0:
+        return 0.0
+    if psds[j] <= 0.0 or psds[j + 1] <= 0.0:
+        raise ValueError("a log-log interpolation needs positive PSDs")
+    if fs[j] == frequency or fs[j] == fs[j + 1]:
+        return psds[j]
+    weight = (math.log(frequency) - math.log(fs[j])) / (math.log(fs[j + 1]) - math.log(fs[j]))
+    return math.exp(math.log(psds[j]) + weight * (math.log(psds[j + 1]) - math.log(psds[j])))
+
+
+def switching_summary(spectra: list[dict], offset: float = OFFSET) -> dict:
+    """Period-stationary source of one switching instance from its per-sample
+    AC noise: the time-average over the samples of the thermal PSD (flat in
+    frequency) and of the flicker PSD at ``offset``, the fit of the
+    period-averaged flicker spectrum, and the ratio of the peak to the average
+    thermal PSD. A ratio near 1 belongs to a device at a steady bias, for
+    which a stationary source is exact; a large one belongs to a switching
+    device whose noise is concentrated in part of the period, for which the
+    stationary source is an approximation."""
+    if not spectra:
+        raise ValueError("a switching summary needs at least one bias sample")
+    f = spectra[0]["f"]
+    thermal_profile = [sum(s["thermal"]) / len(s["thermal"]) for s in spectra]
+    thermal = sum(thermal_profile) / len(thermal_profile)
+    peak = max(thermal_profile)
+    flicker_spectrum = [sum(s["flicker"][j] for s in spectra) / len(spectra) for j in range(len(f))]
+    total = sum(sum(s["total"]) / len(s["total"]) for s in spectra) / len(spectra)
+    pairs = [(fi, pi) for fi, pi in zip(f, flicker_spectrum) if pi > 0.0]
+    fit = fit_flicker([p[0] for p in pairs], [p[1] for p in pairs]) if len(pairs) >= 2 else {
+        "a": 0.0, "alpha": math.nan, "log_residual": math.nan}
+    at_offset = fit["a"] * offset ** -fit["alpha"] if fit["a"] > 0.0 else 0.0
+    flicker_total = sum(flicker_spectrum) / len(flicker_spectrum)
+    return {
+        "samples": len(spectra), "thermal_psd": thermal, "thermal_peak_psd": peak,
+        "thermal_peak_ratio": peak / thermal if thermal > 0.0 else math.inf,
+        "thermal_profile": thermal_profile, "flicker_fit": fit, "flicker_at_offset": at_offset,
+        "flicker_profile_at_offset": [_log_log(s, "flicker", offset) for s in spectra],
+        "flicker_corner_hz": (fit["a"] / thermal) ** (1.0 / fit["alpha"]) if thermal > 0.0 and fit["a"] > 0.0
+        else math.nan,
+        # Share of the AC total that is neither channel thermal nor flicker
+        # (induced gate noise, terminal resistances): the part the two
+        # transient sources of calibrate_device_noise do not carry.
+        "other_fraction": (total - thermal - flicker_total) / total if total > 0.0 else math.nan,
+    }
+
+
+def switching_noise(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], directory: Path,
+                    t_en_fall: float, tmax_per_cycle: int = 40, seed: int = SEED, offset: float = OFFSET,
+                    timeout: float = 1800.0, run: bool = True) -> dict:
+    """Switching-bias noise coverage of the candidate at ``condition``. The
+    settled deterministic transient of :func:`dut_settling_deck` (EN held to
+    ``t_en_fall``) exports every node the candidate's MOS instances touch; each
+    instance's ``(vgs, vds, vsb)`` is sampled over the last nominal period and
+    one simulator process evaluates the AC ``.noise`` of every instance at
+    every sample. ``devices`` carries the period-stationary source of each
+    (:func:`switching_summary``); ``settled`` is the adjacent-window stability
+    of the trajectory record. ``timeout`` bounds the trajectory transient.
+    ``run`` of false reuses an existing successful trajectory run in
+    ``directory`` only when its saved deck matches the requested deck."""
+    t_end = t_en_fall + 2.0 * dut.T_RAMP
+    devices = dut_devices(dut_settling_deck(condition, fixture, dut_lines, t_en_fall, t_end, []))
+    nodes = sorted({dev[key] for dev in devices for key in ("d", "g", "s", "b")} - {"0"})
+    deck = dut_settling_deck(condition, fixture, dut_lines, t_en_fall, t_end, [], tmax_per_cycle=tmax_per_cycle,
+                             seed=seed, node_vectors=tuple(nodes))
+    trajectory = directory / "trajectory"
+    path = trajectory / "traj.sp"
+    incomplete = trajectory / "traj.incomplete"
+    if run:
+        trajectory.mkdir(parents=True, exist_ok=True)
+        # A failed or interrupted rerun may leave the new deck beside old
+        # or partial exports. Invalidate reuse until run_deck succeeds.
+        incomplete.touch()
+        _, log = run_deck(deck, trajectory, "traj", timeout)
+        (trajectory / "traj.log").write_text(log)
+        incomplete.unlink()
+    elif incomplete.exists():
+        raise ValueError("saved trajectory run is incomplete; rerun with run=True")
+    elif path.read_bytes() != deck.encode("utf-8"):
+        raise ValueError("saved trajectory deck differs from the requested deck; rerun with run=True")
+    log = (trajectory / "traj.log").read_text()
+    settled = settling_result(log, trajectory, deck, condition, fixture)
+    t, columns = parse_wrdata(trajectory / "nodes.txt")
+    biases = switching_biases(devices, tuple(nodes), t, columns)
+    sweep = switching_noise_deck(devices, biases, condition.temp_c, dut.MOS_SECTIONS[condition.process])
+    map_path, _ = run_deck(sweep, directory / "map", "map")
+    spectra = read_switching_noise(directory / "map", devices, biases)
+    return {
+        "condition": condition.as_dict(), "fixture": fixture.name, "t_en_fall": t_en_fall,
+        "tmax_per_cycle": tmax_per_cycle, "offset_hz": offset, "nodes": nodes, "settled": settled,
+        "devices": [{**{key: dev[key] for key in ("name", "model", "w", "l", "m", "d", "g", "s", "b")},
+                     **switching_summary(s, offset)} for dev, s in zip(devices, spectra)],
+        "trajectory_deck_sha256": _sha256(path), "ss_sha256": _sha256(trajectory / "ss.txt"),
+        "nodes_sha256": _sha256(trajectory / "nodes.txt"), "map_deck_sha256": _sha256(map_path),
+    }
+
+
+def hold_power_db(frequency: float, nt: float) -> float:
+    """Power response in dB of the zero-order hold of interval ``nt``:
+    ``(sin(pi f nt) / (pi f nt))^2``."""
+    x = math.pi * frequency * nt
+    if x == 0.0:
+        return 0.0
+    response = math.sin(x) / x
+    return -math.inf if response == 0.0 else 20.0 * math.log10(abs(response))
+
+
+def held_spectrum(stream: int, nt: float, start_s: float, duration_s: float, freqs: list[float],
+                  bin_target: int = HELD_BIN) -> dict[float, float]:
+    """One-sided PSD of the held sequence of ``stream``, over ``duration_s``
+    from ``start_s`` of its native grid, relative to the nominal ``2 NT`` of
+    :func:`trnoise_psd` at ``NA`` of 1: the level a deck injects, before the
+    hold (:func:`hold_power_db``). Each frequency is the mean Hann periodogram
+    of detrended segments that place it at bin ``bin_target``; a record too
+    short for ``HELD_MIN_SEGMENTS`` such segments leaves the frequency out."""
+    first, count = round(start_s / nt), round(duration_s / nt)
+    samples = array("d", (held_sample(k, stream) for k in range(first, first + count)))
+    out: dict[float, float] = {}
+    for frequency in freqs:
+        n_seg = max(16, round(bin_target / (frequency * nt)))
+        segments = count // n_seg
+        if segments < HELD_MIN_SEGMENTS:
+            continue
+        window = _hann(n_seg)
+        total = 0.0
+        for s in range(segments):
+            total += _segment_psd(_detrend(samples[s * n_seg:(s + 1) * n_seg]), window, 1.0 / nt, frequency)
+        out[frequency] = total / segments / (2.0 * nt)
+    return out
 
 
 def _sha256(path: Path | str) -> str:

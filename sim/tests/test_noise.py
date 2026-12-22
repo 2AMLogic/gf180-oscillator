@@ -623,6 +623,155 @@ class DeviceNoiseCalibration(unittest.TestCase):
         self.assertAlmostEqual(math.exp(mean) / (1e-6 * 2.0 / fs), 1.0, delta=0.15)
 
 
+class SwitchingNoiseCoverage(unittest.TestCase):
+    """The candidate's MOS instances at the biases of their settled trajectory,
+    and the period-stationary source read from them."""
+
+    def test_devices_resolve_their_terminals_through_the_x1_card(self):
+        fixture = dut.FIXTURES["N"]
+        devices = noise.dut_devices(noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 6e-3, 6.02e-3, []))
+        self.assertEqual(len(devices), 25)
+        by_name = {dev["name"]: dev for dev in devices}
+        self.assertEqual(by_name["mdp2"]["d"], "xout")
+        self.assertEqual(by_name["mdp2"]["g"], "xin")
+        self.assertEqual(by_name["mdp2"]["s"], "x1.vtail")
+        self.assertEqual(by_name["mdp2"]["b"], "0")
+        self.assertEqual((by_name["mdp2"]["model"], by_name["mdp2"]["l"], by_name["mdp2"]["m"]),
+                         ("nfet_03v3", 0.5e-6, 1.0))
+        self.assertAlmostEqual(by_name["mdp2"]["w"], 80e-6)
+        self.assertEqual(by_name["moutp"]["s"], "vdd")
+        self.assertEqual(by_name["moutp"]["model"], "pfet_03v3")
+        self.assertAlmostEqual(by_name["moutp"]["w"], 16e-6)
+        self.assertAlmostEqual(by_name["mref"]["l"], 5e-6)
+        self.assertEqual(noise._spice_value("1meg"), 1e6)
+        self.assertEqual(noise._spice_value("1.5u"), 1.5e-6)
+        for bad in ("80x", "u8", "8 0"):
+            with self.assertRaises(ValueError):
+                noise._spice_value(bad)
+        with self.assertRaisesRegex(ValueError, "subcircuit"):
+            noise.dut_devices("* no candidate here\nR1 1 0 1k\n")
+
+    def test_biases_are_sampled_over_the_last_period(self):
+        samples = 4
+        device = {"name": "m1", "d": "d", "g": "g", "s": "x1.s", "b": "0"}
+        grounded = {"name": "m2", "d": "d", "g": "g", "s": "0", "b": "0"}
+        nodes = ("d", "g", "x1.s")
+        columns = [[9.0, 1.0, 2.0, 3.0, 3.0], [9.0, 0.5, 1.0, 1.5, 1.5], [9.0, 0.25, 0.5, 0.75, 0.75]]
+        biases = noise.switching_biases([device, grounded], nodes, [0.0] * 5, columns, samples)
+        self.assertEqual(biases[0], [(0.25, 0.75, 0.25), (0.5, 1.5, 0.5), (0.75, 2.25, 0.75), (0.75, 2.25, 0.75)])
+        self.assertEqual(biases[1], [(0.5, 1.0, 0.0), (1.0, 2.0, 0.0), (1.5, 3.0, 0.0), (1.5, 3.0, 0.0)])
+        with self.assertRaisesRegex(ValueError, "node 'd' of m2"):
+            noise.switching_biases([grounded], ("g",), [0.0] * 5, [columns[1]], samples)
+        with self.assertRaisesRegex(ValueError, "one column per node"):
+            noise.switching_biases([device], nodes, [0.0] * 4, columns[:1], samples)
+
+    def test_map_deck_sweeps_every_sample_in_one_process(self):
+        devices = [{"model": "nfet_03v3", "w": 80e-6, "l": 0.5e-6, "m": 1.0},
+                   {"model": "pfet_03v3", "w": 16e-6, "l": 0.5e-6, "m": 1.0}]
+        biases = [[(1.0, 1.5, 0.0), (0.3, 0.1, 1.2)], [(1.0, 1.5, 0.0)]]
+        deck = noise.switching_noise_deck(devices, biases, 25.0)
+        self.assertIn("Vd0 d0 0 0 AC 1", deck)
+        self.assertIn("M1 d1 g1 s1 0 pfet_03v3 w=1.6e-05 l=5e-07 m=1.0", deck)
+        self.assertIn("alter vs0 = 1.2\nalter vg0 = 1.5\nalter vd0 = 1.3\n", deck)
+        self.assertIn("noise v(out0) vd0 dec 10 1000.0 100000000.0 1\nsetplot noise3\n", deck)
+        self.assertIn("wrdata devn_1_0.txt onoise_spectrum onoise.m1.id onoise.m1.1overf", deck)
+        self.assertEqual(deck.count("noise v(out"), 3)
+        self.assertNotIn("tran", deck)
+        for bad in ([], [[(1.0, 1.0, 0.0)], []]):
+            with self.assertRaises(ValueError):
+                noise.switching_noise_deck(devices, bad, 25.0)
+
+    def test_summary_averages_the_period(self):
+        freqs = [10e0 ** (3 + k / 10) for k in range(51)]
+        offset = 10e3
+        # Sample 0: 1 A^2/Hz thermal and 1e4/f flicker; sample 1: 3 and 1e4/f.
+        spectra = [{"f": freqs, "thermal": [th] * 51, "flicker": [1e4 / f for f in freqs],
+                    "total": [th + 1e4 / f for f in freqs]} for th in (1.0, 3.0)]
+        summary = noise.switching_summary(spectra, offset)
+        self.assertEqual(summary["samples"], 2)
+        self.assertAlmostEqual(summary["thermal_psd"], 2.0)
+        self.assertAlmostEqual(summary["thermal_peak_psd"], 3.0)
+        self.assertAlmostEqual(summary["thermal_peak_ratio"], 1.5)
+        self.assertAlmostEqual(summary["flicker_at_offset"], 1.0, delta=1e-9)
+        self.assertAlmostEqual(summary["flicker_corner_hz"], 5e3, delta=1e-6)
+        self.assertAlmostEqual(summary["flicker_fit"]["alpha"], 1.0, delta=1e-9)
+        self.assertAlmostEqual(summary["other_fraction"], 0.0, delta=1e-12)
+        self.assertEqual(len(summary["thermal_profile"]), 2)
+        silent = [{"f": freqs, "thermal": [4.0] * 51, "flicker": [0.0] * 51, "total": [3.0] * 51}]
+        none = noise.switching_summary(silent, offset)
+        self.assertEqual(none["flicker_at_offset"], 0.0)
+        self.assertTrue(math.isnan(none["flicker_corner_hz"]))
+        self.assertAlmostEqual(none["other_fraction"], -1 / 3)
+        with self.assertRaises(ValueError):
+            noise.switching_summary([], offset)
+        with self.assertRaises(ValueError):
+            noise._log_log(spectra[0], "thermal", 1.0)
+
+    def test_node_export_extends_the_settling_deck(self):
+        fixture = dut.FIXTURES["N"]
+        lines = dut.load_dut()
+        plain = noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 6e-3, 6.02e-3, [])
+        self.assertNotIn("nodes.txt", plain)
+        deck = noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 6e-3, 6.02e-3, [], node_vectors=("x1.vtail", "xin"))
+        self.assertIn("let n_x1_vtail = v(x1.vtail)[5739200,5760000]", deck)
+        self.assertIn("let n_xin = v(xin)[5739200,5760000]\nwrdata nodes.txt n_x1_vtail n_xin", deck)
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 6e-3, 6.02e-3, [], node_vectors=("a.b", "a_b"))
+
+    def test_trajectory_reuse_requires_the_requested_successful_run(self):
+        fixture = dut.FIXTURES["N"]
+        lines = [".subckt pierce_osc_v1 VDD VSS XIN XOUT EN CLK_OUT",
+                 "M1 XOUT XIN VSS VSS nfet_03v3 w=80u l=0.5u", ".ends"]
+        spectrum = {"f": [1e3, 1e4, 1e5], "thermal": [1.0] * 3,
+                    "flicker": [10.0, 1.0, 0.1], "total": [11.0, 2.0, 1.1]}
+
+        def simulate(deck, directory, name, timeout=1800.0):
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / f"{name}.sp"
+            path.write_text(deck)
+            if name == "traj":
+                (directory / "ss.txt").write_text("settling export")
+                (directory / "nodes.txt").write_text("".join(
+                    f"{i * fixture.t_cycle / dut.SAMPLES_PER_CYCLE} 1.0 1.5\n"
+                    for i in range(dut.SAMPLES_PER_CYCLE)))
+            return path, "simulator log"
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(noise, "run_deck", side_effect=simulate) as run, \
+                patch.object(noise, "settling_result", return_value={"settled": True}) as settled, \
+                patch.object(noise, "read_switching_noise", return_value=[[spectrum] * dut.SAMPLES_PER_CYCLE]):
+            work = Path(tmp)
+            args = (dut.NOMINAL, fixture, lines, work, 6e-3)
+            original = noise.switching_noise(*args, tmax_per_cycle=40)
+            self.assertEqual(run.call_count, 2)
+            reused = noise.switching_noise(*args, tmax_per_cycle=40, run=False)
+            self.assertEqual(reused, original)
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual(run.call_args.args[2], "map")
+
+            # Neither a different timestep nor a different seed can reuse
+            # the same saved exports. Reject before reading them or running AC.
+            for settings in ({"tmax_per_cycle": 100}, {"seed": noise.SEED + 1}):
+                with self.subTest(settings=settings):
+                    with self.assertRaisesRegex(ValueError, "trajectory deck"):
+                        noise.switching_noise(*args, run=False, **settings)
+            self.assertEqual(run.call_count, 3)
+            self.assertEqual(settled.call_count, 2)
+
+            # A failed rerun can leave old or partial exports in the directory.
+            run.side_effect = spice.BenchError("transient failed", "")
+            with self.assertRaises(spice.BenchError):
+                noise.switching_noise(*args)
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                noise.switching_noise(*args, run=False)
+            self.assertEqual(run.call_count, 4)
+            self.assertEqual(settled.call_count, 2)
+            run.side_effect = simulate
+            retry = noise.switching_noise(*args, tmax_per_cycle=100)
+            self.assertNotEqual(retry["trajectory_deck_sha256"], original["trajectory_deck_sha256"])
+            self.assertEqual(noise.switching_noise(*args, tmax_per_cycle=100, run=False), retry)
+
+
 class ExportedGrid(unittest.TestCase):
     def test_slow_drift_is_put_on_the_grid(self):
         h, n = 2.6e-9, 2_000_000
@@ -762,6 +911,168 @@ class HeldNoiseSource(unittest.TestCase):
             noise.growth_rate(trajectory[:1], windows)
         with self.assertRaises(ValueError):
             noise.growth_rate([{"irms": 0.0}] + trajectory[1:], windows)
+
+    def test_hold_response_and_the_sequence_spectrum(self):
+        self.assertEqual(noise.hold_power_db(0, 2.5e-9), 0.0)
+        self.assertEqual(noise.held_input_psd(0, 2.5e-9), 5e-9)
+        self.assertAlmostEqual(noise.hold_power_db(1e4, 2.5e-9), 0.0, delta=1e-6)
+        self.assertAlmostEqual(noise.hold_power_db(2e8, 2.5e-9), -3.92, delta=0.01)
+        self.assertAlmostEqual(noise.hold_power_db(2e8, 1.25e-9), -0.91, delta=0.01)
+        self.assertLess(noise.hold_power_db(1 / 2.5e-9, 2.5e-9), -300.0)
+        # Too short for ten segments at 10 kHz: the frequency is left out.
+        self.assertEqual(noise.held_spectrum(0, 2.5e-9, 0.0, 1e-4, [1e4, 1e6]), {})
+        # A mid-band frequency of the same sequence reads near its nominal level.
+        level = noise.held_spectrum(1, 1e-9, 0.0, 2e-3, [1e6])[1e6]
+        self.assertAlmostEqual(10.0 * math.log10(level), 0.0, delta=1.5)
+        self.assertEqual(noise.held_spectrum(1, 1e-9, 0.0, 2e-3, [1e6], bin_target=1e9), {})
+
+    def test_johnson_and_device_source_overrides(self):
+        default = noise.johnson_deck(1e6, 1e-12, 2.5e-9, 400e-6, 25.0)
+        self.assertIn("tran 1.25e-09 0.0004 0 2.5e-09 uic", default)
+        fine = noise.johnson_deck(1e6, 1e-12, 2.5e-9, 400e-6, 25.0, source="held", export_step=0.25e-9, tmax=0.25e-9)
+        self.assertIn("tran 2.5e-10 0.0004 0 2.5e-10 uic", fine)
+        self.assertIn("Bn n1 0 V = ", fine)
+        held = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, 0.0, 40e-9,
+                                        source="held", stream=1)
+        self.assertNotIn("TRNOISE(", held)
+        self.assertIn(f"Bnd d 0 I = 1.43e-07*{noise.held_noise_expression(2e-9, 1)}", held)
+        self.assertTrue(noise.noise_enabled(held))
+        with self.assertRaisesRegex(ValueError, "unknown noise source"):
+            noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, 0.0, 40e-9,
+                                     source="pwl")
+
+
+class HeldFlickerSource(unittest.TestCase):
+    """The held 1/f network: a f^-alpha law without a TRNOISE generator."""
+
+    A = 4.587e-16
+
+    def test_network_follows_the_law_over_its_band(self):
+        for alpha in (0.95, 1.12):
+            sections = noise.flicker_sections(self.A, alpha, 2e-9)
+            self.assertEqual(len(sections), 67)
+            self.assertAlmostEqual(sections[0][0], noise.FLICKER_FMIN * 2.0 ** -noise.FLICKER_LOW_OCTAVES)
+            self.assertLess(sections[-1][0] * 2e-9, 0.5)
+            for pole, gain, resistance, capacitance in sections:
+                self.assertAlmostEqual(resistance * capacitance, 1.0 / (2.0 * math.pi * pole))
+                self.assertEqual(capacitance, noise.FLICKER_CAPACITANCE)
+                self.assertGreater(gain, 0.0)
+            self.assertLessEqual(noise.flicker_ripple_db(self.A, alpha, 2e-9), noise.FLICKER_RIPPLE_DB)
+            for frequency in (noise.FLICKER_FMIN, 1e5, 1e6, noise.FLICKER_FMAX):
+                self.assertLess(abs(noise.flicker_response_db(frequency, self.A, alpha, 2e-9)), noise.FLICKER_RIPPLE_DB)
+            # Beyond the band the network falls below the law instead of following it.
+            self.assertLess(noise.flicker_response_db(10 * noise.FLICKER_FMAX, self.A, alpha, 2e-9), -1.0)
+            # The phase of the law, -alpha times a quarter turn, in mid-band.
+            response = noise.flicker_response(1e5, self.A, alpha, 2e-9)
+            phase = math.atan2(response.imag, response.real)
+            self.assertAlmostEqual(phase, -math.pi * alpha / 4, delta=0.05)
+        # The scale against the continuum: a dense network with wide margins.
+        dense = dict(per_octave=40, low_octaves=12)
+        for alpha in (0.95, 1.12):
+            deviation = noise.flicker_response_db(1e5, self.A, alpha, 2e-9, **dense)
+            self.assertGreater(deviation, -0.3)
+            self.assertLess(deviation, 0.05)
+        self.assertAlmostEqual(noise.flicker_response_db(1e5, self.A, 0.95, 2e-9),
+                               noise.flicker_response_db(1e5, 2 * self.A, 0.95, 2e-9))
+
+    def test_network_refuses_what_it_cannot_build(self):
+        for args in ((1e-16, 2.5, 2e-9), (0.0, 0.95, 2e-9), (1e-16, 0.95, 4e-9), (1e-16, 0.95, 2e-9, 1e3, 1e2)):
+            with self.assertRaises(ValueError):
+                noise.flicker_sections(*args)
+        for option in ({"per_octave": 0}, {"low_octaves": -1}, {"high_octaves": -1}):
+            with self.assertRaises(ValueError):
+                noise.flicker_sections(1e-16, 0.95, 2e-9, **option)
+        # A shorter hold admits the same network at the wider band.
+        self.assertGreater(len(noise.flicker_sections(1e-16, 0.95, 0.5e-9, fmax=25e6)), 67)
+        with self.assertRaises(ValueError):
+            noise.flicker_sections(1e-16, 0.95, 1e-9, fmax=25e6)
+        # The nominal upper pole is below Nyquist at 3.1 ns, but rounding
+        # the count puts the generated highest pole above it.
+        with self.assertRaisesRegex(ValueError, "Nyquist"):
+            noise.flicker_sections(1e-16, 0.95, 3.1e-9)
+
+    def test_network_lines_and_decks(self):
+        a, alpha = 4.587e-16, 0.95
+        sections = noise.flicker_sections(a, alpha, 2e-9)
+        lines = noise.flicker_network_lines("fl", "n", a, alpha, 2e-9, 1)
+        self.assertEqual(lines[0], f"Bflw flw 0 V = 1.0*{noise.held_noise_expression(2e-9, 1)}")
+        self.assertEqual(lines[1], f"Rfl0 flw fl0 {sections[0][2]!r}")
+        self.assertEqual(lines[2], "Cfl0 fl0 0 1e-09")
+        self.assertEqual(lines[2 + 2 * 66], f"Cfl66 fl66 0 1e-09")
+        self.assertEqual(lines[3 + 2 * 66],
+                         "Bfl n 0 I = " + "+".join(f"{gain!r}*v(fl{k})" for k, (_, gain, _, _) in enumerate(sections)))
+        self.assertEqual(lines[-1], ".ic " + " ".join(f"V(fl{k})=0" for k in range(67)))
+        probe = noise.flicker_network_probe_deck(a, alpha, 2e-9, 4e-3, 20e-9)
+        self.assertIn("Rn n 0 1", probe)
+        self.assertIn("tran 2e-08 0.004 0 2e-09", probe)
+        self.assertIn("wrdata pf.txt v(n)", probe)
+        self.assertNotIn("TRNOISE", probe)
+        self.assertTrue(noise.noise_enabled(probe))
+        both = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                        source="held", flicker="held", flicker_a=a)
+        self.assertNotIn("TRNOISE(", both)
+        self.assertIn("Bfl d 0 I = ", both)
+        self.assertIn(f"Bnd d 0 I = 1.43e-07*{noise.held_noise_expression(2e-9)}", both)
+        self.assertIn(f"Bflw flw 0 V = 1.0*{noise.held_noise_expression(2e-9, 1)}", both)
+        self.assertIn(".ic V(fl0)=0 ", both)
+        self.assertTrue(noise.noise_enabled(both))
+        chosen = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                          source="held", stream=2, flicker="held", flicker_a=a, flicker_stream=0)
+        self.assertIn(f"Bnd d 0 I = 1.43e-07*{noise.held_noise_expression(2e-9, 2)}", chosen)
+        self.assertIn(f"Bflw flw 0 V = 1.0*{noise.held_noise_expression(2e-9)}", chosen)
+        white = noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                         source="held", flicker="held", flicker_a=0.0)
+        self.assertNotIn("Bfl", white)
+        self.assertNotIn(".ic", white)
+        with self.assertRaisesRegex(ValueError, "flicker_a"):
+            noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, None, 40e-9,
+                                     flicker="held")
+        with self.assertRaisesRegex(ValueError, "unknown flicker source"):
+            noise.device_source_deck("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2e-9, 1.43e-7, 0.95, 1e-6, 40e-9,
+                                     flicker="pwl")
+
+    def test_held_flicker_calibration_needs_no_generator_probe(self):
+        ac = {"f": [1e5, 1e6, 1e7], "thermal": [1e-21] * 3, "flicker": [1e-20, 1e-21, 1e-22]}
+        white = {1e5: 1.05e-21, 1e6: 1.1e-21}
+        total = {1e5: 1.1e-20, 1e6: 2e-21}
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(noise, "run_deck", return_value=(Path(tmp) / "devac.sp", "")) as run, \
+                patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
+                patch.object(noise, "flicker_gain") as gain, \
+                patch.object(noise, "held_spectrum", return_value={1e5: 0.8, 1e6: 1.25}) as spectrum, \
+                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]) as transient:
+            result = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp),
+                                                  source="held", flicker="held", flicker_stream=3)
+            with self.assertRaisesRegex(ValueError, "unknown flicker source"):
+                noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp), flicker="pwl")
+        gain.assert_not_called()
+        self.assertIsNone(result["generator"])
+        self.assertIsNone(result["namp"])
+        self.assertEqual(result["flicker"], "held")
+        self.assertLessEqual(result["flicker_ripple_db"], noise.FLICKER_RIPPLE_DB)
+        deck = transient.call_args_list[1].args[0]
+        self.assertIn("Bfl d 0 I = ", deck)
+        self.assertIn(f"Bnd d 0 I = {result['na']!r}*{noise.held_noise_expression(2e-9)}", deck)
+        self.assertNotIn("Bfl", transient.call_args_list[0].args[0])
+        self.assertTrue(result["ok"])
+        # The level of each held stream over the record is reported with the
+        # readings: the white source keeps its stream, the network takes the one chosen.
+        self.assertEqual([call.args[0] for call in spectrum.call_args_list], [0, 3])
+        self.assertEqual(result["sequence_level"]["white"], {1e5: 10.0 * math.log10(0.8), 1e6: 10.0 * math.log10(1.25)})
+        self.assertEqual(result["sequence_level"]["flicker"], result["sequence_level"]["white"])
+        self.assertEqual(result["flicker_stream"], 3)
+        self.assertTrue(str(run.call_args_list[0].args[1]).endswith("_held0_heldflicker/ac"))
+
+        # A TRNOISE white source beside the held network: the network's stream
+        # still has a level to report, the white source has none.
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(noise, "run_deck", return_value=(Path(tmp) / "devac.sp", "")), \
+                patch.object(noise, "_sha256"), patch.object(noise, "read_device_noise", return_value=ac), \
+                patch.object(noise, "held_spectrum", return_value={1e5: 0.8}) as spectrum, \
+                patch.object(noise, "_device_transient", side_effect=[(white, {}), (total, {})]):
+            mixed = noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, Path(tmp), flicker="held")
+        self.assertEqual([call.args[0] for call in spectrum.call_args_list], [1])
+        self.assertEqual(mixed["sequence_level"], {"flicker": {1e5: 10.0 * math.log10(0.8)}})
 
 
 if __name__ == "__main__":
