@@ -1,0 +1,340 @@
+{
+ "backend": "batch",
+ "current_controls": {
+  "active_H": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0013,
+    "limit_a": 0.0012,
+    "lo_a": 0.0013,
+    "mean_a": 0.0013,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 5.9999999999999995e-05,
+    "lo_w": 5.9999999999999995e-05,
+    "value_w": 5.9999999999999995e-05,
+    "verdict": "pass"
+   }
+  },
+  "active_N": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.00065,
+    "limit_a": 0.0006,
+    "lo_a": 0.00065,
+    "mean_a": 0.00065,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 1.9999999999999998e-05,
+    "lo_w": 1.9999999999999998e-05,
+    "value_w": 1.9999999999999998e-05,
+    "verdict": "pass"
+   }
+  },
+  "drive_240uW": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0012,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00023999999999999998,
+    "lo_w": 0.00023999999999999998,
+    "value_w": 0.00023999013059853279,
+    "verdict": "fail"
+   }
+  },
+  "profile_H": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0012,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00011759999999999999,
+    "lo_w": 0.00011759999999999999,
+    "value_w": 0.00011759999999999999,
+    "verdict": "fail"
+   }
+  },
+  "profile_N": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.0001,
+    "limit_a": 0.0006,
+    "lo_a": 0.0001,
+    "mean_a": 9.999999999999999e-05,
+    "verdict": "pass"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 7.999999999999999e-05,
+    "lo_w": 7.999999999999999e-05,
+    "value_w": 7.999999999999999e-05,
+    "verdict": "pass"
+   }
+  },
+  "slow_drift_exact": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.000603,
+    "limit_a": 0.0006,
+    "lo_a": 0.000603,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "fail"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.000101,
+    "lo_w": 0.000101,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "fail"
+   },
+   "stability_ok": true
+  },
+  "slow_drift_spanning": {
+   "active": {
+    "bounded": true,
+    "hi_a": 0.000604,
+    "limit_a": 0.0006,
+    "lo_a": 0.000599,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "incomplete"
+   },
+   "drive": {
+    "bounded": true,
+    "hi_w": 0.00010200000000000001,
+    "lo_w": 9.899999999999998e-05,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "incomplete"
+   },
+   "stability_ok": true
+  },
+  "slow_drift_windows": {
+   "active": {
+    "bounded": false,
+    "hi_a": 0.0005993449359202148,
+    "limit_a": 0.0006,
+    "lo_a": 0.0005993393365562057,
+    "mean_a": 0.0005993416484580074,
+    "verdict": "incomplete"
+   },
+   "drive": {
+    "bounded": false,
+    "hi_w": 9.977929471914561e-05,
+    "lo_w": 9.977743035707841e-05,
+    "value_w": 9.9778200124982e-05,
+    "verdict": "incomplete"
+   },
+   "stability_ok": true
+  },
+  "standby_leakage": {
+   "clk_max_v": 0,
+   "max_a": 2e-06,
+   "mean_a": 2e-06,
+   "verdict": "fail"
+  }
+ },
+ "date": "2026-12-22T16:56:10.624315+00:00",
+ "dut": "pierce_osc_v3",
+ "dut_sha256": "e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f",
+ "esr_controls": [],
+ "fixtures": {
+  "N": {
+   "c_0": 1.2e-12,
+   "c_ext": 9e-12,
+   "c_load_rated": 1e-11,
+   "c_m": 3.4e-15,
+   "c_pad": 2e-12,
+   "f_s": 23996358.0,
+   "l_m": 0.01293810529292808,
+   "leg_pf": 19.5,
+   "name": "N",
+   "q": 97536.21232849004,
+   "r_m": 20.0
+  }
+ },
+ "git": {
+  "branch": "feature/issue-30",
+  "commit": "e70d778c5a6ee5dd6af9c32625559692ba83f6d8",
+  "dirty": false,
+  "short": "e70d778"
+ },
+ "ngspice_version": "47",
+ "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+ "points": [
+  {
+   "ac": {
+    "f_root_hz": 24000547.300986927,
+    "kind": "ac",
+    "margin": 10.610236539976627,
+    "observed_condition": {
+     "temp_c": 25.0,
+     "vdd_v": 3.3,
+     "vss_v": 0.0
+    },
+    "r_neg_ohm": 636.6141923985977,
+    "re_zosc_ohm": -636.6141923985977,
+    "simulation": {
+     "deck_sha256": "48ab3a1e7c175e6c238bd79f0b9776a5206b2f7357adf758d29ed9f0e7aad383",
+     "duration_s": 0.183,
+     "engine_version": "47",
+     "exit_code": 0,
+     "status": "pass"
+    },
+    "status": "ok",
+    "unit": "ac_N_tt_25c_3.30v",
+    "verdict": "pass"
+   },
+   "clk_high_min_v": 3.3041254453,
+   "clk_low_max_v": -0.0023905458856,
+   "clk_off_max_v": 2.57724e-08,
+   "clock_start": {
+    "first_end_s": 0.0004741762202487579,
+    "first_rise_s": 0.00047413455570280053,
+    "hold_end_s": 0.0004755094868778979,
+    "longest_run_cycles": 17420,
+    "observed_until_s": 0.0012,
+    "status": "observed"
+   },
+   "condition": {
+    "id": "tt_25c_3.30v",
+    "mos_section": "typical",
+    "passive_sections": [
+     "res_typical",
+     "mimcap_typical"
+    ],
+    "process": "tt",
+    "temp_c": 25.0,
+    "vdd": 3.3
+   },
+   "duty": 0.4906365447320965,
+   "duty_range": [
+    0.4906085400269103,
+    0.49070758710505513
+   ],
+   "f_out_hz": 23999063.57182941,
+   "f_root_hz": 24000547.300986927,
+   "fixture": "N",
+   "i_act_uA": 127.36652602600809,
+   "i_off_uA": 0.00851421,
+   "irms_a": 0.0006428147461969407,
+   "margin": 10.610236539976627,
+   "motional_window_cycles": 256,
+   "observed_envelope": {
+    "checkpoints": [
+     {
+      "cycles": 256,
+      "first_end_s": 0.000989366893329478,
+      "last_end_s": 0.0009999923084251306,
+      "mean_irms_a": 0.0006423586900409108,
+      "mean_vpp_v": 1.029531165187
+     },
+     {
+      "cycles": 256,
+      "first_end_s": 0.0011893330387077715,
+      "last_end_s": 0.0011999584538877354,
+      "mean_irms_a": 0.0006428147461943316,
+      "mean_vpp_v": 1.0302025526334342
+     }
+    ],
+    "compatible_since_deadline": null,
+    "in_band_observed_suffix_s": 0.000768316592121606,
+    "reference_source": "observed final motional window only",
+    "t90_s": 0.0005776008388496866
+   },
+   "p_xtal_interval_uw": [
+    8.262844065336035,
+    8.2656731522276
+   ],
+   "p_xtal_uw": 8.264215958564746,
+   "pull_ac_ppm": 22.804207788551523,
+   "pull_ppm": -39.0178404413577,
+   "r_neg_ohm": 636.6141923985977,
+   "settle_s": null,
+   "stability": {
+    "clock_window_cycles": 256,
+    "irms": {
+     "rel_change": 1.0957092490099003e-05,
+     "w1": 0.0006428077028908777,
+     "w2": 0.0006428147461943316
+    },
+    "ok": true,
+    "one_to_one": true,
+    "period": {
+     "change_ppm": 0.06788419372591942,
+     "w1": 4.166828964483561e-08,
+     "w2": 4.166829247345386e-08
+    },
+    "vpp": {
+     "rel_change": 1.0075609791083162e-05,
+     "w1": 1.030192172819091,
+     "w2": 1.0302025526334342
+    },
+    "window_cycles": 256
+   },
+   "stability_ok": true,
+   "t90_s": null,
+   "tran_message": "",
+   "tran_status": "ok",
+   "trap_bias_ppm": 32.126349917227515,
+   "verdicts": {
+    "duty": "incomplete",
+    "freq": "incomplete",
+    "i_act": "incomplete",
+    "i_off": "incomplete",
+    "level": "incomplete",
+    "margin": "pass",
+    "p_xtal": "incomplete",
+    "settle": "incomplete",
+    "t90": "incomplete"
+   },
+   "vpp_interval_v": [
+    1.030136518945203,
+    1.030273435612119
+   ],
+   "vpp_v": 1.0302025526334342
+  }
+ ],
+ "record_id": "20261222-165610-e70d778",
+ "simulation_environment": {
+  "engine": "ngspice",
+  "engine_host": "worker",
+  "engine_version": "47",
+  "klt_version": "0.10.0",
+  "max_workers": 8
+ },
+ "supersedes": "",
+ "supersession_reason": "",
+ "title": "pierce_osc_v3, N fixture, 1 condition",
+ "toolchain": {
+  "conforms": true,
+  "drift": [],
+  "drift_allowed": false,
+  "pinned": true,
+  "pins": {
+   "ngspice_min_major": 47,
+   "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+   "python_min": "3.10"
+  }
+ },
+ "transient_settings": [
+  {
+   "enabled_s": 0.0012,
+   "samples_per_cycle": 320,
+   "step_divisor": 320
+  }
+ ]
+}
