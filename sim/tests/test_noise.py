@@ -9,6 +9,7 @@ import random
 import shutil
 import subprocess
 import tempfile
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -2001,6 +2002,34 @@ class KltDeckList(unittest.TestCase):
         self.work = tempfile.TemporaryDirectory(prefix="klt-decks-")
         self.addClassCleanup(self.work.cleanup)
         self.root = Path(self.work.name)
+
+    def test_file_digest_reads_bounded_blocks(self):
+        # The digest of a waveform is that of its bytes, whatever the file's
+        # length relative to the 256 KiB block: empty, one byte either side of
+        # the boundary, and several blocks with a partial last one.
+        block = 256 * 1024
+        data = random.Random(54).randbytes(16 * block + 17)
+        path = self.root / "export.txt"
+        for size in (0, 1, block - 1, block, block + 1, len(data)):
+            path.write_bytes(data[:size])
+            with self.subTest(size=size):
+                self.assertEqual(noise._sha256(path), hashlib.sha256(data[:size]).hexdigest())
+                self.assertEqual(noise._sha256(str(path)), hashlib.sha256(data[:size]).hexdigest())
+        # A 10,000-period export is tens of megabytes: the file is never held
+        # whole, so the peak allocation does not grow with its length.
+        del data
+        tracing = tracemalloc.is_tracing()
+        if not tracing:
+            tracemalloc.start()
+        try:
+            tracemalloc.reset_peak()
+            before = tracemalloc.get_traced_memory()[0]
+            noise._sha256(path)
+            peak = tracemalloc.get_traced_memory()[1] - before
+        finally:
+            if not tracing:
+                tracemalloc.stop()
+        self.assertLess(peak, 4 * block)
 
     def test_deck_outputs_follow_the_wrdata_cards(self):
         self.assertEqual(noise.deck_outputs("".join(self.DECK)), ["out.txt", "raw.txt"])
