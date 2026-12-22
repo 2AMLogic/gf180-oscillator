@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-21T00:58:26Z (snapshot; compare against live labels)_
+_Generated: 2026-12-22T01:28:44Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -18,19 +18,20 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-_None._
+- **#12**: Iterate Pierce oscillator schematic against measured feasibility misses
 
 ## Important
 
 `loom:important`; taken before unlabelled work.
 
-_None._
+- **#7**: Extract the oscillator layout and measure AREA and AREA-EFF on the verified top cell *(held)*
+- **#8**: Publish full extracted oscillator qualification across MIM corners and paired mismatch draws *(held)*
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#12**: Iterate Pierce oscillator schematic against measured feasibility misses
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -43,7 +44,7 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001)
-- **#12**: Iterate Pierce oscillator schematic against measured feasibility misses
+- **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow
 
 ## PRs Awaiting Review
 
@@ -55,18 +56,19 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-_None._
+- **#19**: feat(noise): add a held 1/f network and record the T/100 baseline
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001) *(curated)*
+- **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow *(curated)*
 - **#12**: Iterate Pierce oscillator schematic against measured feasibility misses *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#20**: Remove the unused tb.json testbench/CLI flow from sim/harness *(hermit)* *(held)*
 
 ## Epics
 
@@ -77,14 +79,14 @@ _None._
 | Bucket | Count |
 |------|-------|
 | Operator merge-risk holds | 0 |
-| Very important | 0 |
-| Important | 0 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Very important | 1 |
+| Important | 2 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
 | In Progress (`loom:building`) | 2 |
-| Held, no other bucket | 2 |
+| Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 0 |
-| Curated | 2 |
-| Architect / Hermit proposals | 0 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 3 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
