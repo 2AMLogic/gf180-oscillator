@@ -630,6 +630,45 @@ class BreakpointCoincidence(unittest.TestCase):
         plain = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 12.1200005e-3, windows).splitlines()
         self.assertEqual(plain[plain.index(block[0]):], [*block, ".endc", ".end"])
 
+    def test_settling_deck_export_grid(self):
+        # Both the stability and jitter readers use this grid. The settling
+        # window needs at least 40 samples per cycle, and interp limits the
+        # finest export to the solver's maximum step.
+        fixture = dut.FIXTURES["N"]
+        t_en_fall, windows = 6e-3, noise.settling_windows(6e-3, 1e-3, fixture)
+        coarse = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                         nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, source="held",
+                                         jitter_filter="deck")
+        self.assertNotIn("jit_per_cycle", coarse)
+        n_en = round(t_en_fall / (fixture.t_cycle / 100))
+        fine = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                       nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, source="held",
+                                       jitter_filter="deck", jit_per_cycle=100)
+        self.assertIn(" source=held jit_per_cycle=100\n", fine)
+        self.assertIn("tran 4.166666666666667e-10 0.00612 0 4.166666666666667e-10", fine)
+        self.assertIn(f"let vds = vd[{n_en - dut.SS_CYCLES * 100},{n_en}]", fine)
+        self.assertIn(f"let clkj = v(clk)[{n_en - noise.JIT_CYCLES * 100},{n_en}]", fine)
+        self.assertEqual(noise.deck_sources(fine), ())
+        self.assertEqual(noise._row_excitation(fine), (True, False))
+        # The solver's step is the deck's either way: only the export differs.
+        self.assertEqual([line for line in coarse.splitlines() if line.startswith("tran ")][0].split()[2:],
+                         [line for line in fine.splitlines() if line.startswith("tran ")][0].split()[2:])
+        with self.assertRaisesRegex(ValueError, "maximum timestep.*export step"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                    nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, source="held",
+                                    jit_per_cycle=200)
+        with self.assertRaisesRegex(ValueError, "export grid of its own"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                    tmax_per_cycle=100, jit_per_cycle=100)
+        for samples in (-5, 0, 1, 39):
+            with self.subTest(samples=samples), self.assertRaisesRegex(ValueError, "at least 40"):
+                noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                        tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, jit_per_cycle=samples)
+        minimum = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), t_en_fall, 6.12e-3, windows,
+                                          nt=2.5e-9, tmax_per_cycle=100, jit_cycles=noise.JIT_CYCLES, source="held",
+                                          jit_per_cycle=40)
+        self.assertEqual(minimum.replace(" jit_per_cycle=40", ""), coarse)
+
     def test_settling_result_reads_the_run_back(self):
         fixture = dut.FIXTURES["N"]
         f0 = 1.0 / (fixture.t_cycle * (1.0 - 2050e-6))
@@ -1793,20 +1832,64 @@ class OutputChainDeck(unittest.TestCase):
             noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
                               self.records()[:1], 100, 2.5e-9, 10050)
 
+    def test_chain_deck_takes_the_quiet_form(self):
+        # The cheaper form of the 1/f networks in the chain deck: the same
+        # sources in the native summer at one pole per octave and 1 nV
+        # sections, the form of the candidate's decks. The defaults are the
+        # recorded cells (their hashes, below), and at a level other than 1 V
+        # the hold must be a whole number of maximum steps.
+        fixture = dut.FIXTURES["N"]
+        quiet = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+        deck = noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
+                                 self.records(), 100, 2.5e-9, 10050, **quiet)
+        self.assertIn(" nt=2.5e-09 sources=chain flicker_summer=native flicker_poles_per_octave=1 flicker_level=1e-09\n", deck)
+        recorded = noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
+                                     self.records(), 100, 2.5e-9, 10050)
+        self.assertNotIn("flicker_summer", recorded)
+        a, alpha = self.records()[0]["a"], self.records()[0]["alpha"]
+        sections = noise.flicker_sections(a, alpha, 2.5e-9, per_octave=noise.FLICKER_POLES_CHEAP)
+        self.assertEqual(len(sections), 23)
+        self.assertEqual([f"Gfoutn{k} clk 0 foutn{k} 0 {gain / noise.FLICKER_LEVEL_QUIET!r}" for k, (_, gain, _, _) in enumerate(sections)],
+                         [line for line in deck.splitlines() if line.startswith("Gfoutn")])
+        self.assertIn("Bfoutnw foutnw 0 V = 1e-09*" + noise.held_noise_expression(2.5e-9, 3, 3 * noise.SOURCE_SHIFT_STRIDE), deck)
+        self.assertIn(".ic " + " ".join(f"V(foutn{k})=0" for k in range(23)), deck)
+        self.assertFalse(any(line.startswith("Bfoutn ") for line in deck.splitlines()))
+        self.assertEqual(noise._row_excitation(deck), (True, True))
+        # The white sources and the drive are the recorded deck's.
+        self.assertEqual([line for line in deck.splitlines() if line.startswith("Bw")],
+                         [line for line in recorded.splitlines() if line.startswith("Bw")])
+        # The modulator product of the cyclostationary chain in the native form.
+        flat = {"thermal": [1e-24] * 40, "flicker": [1e-22] * 40}
+        profiles = {"moutn": {"thermal": [4e-23, 1e-23] * 20, "flicker": [2e-21, 6e-21] * 20}, "mb1n": flat}
+        cyclo = noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
+                                  self.records(), 100, 2.5e-9, 10050, profiles=profiles, **quiet)
+        self.assertIn(" nt=2.5e-09 sources=chain modulated flicker_summer=native", cyclo)
+        self.assertEqual([f"Gfoutn{k} 0 foutns foutn{k} 0 {gain / noise.FLICKER_LEVEL_QUIET!r}" for k, (_, gain, _, _) in enumerate(sections)],
+                         [line for line in cyclo.splitlines() if line.startswith("Gfoutn")])
+        self.assertIn("Rfoutns foutns 0 1\nBfoutn clk 0 I = v(mfoutn)*v(foutns)", cyclo)
+        # A quiet network is integrated at the deck's step: the hold divides it or the deck is refused.
+        self.assertEqual(noise.hold_steps(2.5e-9, fixture.t_cycle / 100), 6)
+        with self.assertRaisesRegex(ValueError, "whole number"):
+            noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
+                              self.records(), 40, 2.5e-9, 10050, export_per_cycle=40, **quiet)
+        with self.assertRaisesRegex(ValueError, "unknown flicker summer"):
+            noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
+                              self.records(), 100, 2.5e-9, 10050, summer="diode")
+
     def test_recorded_grid_cells_compose_to_their_hashes(self):
-        # The cells of the noise record (sections 19 and 20) from the committed
+        # The cells of the noise record (sections 19 to 21) from the committed
         # source table and drive: ``decks`` refuses a cell whose SHA-256 is not
         # the recorded one, so a change to a deck's bytes fails here.
         path = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "chain_grid.py"
         spec = importlib.util.spec_from_file_location("chain_grid", path)
         grid = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(grid)
-        self.assertEqual([(directory, hold, suffix) for directory, _, hold, suffix in grid.GRIDS],
+        self.assertEqual([(directory, hold, suffix) for directory, _, hold, suffix, _ in grid.GRIDS],
                          [("batch-grid", None, ""), ("batch-grid-t800", None, ""),
-                          ("batch-grid-hold", 2.5e-9, "_h2500ps")])
+                          ("batch-grid-hold", 2.5e-9, "_h2500ps"), ("batch-grid-quiet", 2.5e-9, "_q")])
         cycle = dut.FIXTURES["N"].t_cycle
-        for _, cells, hold, suffix in grid.GRIDS:
-            built = grid.decks(cells, hold, suffix)
+        for _, cells, hold, suffix, form in grid.GRIDS:
+            built = grid.decks(cells, hold, suffix, form)
             self.assertEqual(list(built), [f"chain_t{steps}_x{export}{suffix}" for steps, export, _, _ in cells])
             for (steps, export, timeout_s, _), (deck, timeout) in zip(cells, built.values()):
                 self.assertEqual(timeout, timeout_s)
@@ -1816,11 +1899,22 @@ class OutputChainDeck(unittest.TestCase):
                 self.assertEqual(noise.hold_steps(grid.HOLD_S[steps] if hold is None else hold, cycle / steps),
                                  6 if hold is None else 6 * steps // 100)
                 self.assertIn("wrdata jit.txt", deck)
+                self.assertEqual("flicker_level=1e-09" in deck, form is not None)
+        # The quiet series is the one-hold series' steps and exports in the cheaper form.
+        self.assertEqual([(steps, export) for steps, export, _, _ in grid.QUIET_CELLS[1:]],
+                         [(steps, export) for steps, export, _, _ in grid.SAME[1:]])
+        self.assertEqual(grid.QUIET, dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP,
+                                          level=noise.FLICKER_LEVEL_QUIET))
         # The one-hold series starts from the recorded T/100 cell: its hold is that cell's.
         self.assertEqual(grid.SAME_HOLD_S, grid.HOLD_S[100])
+        with self.assertRaisesRegex(SystemExit, "differs from the recorded"):
+            grid.decks(((100, 100, 800.0, ""),))
         with patch.object(grid, "HOLD_S", {**grid.HOLD_S, 800: 0.3e-9}), \
                 self.assertRaisesRegex(SystemExit, "differs from the recorded"):
             grid.decks(grid.FINE)
+        with patch.object(grid, "QUIET", {**grid.QUIET, "level": 1.0}), \
+                self.assertRaisesRegex(SystemExit, "differs from the recorded"):
+            grid.decks(grid.QUIET_CELLS, grid.SAME_HOLD_S, "_q", grid.QUIET)
 
 
 class KltDeckList(unittest.TestCase):

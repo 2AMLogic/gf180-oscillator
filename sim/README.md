@@ -342,8 +342,26 @@ source at one bandwidth, only the step and the export differing): the step
 alone lowers the filtered reading by 28 to 42 % per halving down to `T/800`
 (3.84 to 1.19 ps), so the scatter is a timestep error and not the statistics
 of the record, and no setting has yet been confirmed within 5 % by the next
-finer one. The candidate with every source reads 53.8 ps filtered at `T/100`
-from a `jit.txt` of 40 samples per cycle, a reading the record leaves open.
+finer one. `buffer_deck` takes the form of the 1/f networks as `dut_injection`
+does (`summer`, `poles_per_octave`, `level`); at a level other than 1 V the
+hold must be a whole number of maximum steps. In the fourth grid of
+`chain_grid.py`, the cheaper configuration reads 1.1568 to 2.1903 ps across
+four cells at the same hold. No successive step agrees within 5 %. At `T/100`
+it reads 1.86 ps below the 1 V configuration. The summer, pole count and
+section level change together in that comparison (section 21).
+
+The settling deck exports `jit_per_cycle` samples per nominal period, with a
+minimum and default of 40. The export interval must be at least the solver's
+maximum step (`check_export_grid`). At `T/100` with the filter in the deck,
+the deterministic and every-source readings are 4.87 and 53.81 ps RMS at
+40 samples per period, and 54.24 and 46.87 ps at 100 samples. The 100-sample
+deterministic trace shows large cycle-to-cycle variation until 5.81 ms.
+Sampling the same sine at the two densities also reproduces the observed
+shift in estimated motional RMS current. The controls leave the numerical
+and injected-noise contributions to the every-source readings unresolved.
+With digital filtering at 100 samples per period, the deterministic and
+motional-only readings are 11.62 and 16.75 ps. Both DUT noise rows remain
+`incomplete` (section 21).
 
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
@@ -359,8 +377,9 @@ selected profile's ceiling and
 the caller submits them with `--batch-set`; a deck that cannot finish inside
 the ceiling cannot run on the fleet as one unit. The bound counts the fleet's
 120 s: `reserve_s` may add to it and is refused below it. A run longer than a
-session is submitted with `--submit-only` and collected with `--attach <job id>`.
-`klt_sim` runs a request and seals its report as it returns (`seal_report`):
+session is submitted with `--submit-only` and collected with `--attach <job id>`
+(attaching to a running job waits for its end: read a job once its state is
+`done`). `klt_sim` runs a request and seals its report as it returns (`seal_report`):
 klt's report names a unit's files and not their content, and a later run into
 the same directory replaces them under a report that can be identical
 (klayout-tools#10397), so the SHA-256 of each output and stream is taken once
