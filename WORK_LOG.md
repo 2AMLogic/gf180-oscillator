@@ -10,6 +10,23 @@ _None yet._
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #25**: feat(noise): inject the candidate's own noise sources and measure the output chain
+- **PR #24**: feat(noise): separate the export floor from the deck filter in the jitter record
+- **PR #23**: refactor(sim): share the fine-window export between the DUT decks
+- **PR #19**: feat(noise): add a held 1/f network and record the T/100 baseline
+- **Issue #22** (closed): Share the fine-window waveform export between the feasibility and noise decks
+
+### 2026-12-21
+
+- **PR #17**: docs: write the roadmap
+- **PR #16**: feat(noise): add a held behavioural noise source with no restart damping
+- **PR #15**: feat(noise): record 24 MHz phase control, device-noise calibration and settling
+- **PR #14**: feat: add noise measurement flow with planted phase-noise and jitter controls
+- **PR #11**: feat: add Pierce oscillator candidate and DUT feasibility benches
+- **Issue #3** (closed): Design candidate 3.3 V GF180MCU Pierce oscillator schematic (inverter core, feedback bias, amplitude regulation, CMOS buffer) and nominal/PVT benches
+
 ### 2026-12-20
 
 - **PR #9**: feat: add BVD Pierce harness extractors and headless CI
