@@ -1808,3 +1808,38 @@ PYCODE
 ### What remains unmeasured (supersedes section 20)
 
 A `T/200` noise-enabled record with the filter out of the deck and 200 samples per period, beside a `T/100` one read the same way. This is the halved-step, doubled-bandwidth pair the draft asks for. Its numerical baseline and the separate contributions to the 53.81 ps reading at 40 samples remain open. The filterless `T/100` deck costs 1346 s deterministic and 1389 s with the motional source for 6 ms, so `T/200` is about twice that, and with every source beyond one job again (6056 s at `T/100` with the filter at this grid). The every-source deck with the filter out of the deck at `T/100`, 100 samples per period (`dut_t100_6ms_x100_dig`, deck SHA-256 `6218ed1ee934b3fb32126746da94ab833cb7553f4ab526d40cf4f8e57b9a97d2`) was submitted as job `klt-sim-e3500a9ffa17` at 18:12:52 UTC and had not ended when this entry was written: its reading is not recorded here, and the Reproduce block above collects it. How much of the motional-only deck's cycle-to-cycle variation (reading 8) comes from injected noise and how much from numerical error. A convergence of the chain's filtered period jitter in the step: no pair within 5 % through `T/800` in either form of the sources, with the lowest reading 1.16 ps. What ends the first regime of the deterministic deck at 5.81 ms, whether a filterless deck with sources exhibits the same transition, and whether a finer step removes that regime. The continuation of one transient across jobs, still missing: a state export is not had from this engine's `linearize` with a resolution argument or `wrdata … all` (a probe left the grid at `tstep` and wrote the scale alone), so it is per-node slices of the last point. The +10 kHz level correction of every stream of a real deck and the end-to-end validation of the injected sources on the settled candidate (criterion 3), the level of the held white sources in the earlier `T/40` decks held 2.5 ns, the cause of the two samples in 400,000 at which the engine's sequence differs from the Python reference, and a split of a deck list by the fleet client (klayout-tools#10375), all as in section 20. Both DUT rows.
+
+## 22. Fixed-bias NMOS device-source spread — 2026-12-22
+
+The fixed-bias regression compares the sensed drain-current noise from two injected sources with the device's AC noise. This entry supersedes the interpretation of the generator-level spread in sections 9 and 10 for the tested NMOS and quantifies the effect of the seed and spectral averaging.
+
+**Conditions.** ngspice-47 (KLU build dated 2026-12-07), gf180mcuD from open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, typical `nfet_03v3`, W/L = 80/0.5 µm, VGS/VDS = 1.0/1.5 V, 25 °C. Every device transient ran for 6 ms at 50 MS/s with the section 10 sense pole. The AC thermal component was 8.22060 × 10⁻²³ A²/Hz and the fitted thermal-plus-flicker reference at 1 MHz was 9.97429 × 10⁻²² A²/Hz. The PSD comparisons below are signed, in dB relative to those references.
+
+**Where the scatter enters.** On the baseline (`7170d8d`), four runs of the identical seed-20261221 generator deck produced four different export hashes and 1 MHz total errors of +2.29, +0.80, +0.54 and +0.70 dB. Across all 12 baseline runs, the 100 kHz generator gain `k` ranged from 0.114 to 0.419. Its correlation in dB with the 1 MHz total error was −0.94. A low probe reading increases the calibrated flicker amplitude because `NAMP²` is inversely proportional to `k`. Flicker supplied 92% of the 1 MHz reference at this bias. The thermal-only errors at 1 MHz ranged from −0.95 to +0.60 dB.
+
+Re-reading the **same 6 ms probe exports** at bin 8 (75 Hann segments) instead of bin 50 (12 segments) reduced the sample standard deviation of `10 log10(k)` from 1.73 to 0.70 dB. Applying that shorter window only to the **saved total waveforms** left 1.59 dB of spread, with the old injected amplitudes still present. Fresh runs with a 30 ms probe and a single bin-8 reading reduced the gain spread to 0.39 dB. Their first 6 ms alone read about 3.3 dB lower on average than their full probe, so a prefix of a long generated record cannot stand in for a separate short run here.
+
+**Calibration used by the bench.** The 30 ms probe now averages 375 non-overlapping 80 µs Hann segments. Within each spectrum the 75, 87.5, 100, 112.5 and 125 kHz bins measure the same fitted gain. Each density is referred to 100 kHz by multiplying it by `(f / 100 kHz)^α` before averaging in linear power. On the 6 ms thermal and combined waveforms, 75 segments measure 100 kHz and 750 measure 1 MHz at bin 8. The 10 kHz check still requires 50 ms. The bench checks both sources within ±1.5 dB at 1 MHz and ±3 dB at 100 kHz.
+
+| 1 MHz total vs AC | Repeats at seed 20261221 (4) | One run per seed (9) | All 12, mean ± sample SD | Outside ±1.5 dB |
+|---|---:|---:|---:|---:|
+| Baseline | +0.54 to +2.29 dB | −1.40 to +3.25 dB | +0.21 ± 1.47 dB | 2 |
+| Longer probe, one bin | −0.47 to +0.29 dB | −0.55 to +0.88 dB | +0.02 ± 0.39 dB | 0 |
+| Longer probe, five bins | −0.38 to +0.32 dB | −0.53 to +0.51 dB | −0.01 ± 0.33 dB | 0 |
+
+The nine-seed column uses run A at the default seed and one run at each seed from 20261222 through 20261229. With the five-bin probe the measured gain spread was 0.21 dB. Thermal-only errors at 1 MHz ranged from −0.49 to +0.39 dB. At 100 kHz the combined errors ranged from −1.82 to +0.80 dB. The ±1.5 dB bench limit at 1 MHz is about 4.6 times the observed sample SD. These spreads describe repeated measurements on this simulator and device bias. The individual signed readings, probe gains, same-waveform estimates and SHA-256 fingerprints are in the [run table](device-source-spread-20261222.csv).
+
+**Wrong-level control.** Each extra 6 ms transient below uses the five-bin calibration of the named run with only the flicker amplitude changed in its source deck. Each reading uses the original 1 MHz AC reference and the same estimator. All three fell outside the bench limit.
+
+| Run | Flicker current multiplier | 1 MHz total vs AC | Deck / export SHA-256 prefixes |
+|---|---:|---:|---|
+| A | 2 | +5.77 dB | `68b9a785dd6b539d` / `e52ff656be952ea0` |
+| B | √2 | +2.58 dB | `ce465b4b01093a10` / `b604116e8e19751c` |
+| D | 1/√2 | −2.10 dB | `cac5a8608d07152e` / `26ffcd344b24383e` |
+
+To repeat a calibration, call `noise.calibrate_device_noise("nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, directory, record_s=6e-3, seed=seed)` once per CSV row in a fresh directory. Use revision `7170d8d` for the baseline. For the intermediate trial, use the 30 ms probe with only its central 100 kHz bin. For the regression, including the doubled-amplitude control, run from the repository root with the pinned PDK installed. The selected test should report `ok`.
+
+```sh
+PDK_ROOT="$HOME/.ciel" OSC_REQUIRE_NGSPICE=1 PYTHONPATH=sim:sim/tests \
+  python3 -m unittest -v test_benches.DeviceNoiseBenches.test_device_sources_match_the_ac_noise
+```

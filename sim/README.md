@@ -210,9 +210,14 @@ derives the transient sources of one device at one bias from that analysis —
 a white `TRNOISE` current source (`NA` from the thermal component, `NT` of
 2 ns) and a 1/f one (`NAMP` and `NALPHA` from the flicker fit at `DEVICE_NT`
 and `DEVICE_FLICKER_NT`) across drain and source — and compares the transient
-with the AC analysis through a 1 MHz sense filter. The 10 kHz check needs
-ten 5 ms segments (at least 50 ms). The thermal tolerance applies through
-1 MHz and the AC total tolerance through 5 MHz. The 10 MHz readings are
+with the AC analysis through a 1 MHz sense filter. The fixed-bias NMOS bench
+calibrates the flicker gain on a separate 30 ms probe. At 1 MHz it averages
+750 Hann spectra from the 6 ms device waveform and checks the result against
+the AC total within ±1.5 dB. The 10 kHz check requires at least 50 ms.
+[Measured spread and wrong-level control](noise-qualification/README.md#22-fixed-bias-nmos-device-source-spread--2026-12-22).
+
+The thermal tolerance applies through 1 MHz and the AC total tolerance
+through 5 MHz. The 10 MHz readings are
 diagnostic because of residual thermal aliasing and the flicker cutoff.
 The calibration covers one bias; `source="held"` selects the held white
 source and `flicker="held"` the held 1/f network, so that no `TRNOISE`
