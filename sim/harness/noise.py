@@ -297,19 +297,19 @@ def period_wander(edge_times: list[float], block: int = WANDER_BLOCK) -> dict:
     }
 
 
-def filter_agreement(t: list[float], raw: list[float], filtered: list[float], level: float) -> dict:
+def edge_filter_agreement(t: list[float], raw: list[float], edge_times: list[float], level: float) -> dict:
     """Agreement of the two forms of the measurement filter on one run: the
-    rising ``level`` crossings of the deck-filtered clock against those of the
-    digital single-pole filter (:func:`single_pole`) applied to the raw
-    exported clock of the same record, as RMS, mean and largest differences
-    in ps over the crossings the two share. Match in time within a quarter of
-    the shortest observed inter-crossing interval in either record. This
-    conservative bound makes the matches one-to-one even when a crossing is
-    clipped or missing. If no matches can be established, the count is zero
-    and the statistics are NaN."""
-    digital = single_pole(t, raw, FILTER_FC)
-    deck = crossings(t, filtered, level, rising=True)
-    off_deck = crossings(t, digital, level, rising=True)
+    rising ``level`` crossings ``edge_times`` of the deck-filtered clock
+    against those of the digital single-pole filter (:func:`single_pole`)
+    applied to the raw exported clock of the same record, as RMS, mean and
+    largest differences in ps over the crossings the two share. Match in time
+    within a quarter of the shortest observed inter-crossing interval in
+    either record. This conservative bound makes the matches one-to-one even
+    when a crossing is clipped or missing, so ``edge_times`` is every
+    crossing of the record, not the window of a row. If no matches can be
+    established, the count is zero and the statistics are NaN."""
+    deck = edge_times
+    off_deck = crossings(t, single_pole(t, raw, FILTER_FC), level, rising=True)
     bound = min((b - a for edges in (deck, off_deck)
                  for a, b in itertools.pairwise(edges)), default=0.0) / 4.0
     delta = []
@@ -331,6 +331,12 @@ def filter_agreement(t: list[float], raw: list[float], filtered: list[float], le
     mean = sum(delta) / len(delta)
     return {"rms_ps": math.sqrt(sum(d * d for d in delta) / len(delta)), "mean_ps": mean,
             "max_ps": max(abs(d) for d in delta), "crossings": count}
+
+
+def filter_agreement(t: list[float], raw: list[float], filtered: list[float], level: float) -> dict:
+    """:func:`edge_filter_agreement` of the deck-filtered clock ``filtered``,
+    from every rising ``level`` crossing of that waveform."""
+    return edge_filter_agreement(t, raw, crossings(t, filtered, level, rising=True), level)
 
 
 def unwrap_phase(values: list[complex]) -> list[float]:
@@ -632,17 +638,27 @@ def check_period_jitter(rms_ps: float, periods: int, enabled: bool, limit: float
     return "pass" if rms_ps <= limit else "fail"
 
 
+def edge_jitter_row(edge_times: list[float], deck: str, limit: float = JITTER_LIMIT * 1e12) -> dict:
+    """PERIOD-JITTER of the filtered clock of a straight-line transient deck
+    from its successive rising crossings ``edge_times``.
+
+    Use the last 10,001 crossings when available, so a list already cut to
+    that window reads the same. Shorter records report their observed period
+    count and remain incomplete.
+    """
+    result = period_jitter(edge_times[-CROSSINGS:])
+    result["noise_enabled"], eligible = _row_excitation(deck)
+    result["status"] = check_period_jitter(result["rms_ps"], result["periods"], eligible, limit)
+    return result
+
+
 def jitter_row(t: list[float], y: list[float], deck: str, level: float, limit: float = JITTER_LIMIT * 1e12) -> dict:
     """PERIOD-JITTER of the filtered clock from a straight-line transient deck.
 
     Use the last 10,001 rising crossings when available. Shorter records
     report their observed period count and remain incomplete.
     """
-    edges = crossings(t, y, level, rising=True)
-    result = period_jitter(edges[-CROSSINGS:])
-    result["noise_enabled"], eligible = _row_excitation(deck)
-    result["status"] = check_period_jitter(result["rms_ps"], result["periods"], eligible, limit)
-    return result
+    return edge_jitter_row(crossings(t, y, level, rising=True), deck, limit)
 
 
 def relative_change(a: float, b: float) -> float:
@@ -1016,7 +1032,10 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
     (:func:`period_wander`). A two-column ``jit.txt`` carries the
     deck-filtered clock beside the raw one, and ``filter_agreement`` compares
     it with the digital filter of the raw record; a one-column record
-    (``jitter_filter="digital"``) is filtered digitally."""
+    (``jitter_filter="digital"``) is filtered digitally. The rising crossings
+    of the filtered clock are interpolated once: the agreement matches every
+    one of them, and the row and its wander share the last 10,001, or all of
+    a shorter record."""
     measures = dut.parse_measures(log)
     trajectory = []
     k = 0
@@ -1047,14 +1066,14 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
         tj, jit_columns = parse_wrdata(directory / "jit.txt")
         level = 0.5 * condition.vdd
         raw = jit_columns[0]
-        if len(jit_columns) > 1:
-            filtered = jit_columns[1]
-            result["filter_agreement"] = filter_agreement(tj, raw, filtered, level)
-        else:
-            filtered = single_pole(tj, raw, FILTER_FC)
+        deck_filtered = len(jit_columns) > 1
+        filtered = jit_columns[1] if deck_filtered else single_pole(tj, raw, FILTER_FC)
+        filtered_edges = crossings(tj, filtered, level, rising=True)
+        if deck_filtered:
+            result["filter_agreement"] = edge_filter_agreement(tj, raw, filtered_edges, level)
         raw_edges = crossings(tj, raw, level, rising=True)[-CROSSINGS:]
-        edges = crossings(tj, filtered, level, rising=True)[-CROSSINGS:]
-        result["jitter"] = jitter_row(tj, filtered, deck, level)
+        edges = filtered_edges[-CROSSINGS:]
+        result["jitter"] = edge_jitter_row(edges, deck)
         if not result["settled"]:
             result["jitter"]["status"] = "incomplete"
         result["jitter"]["export_samples"] = len(tj)
