@@ -206,12 +206,7 @@ class EnvelopeLogicTests(unittest.TestCase):
         self.assertAlmostEqual(dut.trap_rule_bias_ppm(23.9521e6, n), 2050, delta=60)
         self.assertGreater(dut.trap_rule_bias_ppm(24e6, n), 2000)
         fine = dut.TMAX_PER_CYCLE * 10
-        saved = dut.TMAX_PER_CYCLE
-        dut.TMAX_PER_CYCLE = fine
-        try:
-            self.assertLess(dut.trap_rule_bias_ppm(24e6, n), 25)
-        finally:
-            dut.TMAX_PER_CYCLE = saved
+        self.assertLess(dut.trap_rule_bias_ppm(24e6, n, fine), 25)
 
     def test_ceiling_verdict(self):
         self.assertEqual(dut.ceiling_verdict(80e-6, 99e-6, 100e-6, True), "pass")
@@ -407,6 +402,41 @@ class DeckTests(unittest.TestCase):
         self.assertIn("set wr_singlescale\nwrdata env.txt vd im v(clk)\n", deck)
         self.assertNotIn("sum(", deck)
 
+    def test_extended_revision_run_binds_candidate_timing_and_standby(self):
+        name = "pierce_osc_v2"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            units = dut.compose(root, [dut.NOMINAL], {"H": dut.FIXTURES["H"]}, name, 0.0101, 160)
+            for unit in units:
+                deck = (root / unit["deck"]).read_bytes()
+                self.assertIn(f"X1 vdd 0 xin xout en clk {name}\n".encode(), deck)
+                sim = {"status": "pass", "deck_sha256": hashlib.sha256(deck).hexdigest()}
+                log = "actual_vdd = 3.3\nDoing analysis at TEMP = 25 and TNOM = 27"
+                candidate = (dut.DESIGN_DIR / f"{name}.spice").read_bytes()
+                self.assertEqual(dut.verify_run(sim, deck, log, dut.NOMINAL, name, candidate, unit)["vdd_v"], 3.3)
+                with self.assertRaisesRegex(ValueError, "identified candidate"):
+                    dut.verify_run(sim, deck, log, dut.NOMINAL, name, b"wrong candidate", unit)
+            for changed in ({"enabled_s": dut.T_EN_FALL}, {"step_divisor": 40}):
+                with self.assertRaisesRegex(ValueError, "transient timing"):
+                    dut.verify_run(sim, deck, log, dut.NOMINAL, name, candidate, {**unit, **changed})
+            measure = next(line for line in deck.decode().splitlines() if line.startswith("meas tran i_off AVG"))
+            self.assertAlmostEqual(float(measure.split()[-2][5:]), 0.010110005)
+            self.assertAlmostEqual(float(measure.split()[-1][3:]), 0.010210005)
+            wave = root / "env.txt"
+            wave.write_text("0.0024 1 0 0\n0.0101 1 0 0\n0.01010001 1 0 0\n")
+            self.assertEqual(dut.read_enabled_waveform(wave, unit["enabled_s"])[0], [0.0024, 0.0101])
+
+    def test_dense_export_keeps_the_integration_step_and_fine_window_duration(self):
+        f = dut.FIXTURES["N"]
+        g = dut.tran_geometry(f, 0.0012, 320, 160)
+        self.assertAlmostEqual(g["tmax"], f.t_cycle / 320)
+        self.assertAlmostEqual(g["tstep"], f.t_cycle / 160)
+        self.assertAlmostEqual(g["ss"] * g["tstep"], dut.SS_CYCLES * f.t_cycle)
+        with self.assertRaises(ValueError):
+            dut.tran_geometry(f, 0.0012, 160, 20)
+        with self.assertRaisesRegex(ValueError, "ngspice interp"):
+            dut.tran_geometry(f, 0.0012, 160, 320)
+
     def test_fine_window_export_is_one_block_shared_by_every_tran_deck(self):
         self.assertEqual(dut.fine_window_lines(11499200, 11520000), [
             "let vds = vd[11499200,11520000]",
@@ -500,6 +530,9 @@ class ParseTests(unittest.TestCase):
                 self.assertEqual(out["freq"]["verdict"], "incomplete")
                 if final_cycles == 256:
                     self.assertAlmostEqual(out["freq"]["f_out_hz"] / dut.F_MARK, 1.0)
+                    lo, hi = out["freq"]["sample_pull_interval_ppm"]
+                    self.assertLess(lo, 0)
+                    self.assertGreater(hi, 0)
                 else:
                     self.assertIsNone(out["freq"]["f_out_hz"])
 
@@ -520,6 +553,39 @@ class ParseTests(unittest.TestCase):
         self.assertAlmostEqual(point["irms_a"] * 1e9, 7.05, delta=.02)
         self.assertTrue(all(point["verdicts"][r] == "incomplete" for r in dut.ROWS if r != "margin"))
 
+    def test_export_phase_current_uses_identical_cycle_endpoints(self):
+        n = 258 * 80
+        times = [k / 80 for k in range(n)]
+        current = [0.001 + (-1)**k * 0.0003 for k in range(n)]
+        cycles = [dict(t_end=k, period=1.0) for k in range(1, 258)]
+        fine = dut.FineWindow(cycles, [], ([], []), times, current)
+        result = dut.current_export_phases(fine, 80)
+        self.assertEqual(result["end_s"] - result["start_s"], 256)
+        self.assertAlmostEqual(result["dense_mean_a"], 0.001)
+        for value, expected in zip(result["t_over_40_mean_a_by_phase"], (0.0013, 0.0007), strict=True):
+            self.assertAlmostEqual(value, expected)
+
+    def test_observed_start_and_suffix_are_limited_to_the_record(self):
+        envelope = [{"t_end": k * 1e-6, "vpp": min(1, k / 1000),
+                     "irms_sq": min(1, k / 2000)**2} for k in range(1, 3001)]
+        observation = dut.observed_envelope(envelope, {"vpp_v": 1, "irms_a": 1})
+        self.assertAlmostEqual(observation["t90_s"], 900e-6)
+        self.assertAlmostEqual(observation["in_band_observed_suffix_s"], 1980e-6)
+        windows = observation["checkpoints"]
+        self.assertAlmostEqual(windows[-1]["mean_irms_a"], 1)
+        self.assertLess(windows[0]["mean_irms_a"], 0.5)
+        self.assertEqual(windows[-1]["cycles"], 256)
+
+    def test_deadline_suffix_constrains_but_does_not_certify_settling(self):
+        envelope = [{"t_end": t, "vpp": swing, "irms_sq": rms**2}
+                    for t, swing, rms in [(0.00998, 0.5, 0.5), (0.00999, 1, 2), (0.01001, 1.03, 2)]]
+        self.assertIsNone(dut.compatible_settling_reference(envelope[:2]))
+        ref = dut.compatible_settling_reference(envelope)
+        self.assertEqual(ref["cycles"], 2)
+        self.assertEqual(ref["first_end_s"], 0.00999)
+        self.assertEqual(ref["vpp_v"], [1.03 / 1.01, 1 / 0.99])
+        self.assertEqual(ref["irms_a"], [2 / 1.01, 2 / 0.99])
+
     def test_first_clock_requires_33_consecutive_one_to_one_good_cycles(self):
         # One unit of time per motional cycle. Output rises 1/4 cycle later.
         t = [k / 64 for k in range(64 * 75)]
@@ -536,6 +602,29 @@ class ParseTests(unittest.TestCase):
                     [.66 + .6 * clock(x) for x in t], [0.] * len(t)):
             self.assertEqual(dut.clock_start(t, bad, im, 3.3)["status"], "not_observed")
         self.assertEqual(dut.clock_start(t, [], im, 3.3)["status"], "unmeasured")
+
+    def test_missing_standby_still_archives_readable_cycle_rows(self):
+        unit = {"id": "tran_N_tt_25c_3.30v", "kind": "tran", "fixture": "N",
+                "condition": dut.NOMINAL.id, "outputs": ["ss.txt"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / unit["id"]
+            folder.mkdir()
+            rows = []
+            for k in range(4 * 32):
+                t = k * dut.FIXTURES["N"].t_cycle / 32
+                x = math.sin(dut.TAU * (k % 32) / 32 - 0.21)
+                clk = 3.3 if x > 0 else 0
+                rows.append(f"{t} {x} {t} {x*1e-3} {t} {clk} {t} 5e-4\n")
+            (folder / "ss.txt").write_text("".join(rows))
+            with patch.object(dut, "per_cycle", wraps=dut.per_cycle) as extract:
+                result, keep = dut.collect_unit(unit, root, dut.FIXTURES, "")
+                extract.assert_called_once()
+            self.assertEqual(result["status"], "error")
+            table = folder / "steady_cycles.txt"
+            self.assertIn(table, keep)
+            cycles = table.read_text().splitlines()[1:]
+            self.assertEqual([row[0] for row in cycles], list("ccckkk"))
 
     def test_missing_standby_measurement_is_an_error(self):
         out = dut.analyze_tran("ENV 0 0 0 0\n", "", dut.FIXTURES["N"], 3.3, True)

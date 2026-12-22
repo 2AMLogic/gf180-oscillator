@@ -1,0 +1,30 @@
+{
+ "dut": "pierce_osc_v2",
+ "units": [
+  {
+   "id": "ac_H_tt_25c_3.30v",
+   "deck": "ac_H_tt_25c_3.30v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800,
+   "kind": "ac",
+   "fixture": "H",
+   "condition": "tt_25c_3.30v"
+  },
+  {
+   "enabled_s": 0.0101,
+   "step_divisor": 40,
+   "id": "tran_H_tt_25c_3.30v",
+   "deck": "tran_H_tt_25c_3.30v.spice",
+   "outputs": [
+    "ss.txt",
+    "env.txt"
+   ],
+   "timeout_s": 7575,
+   "kind": "tran",
+   "fixture": "H",
+   "condition": "tt_25c_3.30v"
+  }
+ ]
+}
