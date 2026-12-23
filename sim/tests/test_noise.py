@@ -1154,6 +1154,10 @@ class HeldNoiseSource(unittest.TestCase):
         # ngspice-47 (build 2026-12-07) prints 0.87722416655856927 for sin(3741010575).
         self.assertEqual(noise.engine_sine(3741010575.0), 0.87722416655856927)
         self.assertNotEqual(math.sin(3741010575.0), 0.87722416655856927)
+        # The first sample of the bench of these streams on Ubuntu 26.04's ngspice-45.2.
+        shift = 24 * noise.REALIZATION_STRIDE + 47 * noise.SOURCE_SHIFT_STRIDE
+        self.assertAlmostEqual(noise.held_sample(0, noise.DENSE_STREAMS, shift, fused=True), 0.06408277710652, places=11)
+        self.assertGreater(abs(noise.held_sample(0, noise.DENSE_STREAMS, shift) - 0.06408277710652), 0.9)
         with self.assertRaisesRegex(ValueError, "turn count"):
             noise.engine_sine(2.0 ** 31 * math.tau * 1.001)
         dense = noise.HELD_HASH[noise.DENSE_STREAMS * noise.HELD_TERMS:]

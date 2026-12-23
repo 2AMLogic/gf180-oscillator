@@ -334,11 +334,13 @@ class NoiseControlBenches(BenchCase):
         directory = Path(self.work.name) / "dense"
         noise.run_deck(deck, directory, "held")
         _, columns = noise.parse_wrdata(directory / "held.txt")
+        # Which of the two sequences a build gives depends on its compiler.
+        fused = abs(columns[0][1] - noise.held_sample(0, noise.DENSE_STREAMS, shift, True)) < 1e-9
         for stream, values in zip(streams, columns, strict=True):
             middle = values[1::2]
             self.assertGreater(len(middle), 700)
             for k, value in enumerate(middle):
-                self.assertAlmostEqual(value, noise.held_sample(k, stream, shift), delta=1e-9)
+                self.assertAlmostEqual(value, noise.held_sample(k, stream, shift, fused), delta=1e-9)
 
     def test_phase_tables_follow_the_drive_and_the_profile(self):
         # The recorded drive and an edge 0.4 % of the period wide, read in the
@@ -368,25 +370,6 @@ class NoiseControlBenches(BenchCase):
             corner = min(abs(phase - x) for x in phases[1:-1]) < 3e-4
             self.assertAlmostEqual(m, line(phase, phases, roots), delta=1.0 if corner else 1e-4)
         self.assertGreater(max(mw), 9.0)
-
-    def test_edge_sensitivity_of_the_output_chain(self):
-        # README section 27: the 1/f phase noise of the chain at +10 kHz from
-        # deterministic edge shifts, with period averages and with the
-        # measured profiles.
-        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
-        with patch.object(sys, "path", [str(directory), *sys.path]):
-            spec = importlib.util.spec_from_file_location("chain_noise", directory / "chain_noise.py")
-            chain = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(chain)
-        found = chain.edge_shifts(Path(self.work.name) / "sensitivity")
-        self.assertEqual(len(found), 18)
-        self.assertLess(max(even for _, _, even, _ in found.values()), 0.03)
-        for mode, expected in (("cyclo", -152.69), ("stationary", -173.23)):
-            total = sum(s_phi for (kind, _), (*_, s_phi) in found.items() if kind == mode)
-            self.assertAlmostEqual(10 * math.log10(total / 2.0), expected, delta=0.2)
-        # Two sources between the same nodes shift the edges alike when constant.
-        for n, p in zip(found["stationary", "mb1n"][:2], found["stationary", "mb1p"][:2]):
-            self.assertAlmostEqual(n / p, 1.0, places=5)
 
     def test_native_summer_and_quiet_level_give_the_behavioural_current(self):
         # Three forms of one network on one sequence in one deck, each into
@@ -534,6 +517,25 @@ class DeviceNoiseBenches(BenchCase):
         self.env = patch.dict(os.environ, PDK_ROOT=pdk_root())
         self.env.start()
         self.addCleanup(self.env.stop)
+
+    def test_edge_sensitivity_of_the_output_chain(self):
+        # README section 27: the 1/f phase noise of the chain at +10 kHz from
+        # deterministic edge shifts, with period averages and with the
+        # measured profiles.
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("chain_noise", directory / "chain_noise.py")
+            chain = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(chain)
+        found = chain.edge_shifts(Path(self.work.name) / "sensitivity")
+        self.assertEqual(len(found), 18)
+        self.assertLess(max(even for _, _, even, _ in found.values()), 0.03)
+        for mode, expected in (("cyclo", -152.69), ("stationary", -173.23)):
+            total = sum(s_phi for (kind, _), (*_, s_phi) in found.items() if kind == mode)
+            self.assertAlmostEqual(10 * math.log10(total / 2.0), expected, delta=0.2)
+        # Two sources between the same nodes shift the edges alike when constant.
+        for n, p in zip(found["stationary", "mb1n"][:2], found["stationary", "mb1p"][:2]):
+            self.assertAlmostEqual(n / p, 1.0, places=5)
 
     def test_resistor_johnson_transfer_through_jitter_band(self):
         for resistor in noise.dut_resistors(dut.load_dut()):

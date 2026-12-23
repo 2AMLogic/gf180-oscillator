@@ -107,6 +107,7 @@ from array import array
 from bisect import bisect_right
 from collections.abc import Iterable
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 
 from . import dut, spice, toolchain
@@ -196,28 +197,33 @@ def trnoise_na(psd: float, nt: float) -> float:
     return math.sqrt(psd / (2.0 * nt))
 
 
-def engine_sine(x: float) -> float:
-    """ngspice-47's ``sin(x)`` in a B-source: the argument less a 32-bit count
-    of turns times the double nearest one turn. Far from zero it differs from
-    the sine by some 1e-7, and beyond ``2^31`` turns the count overflows."""
+def engine_sine(x: float, fused: bool = False) -> float:
+    """ngspice's ``sin(x)`` in a B-source: the argument less a 32-bit count of
+    turns times the double nearest one turn. Far from zero it differs from the
+    sine by some 1e-7, and beyond ``2^31`` turns the count overflows. The
+    ngspice-47 of the recorded runs rounds the product before the subtraction.
+    A build whose compiler fuses the two (Ubuntu 26.04's ngspice-45.2) does
+    not, and its sine differs by up to some 1e-7 again."""
     turns = int(x / math.tau)
     if abs(turns) >= 2 ** 31:
         raise ValueError(f"sin({x!r}) is beyond the engine's turn count")
+    if fused:
+        return math.sin(float(Fraction(x) - turns * Fraction(math.tau)))
     return math.sin(x - turns * math.tau)
 
 
-def held_sample(n: int, stream: int = 0, shift: int = 0) -> float:
+def held_sample(n: int, stream: int = 0, shift: int = 0, fused: bool = False) -> float:
     """Python reference of sample ``n`` of :func:`held_noise_expression`. The
-    dense streams are the engine's own sequences (:func:`engine_sine`). The
+    dense streams are the engine's own sequences (:func:`engine_sine`), which
+    are others in a build that fuses the reduction of the argument. The
     first four keep the exact sine their recorded levels were computed with:
     their multipliers turn the engine's error into some 1e-2 of a sample."""
     if not 0 <= stream < HELD_STREAMS:
         raise ValueError(f"stream {stream!r} is outside 0..{HELD_STREAMS - 1}")
     n += shift
     total = 0.0
-    sine = math.sin if stream < DENSE_STREAMS else engine_sine
     for c, m in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS]:
-        x = sine(n * c) * m
+        x = (math.sin(n * c) if stream < DENSE_STREAMS else engine_sine(n * c, fused)) * m
         total += x - math.floor(x)
     return HELD_SCALE * (total - HELD_TERMS / 2.0)
 

@@ -2430,6 +2430,7 @@ The standard error of one source is 0.4 to 1.1 dB, and 24 independent spectra wo
 2. This is also why stream 2 read 3.1 dB low in section 13's planted clock, and why section 25 found source levels that differ by stream.
 3. Streams 4 to 7 (`noise.DENSE_STREAMS`) use multipliers from 5e7 to 2.6e8, which puts over a thousand lines in each kHz. Their pooled levels scatter by about the standard error. Four of the 48 are more than two standard errors from 0 dB, the worst being the thermal noise of `mnm` at −3.10 ± 0.72 dB.
 4. At those multipliers the last bits of the sine matter. ngspice folds the argument of `sin` with a rounded 2π, and `noise.engine_sine` does the same. The bench `test_dense_streams_are_the_reference_sequence` compares the engine's sequence with the reference to 1e-9.
+5. The dense sequences therefore belong to a build of ngspice. This host and the fleet run the same build (2026-12-07 11:16:27 UTC). The ngspice-45.2 of Ubuntu 26.04, which runs in CI, fuses the multiplication and the subtraction that fold the argument, and gives other samples from the same deck (`fused=True` in the reference). The bench accepts either sequence. The levels above were not measured for the fused one.
 
 The period-jitter decks below keep streams 0 to 3 so that they read the sequences of section 26.
 
@@ -2542,5 +2543,5 @@ python3 "$record/edge_steps.py" levels 2             # edge-step-source-levels-2
 python3 "$record/chain_noise.py" profiles            # chain-profiles.json and its averages
 python3 "$record/chain_noise.py" sensitivity         # the output chain without random records
 python3 "$record/edge_steps.py" probe trtol-1        # one short deck; PROBES lists them
-cd sim/tests && python3 -m unittest test_noise.EdgeSteps test_benches.NoiseControlBenches
+cd sim/tests && python3 -m unittest test_noise.EdgeSteps test_benches.NoiseControlBenches test_benches.DeviceNoiseBenches
 ```
