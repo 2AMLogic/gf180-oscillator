@@ -15,7 +15,7 @@ pools with one worker per deck, sized by the job's stated wall bound.
 * ``phase-a``, ``phase-b``, ``phase-c``: realizations of the every-source
   ``T/200`` deck for the PHASE-NOISE estimate, one spectrum each.
 * ``step``: the first eight of them at ``T/400`` with the same noise sequences,
-  over the interval of the ``series`` decks. Not run yet.
+  over the interval of the ``series`` decks.
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/settled_records.py compose [job ...]
 

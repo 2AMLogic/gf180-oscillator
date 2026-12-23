@@ -2112,9 +2112,9 @@ PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.HeldNoiseSource test_noi
 
 ## 26. The jitter pair at `T/400` and `T/800`, 24 phase-noise realizations at `T/200`, and the MOS sources against AC noise — 2026-12-23
 
-**PERIOD-JITTER.** The every-source reading meets the draft's 5 % rule for the first time. It is 1.938 ps RMS at `T/400` and 1.884 ps at `T/800`, with the hold halved and the export rate doubled: a change of 2.8 %, against a limit of 10 ps. From `T/200` to `T/400` the reading changes by 20.7 %, which fails the rule.
+**PERIOD-JITTER.** The every-source reading meets the draft's 5 % rule for the first time. It is 1.938 ps RMS at `T/400` and 1.884 ps at `T/800`, with the hold halved and the export rate doubled: a change of 2.8 %, against a limit of 10 ps. This is one noise realization at each step, and eight others at `T/400` spread from 1.71 to 3.26 ps. From `T/200` to `T/400` the reading changes by 20.7 %, which fails the rule.
 
-**PHASE-NOISE.** There is still no estimate. The 24 realizations at `T/200` supply the draft's 20 spectra at 993 Hz ENBW, but the deck does not stay in one state at that step. In 11 of them the raw period RMS leaves its 2 to 4 ps level during the measured segment and reaches up to 29 ps. The pooled −119.9 dBc/Hz comes from those 11 records. It is recorded here as a failed measurement and says nothing about the −130 dBc/Hz limit. At `T/400` the one sequence tried does not do this.
+**PHASE-NOISE.** There is still no estimate. The 24 realizations at `T/200` supply the draft's 20 spectra at 993 Hz ENBW, but the deck does not stay in one state at that step. In 11 of them the raw period RMS leaves its 2 to 4 ps level during the measured segment and reaches up to 29 ps. The pooled −119.9 dBc/Hz comes from those 11 records. It is recorded here as a failed measurement and says nothing about the −130 dBc/Hz limit. At `T/400` none of eight sequences locks into that state, though three show a weaker form of it.
 
 **Sources.** With all 45 MOS sources running in the static candidate, the noise at four nodes is within 1.2 dB of ngspice's AC noise from 7 kHz to 30 MHz.
 
@@ -2182,18 +2182,26 @@ Every exported sample goes through the demodulator (4.8 GS/s, two or three sampl
 1. In the disturbed stretches the CLK_OUT edges alternate between two positions from one cycle to the next. The lag-1 correlation of the periods is below −0.9 for whole blocks in 7 realizations, against −0.5 for white edge noise. Realization 8 does this for the entire record.
 2. The carrier of realization 8 is 7.0 Hz above that of realization 1. A record that changes state part-way has a frequency step in it, which the estimator reads as phase noise near the carrier. Realization 8, which never leaves the alternating state, reads −137.1 dBc/Hz.
 3. The state also reaches the jitter row. The filtered RMS of the 24 records runs from 2.10 to 27.70 ps, and four exceed 10 ps. The `T/200` readings in section 23 and in the table above come from records that stayed quiet, and one record cannot show that.
-4. Realization 2 differs in another way: its crystal swing falls from 4.577 V at 100 µs to 4.388 V at the end, where every other record holds 4.630 to 4.631 V. The cause is not known.
+4. Realization 2 differs in another way: its crystal swing falls from 4.577 V at 100 µs to 4.388 V at the end, where every other record holds 4.630 to 4.631 V. It does the same at `T/400` (4.577 to 4.444 V by 0.55 ms), so this comes with its noise sequence and not with the step. It was not traced further.
 
-### One noise sequence of the alternating state at `T/400`
+### Eight noise sequences at `T/200` and `T/400`
 
-A 145 µs deck with the sources of realization 8 at `T/400`, same 1.25 ns hold, ran locally. Its last 900 edges (107.5 to 145.0 µs) against the same interval of the `T/200` record, in blocks of 400 periods:
+The `step` job repeats realizations 1 to 8 at `T/400` with the same noise sequences (1.25 ns hold) over 0.55 ms. The `T/200` columns are the nine blocks of the phase records that lie in the same interval.
 
-| Step | Raw period RMS (ps) | Lag-1 correlation | SHA-256 deck / `jit.txt` (first 16) |
-|---|---:|---:|---|
-| `T/200` | 32.1, 30.4 | −0.98, −0.97 | `19f1d2054d5588b7` / `dbf1bb736d204f41` |
-| `T/400` | 1.9, 1.7 | −0.50, −0.43 | `4dc978325719b075` / `8902376583c33f59` |
+| Realization | Raw RMS per 1000 periods, `T/200` (ps) | `T/400` (ps) | Alternating blocks, `T/200` / `T/400` | Filtered RMS / adjacent, `T/400` (ps) | Settled | SHA-256 deck / `jit.txt` (first 16) |
+|---:|---:|---:|---:|---:|---|---|
+| 1 | 2.0 to 2.2 | 1.7 to 1.8 | 0 of 9 / 0 of 10 | 1.757 / 2.948 | yes | `a1ab5ff32d971692` / `2fde7fe0203a297e` |
+| 2 | 2.4 to 10.6 | 2.1 to 4.7 | 0 of 9 / 0 of 10 | 3.263 / 5.801 | yes | `c2d2e3b88780d3f2` / `d1a6d8a75e8edc0a` |
+| 3 | 6.0 to 15.7 | 1.6 to 1.7 | 0 of 9 / 0 of 10 | 1.710 / 2.872 | yes | `60dce29b6b312c02` / `96eb091c09e3b401` |
+| 4 | 2.5 to 28.9 | 2.6 to 4.3 | 3 of 9 / 0 of 10 | 2.969 / 5.501 | yes | `7e8085fdd37d9c6b` / `2c95f884db97a794` |
+| 5 | 2.1 to 5.0 | 2.0 to 2.9 | 0 of 9 / 0 of 10 | 2.518 / 4.620 | yes | `19f102054173213d` / `15cee324d405d27d` |
+| 6 | 2.6 to 2.7 | 1.7 to 1.9 | 0 of 9 / 0 of 10 | 1.756 / 2.951 | yes | `0319f9ba58da7d75` / `fdd3644b7a8bb050` |
+| 7 | 2.2 to 2.9 | 1.7 to 1.9 | 0 of 9 / 0 of 10 | 1.753 / 2.945 | yes | `9c984dbe6dba0348` / `09a5fd892be9898a` |
+| 8 | 26.4 to 27.6 | 1.6 to 1.8 | 9 of 9 / 0 of 10 | 1.736 / 2.917 | yes | `9f42fc7d883329c5` / `f8271f3dd02c32f7` |
 
-The noise is the same in both decks, so the alternation comes from the step. This is one sequence over 37 µs. The three every-source records at `T/400` and `T/800` in the first table have no alternating block either, and each is one realization. The `step` job, realizations 1 to 8 at `T/400` over 0.55 ms, is composed for that question and has not run: the fleet refused it for capacity (`batch_no_capacity`).
+1. No block at `T/400` has a correlation below −0.9, where realizations 4 and 8 alternate at `T/200` in the same interval. With the noise unchanged, the locked alternation comes from the step.
+2. `T/400` still shows a weaker form of it. Realizations 2, 4 and 5 rise to between 2.9 and 4.7 ps raw with a correlation down to −0.79, where the other five stay between 1.6 and 1.9 ps.
+3. The filtered readings at `T/400` run from 1.71 to 3.26 ps, all inside the 10 ps limit. That spread is far wider than 5 %, so the 2.8 % between the `T/400` and `T/800` records above shows agreement for one quiet realization at each step. It does not show that every realization converges.
 
 ### The injected MOS sources against the AC noise of the whole candidate
 
@@ -2250,13 +2258,14 @@ All jobs ran on Spot instances of the `sim` profile with ngspice-47 (build 2026-
 | `phase-a` | `klt-sim-8488f13a3205` | c7i.4xlarge | 2079 |
 | `phase-b` | `klt-sim-862e9fc2da47` | c7i.4xlarge | 2380 |
 | `phase-c` | `klt-sim-4cb8bb9e346d` | c7i.4xlarge | 2160 |
+| `step` | `klt-sim-101545b3d271` | m6i.4xlarge | 1632 |
 | static bench | `klt-sim-4ea24eae8993` | m6i.4xlarge | 129 |
 
 ### What remains
 
-1. The `step` job: whether `T/400` keeps one state in eight realizations.
-2. A PHASE-NOISE record at a step that does. By the run times above a `T/400` deck with one full segment (1.72 ms) needs about 3350 s, close to the 3600 s ceiling of the `sim` profile, so 20 of them belong in the `simlong` profile.
-3. More realizations of the `T/800` jitter deck. The converged pair has one at each step.
+1. Whether `T/800` is free of the alternation in several realizations, and what in the deck starts it.
+2. A PHASE-NOISE record at a step that is. A `T/400` deck with one full segment (1.72 ms) would need about 3350 s by the run times above and a `T/800` deck twice that, so 20 of them need the `simlong` profile or a cheaper deck.
+3. The 5 % comparison over several realizations at `T/400` and `T/800`.
 4. The effect of the period-stationary approximation on the DUT rows (section 14), which the static comparison cannot test.
 5. Corners, supply and load for both rows.
 
@@ -2270,24 +2279,10 @@ python3 "$record/settled_records.py" compose                       # the decks, 
 klt sim "$record/_build/fleet/settled/series/decks/batch.json" --backend batch --submit-only \
     --wait-for-capacity 600 -o "$record/_build/fleet/settled/series/receipt"   # one job after another
 python3 "$record/settled_records.py" read series <job-id>          # settled-records-20261223.csv
-python3 "$record/settled_records.py" states series phase-a phase-b phase-c   # settled-record-states-20261223.csv
+python3 "$record/settled_records.py" states                        # settled-record-states-20261223.csv
 python3 "$record/static_injection.py" compose "$record/_build/static"
 python3 "$record/static_injection.py" read "$record/_build/static" <job-id>
 PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.SettledRecords test_noise.NoiseRecord
 ```
 
-The phase-noise columns were computed with a C port of `noise.phase_noise`, because the Python reader needs minutes per record on a loaded host. The committed reader gives identical rows for realizations 1 to 4, and `noise.phase_noise` the same value for realization 23.
-
-The `T/400` deck of realization 8 is the `step_t400_r08` deck cut to 145 µs (about 8 minutes on one core):
-
-```sh
-PYTHONPATH=sim:sim/noise-qualification python3 - <<'EOF'
-from pathlib import Path
-import settled_records as s
-from harness import noise
-options = dict(s.unit_options()["step_t400_r08"], t_en=1.45e-4, jit_cycles=900)
-noise.run_deck(s.seeded_pair.deck(**options), Path("sim/noise-qualification/_build/probe"), "probe")
-s.BLOCK = 400
-print(s.blocks(s.grid_edges(Path("sim/noise-qualification/_build/probe/jit.txt"), 1.65)))
-EOF
-```
+The phase-noise columns were computed with a C port of `noise.phase_noise`, because the Python reader needs minutes per record on a loaded host. The committed reader gives identical rows for realizations 1 to 8, and `noise.phase_noise` the same value for realization 23.
