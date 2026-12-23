@@ -4,6 +4,7 @@ check must reject the control it was designed to reject."""
 import csv
 import hashlib
 import importlib.util
+import io
 import json
 import math
 import random
@@ -2864,6 +2865,130 @@ class DenseSteps(unittest.TestCase):
             self.assertIn(f"`{job}`", text)
         for failed in ("klt-sim-4d46c4596754", "klt-sim-ecd753879930"):
             self.assertIn(failed, text)
+
+    def test_a_corner_carries_the_scatter_of_its_records(self):
+        unit = lambda r: f"u{r}"  # noqa: E731
+        levels = (-140.0,) * 4 + (-146.0,) * 4
+        rows = {unit(r): {"carrier_hz": "23998156.0", "phase_10k_dbc_hz": f"{level}"} for r, level in zip(range(1, 9), levels)}
+        found = self.dense.around(rows, unit)
+        self.assertAlmostEqual(found["dbc_hz"]["phase_10k_dbc_hz"], 10 * math.log10(0.5 * (10 ** -14.0 + 10 ** -14.6)), places=5)
+        # The scatter of the record values in dB, as the standard error of their mean.
+        self.assertAlmostEqual(found["standard_error_db"]["phase_10k_dbc_hz"], math.sqrt(9.0 * 8 / 7) / math.sqrt(8))
+        # One record has no scatter to report.
+        self.assertEqual(self.dense.around({unit(1): rows[unit(1)]}, unit)["standard_error_db"], {"phase_10k_dbc_hz": 0.0})
+        self.assertIsNone(self.dense.around(rows, lambda r: f"v{r}"))
+
+    def test_the_square_gives_each_difference_its_standard_error(self):
+        levels = {("sparse", 400): -140.0, ("sparse", 800): -148.0, ("dense", 400): -141.0, ("dense", 800): -144.0}
+        sparse, dense = {}, {}
+        for (streams, steps), level in levels.items():
+            rows = sparse if streams == "sparse" else dense
+            rows.update({self.dense.SQUARE[(streams, steps)](r): {"carrier_hz": "23998156.0", "phase_10k_dbc_hz": f"{level}"}
+                         for r in range(1, 9)})
+        # One record of the dense T/800 corner sits 6 dB below the other seven.
+        dense[self.dense.SQUARE[("dense", 800)](1)]["phase_10k_dbc_hz"] = "-150.0"
+        found = self.dense.square(sparse, dense)
+        change = found["change"]["solver on dense streams"]["phase_10k_dbc_hz"]
+        error = found["change_error_db"]["solver on dense streams"]["phase_10k_dbc_hz"]
+        self.assertEqual(round(change, 2), -3.43)
+        # The scatter of seven equal values and one 6 dB lower, as a standard error of their mean.
+        self.assertEqual((found["change_error_db"]["streams at T/400"]["phase_10k_dbc_hz"], error), (0.0, 0.75))
+        # A corner without a record leaves its differences and its errors out.
+        missing = self.dense.square(sparse, {k: v for k, v in dense.items() if not k.startswith("dsplit_t800")})
+        self.assertEqual(sorted(missing["change_error_db"]), sorted(missing["change"]))
+
+    def test_the_dense_jitter_pair_is_compared_by_the_drafts_rule(self):
+        rows = {self.dense.split_unit(steps, r): {"settled": "True", "filtered_rms_ps": f"{rms}"}
+                for steps, rms in ((400, 1.82), (800, 1.89)) for r in range(1, 9)}
+        pair = self.dense.pair(rows)
+        self.assertAlmostEqual(pair["coarse_rms_ps"], 1.82)
+        self.assertAlmostEqual(pair["fine_rms_ps"], 1.89)
+        self.assertAlmostEqual(pair["relative_change"], 0.07 / 1.89)
+        self.assertEqual((pair["within_tolerance"], pair["settled"]), (True, [True, True]))
+        # A reading that moves by a tenth is outside the rule.
+        for r in range(1, 9):
+            rows[self.dense.split_unit(800, r)]["filtered_rms_ps"] = "2.0"
+        self.assertFalse(self.dense.pair(rows)["within_tolerance"])
+        rows = {self.dense.split_unit(steps, r): {"settled": "True", "filtered_rms_ps": f"{rms}"}
+                for steps, rms in ((400, 1.82), (800, 1.89)) for r in range(1, 9)}
+        rows[self.dense.split_unit(800, 3)]["settled"] = "False"
+        self.assertEqual(self.dense.pair(rows)["settled"], [True, False])
+        # A step without a record leaves no comparison.
+        self.assertIsNone(self.dense.pair({k: v for k, v in rows.items() if "_t800_" not in k}))
+
+    def test_failed_rows_read_the_runner_record_of_a_killed_unit(self):
+        deck = self.dense.deck(self.dense.dense_unit(9))
+        digest = hashlib.sha256(deck.encode()).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            unit = Path(tmp) / "phase_dense_t400_r09"
+            unit.mkdir()
+            (unit / "phase_dense_t400_r09.spice").write_text(deck)
+            record = {"result": {"id": "phase_dense_t400_r09", "status": "timeout", "timed_out": True,
+                                 "duration_s": 7000.171, "deck": "phase_dense_t400_r09.spice",
+                                 "deck_sha256": digest, "stdout": "phase_dense_t400_r09/stdout.bin",
+                                 "diagnostics": [{"code": "timeout"}]}}
+            (unit / "unit.json").write_text(json.dumps(record))
+            # The last time the engine printed is a lower bound on what it had simulated.
+            (unit / "stdout.bin").write_text("Doing analysis at TEMP = 25.000000\n\n Reference value :  4.52002e-08\n"
+                                             " Reference value :  1.63761e-03\n")
+            row = self.dense.failed_unit(("phase_dense_t400_r09", unit, digest))
+            base = self.dense.base
+            self.assertEqual(row, {"unit": "phase_dense_t400_r09", "status": "timeout", "timed_out": "True",
+                                   "unit_s": 7000.171, "deck_sha256": digest[:16], "reached_s": "0.00163761",
+                                   "share": f"{1.63761e-3 / (base.T_PHASE_S + 2 * dut.T_RAMP):.4f}"})
+            # A unit the runner killed before the transient printed no time.
+            (unit / "stdout.bin").write_text("Doing analysis at TEMP = 25.000000\n")
+            row = self.dense.failed_unit(("phase_dense_t400_r09", unit, digest))
+            self.assertEqual((row["reached_s"], row["share"]), ("", ""))
+            # The row is of the composed deck or it is refused.
+            with self.assertRaises(ValueError):
+                self.dense.failed_unit(("phase_dense_t400_r09", unit, "0" * 64))
+
+    def test_failed_reads_what_klt_collected_before_it_refused_the_report(self):
+        # klt collects the units of a job, then refuses its report on stderr:
+        # an engine that was killed printed no version to pin.
+        refused = json.dumps({"schema_version": 1, "error": {"command": "sim", "message": "pinned simulator unavailable",
+                                                             "code": "engine_version_unmet"}})
+        name = self.dense.dense_unit(9)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(self.dense, "BUILD", Path(tmp)), \
+                patch.object(self.dense, "JOBS", {"dense-b": (name,)}), patch("sys.stdout", new_callable=io.StringIO) as printed:
+            out = Path(tmp) / "dense-b" / "failed-klt-sim-0"
+
+            def collect(command, **options):
+                (out / name).mkdir(parents=True)
+                return subprocess.CompletedProcess(command, 1, stdout="", stderr=refused)
+
+            rows = lambda function, tasks, fields, workers: [print(function(task)["unit"]) for task in tasks]  # noqa: E731
+            with patch.object(self.dense.subprocess, "run", collect), patch.object(self.dense.base, "table", rows):
+                # The unit directory holds no runner record here, so its row cannot be read.
+                with self.assertRaises(FileNotFoundError):
+                    self.dense.failed("dense-b", "klt-sim-0")
+            self.assertTrue(out.is_dir())
+            # A job klt reads whole is `read`'s, and another refusal is not accepted.
+            for code, returncode in (("engine_version_unmet", 0), ("batch_other", 1)):
+                shutil.rmtree(out, ignore_errors=True)
+                other = subprocess.CompletedProcess(["klt"], returncode, stdout="", stderr=refused.replace("engine_version_unmet", code))
+                with patch.object(self.dense.subprocess, "run", lambda command, **options: other), self.assertRaises(SystemExit):
+                    self.dense.failed("dense-b", "klt-sim-0")
+            self.assertEqual(printed.getvalue(), "")
+
+    def test_recorded_failed_rows_are_of_the_composed_decks(self):
+        base = self.dense.base
+        rows = base.recorded(self.dense.FAILED)
+        # The sixteen phase records of section 28 that the fleet killed at the unit bound.
+        self.assertEqual(sorted(rows), sorted(self.dense.dense_unit(r) for r in range(9, 25)))
+        for name, row in rows.items():
+            self.assertEqual(row["status"], "timeout", name)
+            self.assertEqual(row["deck_sha256"], hashlib.sha256(self.dense.deck(name).encode()).hexdigest()[:16], name)
+            self.assertEqual((row["timed_out"], row["reached_s"] == "", row["share"] == ""), ("True", False, False))
+            self.assertTrue(0.0 < float(row["share"]) < 1.0, name)
+
+    def test_the_record_names_the_collected_corner_and_the_refused_resubmissions(self):
+        text = (self.dense.base.HERE / "README.md").read_text()
+        self.assertIn("## 29. ", text)
+        for job_id in ("klt-sim-ba6019dc9ad3", "klt-sim-25164dcde67a", "klt-sim-24176093259c", "klt-sim-9483b8dce7c6",
+                       "klt-sim-451cd793f5e9"):
+            self.assertIn(job_id, text)
 
 
 class NoiseRecord(unittest.TestCase):

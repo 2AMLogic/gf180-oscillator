@@ -1,0 +1,17 @@
+unit,status,timed_out,unit_s,deck_sha256,reached_s,share
+phase_dense_t400_r09,timeout,True,7000.171,5cae370774a1be14,0.00163761,0.8852
+phase_dense_t400_r10,timeout,True,7000.162,6f4417c71bf97ead,0.00167964,0.9079
+phase_dense_t400_r11,timeout,True,7000.157,69adeddb7def122b,0.00168502,0.9108
+phase_dense_t400_r12,timeout,True,7000.148,012ed9e40eccbaee,0.00162139,0.8764
+phase_dense_t400_r13,timeout,True,7000.157,c66cf62d072372ba,0.00169043,0.9137
+phase_dense_t400_r14,timeout,True,7000.16,477f32e9ada235c9,0.00171297,0.9259
+phase_dense_t400_r15,timeout,True,7000.143,723163caa7aba845,0.00165444,0.8943
+phase_dense_t400_r16,timeout,True,7000.157,e448e2c924e656cd,0.00170011,0.9190
+phase_dense_t400_r17,timeout,True,7000.142,a2d37d82c89970a2,0.00165299,0.8935
+phase_dense_t400_r18,timeout,True,7000.13,5feb19189b2e3f9a,0.00153728,0.8310
+phase_dense_t400_r19,timeout,True,7000.153,d5e7397d08d9366b,0.0016038,0.8669
+phase_dense_t400_r20,timeout,True,7000.141,97cf49ba5ff7db6a,0.00155534,0.8407
+phase_dense_t400_r21,timeout,True,7000.143,d9ea24ef34c203af,0.00156935,0.8483
+phase_dense_t400_r22,timeout,True,7000.14,5acfeb0063a9df23,0.00155546,0.8408
+phase_dense_t400_r23,timeout,True,7000.136,62e04f7f3300e2a4,0.00164418,0.8887
+phase_dense_t400_r24,timeout,True,7000.135,72438590704a95c3,0.00157464,0.8511
