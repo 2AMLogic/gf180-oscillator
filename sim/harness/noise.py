@@ -662,7 +662,9 @@ def jitter_row(t: list[float], y: list[float], deck: str, level: float, limit: f
 
 
 def relative_change(a: float, b: float) -> float:
-    """Change between two settings as a fraction of the larger."""
+    """Absolute change as a fraction of the larger magnitude, zero for two zeros."""
+    if a == b == 0.0:
+        return 0.0
     return abs(b - a) / max(abs(a), abs(b))
 
 
@@ -923,10 +925,8 @@ def _check_filter(jitter_filter: str) -> None:
 # ``SETTLED_IRMS_A`` is the mean motional RMS current of the last two windows
 # of the settled deterministic ``T/100`` deck at nominal N, 2.737075 and
 # 2.737086 mA (section 21); the seed is its peak, sqrt(2) times the RMS. It
-# is the inductor's ``ic`` under ``uic``, so the deck starts from the
-# inductor's state and no operating point: with the harness seed source at
-# this current the operating point would drive it through the 1 MOhm feedback
-# resistor, and a deck that starts from kilovolts on XIN rings numerically.
+# sets the inductor's ``ic`` under ``uic``. Section 23 compares this start
+# with the seed-source transient that developed a high crystal voltage.
 SETTLED_IRMS_A = 2.7370805e-3
 SETTLED_SEED_A = math.sqrt(2.0) * SETTLED_IRMS_A
 

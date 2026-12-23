@@ -2010,9 +2010,6 @@ class SeededStart(unittest.TestCase):
         self.assertNotIn(" seed=", plain)
 
     def test_seeded_deck_is_the_inductors_ic_under_uic(self):
-        # A seed other than the harness default is the inductor's ``ic`` for a
-        # transient under ``uic``: no seed source, whose operating point at
-        # that current would drive it through the feedback resistor.
         seed = noise.settled_seed()
         fixture = dut.FIXTURES["N"]
         self.assertEqual(dut.crystal_lines(fixture, seed_a=seed),
@@ -2063,6 +2060,23 @@ class SeededStart(unittest.TestCase):
         self.assertTrue(unsettled["within_tolerance"])
         with self.assertRaisesRegex(ValueError, "tolerance"):
             noise.step_convergence(record(10.0), record(10.4), tolerance=1.0)
+
+    def test_step_convergence_for_exact_periods(self):
+        jitter = noise.period_jitter([n * 2**-25 for n in range(10001)])
+        self.assertEqual((jitter["periods"], jitter["rms_ps"]), (10000, 0.0))
+        coarse = {"jitter": {**jitter, "status": "incomplete"}, "settled": False}
+        fine = {"jitter": {**jitter, "status": "pass"}, "settled": True}
+        pair = noise.step_convergence(coarse, fine)
+        self.assertEqual(pair["relative_change"], 0.0)
+        self.assertTrue(pair["within_tolerance"])
+        self.assertEqual(pair["settled"], [False, True])
+        self.assertEqual(pair["status"], ["incomplete", "pass"])
+
+        noisy = {"jitter": {"rms_ps": 1.0, "status": "pass"}, "settled": True}
+        for records in ((coarse, noisy), (noisy, fine)):
+            pair = noise.step_convergence(*records)
+            self.assertEqual(pair["relative_change"], 1.0)
+            self.assertFalse(pair["within_tolerance"])
 
     def test_recorded_seeded_decks_compose_to_their_hashes(self):
         # The decks of the noise record's section 23: ``decks`` refuses one

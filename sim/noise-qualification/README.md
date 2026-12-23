@@ -1846,7 +1846,7 @@ PDK_ROOT="$HOME/.ciel" OSC_REQUIRE_NGSPICE=1 PYTHONPATH=sim:sim/tests \
 
 ## 23. The every-source `T/100` record without the deck filter, and the halved-step pair from a settled start — 2026-12-23
 
-This entry takes up the first two items of section 21's list. The every-source `T/100` record with the filter out of the deck, which section 21 submitted and could not read, is collected below: 10.73 ps RMS filtered, which is the deterministic deck's own numerical floor at that step and export and not a reading of the candidate's jitter. The halved-step pair, which section 21 could not run because a 6 ms record at `T/200` with every source exceeds the fleet's whole-job ceiling as one unit, is run from a settled start: the harness seed starts the ring at the noise floor and its envelope takes five milliseconds to reach its amplitude, and a seed of the settled motional current as the inductor's `ic` under `uic` starts it there, so that two milliseconds enabled carry a settled record and every deck fits one fleet job. The pairs put the step error of the `T/100` readings and the candidate's own period jitter an order of magnitude apart. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`. Submitting host: ngspice-47 (build dated 2026-11-13), klt 0.10.11.dev458+gecca3f18db03, PDK `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`. Fleet: `m6i.4xlarge` Spot instances, runner klt 0.10.0 (`runner_compatibility: match`), ngspice-47, profile `simlong`. `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`, unchanged since section 19), source table `switching-sources.json` (sha256 `ae96cfb42c739095dd53569acdb2be72143ab5724fe655891cbd2f6e6a07c7ac`).
+This entry takes up the first two items of section 21's list. The every-source `T/100` record with the filter out of the deck, which section 21 submitted and could not read, gave 10.73 ps filtered RMS, compared with 11.62 ps for its deterministic control. The halved-step pair, which section 21 could not run because a 6 ms record at `T/200` with every source exceeds the fleet's whole-job ceiling as one unit, is run from a settled start: the harness seed starts the ring at the noise floor and its envelope takes five milliseconds to reach its amplitude, and a seed of the settled motional current as the inductor's `ic` under `uic` starts it there, so that two milliseconds enabled carry a settled record and every deck fits one fleet job. With every source enabled, the filtered RMS fell from 85.45 ps at `T/100` to 2.40 ps at `T/200`. The 97.2 % change exceeds the draft's 5 % convergence tolerance. The DUT PHASE-NOISE and PERIOD-JITTER rows remain `incomplete`. Submitting host: ngspice-47 (build dated 2026-11-13), klt 0.10.11.dev458+gecca3f18db03, PDK `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`. Fleet: `m6i.4xlarge` Spot instances, runner klt 0.10.0 (`runner_compatibility: match`), ngspice-47, profile `simlong`. `typical` section, 25 °C, candidate `design/netlist/pierce_osc_v1.spice` (sha256 `e044b9693a4ae6ad876e15ec12ddd07133f7338c74336ee085d1edd0c7129a74`, unchanged since section 19), source table `switching-sources.json` (sha256 `ae96cfb42c739095dd53569acdb2be72143ab5724fe655891cbd2f6e6a07c7ac`).
 
 ### The every-source `T/100` record with the filter out of the deck
 
@@ -1860,9 +1860,9 @@ Section 21's `dut_t100_6ms_x100_dig` (deck SHA-256 `6218ed1ee934b3fb32126746da94
 
 Readings:
 
-1. **The every-source deck reads 10.73 ps filtered at `T/100`, against the deterministic deck's own 11.62 ps.** Its adjacent periods differ by 4.14 ps RMS for a period RMS of 10.73 ps, as the deterministic record's 3.1 for 11.62: the reading is the slow wander that crossing interpolation on the 0.42 ns export grid leaves (section 21, reading 6), and not cycle-to-cycle variation. The standard deviation of the filtered periods lies between 10.63 and 10.87 ps in the twenty blocks of 500 and their means within 0.49 ps. The trajectory is the in-deck-filter run's (section 20): swing 0.009, 0.698, 3.656, 4.554, 4.628 and 4.632 V and motional RMS current 0.001, 0.395, 2.156, 2.691, 2.735 and 2.738 mA in the 1 ms windows from 1 to 6 ms.
+1. **The every-source deck reads 10.73 ps filtered at `T/100`, against the deterministic deck's own 11.62 ps.** Its adjacent periods differ by 4.14 ps RMS for a period RMS of 10.73 ps, as the deterministic record's 3.1 for 11.62: both records show slow wander consistent with crossing interpolation on the 0.42 ns export grid (section 21, reading 6). The standard deviation of the filtered periods lies between 10.63 and 10.87 ps in the twenty blocks of 500 and their means within 0.49 ps. The trajectory is the in-deck-filter run's (section 20): swing 0.009, 0.698, 3.656, 4.554, 4.628 and 4.632 V and motional RMS current 0.001, 0.395, 2.156, 2.691, 2.735 and 2.738 mA in the 1 ms windows from 1 to 6 ms.
 2. **`dut.stability` reads this record settled, and the period limit is met by chance.** Swing and current change by 1.3 × 10⁻⁶ and 2.0 × 10⁻⁶ between the last two 256-cycle windows and the period by 0.08 ppm. The same deck with the filter in it read +38.9 ppm (section 20). With the filter out, the deterministic, motional-only and every-source decks read 22.9, −1.3 and 0.08 ppm: the block means of a 12 ps record wander by ±0.25 ps, 6 ppm of the period, so one pair of 256-cycle windows clears the 1 ppm limit and the next does not. The settled period of this deck is a reading that the 100-sample export cannot make.
-3. **In these records the sources do not add to the floor in power, and nothing can be subtracted.** With the crystal's source alone the reading is 16.75 ps with 28.4 ps between adjacent periods; with all 47 sources it is 10.73 ps with 4.1 ps. A reading of 12 ps of numerical wander hides a few picoseconds of jitter or shows them, by where its slow wander happens to sit in the record. The pairs below separate the two by the step instead.
+3. The motional-only record reads 16.75 ps filtered RMS, with 28.4 ps RMS between adjacent periods. Enabling all 47 sources gives 10.73 ps and 4.1 ps respectively. These controls do not isolate the contribution of any one source. The pairs below measure sensitivity to the step, hold and export grid.
 4. The row stays `incomplete`: at `T/100` and 100 samples per period the filtered reading of a noiseless deck is above the draft's 10 ps limit on its own.
 
 ### Three ways to start the ring at its settled amplitude
@@ -1878,7 +1878,7 @@ The harness seed (`dut.I_SEED`, 0.5 nA) acts through the operating point. The se
 
 Readings:
 
-5. **The seed source at a milliamp current starts the deck from kilovolts.** Its operating point drives that current through the 1 MΩ feedback resistor: XIN starts 3.87 kV from XOUT, and the legs discharge from there through their own time constants. In the 1 ms run nothing of that was left at the first window. In the 2 ms run, the same deck to the last digit of its seed, the solver's step pattern at the start excited an oscillation of hundreds of volts on the crystal that the output chain filtered out and the crystal did not; its swing was 1988 V at 200 µs and 248 V at 2 ms, its motional current 2.2 and 0.27 A. The two decks differ only in the seed's last digits, the end of the enable and the measured and exported slices, so which of the two happens is decided by how the integration starts, and a start that depends on that is not one to build records on. The 1 ms run's envelope itself closed on the limit cycle no faster than the `uic` start's below: 4.6195 V at 1 ms against 4.6235 V.
+5. **At the DC operating point, the seed current returns through the motional inductor.** `Iseed n1 xin` is in parallel with `Lm xin n1`, and the series capacitor `Cm` is open at DC. In the nominal deterministic seed-source deck, run ngspice-47 `op` followed by `print v(xin,xout) i(lm)`. With the default 0.5 nA source and with its initial PWL current raised to 3.870816 mA, the differential voltage was −5.67 × 10⁻¹⁵ V in both cases. The inductor currents were 0.5 nA and 3.870816 mA respectively. During the 2 ms transient the crystal swing reached 1988 V at 200 µs and measured 248 V at 2 ms, with motional currents of 2.2 and 0.27 A. The cause of that excursion remains open. The 1 ms seed-source run reached a swing of 4.6195 V at 1 ms, compared with 4.6235 V for the `uic` start.
 6. **The inductor's `ic` under `uic` is the start the records use.** Every node begins at 0 V and the motional branch begins with the settled current in the inductor and no voltage on its capacitor, the state of a series RLC at its current peak. The ring is at its amplitude from the first cycle: 2.695 mA RMS in the window ending at 15 µs. The first 50 µs relax an overshoot of 1 %, the sustaining stage turning on under a ring that already swings, and the envelope then closes on the limit cycle from below at the slow rate of a saturated ring: 0.79 % under at 80 µs, 0.26 % under at 400 µs (4.5870 and 4.6114 V against 4.6235 V, the natural start at 6 ms, section 13) and its current 0.20 % under at 400 µs. The deck has no seed source, its transient line ends in `uic`, and its metadata line records `seed=` and `uic`. `crystal_lines` and `crystal_noise_lines` take the seed; the recorded decks keep the default and their bytes.
 7. **What the start costs.** With every source at `T/100` the first 30 µs took 123 s and the first 80 µs 163 s on the submitting host: about 120 s of turn-on and then 0.8 s per µs. On the fleet the two-millisecond decks with every source took 2336 s at `T/100` and 3742 s at `T/200` (below): 1.1 and 1.8 s per µs, where the natural start's six milliseconds at `T/200` were estimated at about 11,000 s (section 20), beyond the fleet's ceiling as one unit.
 
@@ -1900,9 +1900,9 @@ Readings:
 
 Readings:
 
-8. **At `T/100` and 100 samples per period the filtered reading is the export's numerical floor, whatever is in the deck.** The deterministic deck reads 11.01 ps and the motional-only deck 12.72 ps, with 3.06 and 3.51 ps between adjacent periods and block standard deviations of 10.95 to 11.11 and 12.66 to 12.84 ps: slow wander, as in the natural-start decks (11.62 and 16.75 ps, section 21) and in the seed-source decks below (12.01 and 12.94 ps). The crystal's source adds 6.4 ps in quadrature to a 11 ps floor at this step.
-9. **Halving the step and the hold and doubling the export removes that floor.** The deterministic reading falls from 11.01 to 1.16 ps and the motional-only reading from 12.72 to 1.49 ps. Neither pair is within the draft's 5 % (89 % and 88 %): the change is the numerical floor leaving, and a `T/100` record at this export cannot measure the candidate's period jitter at all. At `T/200` the motional-only reading exceeds the deterministic one by 0.33 ps in RMS, 0.94 ps in quadrature.
-10. **The deterministic floor is a property of the run, not of the step and the export alone.** The same four decks with the settled current in the seed source (job `klt-sim-8d309fb91adf`, 00:17:50 to 00:32:37 UTC, 887 s; the withdrawn form of reading 5) read 12.01 and 12.94 ps at `T/100` and **0.31** and **1.32** ps at `T/200`: at `T/200` the seed-source deterministic deck wanders four times less than the `uic` one, and its motional-only deck 0.17 ps less. Their `jit.txt` files are `315b371df8b82cee` and `f859c73e025d3a51` (deterministic) and `4735a94d4b2542e7` and `a693f11add3c63b3` (motional only), their decks `5a59666104aac1c7`, `db51f2d5ea02491c`, `a3bf768935fb8e71` and `6fa25dac64f5a7d2`; every trajectory closes on the same swing and current (4.6303 V and 2.7366 mA at `T/100`, 4.6305 V and 2.7373 mA at `T/200`). Section 21 watched a deterministic deck's cycle-to-cycle variation fall at 5.81 ms; here two starts of the same noiseless deck differ by a factor of four at two milliseconds. A deterministic twin therefore bounds the numerical wander of a record only approximately, and the difference between the two motional-only readings at `T/200`, 1.32 and 1.49 ps, is of the size of their floors' difference.
+8. **At `T/100` both controls show slow wander.** The deterministic deck reads 11.01 ps and the motional-only deck 12.72 ps, with 3.06 and 3.51 ps between adjacent periods and block standard deviations of 10.95 to 11.11 and 12.66 to 12.84 ps: slow wander, as in the natural-start decks (11.62 and 16.75 ps, section 21) and in the seed-source decks below (12.01 and 12.94 ps).
+9. Halving the step and the hold and doubling the export reduced the deterministic RMS from 11.01 to 1.16 ps and the motional-only RMS from 12.72 to 1.49 ps. The changes of 89.4 % and 88.3 % both exceed the draft's 5 % tolerance. The 0.33 ps difference between the finer readings compares two runs. The physical contribution of motional noise remains undetermined.
+10. **The deterministic RMS at a fixed step and export depends on the start.** The same four decks with the settled current in the seed source (job `klt-sim-8d309fb91adf`, 00:17:50 to 00:32:37 UTC, 887 s; the withdrawn form of reading 5) read 12.01 and 12.94 ps at `T/100` and **0.31** and **1.32** ps at `T/200`: at `T/200` the seed-source deterministic deck wanders four times less than the `uic` one, and its motional-only deck 0.17 ps less. Their `jit.txt` files are `315b371df8b82cee` and `f859c73e025d3a51` (deterministic) and `4735a94d4b2542e7` and `a693f11add3c63b3` (motional only), their decks `5a59666104aac1c7`, `db51f2d5ea02491c`, `a3bf768935fb8e71` and `6fa25dac64f5a7d2`; every trajectory closes on the same swing and current (4.6303 V and 2.7366 mA at `T/100`, 4.6305 V and 2.7373 mA at `T/200`). Section 21 watched a deterministic deck's cycle-to-cycle variation fall at 5.81 ms; here two starts of the same noiseless deck differ by a factor of four at two milliseconds. The two motional-only readings at `T/200` also depend on the start (1.32 and 1.49 ps). These comparisons do not establish the numerical error in a noise-enabled run.
 11. **Two milliseconds from the seed is settled in amplitude and current.** The last two 256-cycle windows agree to 1.1 to 1.3 × 10⁻⁶ in swing and 1.0 to 1.3 × 10⁻⁶ in current in all four decks, and the swing of the deterministic `T/100` deck at 2 ms, 4.63192 V, is 0.02 % from the 4.63109 V of the natural start's deterministic `T/100` record at 6 ms (section 21). Its fine-record current, 2.73758 mA, lies between that record's 2.73708 mA and the 2.73782 mA of the natural start's record without the deck filter: the three decks differ in current by 3 × 10⁻⁴. The period check passes in the `T/200` decks (0.7 and 0.4 ppm) and fails in the `T/100` decks (−12.7 and 6.6 ppm), whose block means wander by ±0.25 ps as in reading 2. The eight windows of the deterministic `T/100` deck read 4.6021, 4.6176, 4.6251, 4.6287, 4.6305, 4.6313, 4.6317 and 4.6319 V at 250 µs intervals: 0.64 % under at 250 µs and 0.03 % under at 1 ms.
 12. **The two steps read periods 240 ppm apart**, 41.6800 ns at `T/100` and 41.6700 ns at `T/200`. That is the trapezoidal rule's frequency bias (`dut.trap_rule_bias_ppm`: 329 ppm at `T/100` and 82 ppm at `T/200`). The PERIOD-JITTER row reads the variation of the period, which that bias does not enter; the FREQ row reads the period, and that is #12's.
 
@@ -1921,10 +1921,10 @@ The two decks with the crystal's source and the 47 held sources of the instances
 
 Readings:
 
-13. **The every-source deck reads 85.45 ps at `T/100` and 2.40 ps at `T/200`.** The `T/100` reading is cycle-to-cycle: 148.4 ps between adjacent periods, 1.74 times the RMS, with block standard deviations of 75.9 to 90.2 ps and block means within 0.67 ps. It is in the simulated waveform and not only in the export: the supply current of its fine record averages 408, 421, 358 and 391 µA over its four quarters, where the deterministic deck's stays at 402 µA, and its feed current reads 379 µA against 399 to 403 µA in every other deck of this entry. The natural start's every-source deck at the same step, hold and export read 10.73 ps with flat quarters (above). So with every source in it the deck carries a step error at `T/100` that one history leaves at the export's floor and another lifts to 85 ps. Halving the step and the hold and doubling the export takes the reading to 2.40 ps.
-14. **`T/200` is the first setting at which the every-source reading stands clear of the numerical floor, and it is under the draft's limit.** 2.40 ps filtered, against 1.16 ps for the deterministic deck and 1.49 ps for the motional-only deck at the same setting: 2.10 ps in quadrature above the noiseless deck and 1.87 ps above the crystal's source alone, the size of the output chain's own reading at this step (1.87 ps in the quiet form, section 21; 2.74 ps at one hold in the 1 V form, section 20). Its adjacent periods differ by 3.11 ps, cycle-to-cycle as the chain's. The pair is not within 5 % (97 %): a `T/100` reading cannot serve as the coarse half of the draft's comparison, and convergence is not demonstrated. The comparison that can be made next is `T/200` against `T/400` (hold 0.625 ns, 400 samples per period), a deck of about 1.6 times this one's 3742 s by the ratio of `T/200` to `T/100` here, which two milliseconds of record keep inside the fleet's ceiling as one unit.
+13. **The every-source deck reads 85.45 ps at `T/100` and 2.40 ps at `T/200`.** The `T/100` reading is cycle-to-cycle: 148.4 ps between adjacent periods, 1.74 times the RMS, with block standard deviations of 75.9 to 90.2 ps and block means within 0.67 ps. It is in the simulated waveform and not only in the export: the supply current of its fine record averages 408, 421, 358 and 391 µA over its four quarters, where the deterministic deck's stays at 402 µA, and its feed current reads 379 µA against 399 to 403 µA in every other deck of this entry. The natural start's every-source deck at the same step, hold and export read 10.73 ps with flat quarters (above). The different readings at the same settings show that the start affects the every-source result as well. Halving the step and the hold and doubling the export takes the reading to 2.40 ps.
+14. **At `T/200` the observed filtered RMS is 2.40 ps with every source, 1.16 ps in its deterministic twin and 1.49 ps with the motional source alone.** Adjacent periods in the every-source run differ by 3.11 ps RMS. The controls do not establish independence between numerical error and injected jitter, so the physical contribution to the 2.40 ps reading remains unknown. The 97.2 % step-to-step change exceeds the 5 % tolerance. The next comparison is `T/200` against `T/400` with a 0.625 ns hold and 400 samples per period. Scaling the 3742 s run by the observed 1.6 runtime ratio gives an estimated 6000 s for that finer run.
 15. **`dut.stability` reads the `T/200` deck settled.** Swing and current change by 3.8 × 10⁻⁵ between the last two 256-cycle windows, which is the scatter that the sources put in a window's mean, and the period by 0.9 ppm. The `T/100` deck fails the period check at 8.9 ppm with 85 ps of period scatter. Both decks reach the twins' swing and current at 2 ms (4.6305 to 4.6308 V, 2.7369 to 2.7375 mA), and the eight windows of the `T/200` deck read 4.6027, 4.6174, 4.6243, 4.6280, 4.6300, 4.6309, 4.6313 and 4.6311 V.
-16. **The pair the draft asks for is had, and it does not close the row.** Both DUT rows remain `incomplete`: the PERIOD-JITTER reading of 2.40 ps is one setting's, its convergence is unconfirmed, the injected sources are still not validated end to end on the settled candidate (criterion 3), and the PHASE-NOISE row has not been measured on the candidate.
+16. Both DUT rows remain `incomplete`. The every-source pair failed the PERIOD-JITTER convergence check. Validation of the injected sources on the settled candidate (criterion 3) and measurement of candidate PHASE-NOISE remain open.
 
 ### Fleet operation
 
@@ -1934,40 +1934,56 @@ Readings:
 
 ### Reproduce
 
-From the repository root with ngspice-47 and `klt` on `PATH` and `PDK_ROOT` at the pinned install. The decks are composed by `seeded_pair.py`, checked against their recorded SHA-256 prefixes and dry-run; the first block also prints the settled seed.
+From the repository root, set `PDK_ROOT` to the pinned installation and use a fleet-configured `klt` on `PATH`. Compose the six decks and dry-run the three requests. The script checks the recorded deck hashes before writing the requests.
 
 ```sh
 PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/seeded_pair.py
 ```
 
-```sh
-# One request per line, in the order that serves the longest deck first (each as its own invocation):
-PDK_ROOT=$HOME/.ciel klt sim sim/noise-qualification/_build/fleet/seeded/all-t200/decks/batch.json \
-    --backend batch --submit-only --wait-for-capacity 600 --format json -o <receipt-dir>
-```
+Collect the recorded jobs into a fresh directory. Each job uses its own request and output directory. The comparison uses the filtered RMS from each sealed waveform collection.
 
 ```sh
-# Collect a finished job into a new directory and read its decks with settling_result; the pairs with step_convergence
-# (the decks of a request are those the preceding block composed):
-PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <request.json> <job-id> <out-dir> <<'PYCODE'
-import sys
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
 from pathlib import Path
+from tempfile import mkdtemp
 from harness import dut, noise
 
-request, job, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
-report = noise.klt_sim(request, out, "--backend", "batch", "--attach", job)
-results = {}
-for name, unit in noise.collected_units(report, out, request.parent).items():
-    print(name, unit["status"], unit.get("duration_s"), unit["deck_sha256"], unit["files"])
-    if unit["status"] == "pass":
-        results[name] = noise.settling_result(unit["log"], out / name, unit["deck_text"], dut.NOMINAL, dut.FIXTURES["N"])
-for coarse, fine in (("seed_t100_det", "seed_t200_det"), ("seed_t100_mot", "seed_t200_mot"), ("seed_t100_all", "seed_t200_all")):
-    if coarse in results and fine in results:
-        print(coarse, fine, noise.step_convergence(results[coarse], results[fine]))
+root = Path("sim/noise-qualification/_build/fleet/seeded")
+archive = Path(mkdtemp(prefix="collection-", dir=root))
+
+def collect(group, job):
+    request = root / group / "decks" / "batch.json"
+    out = archive / job
+    report = noise.klt_sim(request, out, "--backend", "batch", "--attach", job)
+    if report.get("status") != "pass":
+        raise SystemExit(f"{job}: {report}")
+    results = {}
+    for name, unit in noise.collected_units(report, out, request.parent).items():
+        if unit["status"] != "pass":
+            raise SystemExit(f"{job}/{name}: {unit['status']}")
+        print(name, unit["duration_s"], unit["deck_sha256"], unit["files"])
+        results[name] = noise.settling_result(unit["log"], unit["directory"], unit["deck_text"],
+                                              dut.NOMINAL, dut.FIXTURES["N"])
+    return results
+
+def compare(source, results):
+    pair = noise.step_convergence(results[f"seed_t100_{source}"], results[f"seed_t200_{source}"])
+    print(f"{source}: {pair['coarse_rms_ps']:.2f} -> {pair['fine_rms_ps']:.2f} ps filtered RMS, "
+          f"{pair['relative_change']:.1%} change, within tolerance: {pair['within_tolerance']}")
+
+every_source = collect("all-t100", "klt-sim-55ce814f4c0b")
+every_source.update(collect("all-t200", "klt-sim-c8cfab0db0de"))
+compare("all", every_source)
+
+twins = collect("twins", "klt-sim-bbb056a681fa")
+for source in ("det", "mot"):
+    compare(source, twins)
 PYCODE
 ```
 
-The jobs of this entry: twins `klt-sim-bbb056a681fa`, `all-t100` `klt-sim-55ce814f4c0b`, `all-t200` `klt-sim-c8cfab0db0de`, and the seed-source control of reading 10 `klt-sim-8d309fb91adf` (whose decks are not composed by the script; their SHA-256 prefixes are in the reading). Section 21's `dut_t100_6ms_x100_dig` is `klt-sim-e3500a9ffa17`, collected with section 21's Reproduce block. The three deliveries of the seed are local runs of the deterministic `T/40` deck:
+For the recorded every-source pair the comparison line reads `all: 85.45 -> 2.40 ps filtered RMS, 97.2% change, within tolerance: False`. To submit a fresh run of a request, use its `decks/batch.json` with `klt sim --backend batch --submit-only --wait-for-capacity 600`.
+
+The separate seed-source control of reading 10 is `klt-sim-8d309fb91adf` (whose decks are not composed by the script; their SHA-256 prefixes are in the reading). Section 21's `dut_t100_6ms_x100_dig` is `klt-sim-e3500a9ffa17`, collected with section 21's Reproduce block. The three deliveries of the seed are local runs of the deterministic `T/40` deck:
 
 ```sh
 PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
@@ -1991,4 +2007,4 @@ The script runs 400 µs, the record of reading 6; the table's hash is the same d
 
 ### What remains unmeasured (supersedes section 21)
 
-The `T/200` → `T/400` pair of the every-source deck with every setting doubled again: 2.40 ps is the first reading of the candidate clear of the numerical floor, and no finer setting has confirmed it within 5 %. What sets the solver's step pattern at the buffer's edges with held sources in the deck: the natural start's every-source deck reads 10.73 ps at `T/100` and the seeded one 85.45 ps at the same step, hold and export; the deterministic deck reads 0.31 or 1.16 ps at `T/200` by its start; and section 21's first regime ends at 5.81 ms. Until that is understood a deterministic twin bounds a record's numerical wander only to a factor, and the convergence pair is the check. The chain's filtered period jitter in the step (section 20), unchanged. Criterion 3: the +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, the level of the held white sources in the earlier `T/40` decks held 2.5 ns, and the resistor body's thermal noise, which has no AC reference in ngspice-47 (sections 18 and 20). The PHASE-NOISE row of the candidate, not measured: twenty independent spectra at a 1 kHz ENBW need records of tens of milliseconds (section 8's controls ran 34 ms), which the settled start shortens by the start-up alone. The two samples in 400,000 at which the engine's sequence differs from the Python reference, and the split of a deck list by the fleet client (klayout-tools#10375), as in section 20. Both DUT rows.
+The every-source deck gave 2.40 ps filtered RMS at `T/200`. A `T/400` run with doubled bandwidth and export density is still needed to compare against the 5 % tolerance. What sets the solver's step pattern at the buffer's edges with held sources in the deck: the natural start's every-source deck reads 10.73 ps at `T/100` and the seeded one 85.45 ps at the same step, hold and export; the deterministic deck reads 0.31 or 1.16 ps at `T/200` by its start; and section 21's first regime ends at 5.81 ms. The deterministic readings show sensitivity to the start. The numerical contribution in the every-source deck remains open. The chain's filtered period jitter in the step (section 20), unchanged. Criterion 3: the +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, the level of the held white sources in the earlier `T/40` decks held 2.5 ns, and the resistor body's thermal noise, which has no AC reference in ngspice-47 (sections 18 and 20). The PHASE-NOISE row of the candidate, not measured: twenty independent spectra at a 1 kHz ENBW need records of tens of milliseconds (section 8's controls ran 34 ms), which the settled start shortens by the start-up alone. The two samples in 400,000 at which the engine's sequence differs from the Python reference, and the split of a deck list by the fleet client (klayout-tools#10375), as in section 20. Both DUT rows.

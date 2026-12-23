@@ -373,17 +373,17 @@ With digital filtering at 100 samples per period, the deterministic and
 motional-only readings are 11.62 and 16.75 ps. Both DUT noise rows remain
 `incomplete` (section 21).
 
-Section 23 collects that every-source record (10.73 ps, the deterministic
-deck's numerical floor at that step and export) and gives `dut_settling_deck`
-a settled start: `seed_a` names the motional inductor's seed current, and
+Section 23 collects that every-source record (10.73 ps filtered RMS, compared
+with 11.62 ps for the deterministic control) and gives `dut_settling_deck`
+a settled start. The parameter `seed_a` names the motional inductor's seed current, and
 `noise.settled_seed()` is the settled one, delivered as the inductor's `ic`
 under `uic` with no seed source, so that two milliseconds enabled carry a
 settled record and a `T/200` deck with every source fits one fleet job. From
 that start the deterministic and motional-only decks read 11.01 and 12.72 ps
 at `T/100` and 1.16 and 1.49 ps at `T/200` (halved step and hold, doubled
-export); the every-source deck reads 85.45 ps at `T/100` and 2.40 ps at
-`T/200`, the first reading of the candidate clear of the numerical floor and
-one that no finer setting has confirmed within 5 %. `noise.step_convergence`
+export). With every source enabled, the observed filtered RMS falls from
+85.45 to 2.40 ps, a 97.2 % change against the 5 % tolerance. The physical
+contribution to the finer reading remains undetermined. `noise.step_convergence`
 makes the draft's comparison of two steps, and `noise-qualification/seeded_pair.py`
 composes the six decks at their recorded hashes. Both DUT noise rows remain
 `incomplete` ([section 23](noise-qualification/README.md#23-the-every-source-t100-record-without-the-deck-filter-and-the-halved-step-pair-from-a-settled-start--2026-12-23)).

@@ -188,14 +188,10 @@ def model_lines(condition: Condition) -> list[str]:
 def crystal_lines(fixture: Fixture, seed_a: float = I_SEED) -> list[str]:
     """Motional branch, C_0 and the seed source. The motional inductor is
     ``lm``; its current is positive XIN -> XOUT. With the harness seed
-    (:data:`I_SEED`) the seed source releases a pulse at ``T_RELEASE`` and the
-    transient's operating point leaves that current in the inductor: the ring
-    then grows from it. Any other ``seed_a`` is the inductor's own ``ic``, for
-    a transient run with ``uic`` (:func:`harness.noise.settled_seed`): at the
-    settled current the operating point of the seed source would drive that
-    current through the feedback resistor and start the deck from kilovolts
-    on XIN, so the source is left out and the transient starts from the
-    inductor's state."""
+    (:data:`I_SEED`), the DC current returns through the parallel inductor
+    while the series motional capacitor is open. The source ramps to zero
+    by ``T_RELEASE``. Any other ``seed_a`` sets the inductor's ``ic`` directly
+    for a transient run with ``uic`` (:func:`harness.noise.settled_seed`)."""
     seeded = seed_a != I_SEED
     return [
         f"Lm xin n1 {fixture.l_m!r} ic={seed_a if seeded else 0!r}",
