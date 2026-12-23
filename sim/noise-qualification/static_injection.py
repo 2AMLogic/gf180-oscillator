@@ -11,8 +11,8 @@ the resistor model has no noise in the reference.
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/static_injection.py <new-dir>
 
-runs three short ngspice units one after another and prints, per node and
-band, the PSD of both and their ratio.
+runs three local ngspice units one after another, two short ones and the
+transient, and prints, per node and band, the PSD of both and their ratio.
 """
 
 from __future__ import annotations
@@ -25,11 +25,12 @@ import seeded_pair
 from harness import dut, noise
 
 HOLD_S = 2.5e-9
-RECORD_S = 400e-6
-DISCARD_S = 20e-6
-SEGMENT = 10_000  # 25 us: 40 kHz bins
+RECORD_S = 5e-3
+DISCARD_S = 100e-6
 NODES = ("xout", "x1.nb1", "x1.nb2", "clk")
-BANDS_HZ = ((2e5, 1e6), (1e6, 3e6), (3e6, 1e7), (1e7, 3e7))
+# (from, to, samples per segment, most segments averaged, most bins read)
+BANDS_HZ = ((7e3, 2e4, 200_000, 99, 99), (2e4, 2e5, 40_000, 99, 20), (2e5, 1e6, 10_000, 20, 40),
+            (1e6, 3e6, 10_000, 20, 40), (3e6, 1e7, 10_000, 20, 40), (1e7, 3e7, 10_000, 20, 40))
 
 
 def bench(lines: list[str], sources: list[str], control: list[str]) -> str:
@@ -46,7 +47,9 @@ def bench(lines: list[str], sources: list[str], control: list[str]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("directory", type=Path)
-    root = parser.parse_args().directory
+    parser.add_argument("--record", type=float, default=RECORD_S, help="transient length in seconds")
+    args = parser.parse_args()
+    root, record_s = args.directory, args.record
     root.mkdir(parents=True)
     lines = dut.load_dut()
     devices = noise.dut_devices("\n".join([*lines, noise.X1_CARD]))
@@ -68,7 +71,7 @@ def main() -> None:
                                     **seeded_pair.QUIET)
     export = [f"let n{k} = v({node})" for k, node in enumerate(NODES)]
     deck = bench(lines, list(injection.lines), [
-        "save " + " ".join(f"v({node})" for node in NODES), f"tran {HOLD_S!r} {RECORD_S!r} 0 {HOLD_S!r}",
+        "save " + " ".join(f"v({node})" for node in NODES), f"tran {HOLD_S!r} {record_s!r} 0 {HOLD_S!r}",
         *export, "wrdata tran.txt " + " ".join(f"n{k}" for k in range(len(NODES)))])
     noise.run_deck(deck, root / "tran", "tran")
 
@@ -77,16 +80,20 @@ def main() -> None:
     for k, (node, column) in enumerate(zip(NODES, columns)):
         freqs, (density,) = noise.parse_wrdata(root / "ac" / f"ac_{k}.txt")
         reference = {"f": freqs, "psd": [d * d for d in density]}
-        for lo, hi in BANDS_HZ:
-            step = 1.0 / (SEGMENT * HOLD_S)
-            bins = [b * step for b in range(math.ceil(lo / step), math.floor(hi / step) + 1)]
-            bins = bins[::max(1, len(bins) // 60)]
-            measured = noise.voltage_psd(t[first:], column[first:], bins, SEGMENT)
+        for lo, hi, segment, most, count in BANDS_HZ:
+            step = 1.0 / (segment * HOLD_S)
+            segments = min(most, (len(t) - first) // segment)
+            if segments < 1:
+                continue
+            last = first + segments * segment
+            bins = [b * step for b in range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)]
+            bins = bins[::math.ceil(len(bins) / count)]
+            measured = noise.voltage_psd(t[first:last], column[first:last], bins, segment)
             expected = [noise._log_log(reference, "psd", f) * 10 ** (noise.hold_power_db(f, HOLD_S) / 10) for f in bins]
             ratio = sum(measured[f] / e for f, e in zip(bins, expected)) / len(bins)
             print(f"{node:7s} {lo:.0e}-{hi:.0e} Hz  AC {sum(expected) / len(bins):.4e}  "
                   f"transient {sum(measured.values()) / len(bins):.4e} V^2/Hz  "
-                  f"mean ratio {10 * math.log10(ratio):+.2f} dB  ({len(bins)} bins)", flush=True)
+                  f"mean ratio {10 * math.log10(ratio):+.2f} dB  ({segments} segments, {len(bins)} bins)", flush=True)
 
 
 if __name__ == "__main__":
