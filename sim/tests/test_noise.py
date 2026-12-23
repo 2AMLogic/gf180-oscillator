@@ -3290,6 +3290,37 @@ class DriverNoise(unittest.TestCase):
         self.assertEqual(len(resolved), 10)
         self.assertEqual(set(driver.ports()) - set(resolved), {"mdp1", "mref", "menn", "menip", "mpdn"})
 
+    def test_the_table_of_section_30_prints_the_summary(self):
+        driver = self.driver
+        text = (driver.base.HERE / "README.md").read_text().split("\n## 30. ", 1)[1].split("\n## ", 1)[0]
+        table = {}
+        for line in text.splitlines():
+            cells = [cell.strip().replace("\u2212", "-") for cell in line.strip("|").split("|")]
+            if line.startswith("| `"):
+                table[cells[0].strip("`")] = cells
+        self.assertEqual(set(table), set(driver.ports()))
+        rows = driver.recorded()
+        sources = {d["name"]: d for d in json.loads((driver.base.HERE / "switching-sources.json").read_text())["devices"]}
+        blocks = lambda unit: [float(v) for v in rows[unit]["block_period_ps"].split()]
+
+        def printed(cell, value):
+            # Equal to half of the last digit the cell prints.
+            mantissa, _, exponent = cell.partition("e")
+            places = len(mantissa.partition(".")[2])
+            half = 0.5 * 10.0 ** (int(exponent or 0) - places)
+            self.assertAlmostEqual(float(cell), value, delta=1.001 * half, msg=f"{name}: {cell} for {value}")
+
+        for name, cells in table.items():
+            found = driver.sensitivity(blocks("driver_ref"), blocks(driver.unit(name, 1)),
+                                       blocks(driver.unit(name, -1)), driver.current(name))
+            printed(cells[3], found["k_hz_per_a"])
+            printed(cells[4], found["k_error_hz_per_a"])
+            printed(cells[5], found["even_hz_per_a"])
+            for cell, value in zip(cells[6].split(" / "), found["blocks_hz"]):
+                printed(cell, value)
+            if cells[8] != "not resolved":
+                printed(cells[8], driver.phase_noise(found["k_hz_per_a"], sources[name]["flicker_at_offset"]))
+
 
 class KltDeckList(unittest.TestCase):
     """The noise decks as a ``klt sim`` deck-list request: the composed units,

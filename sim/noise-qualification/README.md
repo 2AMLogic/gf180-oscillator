@@ -2813,7 +2813,7 @@ cd sim/tests && python3 -m unittest test_noise.DenseSteps
 
 ## 30. The crystal's driver under a constant current: the 1/f phase noise of the fifteen other instances from the carrier's shift — 2026-12-23
 
-**The 1/f noise of the sustaining stage is not what the phase records read.** Section 27 computed the output chain's 1/f phase noise from the shift of its edges under a constant current in one instance at a time. The same current in the drain-source port of each of the candidate's other fifteen MOS instances moves the carrier instead, and a carrier moved by `K` hertz per ampere turns the 1/f source of the decks into `L = K² S / (2 f²)` at offset `f`: the DC term of that port's impulse sensitivity, the path a noise slower than the carrier takes. With the period-average sources the decks use, the fifteen give **−172.7 dBc/Hz at +10 kHz**, `mdp2` alone −176.5. The chain gave −152.7 with its 1/f noise following the switching and −173.2 with period averages (section 27), and the eight `T/400` phase records read −140.78 ± 1.41 (section 28). The measured reading is therefore not the 1/f noise of these fifteen instances through this path, nor with the 20 dB that following the switching added in the chain. It is at or below the lowest of the candidates: white thermal noise of the pair, whose path is the harmonics of the same function, is the one left uncomputed.
+**The 1/f noise of the sustaining stage is not what the phase records read.** Section 27 computed the output chain's 1/f phase noise from the shift of its edges under a constant current in one instance at a time. The same current in the drain-source port of each of the candidate's other fifteen MOS instances moves the carrier instead, and a carrier moved by `K` hertz per ampere turns the 1/f source of the decks into `L = K² S / (2 f²)` at offset `f`: the DC term of that port's impulse sensitivity, the path a noise slower than the carrier takes. With the period-average sources the decks use, the fifteen give **−172.7 dBc/Hz at +10 kHz**, `mdp2` alone −176.5. The chain gave −152.7 with its 1/f noise following the switching and −173.2 with period averages (section 27), and the eight `T/400` phase records read −140.78 ± 1.41 (section 28). The measured reading is therefore not the 1/f noise of these fifteen instances through this path, nor with the 20.5 dB that following the switching added in the chain. It is at or below the lowest of the candidates: white thermal noise of the pair, whose path is the harmonics of the same function, is the one left uncomputed.
 
 Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, without a noise source.
 
@@ -2825,21 +2825,21 @@ At 300 µA, twice the pair's own current, the `mdp1` port has no oscillation to 
 
 | Instance | Port (drain, source) | Current (µA) | `K` (Hz/A) | Standard error | Even part (Hz/A) | Blocks (Hz) | Swing from current (%, + / −) | L(10 kHz) (dBc/Hz) |
 |---|---|---:|---:|---:|---:|---|---|---:|
-| `mdp1` | `x1.ndl`, `x1.vtail` | 14.484 | −3.26e4 | 2.46e4 | −1.22e5 | −0.83 / −0.12 | −0.16 / +0.03 | −195.0 |
+| `mdp1` | `x1.ndl`, `x1.vtail` | 14.484 | −3.26e4 | 2.47e4 | −1.22e5 | −0.83 / −0.12 | −0.16 / +0.03 | −195.0 |
 | `mdp2` | `xout`, `x1.vtail` | 14.540 | −4.51e5 | 0.66e5 | −1.63e5 | −7.51 / −5.60 | −1.41 / +1.24 | −176.5 |
-| `mtail` | `x1.vtail`, `0` | 29.025 | +1.15e5 | 0.21e5 | −7.91e4 | +2.72 / +3.92 | +1.21 / −1.30 | −186.9 |
+| `mtail` | `x1.vtail`, `0` | 29.025 | +1.14e5 | 0.21e5 | −7.91e4 | +2.72 / +3.92 | +1.21 / −1.30 | −186.9 |
 | `mlm` | `x1.ndl`, `vdd` | 14.484 | +3.18e5 | 0.99e5 | −1.21e5 | +6.03 / +3.18 | +0.45 / −0.62 | −192.2 |
 | `mlr` | `xout`, `vdd` | 14.540 | −2.14e5 | 0.70e5 | −8.88e4 | −4.14 / −2.09 | −0.76 / +0.63 | −197.9 |
 | `miref` | `x1.vref`, `vdd` | 2.457 | −4.40e5 | 1.89e5 | −8.32e5 | −1.54 / −0.62 | +0.40 / −0.46 | −198.4 |
 | `mref` | `x1.vref`, `0` | 2.457 | −4.77e5 | 2.43e5 | −9.95e5 | −1.77 / −0.58 | +0.40 / −0.46 | −196.6 |
 | `mpbd` | `x1.pbias`, `vdd` | 2.446 | +3.59e5 | 1.61e5 | −1.16e6 | +1.27 / +0.48 | −0.46 / +0.40 | −200.4 |
 | `mnm` | `x1.pbias`, `x1.nbss` | 2.446 | +3.56e5 | 0.38e5 | −1.22e6 | +0.96 / +0.78 | −0.39 / +0.33 | −187.3 |
-| `mnbd` | `x1.nbias`, `x1.nbss` | 2.416 | −1.39e6 | 0.56e5 | −3.89e5 | −4.71 / −2.00 | −0.81 / +0.60 | −175.8 |
-| `menn` | `x1.nbss`, `0` | 4.861 | −2.17e5 | 1.26e5 | −6.07e4 | −1.67 / −0.44 | −0.13 / +0.13 | −198.3 |
-| `menp` | `x1.pbias`, `vdd` | 1.000 | −1.03e6 | 0.41e5 | −4.32e4 | −1.43 / −0.62 | −0.18 / +0.17 | −386.7 |
+| `mnbd` | `x1.nbias`, `x1.nbss` | 2.416 | −1.39e6 | 5.63e5 | −3.89e5 | −4.71 / −2.00 | −0.81 / +0.60 | −175.8 |
+| `menn` | `x1.nbss`, `0` | 4.861 | −2.17e5 | 1.26e5 | −6.07e4 | −1.66 / −0.44 | −0.13 / +0.13 | −198.3 |
+| `menp` | `x1.pbias`, `vdd` | 1.000 | −1.03e6 | 4.09e5 | −4.32e4 | −1.43 / −0.62 | −0.18 / +0.17 | −386.7 |
 | `menip` | `x1.enb`, `vdd` | 1.000 | −7.20e3 | 0.33e5 | +1.01e4 | +0.03 / −0.04 | 0.00 / 0.00 | not resolved |
 | `menin` | `x1.enb`, `0` | 1.000 | −7.06e4 | 0.22e5 | −5.69e5 | −0.05 / −0.09 | 0.00 / 0.00 | −267.8 |
-| `mpdn` | `xout`, `0` | 1.000 | +6.93e5 | 0.40e5 | −3.33e5 | +1.09 / +0.30 | −0.05 / +0.05 | −353.3 |
+| `mpdn` | `xout`, `0` | 1.000 | +6.93e5 | 3.96e5 | −3.33e5 | +1.09 / +0.30 | −0.05 / +0.05 | −353.3 |
 
 The readings are in [driver-current-20261223.csv](driver-current-20261223.csv): 31 decks, every one settled (swing 4.566 to 4.688 V, motional current 2.699 to 2.771 mA). The reference deck reads 41667.41522 and 41667.41081 ps in its two blocks, 0.1 ppm apart, and 23999570.1 Hz over both. The current line is the only difference between a deck and the reference.
 

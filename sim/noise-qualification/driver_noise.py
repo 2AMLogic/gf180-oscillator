@@ -19,7 +19,7 @@ with ``trtol`` 1/16, where a block mean is steady to 0.1 ppm; the seeded
 start of section 26; six thousand cycles) with ``CURRENT_SHARE`` of
 the instance's operating-point drain current in each direction and once
 without a current, and writes ``driver-current-20261223.csv``: the mean
-period of each of the last three blocks of ``BLOCK`` periods.
+period of each of the two whole blocks of ``BLOCK`` periods in the export.
 
     ... driver_noise.py summary
 
@@ -100,9 +100,10 @@ def deck(name: str | None = None, direction: int = 1) -> str:
     text = twin()
     if name is None:
         return text
-    if direction not in (-1, 1) or name not in ports():
+    found = ports()
+    if direction not in (-1, 1) or name not in found:
         raise ValueError("need an instance outside the output chain and a direction of +1 or -1")
-    drain, source = ports()[name]
+    drain, source = found[name]
     head, rest = text.split(".control", 1)
     return head.rstrip("\n") + f"\nIdrive {drain} {source} {direction * current(name)!r}\n.control" + rest
 
@@ -187,7 +188,7 @@ def summary(path: Path = RECORD) -> None:
     print(f"reference period {sum(reference) / len(reference):.5f} ps, blocks {rows['driver_ref']['block_period_ps']}")
     for name in ports():
         plus, minus = rows.get(unit(name, 1)), rows.get(unit(name, -1))
-        if plus is None or minus is None or "pass" not in (plus["status"], minus["status"]):
+        if plus is None or minus is None or plus["status"] != "pass" or minus["status"] != "pass":
             print(f"{name:6s} not run")
             continue
         found = sensitivity(reference, [float(v) for v in plus["block_period_ps"].split()],
