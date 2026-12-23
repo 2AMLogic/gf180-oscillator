@@ -106,6 +106,8 @@ class ToolchainPinTests(unittest.TestCase):
         self.assertIn("netlist", pin["klt_required_commands"])
         self.assertIn("lvs", pin["klt_required_commands"])
         self.assertIn("signoff", pin["klt_required_commands"])
+        self.assertIn("extract", pin["klt_required_commands"])
+        self.assertIn("deck", pin["klt_required_commands"])
         self.assertTrue(pin["klt_install"].endswith("@" + pin["klt_last_verified_commit"]))
 
     def test_pinned_identity_passes_and_is_reported(self):
@@ -120,7 +122,8 @@ class ToolchainPinTests(unittest.TestCase):
         result = self.run_check(PIN_PATH, identity)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(
-            "exposes drc, gen, netlist, lvs, cell-hash, signoff, version, pdk", result.stdout
+            "exposes drc, gen, netlist, lvs, cell-hash, signoff, version, pdk, extract, deck",
+            result.stdout,
         )
 
     def test_a_missing_pinned_command_fails_and_names_the_fix(self):
@@ -130,7 +133,17 @@ class ToolchainPinTests(unittest.TestCase):
             self.tp.check(pin, identity),
             [
                 f"installed klt does not expose the pinned command '{name}'"
-                for name in ("gen", "netlist", "lvs", "cell-hash", "signoff", "version", "pdk")
+                for name in (
+                    "gen",
+                    "netlist",
+                    "lvs",
+                    "cell-hash",
+                    "signoff",
+                    "version",
+                    "pdk",
+                    "extract",
+                    "deck",
+                )
             ],
         )
         result = self.run_check(PIN_PATH, identity)

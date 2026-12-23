@@ -1,0 +1,2411 @@
+{
+ "boundary": {
+  "bbox_um": [
+   -1.2,
+   -2.62,
+   216.7,
+   120.77
+  ],
+  "drawn_in": "pierce_osc_v3",
+  "electrical_keepout": "none: no specification row and no design record of this revision asks for a keep-out beyond the PDK's spacing rules, so the boundary carries none. The extraction of this record is of the macro alone; coupling from a neighbour into XIN and XOUT is not bounded by this boundary",
+  "geometry_bbox_um": [
+   0.0,
+   -1.23,
+   216.42,
+   120.49
+  ],
+  "height_um": 123.39,
+  "keepouts": {
+   "bottom": {
+    "keepout_um": 1.39,
+    "layer": "Nwell",
+    "layer_inset_um": 0.01,
+    "rule": "NW.2b_LV",
+    "rule_value_um": 1.4,
+    "source": "nwell.rb: NW.2b_LV : Min. Nwell Space (Outside DNWELL) [Different potential]: 1.4\u00b5m.",
+    "spacing_to": "an unrelated Nwell at a different potential"
+   },
+   "left": {
+    "keepout_um": 1.2,
+    "layer": "Metal4",
+    "layer_inset_um": 0.0,
+    "rule": "MIMTM.1",
+    "rule_value_um": 1.2,
+    "source": "mim_b.rb: MIMTM.1 : Minimum MiM bottom plate spacing to the bottom plate metal",
+    "spacing_to": "unrelated Metal4: a MiM bottom plate to routing or to another plate, either way round"
+   },
+   "right": {
+    "keepout_um": 0.28,
+    "layer": "Metal2",
+    "layer_inset_um": 0.0,
+    "rule": "M2.2a",
+    "rule_value_um": 0.28,
+    "source": "metal.rb: 2 => { metal_drawn: 'metal2_drawn', min_width: 0.28, min_space: 0.28 }",
+    "spacing_to": "unrelated Metal2"
+   },
+   "top": {
+    "keepout_um": 0.28,
+    "layer": "Metal3",
+    "layer_inset_um": 0.0,
+    "rule": "M3.2a",
+    "rule_value_um": 0.28,
+    "source": "metal.rb: 3 => { metal_drawn: 'metal3_drawn', min_width: 0.28, min_space: 0.28 }",
+    "spacing_to": "unrelated Metal3"
+   }
+  },
+  "layer": [
+   0,
+   0
+  ],
+  "layer_name": "PR_bndry",
+  "not_included": [
+   {
+    "rule": "NW.3",
+    "spacing_to": "a neighbour's DNWELL to Nwell",
+    "value_um": 3.1
+   },
+   {
+    "rule": "DF.18",
+    "spacing_to": "a neighbour's DNWELL to PCOMP outside Nwell",
+    "value_um": 2.5
+   },
+   {
+    "rule": "DF.19_LV",
+    "spacing_to": "a neighbour's DNWELL to NCOMP outside Nwell",
+    "value_um": 3.2
+   },
+   {
+    "rule": "NW.2b_MV",
+    "spacing_to": "a neighbour's 5 V/6 V Nwell to Nwell",
+    "value_um": 1.7
+   },
+   {
+    "rule": "DF.16_MV",
+    "spacing_to": "a neighbour's 5 V/6 V Nwell to NCOMP outside Nwell",
+    "value_um": 0.6
+   },
+   {
+    "rule": "M1.2b, M2.2b, M3.2b",
+    "spacing_to": "a neighbour's Metal1 to Metal3 wider than 10 \u00b5m",
+    "value_um": 0.3
+   },
+   {
+    "rule": "PRES.9b",
+    "spacing_to": "a neighbour's RES_MK mark larger than 15,000 \u00b5m\u00b2 to RES_MK",
+    "value_um": 20.0
+   }
+  ],
+  "pdk_rule_decks_sha256": {
+   "contact.rb": "1b2a96860b3e88e6767ac91c940b66e66a64f9dfbf36a2f3dec351feea02d344",
+   "metal.rb": "d8ba81b38adc8258c867c87a11a653640ad62b78ea61e7de3729b57bea2aee1e",
+   "mim_b.rb": "79ac589f69f3a983e253e6c6e15df52180b2b9bf1d760aeb033312c45f1b1dc4",
+   "nplus.rb": "e848b12c408a32acb5aafbcd605f4d6a13f3efc496a18f2045f17bbd5aa91514",
+   "nwell.rb": "fe65056bf6179fe43f6f4f2923f3966d03a1231ab310ff6c175c07080d9290ae",
+   "pplus.rb": "0cb0ea019125c68bf514c1c3a2c79ff87c87e8d740b695066bad6955e4444f7c",
+   "pres.rb": "4a2d2806dad4e876f3629283caba67be8c3f00af10b2db36c6329dfb9bf37ff8",
+   "sab.rb": "b2bb0b46c9188fae59a44c7cda468db8f16b16b1b77cad309d429241ea5c2d36",
+   "via.rb": "d48ead7abee03dec2bf9eb0abbf343c407dc4f1fc2e71b30878d38639ecaf5bf"
+  },
+  "rule": "on each side, the largest over the drawn layers of the layer's spacing rule less the distance from that side of the geometry to the layer's outermost shape",
+  "rules": [
+   {
+    "curated_rule": null,
+    "deck_file": "nwell.rb",
+    "drawn": true,
+    "gds": [
+     21,
+     0
+    ],
+    "layer": "Nwell",
+    "rule": "NW.2b_LV",
+    "spacing_to": "an unrelated Nwell at a different potential",
+    "value_um": 1.4
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "pres.rb",
+    "drawn": true,
+    "gds": [
+     22,
+     0
+    ],
+    "layer": "Comp",
+    "rule": "PRES.3",
+    "spacing_to": "an unrelated Poly2 resistor",
+    "value_um": 0.6
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "pres.rb",
+    "drawn": true,
+    "gds": [
+     30,
+     0
+    ],
+    "layer": "Poly2",
+    "rule": "PRES.4",
+    "spacing_to": "an unrelated Poly2 resistor, or unrelated Poly2 from this macro's resistors",
+    "value_um": 0.6
+   },
+   {
+    "curated_rule": "pplus.space.1",
+    "deck_file": "pplus.rb",
+    "drawn": true,
+    "gds": [
+     31,
+     0
+    ],
+    "layer": "Pplus",
+    "rule": "PP.2",
+    "spacing_to": "unrelated Pplus",
+    "value_um": 0.4
+   },
+   {
+    "curated_rule": "nplus.space.1",
+    "deck_file": "nplus.rb",
+    "drawn": true,
+    "gds": [
+     32,
+     0
+    ],
+    "layer": "Nplus",
+    "rule": "NP.2",
+    "spacing_to": "unrelated Nplus",
+    "value_um": 0.4
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "contact.rb",
+    "drawn": true,
+    "gds": [
+     33,
+     0
+    ],
+    "layer": "Contact",
+    "rule": "CO.2b",
+    "spacing_to": "a contact of an unrelated 4x4 or larger array",
+    "value_um": 0.28
+   },
+   {
+    "curated_rule": "metal1.space.1",
+    "deck_file": "metal.rb",
+    "drawn": true,
+    "gds": [
+     34,
+     0
+    ],
+    "layer": "Metal1",
+    "rule": "M1.2a",
+    "spacing_to": "unrelated Metal1",
+    "value_um": 0.23
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "via.rb",
+    "drawn": true,
+    "gds": [
+     35,
+     0
+    ],
+    "layer": "Via1",
+    "rule": "V1.2b",
+    "spacing_to": "Via1 of an unrelated 4x4 or larger array",
+    "value_um": 0.36
+   },
+   {
+    "curated_rule": "metal2.space.1",
+    "deck_file": "metal.rb",
+    "drawn": true,
+    "gds": [
+     36,
+     0
+    ],
+    "layer": "Metal2",
+    "rule": "M2.2a",
+    "spacing_to": "unrelated Metal2",
+    "value_um": 0.28
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "via.rb",
+    "drawn": true,
+    "gds": [
+     38,
+     0
+    ],
+    "layer": "Via2",
+    "rule": "V2.2b",
+    "spacing_to": "Via2 of an unrelated 4x4 or larger array",
+    "value_um": 0.36
+   },
+   {
+    "curated_rule": "metal3.space.1",
+    "deck_file": "metal.rb",
+    "drawn": true,
+    "gds": [
+     42,
+     0
+    ],
+    "layer": "Metal3",
+    "rule": "M3.2a",
+    "spacing_to": "unrelated Metal3",
+    "value_um": 0.28
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "via.rb",
+    "drawn": true,
+    "gds": [
+     40,
+     0
+    ],
+    "layer": "Via3",
+    "rule": "V3.2b",
+    "spacing_to": "Via3 of an unrelated 4x4 or larger array",
+    "value_um": 0.36
+   },
+   {
+    "curated_rule": "mim.space.1",
+    "deck_file": "mim_b.rb",
+    "drawn": true,
+    "gds": [
+     46,
+     0
+    ],
+    "layer": "Metal4",
+    "rule": "MIMTM.1",
+    "spacing_to": "unrelated Metal4: a MiM bottom plate to routing or to another plate, either way round",
+    "value_um": 1.2
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "via.rb",
+    "drawn": true,
+    "gds": [
+     41,
+     0
+    ],
+    "layer": "Via4",
+    "rule": "V4.2b",
+    "spacing_to": "Via4 of an unrelated 4x4 or larger array",
+    "value_um": 0.36
+   },
+   {
+    "curated_rule": "sab.space.1",
+    "deck_file": "sab.rb",
+    "drawn": true,
+    "gds": [
+     49,
+     0
+    ],
+    "layer": "SAB",
+    "rule": "SB.2",
+    "spacing_to": "unrelated SAB",
+    "value_um": 0.42
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "mim_b.rb",
+    "drawn": true,
+    "gds": [
+     75,
+     0
+    ],
+    "layer": "FuseTop",
+    "rule": "MIMTM.6",
+    "spacing_to": "an unrelated MiM top plate",
+    "value_um": 0.6
+   },
+   {
+    "curated_rule": null,
+    "deck_file": "metal.rb",
+    "drawn": true,
+    "gds": [
+     81,
+     0
+    ],
+    "layer": "Metal5",
+    "rule": "M5.2b",
+    "spacing_to": "unrelated Metal5: the plates' Metal5 is wider than 10 \u00b5m",
+    "value_um": 0.3
+   }
+  ],
+  "width_um": 217.9
+ },
+ "build": "layout/gds/pierce_osc_v3.gds: rebuild is byte-identical (sha256 988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859)",
+ "decks": {
+  "drc_curated": {
+   "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+   "name": "gf180mcu",
+   "released": false
+  },
+  "drc_native": {
+   "content_hash": "sha256:e7c7d2597890cfcb4cf0e5312f5652051a119fb3e1cc1772a6e5c04594bc65d8",
+   "name": "gf180mcu.drc",
+   "options": {
+    "run_mode": "deep",
+    "variant": "gf180mcuD"
+   },
+   "released": false,
+   "tree": {
+    "content_hash": "sha256:8af3b4875893f3ffbff639bd7e2966c5e3b9b27f70d03e86d6da46ca9510fbc4",
+    "file_count": 6,
+    "release": null
+   }
+  },
+  "lvs_extraction": {
+   "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+   "name": "gf180mcu",
+   "options": {
+    "metal_top": "9K",
+    "mim_cap": "cap_mim_2f0_m4m5_noshield",
+    "poly_res": "1k"
+   },
+   "options_explicit": {
+    "metal_top": false,
+    "mim_cap": true,
+    "poly_res": true
+   },
+   "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05",
+   "released": false
+  },
+  "parasitic_extraction": {
+   "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+   "name": "gf180mcu",
+   "options": {
+    "metal_top": "9K",
+    "mim_cap": "cap_mim_2f0_m4m5_noshield",
+    "parasitic_corner": "nominal",
+    "poly_res": "1k"
+   },
+   "options_explicit": {
+    "metal_top": false,
+    "mim_cap": true,
+    "parasitic_corner": false,
+    "poly_res": true
+   },
+   "options_hash": "sha256:37e7e5ceccfed70a69315452320ddf7b5e64db419f06833c80a71e6236549e07",
+   "released": false
+  }
+ },
+ "gds": {
+  "bbox_um": [
+   -1.2,
+   -2.62,
+   216.7,
+   120.77
+  ],
+  "cell_hash": "sha256:9462afe9bb4c3d768e23043d28c7c48c6df30a12db8d43b76f2086c34c927683",
+  "cells": 81,
+  "path": "layout/gds/pierce_osc_v3.gds",
+  "sha256": "988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859"
+ },
+ "klayout_application": {
+  "binary": {
+   "klayout_binary": "klayout",
+   "klayout_binary_sha256": "1e67b171e2582f584cff1e719244bc14a9f24dda04d3228cab1a1c0af4005395"
+  },
+  "version": "0.30.12"
+ },
+ "klt": {
+  "git_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
+  "klayout_version": "0.30.14",
+  "version": "0.10.8.dev201+gc3e630d28f19"
+ },
+ "netlist": {
+  "devices": 40,
+  "path": "design/netlist/pierce_osc_v3.spice",
+  "pins": [
+   "VDD",
+   "VSS",
+   "XIN",
+   "XOUT",
+   "EN",
+   "CLKOUT"
+  ],
+  "sha256": "e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f"
+ },
+ "pdk": {
+  "deck_options": {
+   "mim_cap": "cap_mim_2f0_m4m5_noshield",
+   "poly_res": "1k"
+  },
+  "open_pdks": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "variant": "gf180mcuD"
+ },
+ "reports": {
+  "control-area-oversize.area.json": "ae38edebc88117ccc0ae36beb47b52941766ff715e2068059d021ad965908f42",
+  "control-area-underused.area.json": "7160aad352c46c7510ab018c45ce314e19238297f546ad2d2d21763bf7e7e56c",
+  "control-neighbour-at-boundary.drc.json": "e326132d55877a74bfd7faebf0400e456aadf48506d7ca3cbb6520b56d480abc",
+  "control-neighbour-inside-boundary.drc.json": "7f40203de033f68415b011fe3997a078ae5e46509c26df96d104a4ae1a8d1d09",
+  "control-planted-drc-violation.drc.json": "7ecbd769e699fc4fb43736a89355fd069d304de0e73cd135fd2202d0cb222282",
+  "control-planted-lvs-mismatch.lvs.json": "01b758249eebaf5d3c48ae1085d990902020ff99b0469d44cf74e44fabd11572",
+  "pex-ac_N_tt_25c_3.30v.ngspice.txt": "6ac80e1dda839324c30ccacdeeb801b4280b31cf6f801075498bec98adb3936b",
+  "pex-ac_N_tt_25c_3.30v.out.txt": "743b31d0f440f0abd3f668d093fd92271d0d9afc4e0f6cd4b12a4bdd7f7e1bfb",
+  "pex-ac_N_tt_25c_3.30v.spice": "8b151cc0b68fb05f8a807540de34ffd1887582545cf75cb9d58249a4e33eae15",
+  "pierce_osc_v3.area.json": "9593cf8c79374c1731058e038af5590f5ea52de12de9e59f72e4d995c483301e",
+  "pierce_osc_v3.drc-native.json": "7c6cb7a449500bfedce87061282d8d4ee27be1f0265e13d1574936fb9536cd10",
+  "pierce_osc_v3.drc.json": "a6e886dba954ff6a45c57959d9583e2970772e65663cb5c5076873c0e3608327",
+  "pierce_osc_v3.extract.json": "b3a6acae892cc5620cbd00790ddd2233ad83d26a6fde6f01a5e94a99679ccaf1",
+  "pierce_osc_v3.lvs.json": "3221af648f343e92f84d1b04eef31bab929c23d45d4fe8c8d50889642a642828",
+  "pierce_osc_v3.pex.spice": "7dfe8b7b7df6e93a5f5baced5861161323886c142affbf164ccdbd768c3d74c6",
+  "pierce_osc_v3.resistance-graph.json": "da1482d5e0addc464c8c60fd5d44e39089df67afda2f87fcf00e9c2cf7f9cb5f",
+  "pierce_osc_v3.selection.json": "50bc3f3b60eb003fab5a27a40493644cab084ea8c0dfb897c8cdcfa0e92f34dd"
+ },
+ "rerun": {
+  "all": "python3 layout/run_checks.py",
+  "area": "python3 layout/measure_area.py layout/gds/pierce_osc_v3.gds ./layout/reports-r2/pierce_osc_v3.selection.json",
+  "area_controls": "python3 layout/area_controls.py DIR, then python3 layout/measure_area.py DIR/oversize.gds DIR/oversize.json and the same for underused",
+  "build": "python3 layout/build_pierce_osc_v3.py",
+  "build_check": "python3 layout/build_pierce_osc_v3.py --check",
+  "cell_hash": "klt cell-hash layout/gds/pierce_osc_v3.gds --cell pierce_osc_v3",
+  "drc": "klt drc layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --portable-paths",
+  "drc_check": "klt drc layout/gds/pierce_osc_v3.gds --check ./layout/reports-r2/pierce_osc_v3.drc.json",
+  "drc_native": "klt drc layout/gds/pierce_osc_v3.gds --engine both --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --deck-var variant=gf180mcuD --deck-var run_mode=deep",
+  "extract": "klt extract layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --deck-option poly_res=1k --deck-option mim_cap=cap_mim_2f0_m4m5_noshield --pins VDD,VSS,XIN,XOUT,EN,CLKOUT --parasitics --critical-net-all --substrate-tie-ohms 0 -o pierce_osc_v3.pex.spice",
+  "extract_check": "klt extract layout/gds/pierce_osc_v3.gds --check ./layout/reports-r2/pierce_osc_v3.extract.json",
+  "lvs": "python3 layout/run_checks.py",
+  "lvs_check": "klt lvs --check ./layout/reports-r2/pierce_osc_v3.lvs.json --layout layout/gds/pierce_osc_v3.gds --reference design/netlist/pierce_osc_v3.spice",
+  "observation": "env 'PDK_ROOT=<root reported by klt pdk find --pdk gf180mcuD>' ngspice -b ./layout/reports-r2/pex-ac_N_tt_25c_3.30v.spice",
+  "pin_check": "python3 layout/toolchain_pin.py check",
+  "record_check": "python3 layout/run_checks.py --check-record ./layout/reports-r2",
+  "resistance_graph": "klt extract layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --deck-option poly_res=1k --deck-option mim_cap=cap_mim_2f0_m4m5_noshield --pins VDD,VSS,XIN,XOUT,EN,CLKOUT --no-netlist --parasitics --parasitics-net ns --parasitics-net n1 --parasitics-net gd --parasitics-net XIN --resistance-graph"
+ },
+ "results": {
+  "area": {
+   "AREA": {
+    "limit_mm2": 0.03,
+    "meets_stretch": false,
+    "mm2": 0.026886681,
+    "stretch_limit_mm2": 0.015,
+    "verdict": "pass"
+   },
+   "AREA-EFF": {
+    "min_pct": 40,
+    "union_mm2": 0.0135088214,
+    "utilization_pct": 50.24354400604523,
+    "verdict": "pass"
+   },
+   "boundary_height_um": 123.39,
+   "boundary_width_um": 217.9,
+   "dbu_um": 0.001,
+   "instances_selected": 40,
+   "selection": {
+    "by_class": {
+     "capacitor": 7,
+     "mos": 27,
+     "resistor": 6
+    },
+    "file": "pierce_osc_v3.selection.json",
+    "leaf_devices": 118,
+    "rule": "one leaf cell per netlist card: the cell that draws the extracted devices LVS folds into that card. The leaf's box includes the unit's body taps, well and implants"
+   },
+   "spec_revision": "e51a57f9da62018831ea4e4aaf22edb74a09bea8",
+   "top": "pierce_osc_v3"
+  },
+  "controls": {
+   "area": {
+    "oversize": {
+     "AREA": {
+      "limit_mm2": 0.03,
+      "meets_stretch": false,
+      "mm2": 0.032,
+      "stretch_limit_mm2": 0.015,
+      "verdict": "fail"
+     },
+     "AREA-EFF": {
+      "min_pct": 40,
+      "union_mm2": 0.015,
+      "utilization_pct": 46.875,
+      "verdict": "pass"
+     },
+     "boundary_height_um": 160.0,
+     "boundary_width_um": 200.0,
+     "control_gds_sha256": "24c73ca5f53e0a15ca31c8c12c56f7ef17f719a33db7f3f7bd9d595326940a25",
+     "dbu_um": 0.001,
+     "instances_selected": 1,
+     "spec_revision": "e51a57f9da62018831ea4e4aaf22edb74a09bea8",
+     "top": "TOP"
+    },
+    "underused": {
+     "AREA": {
+      "limit_mm2": 0.03,
+      "meets_stretch": false,
+      "mm2": 0.025,
+      "stretch_limit_mm2": 0.015,
+      "verdict": "pass"
+     },
+     "AREA-EFF": {
+      "min_pct": 40,
+      "union_mm2": 0.009,
+      "utilization_pct": 36.0,
+      "verdict": "fail"
+     },
+     "boundary_height_um": 100.0,
+     "boundary_width_um": 250.0,
+     "control_gds_sha256": "f25c1ae3b84713cea59acc825f94738be46eb8cab0e018aa1ebf0c1faae54349",
+     "dbu_um": 0.001,
+     "instances_selected": 1,
+     "spec_revision": "e51a57f9da62018831ea4e4aaf22edb74a09bea8",
+     "top": "TOP"
+    }
+   },
+   "drc": {
+    "control_gds_sha256": "e8cfc18f5196b6b6ba0140c9a8577dd37f6c64f303f474ed99965ac88022279f",
+    "planted": "two Metal1 squares 0.10 \u00b5m apart",
+    "rule_counts": {
+     "metal1.space.1": 1
+    },
+    "status": "violations"
+   },
+   "lvs": {
+    "category_counts": {
+     "device.geometry_not_compared": 1,
+     "device.parameter_excluded": 2,
+     "device.placeholder_value": 2,
+     "device.unmatched": 4,
+     "net.merged": 1,
+     "topology": 1,
+     "topology.top_level_pins_anchored": 1
+    },
+    "control_gds_sha256": "57db4b5d0c2bfdf6092054fd9d9b82b348804a751fbbd3af1b60460b47d5da6b",
+    "planted": "one Via1 at [63.55, 69.33] \u00b5m shorting a column to another net's track",
+    "status": "mismatch"
+   },
+   "neighbour": {
+    "at_boundary": {
+     "control_gds_sha256": "da62f7469426a6cd1b51bb3f72c2c3f3c71069b6eab2da5f995312ab5858666b",
+     "curated": {
+      "status": "clean"
+     },
+     "native": {
+      "status": "clean_outside_density_rules"
+     },
+     "planted": "a 2 \u00b5m frame of Nwell, Metal1, Metal2, Metal3, Metal4, Metal5 around the boundary, touching it from outside"
+    },
+    "inside_boundary": {
+     "control_gds_sha256": "a80a8e2c163c1cd4ba0c1875d2d9cc8a6bf291efd111e06070d5eb3d59ca18b1",
+     "curated": {
+      "not_modeled": [
+       "NW.2b_LV"
+      ],
+      "rule_counts": {
+       "metal2.space.1": 2,
+       "metal3.space.1": 6,
+       "mim.space.1": 1
+      }
+     },
+     "native": {
+      "rule_counts": {
+       "M2.2a": 2,
+       "M3.2a": 6,
+       "MIMTM.1": 1,
+       "NW.2b_LV": 10
+      }
+     },
+     "planted": "one strip per side on the layer whose rule sets that side's keep-out, 0.005 \u00b5m inside the boundary: left Metal4, bottom Nwell, right Metal2, top Metal3"
+    }
+   }
+  },
+  "drc": {
+   "approximated_rules": [
+    {
+     "class": "whole_polygon_selection",
+     "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form",
+     "rule": "comp.tap_distance.nwell.lv.1"
+    },
+    {
+     "class": "non_complement_voltage_selection",
+     "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column",
+     "rule": "comp.tap_distance.nwell.lv.1"
+    },
+    {
+     "class": "whole_polygon_selection",
+     "description": "D1: selection is of whole active polygons that do not interact with the tap reach region, so a long active with one end near a tap is legal; the check under-reports monotonically and a violation count of 0 does not establish the DRM DF.13/DF.14 every-point-within-distance form",
+     "rule": "comp.tap_distance.psub.lv.1"
+    },
+    {
+     "class": "non_complement_voltage_selection",
+     "description": "D3: the lv (touching neither v5_xtor nor dualgate) and mv (overlapping dualgate) selections are not complements; active touching v5_xtor without dualgate is evaluated by neither voltage column",
+     "rule": "comp.tap_distance.psub.lv.1"
+    }
+   ],
+   "deck": {
+    "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+    "name": "gf180mcu",
+    "released": false
+   },
+   "rules_checked": [
+    "cap_mk.ongrid.1",
+    "comp.coverage.1",
+    "comp.enclosing.contact.1",
+    "comp.ongrid.1",
+    "comp.space.1",
+    "comp.tap_distance.nwell.lv.1",
+    "comp.tap_distance.psub.lv.1",
+    "comp.width.1",
+    "contact.ongrid.1",
+    "contact.space.1",
+    "contact.width.1",
+    "fusetop.ongrid.1",
+    "metal1.enclosing.contact.1",
+    "metal1.enclosing.via1.1",
+    "metal1.ongrid.1",
+    "metal1.space.1",
+    "metal1.width.1",
+    "metal2.enclosing.via1.1",
+    "metal2.enclosing.via2.1",
+    "metal2.ongrid.1",
+    "metal2.space.1",
+    "metal2.width.1",
+    "metal3.enclosing.via2.1",
+    "metal3.enclosing.via3.1",
+    "metal3.ongrid.1",
+    "metal3.space.1",
+    "metal3.width.1",
+    "metal4.enclosing.via3.1",
+    "metal4.enclosing.via4.1",
+    "metal4.ongrid.1",
+    "metal4.space.1",
+    "metal4.width.1",
+    "metal5.enclosing.via4.1",
+    "metal5.ongrid.1",
+    "metal5.space.1",
+    "metal5.width.1",
+    "mim.enclosing.fusetop.1",
+    "mim.enclosing.via4.1",
+    "mim.space.1",
+    "mim_l_mk.ongrid.1",
+    "nplus.enclosing.comp.1",
+    "nplus.enclosing.poly2.1",
+    "nplus.ongrid.1",
+    "nplus.space.1",
+    "nplus.space.pcomp.1",
+    "nplus.space.pcomp.far.1",
+    "nplus.width.1",
+    "nwell.enclosing.comp.1",
+    "nwell.ongrid.1",
+    "nwell.space.1",
+    "poly2.enclosing.contact.1",
+    "poly2.enclosing.sab.1",
+    "poly2.ongrid.1",
+    "poly2.space.1",
+    "poly2.width.1",
+    "pplus.enclosing.comp.1",
+    "pplus.enclosing.comp.far.1",
+    "pplus.enclosing.poly2.1",
+    "pplus.ongrid.1",
+    "pplus.space.1",
+    "pplus.space.ncomp.1",
+    "pplus.width.1",
+    "res_mk.ongrid.1",
+    "resistor.ongrid.1",
+    "sab.area.1",
+    "sab.ongrid.1",
+    "sab.separation.contact.1",
+    "sab.space.1",
+    "sab.width.1",
+    "via1.ongrid.1",
+    "via1.space.1",
+    "via1.width.1",
+    "via2.ongrid.1",
+    "via2.space.1",
+    "via2.width.1",
+    "via3.ongrid.1",
+    "via3.space.1",
+    "via3.width.1",
+    "via4.ongrid.1",
+    "via4.space.1",
+    "via4.width.1"
+   ],
+   "rules_inapplicable": {
+    "bjt.separation.comp.1": "no_applicable_geometry",
+    "comp.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "comp.space.mv.1": "no_applicable_geometry",
+    "comp.tap_distance.nwell.mv.1": "inapplicable_empty_checked_region",
+    "comp.tap_distance.psub.mv.1": "inapplicable_empty_checked_region",
+    "comp.width.moscap.1": "no_applicable_geometry",
+    "comp.width.mv.1": "no_applicable_geometry",
+    "diode_mk.ongrid.1": "no_applicable_geometry",
+    "dnwell.ongrid.1": "no_applicable_geometry",
+    "drc_bjt.ongrid.1": "no_applicable_geometry",
+    "dualgate.ongrid.1": "no_applicable_geometry",
+    "dualgate.space.1": "no_applicable_geometry",
+    "dualgate.width.1": "no_applicable_geometry",
+    "efuse_mk.enclosing.lvs_source.1": "no_applicable_geometry",
+    "efuse_mk.ongrid.1": "no_applicable_geometry",
+    "efuse_mk.space.1": "no_applicable_geometry",
+    "esd.area.1": "no_applicable_geometry",
+    "esd.holes_area.1": "no_applicable_geometry",
+    "esd.overlap.comp.1": "no_applicable_geometry",
+    "esd.separation.nplus.1": "no_applicable_geometry",
+    "esd.separation.pplus.1": "no_applicable_geometry",
+    "esd.space.1": "no_applicable_geometry",
+    "esd.width.1": "no_applicable_geometry",
+    "ldmos_xtor.enclosing.mvpsd.1": "no_applicable_geometry",
+    "metal1.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal2.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal3.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal4.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metal5.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metaltop.ongrid.1": "no_applicable_geometry",
+    "metaltop.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "metaltop.space.1": "no_applicable_geometry",
+    "metaltop.width.1": "no_applicable_geometry",
+    "mvpsd.ongrid.1": "no_applicable_geometry",
+    "mvsd.ongrid.1": "no_applicable_geometry",
+    "mvsd.separation.dnwell.1": "no_applicable_geometry",
+    "mvsd.width.1": "no_applicable_geometry",
+    "nwell.separation.guard_ring_mk.1": "no_applicable_geometry",
+    "pad.enclosing.metal5.1": "no_applicable_geometry",
+    "pad.ongrid.1": "no_applicable_geometry",
+    "plfuse.ongrid.1": "no_applicable_geometry",
+    "plfuse.separation.comp.1": "no_applicable_geometry",
+    "plfuse.separation.esd.1": "no_applicable_geometry",
+    "plfuse.separation.nplus.1": "no_applicable_geometry",
+    "plfuse.separation.resistor.1": "no_applicable_geometry",
+    "plfuse.separation.sab.1": "no_applicable_geometry",
+    "poly2.separation.guard_ring_mk.1": "no_applicable_geometry"
+   },
+   "status": "clean",
+   "unmodeled_rules": [
+    "CO.6a",
+    "CO.6b",
+    "DF.15a_MV",
+    "DF.15b_MV",
+    "DF.16_MV",
+    "DF.17_MV",
+    "DF.19_MV",
+    "DF.1b_MV",
+    "DF.2a_MV",
+    "DF.3c_MV",
+    "DF.4a_MV",
+    "DF.4b_MV",
+    "DF.4c_MV",
+    "DF.4d_MV",
+    "DF.4e_MV",
+    "DF.5_MV",
+    "DF.6_MV",
+    "DF.7_MV",
+    "DF.8_MV",
+    "DV.1",
+    "DV.3",
+    "DV.6",
+    "DV.7",
+    "DV.8",
+    "DV.9",
+    "EF.01",
+    "EF.02",
+    "EF.03",
+    "EF.04a",
+    "EF.04b",
+    "EF.04c",
+    "EF.04d",
+    "EF.05",
+    "EF.06",
+    "EF.07",
+    "EF.08",
+    "EF.09",
+    "EF.10",
+    "EF.11",
+    "EF.12",
+    "EF.13",
+    "EF.15",
+    "EF.16a",
+    "EF.16b",
+    "EF.18",
+    "EF.19",
+    "EF.21",
+    "EF.22a",
+    "EF.22b",
+    "ESD.10",
+    "ESD.3a",
+    "ESD.3b",
+    "ESD.4a",
+    "ESD.6",
+    "ESD.7",
+    "ESD.9",
+    "ESD.pl",
+    "GR.1",
+    "GR.11",
+    "GR.3",
+    "GR.4",
+    "GR.6",
+    "LPW.1_MV",
+    "LPW.2a_MV",
+    "LPW.2b_MV",
+    "M1.2b",
+    "M2.2b",
+    "M3.2b",
+    "M4.2b",
+    "M5.2b",
+    "MDN.10a",
+    "MDN.10b",
+    "MDN.10c",
+    "MDN.10d",
+    "MDN.10ei",
+    "MDN.10eii",
+    "MDN.10f",
+    "MDN.11",
+    "MDN.12",
+    "MDN.13a",
+    "MDN.13b",
+    "MDN.13c",
+    "MDN.13d",
+    "MDN.15a",
+    "MDN.15b",
+    "MDN.17",
+    "MDN.2a",
+    "MDN.2b",
+    "MDN.3a",
+    "MDN.3b",
+    "MDN.4a",
+    "MDN.4b",
+    "MDN.5ai",
+    "MDN.5aii",
+    "MDN.5b",
+    "MDN.5c",
+    "MDN.6",
+    "MDN.6a",
+    "MDN.7",
+    "MDN.7a",
+    "MDN.8a",
+    "MDN.8b",
+    "MDN.9",
+    "MDP.1",
+    "MDP.10",
+    "MDP.10a",
+    "MDP.10b",
+    "MDP.11",
+    "MDP.12",
+    "MDP.13a",
+    "MDP.13b",
+    "MDP.13c",
+    "MDP.15",
+    "MDP.16a",
+    "MDP.16b",
+    "MDP.17a",
+    "MDP.17c",
+    "MDP.1a",
+    "MDP.2",
+    "MDP.3",
+    "MDP.3ai",
+    "MDP.3aii",
+    "MDP.3b",
+    "MDP.3c",
+    "MDP.3d",
+    "MDP.4",
+    "MDP.4a",
+    "MDP.4b",
+    "MDP.5",
+    "MDP.5a",
+    "MDP.6a",
+    "MDP.7",
+    "MDP.8",
+    "MDP.9a",
+    "MDP.9b",
+    "MDP.9c",
+    "MDP.9d",
+    "MDP.9ei",
+    "MDP.9eii",
+    "MDP.9f",
+    "MSLOT.1",
+    "MSLOT.2",
+    "MSLOT.3",
+    "MSLOT.4",
+    "MSLOT.5",
+    "MSLOT.6",
+    "MSLOT.7",
+    "MSLOT.8",
+    "MT.2b",
+    "MT.3",
+    "MT.4",
+    "MT30.1a",
+    "MT30.1b",
+    "MT30.2",
+    "MT30.3",
+    "MT30.4",
+    "MT30.5",
+    "MT30.6",
+    "MT30.7",
+    "MT30.8",
+    "NW.1a_MV",
+    "NW.1b_MV",
+    "NW.2a_MV",
+    "NW.2b_MV",
+    "NW.5_MV",
+    "NW.6_MV",
+    "NW.7_MV",
+    "PAD.1",
+    "PAD.10",
+    "PAD.11",
+    "PAD.12",
+    "PAD.13",
+    "PAD.14",
+    "PAD.15",
+    "PAD.16",
+    "PAD.17",
+    "PAD.18",
+    "PAD.19a",
+    "PAD.19b",
+    "PAD.2",
+    "PAD.20",
+    "PAD.5",
+    "PAD.6",
+    "PAD.7",
+    "PAD.8",
+    "PAD.9",
+    "PL.1_MV",
+    "PL.1a_MV",
+    "PL.2_MV",
+    "PL.3b_MV",
+    "PL.4_MV",
+    "PL.5a_MV",
+    "PL.5b_MV",
+    "PL.7_MV",
+    "V1.3c",
+    "V1.3d",
+    "V1.4b",
+    "V1.4c",
+    "V2.3c",
+    "V2.3d",
+    "V2.4b",
+    "V2.4c",
+    "V3.3c",
+    "V3.3d",
+    "V3.4b",
+    "V3.4c",
+    "V4.3c",
+    "V4.3d",
+    "V4.4b",
+    "V4.4c"
+   ]
+  },
+  "drc_native": {
+   "comparison_state": "not_comparable",
+   "deck": {
+    "content_hash": "sha256:e7c7d2597890cfcb4cf0e5312f5652051a119fb3e1cc1772a6e5c04594bc65d8",
+    "name": "gf180mcu.drc",
+    "options": {
+     "run_mode": "deep",
+     "variant": "gf180mcuD"
+    },
+    "released": false,
+    "tree": {
+     "content_hash": "sha256:8af3b4875893f3ffbff639bd7e2966c5e3b9b27f70d03e86d6da46ca9510fbc4",
+     "file_count": 6,
+     "release": null
+    }
+   },
+   "deck_file": "$PDK_ROOT/ciel/gf180mcu/versions/f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7/gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc",
+   "deck_vars": {
+    "run_mode": "deep",
+    "variant": "gf180mcuD"
+   },
+   "klayout_binary": {
+    "klayout_binary": "klayout",
+    "klayout_binary_sha256": "1e67b171e2582f584cff1e719244bc14a9f24dda04d3228cab1a1c0af4005395"
+   },
+   "klayout_version": "0.30.12",
+   "rule_categories": 770,
+   "rule_decks_started": 177,
+   "status": "clean_outside_density_rules",
+   "waived": [
+    {
+     "rule": "DCF.1b",
+     "rule_text": "global density of active layers >= 25%"
+    },
+    {
+     "rule": "M1.4",
+     "rule_text": "Metal1 coverage > 30%"
+    },
+    {
+     "rule": "M2.4",
+     "rule_text": "Metal2 coverage > 30%"
+    },
+    {
+     "rule": "M3.4",
+     "rule_text": "Metal3 coverage > 30%"
+    },
+    {
+     "rule": "M5.4",
+     "rule_text": "Metal5 coverage > 30%"
+    },
+    {
+     "rule": "MT.3",
+     "rule_text": "MetalTop coverage > 30%"
+    },
+    {
+     "rule": "PL.8",
+     "rule_text": "Poly2 coverage 14%"
+    }
+   ],
+   "waiver_reason": "each is a coverage rule over the whole die, met by dummy fill at chip assembly; a macro is measured without fill"
+  },
+  "extraction": {
+   "cards": {
+    "C": 214,
+    "R": 422,
+    "X cap_mim_2f0_m4m5_noshield": 7,
+    "X nfet_03v3": 58,
+    "X pfet_03v3": 16,
+    "X ppolyf_u_1k": 37
+   },
+   "command": "klt extract layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --deck-option poly_res=1k --deck-option mim_cap=cap_mim_2f0_m4m5_noshield --pins VDD,VSS,XIN,XOUT,EN,CLKOUT --parasitics --critical-net-all --substrate-tie-ohms 0 -o pierce_osc_v3.pex.spice",
+   "critical_devices": {
+    "XRS": {
+     "cards": 1,
+     "form": "one ppolyf_u_1k card at the drawn 12 \u00b5m x 2 \u00b5m"
+    },
+    "divider": {
+     "XCA_f": 2.512752e-13,
+     "XCD_f": 5.246912e-13,
+     "note": "arithmetic on the extracted values, taking all of gd's wiring capacitance as a load on the divider node; not a simulation",
+     "ratio_devices": 0.32382226859307306,
+     "ratio_with_gd_wiring": 0.2977432084031355
+    },
+    "gate_poly": {
+     "MCLIN": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MCLOUT": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MDET": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MENN": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MENP": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MGAINN": {
+      "fingers": 40,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MGAINP": {
+      "fingers": 4,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MLIM1": {
+      "fingers": 2,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MLIM2": {
+      "fingers": 2,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MN1": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MN2": {
+      "fingers": 4,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MN4": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MN5": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MNB": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MOUTN": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MOUTP": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MP1": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MP2": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MPB3": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MPF": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MPG": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MRESET": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MRESETG": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MSENSN": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MSENSP": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MSRESET": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     },
+     "MSTART": {
+      "fingers": 1,
+      "gate_contacts": 1,
+      "gate_poly_polygons": 1
+     }
+    },
+    "mirror_fingers": {
+     "MGAINN": 40,
+     "MN1": 1,
+     "MN2": 4
+    }
+   },
+   "critical_nets": {
+    "VSS": {
+     "by_level": {
+      "Metal1": {
+       "capacitance_ff": 165.296747,
+       "resistance_ohm": 388.8698
+      },
+      "Metal2": {
+       "capacitance_ff": 43.057763,
+       "resistance_ohm": 126.7714
+      },
+      "Metal3": {
+       "capacitance_ff": 10.661993,
+       "resistance_ohm": 35.3721
+      },
+      "Metal4": {
+       "capacitance_ff": 0.415124,
+       "resistance_ohm": 0.69
+      },
+      "Metal5": {
+       "capacitance_ff": 6.171632,
+       "resistance_ohm": 8.3217
+      },
+      "Poly2": {
+       "capacitance_ff": 0.367097,
+       "resistance_ohm": 1.898
+      }
+     },
+     "coupling_capacitance_ff": 79.783774,
+     "largest_coupling_ff": {
+      "VDD": 27.422091,
+      "XIN": 24.572872,
+      "XOUT": 5.136912,
+      "enb": 9.897377
+     },
+     "leg_resistance_ohm": {
+      "MCLIN.bulk": {
+       "legs": 1,
+       "max": 2.9497,
+       "min": 2.9497
+      },
+      "MCLIN.channel": {
+       "legs": 1,
+       "max": 2.9497,
+       "min": 2.9497
+      },
+      "MCLOUT.bulk": {
+       "legs": 1,
+       "max": 3.374,
+       "min": 3.374
+      },
+      "MCLOUT.channel": {
+       "legs": 1,
+       "max": 3.374,
+       "min": 3.374
+      },
+      "MDET.bulk": {
+       "legs": 1,
+       "max": 5.8514,
+       "min": 5.8514
+      },
+      "MDET.channel": {
+       "legs": 1,
+       "max": 5.8514,
+       "min": 5.8514
+      },
+      "MENN.bulk": {
+       "legs": 1,
+       "max": 8.6546,
+       "min": 8.6546
+      },
+      "MENN.channel": {
+       "legs": 1,
+       "max": 8.6546,
+       "min": 8.6546
+      },
+      "MGAINN.bulk": {
+       "legs": 40,
+       "max": 4.0248,
+       "min": 1.8419
+      },
+      "MGAINN.channel": {
+       "legs": 40,
+       "max": 4.0248,
+       "min": 1.8419
+      },
+      "MLIM1.bulk": {
+       "legs": 2,
+       "max": 4.9188,
+       "min": 4.835
+      },
+      "MLIM2.bulk": {
+       "legs": 2,
+       "max": 5.4884,
+       "min": 5.4035
+      },
+      "MN1.bulk": {
+       "legs": 1,
+       "max": 5.2823,
+       "min": 5.2823
+      },
+      "MN1.channel": {
+       "legs": 1,
+       "max": 5.2823,
+       "min": 5.2823
+      },
+      "MN2.bulk": {
+       "legs": 4,
+       "max": 4.814,
+       "min": 4.5061
+      },
+      "MN4.bulk": {
+       "legs": 1,
+       "max": 2.1935,
+       "min": 2.1935
+      },
+      "MN4.channel": {
+       "legs": 1,
+       "max": 2.1935,
+       "min": 2.1935
+      },
+      "MN5.bulk": {
+       "legs": 1,
+       "max": 2.5491,
+       "min": 2.5491
+      },
+      "MN5.channel": {
+       "legs": 1,
+       "max": 2.5491,
+       "min": 2.5491
+      },
+      "MNB.bulk": {
+       "legs": 1,
+       "max": 7.8272,
+       "min": 7.8272
+      },
+      "MNB.channel": {
+       "legs": 1,
+       "max": 7.8272,
+       "min": 7.8272
+      },
+      "MOUTN.bulk": {
+       "legs": 1,
+       "max": 7.8895,
+       "min": 7.8895
+      },
+      "MOUTN.channel": {
+       "legs": 1,
+       "max": 7.8895,
+       "min": 7.8895
+      },
+      "MSENSN.bulk": {
+       "legs": 1,
+       "max": 7.7788,
+       "min": 7.7788
+      },
+      "MSENSN.channel": {
+       "legs": 1,
+       "max": 7.7788,
+       "min": 7.7788
+      },
+      "XC1.top": {
+       "legs": 1,
+       "max": 4.8197,
+       "min": 4.8197
+      },
+      "XC2.top": {
+       "legs": 1,
+       "max": 6.876,
+       "min": 6.876
+      },
+      "XCD.top": {
+       "legs": 1,
+       "max": 12.1077,
+       "min": 12.1077
+      },
+      "XCQ.top": {
+       "legs": 1,
+       "max": 15.8267,
+       "min": 15.8267
+      },
+      "XRD.bulk": {
+       "legs": 4,
+       "max": 5.2742,
+       "min": 5.0256
+      },
+      "XRF.bulk": {
+       "legs": 20,
+       "max": 4.2146,
+       "min": 2.0075
+      },
+      "XRQ.bulk": {
+       "legs": 4,
+       "max": 5.6208,
+       "min": 5.3308
+      },
+      "XRS.bulk": {
+       "legs": 1,
+       "max": 13.9492,
+       "min": 13.9492
+      },
+      "XRS.end": {
+       "legs": 1,
+       "max": 13.9492,
+       "min": 13.9492
+      },
+      "XRSN.bulk": {
+       "legs": 4,
+       "max": 5.0084,
+       "min": 4.8102
+      },
+      "XRSP.bulk": {
+       "legs": 4,
+       "max": 4.8368,
+       "min": 4.6972
+      }
+     },
+     "series_resistance_ohm": 561.9231,
+     "substrate_capacitance_ff": 225.970355
+    },
+    "XIN": {
+     "by_level": {
+      "Metal1": {
+       "capacitance_ff": 14.999254,
+       "resistance_ohm": 42.8326
+      },
+      "Metal2": {
+       "capacitance_ff": 27.448635,
+       "resistance_ohm": 80.7707
+      },
+      "Metal3": {
+       "capacitance_ff": 13.590951,
+       "resistance_ohm": 45.2636
+      },
+      "Metal4": {
+       "capacitance_ff": 51.739432,
+       "resistance_ohm": 0.36
+      },
+      "Poly2": {
+       "capacitance_ff": 18.278376,
+       "resistance_ohm": 2130.4029
+      }
+     },
+     "coupling_capacitance_ff": 50.24213,
+     "largest_coupling_ff": {
+      "VSS": 24.572872,
+      "XOUT": 23.565593,
+      "enb": 0.336821,
+      "gd": 0.134219
+     },
+     "leg_resistance_ohm": {
+      "MCLIN.channel": {
+       "legs": 1,
+       "max": 35.9327,
+       "min": 35.9327
+      },
+      "MGAINN.gate": {
+       "legs": 40,
+       "max": 55.5679,
+       "min": 10.6979
+      },
+      "MLIM1.channel": {
+       "legs": 2,
+       "max": 69.145,
+       "min": 67.8186
+      },
+      "MLIM1.gate": {
+       "legs": 2,
+       "max": 69.145,
+       "min": 67.8186
+      },
+      "MLIM2.channel": {
+       "legs": 2,
+       "max": 78.0979,
+       "min": 76.7697
+      },
+      "XC1.bottom": {
+       "legs": 1,
+       "max": 88.5169,
+       "min": 88.5169
+      },
+      "XCA.bottom": {
+       "legs": 1,
+       "max": 163.8364,
+       "min": 163.8364
+      },
+      "XCSN.bottom": {
+       "legs": 1,
+       "max": 189.6033,
+       "min": 189.6033
+      },
+      "XCSP.bottom": {
+       "legs": 1,
+       "max": 215.246,
+       "min": 215.246
+      },
+      "XRF.end": {
+       "legs": 1,
+       "max": 79.3539,
+       "min": 79.3539
+      }
+     },
+     "series_resistance_ohm": 2299.6297,
+     "substrate_capacitance_ff": 126.056648
+    },
+    "XOUT": {
+     "by_level": {
+      "Metal1": {
+       "capacitance_ff": 66.773705,
+       "resistance_ohm": 161.9305
+      },
+      "Metal2": {
+       "capacitance_ff": 25.395006,
+       "resistance_ohm": 74.7214
+      },
+      "Metal3": {
+       "capacitance_ff": 5.698288,
+       "resistance_ohm": 18.945
+      },
+      "Metal4": {
+       "capacitance_ff": 39.89823,
+       "resistance_ohm": 0.09
+      },
+      "Poly2": {
+       "capacitance_ff": 0.859641,
+       "resistance_ohm": 105.4396
+      }
+     },
+     "coupling_capacitance_ff": 45.837584,
+     "largest_coupling_ff": {
+      "VSS": 5.136912,
+      "XIN": 23.565593,
+      "enb": 9.748077,
+      "gd": 6.729037
+     },
+     "leg_resistance_ohm": {
+      "MCLOUT.channel": {
+       "legs": 1,
+       "max": 8.8185,
+       "min": 8.8185
+      },
+      "MGAINN.channel": {
+       "legs": 40,
+       "max": 10.3928,
+       "min": 0.646
+      },
+      "MGAINP.channel": {
+       "legs": 4,
+       "max": 12.1408,
+       "min": 10.6844
+      },
+      "MLIM1.channel": {
+       "legs": 2,
+       "max": 14.0336,
+       "min": 13.7694
+      },
+      "MLIM2.channel": {
+       "legs": 2,
+       "max": 15.8158,
+       "min": 15.5515
+      },
+      "MLIM2.gate": {
+       "legs": 2,
+       "max": 15.8158,
+       "min": 15.5515
+      },
+      "XC2.bottom": {
+       "legs": 1,
+       "max": 24.0129,
+       "min": 24.0129
+      },
+      "XRF.end": {
+       "legs": 1,
+       "max": 9.4087,
+       "min": 9.4087
+      }
+     },
+     "series_resistance_ohm": 361.1265,
+     "substrate_capacitance_ff": 138.624871
+    },
+    "gd": {
+     "by_level": {
+      "Metal1": {
+       "capacitance_ff": 3.848149,
+       "resistance_ohm": 13.8737
+      },
+      "Metal2": {
+       "capacitance_ff": 18.044119,
+       "resistance_ohm": 53.055
+      },
+      "Metal3": {
+       "capacitance_ff": 6.936705,
+       "resistance_ohm": 22.9607
+      },
+      "Metal4": {
+       "capacitance_ff": 4.571979,
+       "resistance_ohm": 0.2625
+      },
+      "Metal5": {
+       "capacitance_ff": 0.586564,
+       "resistance_ohm": 0.7696
+      },
+      "Poly2": {
+       "capacitance_ff": 0.522864,
+       "resistance_ohm": 40.5922
+      }
+     },
+     "coupling_capacitance_ff": 33.45582,
+     "largest_coupling_ff": {
+      "XOUT": 6.729037,
+      "enb": 7.884111,
+      "gq": 14.622099,
+      "n1": 0.935356
+     },
+     "leg_resistance_ohm": {
+      "MDET.gate": {
+       "legs": 1,
+       "max": 38.1692,
+       "min": 38.1692
+      },
+      "XCA.top": {
+       "legs": 1,
+       "max": 23.7028,
+       "min": 23.7028
+      },
+      "XCD.bottom": {
+       "legs": 1,
+       "max": 37.0404,
+       "min": 37.0404
+      },
+      "XRD.end": {
+       "legs": 1,
+       "max": 32.6013,
+       "min": 32.6013
+      }
+     },
+     "series_resistance_ohm": 131.5137,
+     "substrate_capacitance_ff": 34.51038
+    },
+    "n1": {
+     "by_level": {
+      "Metal1": {
+       "capacitance_ff": 13.087383,
+       "resistance_ohm": 44.0948
+      },
+      "Metal2": {
+       "capacitance_ff": 39.854045,
+       "resistance_ohm": 117.2871
+      },
+      "Metal3": {
+       "capacitance_ff": 5.647765,
+       "resistance_ohm": 18.8143
+      },
+      "Poly2": {
+       "capacitance_ff": 2.226074,
+       "resistance_ohm": 232.7341
+      }
+     },
+     "coupling_capacitance_ff": 57.617141,
+     "largest_coupling_ff": {
+      "enb": 8.927774,
+      "gq": 17.657766,
+      "nb": 17.452904,
+      "pg": 10.528693
+     },
+     "leg_resistance_ohm": {
+      "MN1.channel": {
+       "legs": 1,
+       "max": 14.4707,
+       "min": 14.4707
+      },
+      "MN1.gate": {
+       "legs": 1,
+       "max": 123.3293,
+       "min": 123.3293
+      },
+      "MN2.gate": {
+       "legs": 4,
+       "max": 71.0663,
+       "min": 18.978
+      },
+      "MP1.channel": {
+       "legs": 1,
+       "max": 32.829,
+       "min": 32.829
+      },
+      "MSTART.channel": {
+       "legs": 1,
+       "max": 44.5684,
+       "min": 44.5684
+      },
+      "XRD.end": {
+       "legs": 1,
+       "max": 28.7334,
+       "min": 28.7334
+      }
+     },
+     "series_resistance_ohm": 412.9304,
+     "substrate_capacitance_ff": 60.815267
+    },
+    "ns": {
+     "by_level": {
+      "Metal1": {
+       "capacitance_ff": 11.318092,
+       "resistance_ohm": 31.3022
+      },
+      "Metal2": {
+       "capacitance_ff": 12.122062,
+       "resistance_ohm": 35.6057
+      },
+      "Poly2": {
+       "capacitance_ff": 0.367097,
+       "resistance_ohm": 1.898
+      }
+     },
+     "coupling_capacitance_ff": 12.12354,
+     "largest_coupling_ff": {
+      "VSS": 2.024899,
+      "nb": 4.969043,
+      "pg": 5.025473,
+      "sn": 0.017354
+     },
+     "leg_resistance_ohm": {
+      "MN2.channel": {
+       "legs": 4,
+       "max": 8.9678,
+       "min": 8.2351
+      },
+      "XRS.end": {
+       "legs": 1,
+       "max": 34.4019,
+       "min": 34.4019
+      }
+     },
+     "series_resistance_ohm": 68.8059,
+     "substrate_capacitance_ff": 23.807251
+    }
+   },
+   "deck": {
+    "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+    "name": "gf180mcu",
+    "options": {
+     "metal_top": "9K",
+     "mim_cap": "cap_mim_2f0_m4m5_noshield",
+     "parasitic_corner": "nominal",
+     "poly_res": "1k"
+    },
+    "options_explicit": {
+     "metal_top": false,
+     "mim_cap": true,
+     "parasitic_corner": false,
+     "poly_res": true
+    },
+    "options_hash": "sha256:37e7e5ceccfed70a69315452320ddf7b5e64db419f06833c80a71e6236549e07",
+    "released": false
+   },
+   "devices": {
+    "by_class": {
+     "cap_mim_2f0_m4m5_noshield": 7,
+     "nfet": 58,
+     "pfet": 16,
+     "ppolyf_u_1k": 37
+    },
+    "leaf": 118
+   },
+   "gds_sha256": "988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859",
+   "handed_over": {
+    "load_capacitor_plates": {
+     "beneath": {
+      "XC1": {
+       "cards_beneath": [
+        "MENN",
+        "MENP",
+        "MNB",
+        "MP1",
+        "MP2",
+        "MPB3",
+        "MPF",
+        "MPG",
+        "MRESET",
+        "MRESETG",
+        "MSENSN",
+        "MSENSP",
+        "XRD",
+        "XRF",
+        "XRQ"
+       ],
+       "drawn_beneath_um2": {
+        "Comp": 79.98,
+        "Metal1": 512.15,
+        "Metal2": 168.41,
+        "Metal3": 0.0,
+        "Poly2": 1041.96
+       },
+       "own_terminal_beneath_um2": {
+        "Metal3": 13.83
+       },
+       "plate_metal4_um2": 4279.78
+      },
+      "XC2": {
+       "cards_beneath": [
+        "MOUTN",
+        "MSRESET",
+        "XRD",
+        "XRQ",
+        "XRSN",
+        "XRSP"
+       ],
+       "drawn_beneath_um2": {
+        "Comp": 20.56,
+        "Metal1": 94.64,
+        "Metal2": 355.84,
+        "Metal3": 0.0,
+        "Poly2": 790.94
+       },
+       "own_terminal_beneath_um2": {
+        "Metal3": 13.83
+       },
+       "plate_metal4_um2": 4279.78
+      }
+     },
+     "carried": false,
+     "metal3_metal4_coupling_partners_of_net": {
+      "XIN": [
+       "gd",
+       "sn"
+      ],
+      "XOUT": []
+     },
+     "what_is_carried": "the Metal4 bottom plates as capacitance to the substrate node (by_level Metal4 of XIN and XOUT), computed as if nothing lay between plate and substrate",
+     "what_is_left_out": "coupling from either plate to the devices and wiring beneath it: the model couples two nets only where their conductors overlap on adjacent metal levels, and what lies beneath the plates is on Comp, Poly2, Metal1 and Metal2, two or more levels below Metal4. The only Metal3 under either plate is that plate's own terminal"
+    },
+    "segmented_resistor_heads": {
+     "cards_per_instance": {
+      "XRD": 4,
+      "XRF": 20,
+      "XRQ": 4,
+      "XRS": 1,
+      "XRSN": 4,
+      "XRSP": 4
+     },
+     "carried": true,
+     "how": "one ppolyf_u_1k card per drawn segment, each with the two contacted heads the PDK subcircuit adds to every card, and the joints' wiring as parasitic resistance on the chain's internal nets"
+    }
+   },
+   "instantiate_with": "VSS on node 0: the ground capacitors return to node 0 through the hard substrate tie",
+   "leaves_out": [
+    "coupling between conductors that are not on adjacent metal levels or side by side on one level, which includes the load capacitor plates to everything beneath them",
+    "the path a current takes: each net is one resistance, the sum of its conductor fragments whether they are in series or in parallel, spread over one leg per device terminal. The gate poly of parallel fingers is summed the same way",
+    "contact and via resistance: a net's resistance is the sheet resistance of its Poly2 and metal fragments and nothing else (wiring_resistance_levels)",
+    "shielding of one conductor by another in the capacitance to the substrate node",
+    "the substrate: one node tied to node 0, with no resistance between the taps and no well or junction element beyond those inside the PDK device models",
+    "inductance, skin effect and any frequency dependence",
+    "process spread of the wiring: the deck's nominal coefficients only (parasitic_corner nominal)",
+    "everything outside the macro: pads, bond wires, the board and a neighbour's geometry"
+   ],
+   "left_at_default": {
+    "--distributed-rc": "it chains a net's whole resistance along the device positions, which klt extract documents as a proxy for the routing, and that resistance is the sum of the net's fragments even where they are in parallel (the report's by-level table: most of XIN's is the gate poly of 40 parallel fingers). No run with it is part of this record; whether the sign-off needs a distributed netlist is left to that step",
+    "--safe-spice-names": "ngspice reads the names as written; the netlist is not edited after extraction"
+   },
+   "model": {
+    "capacitance": "net-to-ground for every net's own (non-coupled) area/perimeter, plus net-to-net for the vertical-overlap coupling `coupling` describes below -- a coupled net pair gets a direct capacitor between their two hub nodes, not just capacitors to the deck's ground/substrate net",
+    "coupling": "vertical overlap (crossover) unconditionally -- where one net's conductor on an adjacent metal level sits directly over another *distinct* net's conductor, that overlap area is charged between the two nets instead of to ground (issue #760) -- plus lateral (same-layer, sidewall) coupling, but only for a net pair naming one of the caller's declared `--critical-net` nets (issue #976): facing-edge length within that layer's own minimum-spacing lookback is charged between the two nets, *additively* (not deducted from either net's substrate fringe term, unlike the vertical case -- a known simplification). Any same-layer pair with neither side named `--critical-net`, and fringe shielding in general, are still not modelled",
+    "frequency": "quasi-static -- one frequency-independent R and C per net; no skin effect, no distributed transmission-line behavior",
+    "resistance": "single lumped series resistance per net, distributed as a star across that net's device terminals (issue #592) -- not a per-segment, distributed RC ladder, *unless* `--distributed-rc` names this net via `--critical-net` (issue #977, Epic #709 Phase 2b): then the net's terminals are ordered along their approximate physical spread and its total R/C is broken into a chain of per-segment resistors (segment length proportional to inter-terminal distance) with a ground capacitor at each terminal node (proportional to its adjacent segment length/2), instead of one star hub -- still an approximation (terminal position is a device-placement proxy, not true per-segment routing geometry), but a strictly finer-grained one than the single-hub star"
+   },
+   "model_revision": 4,
+   "mos_card_form": "X<n> d g s b nfet_03v3|pfet_03v3 L= W= AS= AD= PS= PD=: a call of the PDK device subcircuit, the form klt extract writes with --pdk; no MOS is written as an M model card",
+   "netlist": "pierce_osc_v3.pex.spice",
+   "netlist_normalized_sha256": "ef37fa6280a9d248a0d19e6d606909ac75687b76a633466773b3bca0e0d6e796",
+   "netlist_sha256": "7dfe8b7b7df6e93a5f5baced5861161323886c142affbf164ccdbd768c3d74c6",
+   "pin_source": "each port is the net carrying the Metal3 label (42/10) of that name in the top cell; --pins fixes which nets are ports and their order",
+   "pins": {
+    "CLKOUT": {
+     "labels": [
+      {
+       "at_um": [
+        203.41,
+        120.28
+       ],
+       "layer": [
+        42,
+        10
+       ]
+      }
+     ],
+     "subckt_position": 6
+    },
+    "EN": {
+     "labels": [
+      {
+       "at_um": [
+        204.21,
+        120.28
+       ],
+       "layer": [
+        42,
+        10
+       ]
+      }
+     ],
+     "subckt_position": 5
+    },
+    "VDD": {
+     "labels": [
+      {
+       "at_um": [
+        205.01,
+        120.28
+       ],
+       "layer": [
+        42,
+        10
+       ]
+      }
+     ],
+     "subckt_position": 1
+    },
+    "VSS": {
+     "labels": [
+      {
+       "at_um": [
+        205.81,
+        120.28
+       ],
+       "layer": [
+        42,
+        10
+       ]
+      }
+     ],
+     "subckt_position": 2
+    },
+    "XIN": {
+     "labels": [
+      {
+       "at_um": [
+        206.61,
+        120.28
+       ],
+       "layer": [
+        42,
+        10
+       ]
+      }
+     ],
+     "subckt_position": 3
+    },
+    "XOUT": {
+     "labels": [
+      {
+       "at_um": [
+        207.41,
+        120.28
+       ],
+       "layer": [
+        42,
+        10
+       ]
+      }
+     ],
+     "subckt_position": 4
+    }
+   },
+   "resistance_graph": {
+    "command": "klt extract layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 --deck-option poly_res=1k --deck-option mim_cap=cap_mim_2f0_m4m5_noshield --pins VDD,VSS,XIN,XOUT,EN,CLKOUT --no-netlist --parasitics --parasitics-net ns --parasitics-net n1 --parasitics-net gd --parasitics-net XIN --resistance-graph",
+    "nets": {
+     "XIN": {
+      "between_cards_ohm": {
+       "MCLIN - MGAINN": {
+        "disconnected": 0,
+        "max": 424.2175,
+        "min": 67.4786,
+        "pairs": 40
+       },
+       "MCLIN - MLIM1": {
+        "disconnected": 0,
+        "max": 78.9093,
+        "min": 36.7932,
+        "pairs": 4
+       },
+       "MCLIN - MLIM2": {
+        "disconnected": 0,
+        "max": 102.2044,
+        "min": 101.8547,
+        "pairs": 2
+       },
+       "MCLIN - XRF": {
+        "disconnected": 0,
+        "max": 131.2292,
+        "min": 131.2292,
+        "pairs": 1
+       },
+       "MGAINN - MGAINN": {
+        "disconnected": 0,
+        "max": 772.0029,
+        "min": 58.5078,
+        "pairs": 780
+       },
+       "MGAINN - MLIM1": {
+        "disconnected": 0,
+        "max": 471.6482,
+        "min": 72.7933,
+        "pairs": 160
+       },
+       "MGAINN - MLIM2": {
+        "disconnected": 0,
+        "max": 494.9432,
+        "min": 137.8547,
+        "pairs": 80
+       },
+       "MGAINN - XRF": {
+        "disconnected": 0,
+        "max": 523.9681,
+        "min": 167.2293,
+        "pairs": 40
+       },
+       "MLIM1 - MLIM1": {
+        "disconnected": 0,
+        "max": 85.6863,
+        "min": 0.0,
+        "pairs": 6
+       },
+       "MLIM1 - MLIM2": {
+        "disconnected": 0,
+        "max": 140.678,
+        "min": 97.8437,
+        "pairs": 8
+       },
+       "MLIM1 - XRF": {
+        "disconnected": 0,
+        "max": 169.7028,
+        "min": 127.2182,
+        "pairs": 4
+       },
+       "MLIM2 - MLIM2": {
+        "disconnected": 0,
+        "max": 17.5044,
+        "min": 17.5044,
+        "pairs": 1
+       },
+       "MLIM2 - XRF": {
+        "disconnected": 0,
+        "max": 63.0065,
+        "min": 62.6569,
+        "pairs": 2
+       }
+      },
+      "diagnostics": [],
+      "ports": {
+       "MCLIN": 1,
+       "MGAINN": 40,
+       "MLIM1": 4,
+       "MLIM2": 2,
+       "XRF": 1
+      },
+      "series_sum_ohm": 2299.6297,
+      "status": "ok"
+     },
+     "gd": {
+      "between_cards_ohm": {
+       "MDET - MDET": {
+        "disconnected": 1,
+        "max": null,
+        "min": null,
+        "pairs": 0
+       },
+       "MDET - XRD": {
+        "disconnected": 1,
+        "max": 129.9101,
+        "min": 129.9101,
+        "pairs": 1
+       }
+      },
+      "diagnostics": [
+       "terminals_disconnected"
+      ],
+      "ports": {
+       "MDET": 2,
+       "XRD": 1
+      },
+      "series_sum_ohm": 131.5137,
+      "status": "ok"
+     },
+     "n1": {
+      "between_cards_ohm": {
+       "MN1 - MN1": {
+        "disconnected": 0,
+        "max": 49.9745,
+        "min": 49.9745,
+        "pairs": 1
+       },
+       "MN1 - MN2": {
+        "disconnected": 0,
+        "max": 97.6243,
+        "min": 63.7671,
+        "pairs": 8
+       },
+       "MN1 - MP1": {
+        "disconnected": 0,
+        "max": 164.3311,
+        "min": 149.327,
+        "pairs": 2
+       },
+       "MN1 - MSTART": {
+        "disconnected": 0,
+        "max": 86.0995,
+        "min": 71.0954,
+        "pairs": 2
+       },
+       "MN1 - XRD": {
+        "disconnected": 0,
+        "max": 151.6067,
+        "min": 136.6027,
+        "pairs": 2
+       },
+       "MN2 - MN2": {
+        "disconnected": 0,
+        "max": 96.2315,
+        "min": 58.5078,
+        "pairs": 6
+       },
+       "MN2 - MP1": {
+        "disconnected": 0,
+        "max": 194.3325,
+        "min": 175.4794,
+        "pairs": 4
+       },
+       "MN2 - MSTART": {
+        "disconnected": 0,
+        "max": 116.1009,
+        "min": 97.2477,
+        "pairs": 4
+       },
+       "MN2 - XRD": {
+        "disconnected": 0,
+        "max": 181.6081,
+        "min": 162.755,
+        "pairs": 4
+       },
+       "MP1 - MSTART": {
+        "disconnected": 0,
+        "max": 119.8205,
+        "min": 119.8205,
+        "pairs": 1
+       },
+       "MP1 - XRD": {
+        "disconnected": 0,
+        "max": 134.4668,
+        "min": 134.4668,
+        "pairs": 1
+       },
+       "MSTART - XRD": {
+        "disconnected": 0,
+        "max": 107.0961,
+        "min": 107.0961,
+        "pairs": 1
+       }
+      },
+      "diagnostics": [],
+      "ports": {
+       "MN1": 2,
+       "MN2": 4,
+       "MP1": 1,
+       "MSTART": 1,
+       "XRD": 1
+      },
+      "series_sum_ohm": 412.9304,
+      "status": "ok"
+     },
+     "ns": {
+      "between_cards_ohm": {
+       "MN2 - MN2": {
+        "disconnected": 0,
+        "max": 18.9183,
+        "min": 0.0,
+        "pairs": 6
+       },
+       "MN2 - XRS": {
+        "disconnected": 0,
+        "max": 81.1154,
+        "min": 80.209,
+        "pairs": 4
+       }
+      },
+      "diagnostics": [],
+      "ports": {
+       "MN2": 4,
+       "XRS": 1
+      },
+      "series_sum_ohm": 68.8059,
+      "status": "ok"
+     }
+    },
+    "standing": "a diagnostic beside the netlist. The netlist carries the star of critical_nets and not these values. The graph follows the drawn conductors from terminal to terminal and adds the deck's resistance per contact and via; the star does neither"
+   },
+   "settings": {
+    "--critical-net-all": "same-layer coupling is computed for every net. By default only overlap between adjacent metal levels couples two nets, which leaves out the coupling between neighbouring tracks of one channel",
+    "--parasitics": "wiring resistance and capacitance are written into the netlist: without it klt extract writes devices and connectivity only",
+    "--pins VDD,VSS,XIN,XOUT,EN,CLKOUT": "the nets carrying these six labels become the ports of the subcircuit, in this order, and the twelve other named nets stay internal",
+    "--substrate-tie-ohms 0": "the substrate node the ground capacitors return to is tied to node 0. The layout taps the substrate to VSS in every NMOS unit; the default leaves that node floating behind 1e12 ohm, in series with every ground capacitor. The netlist is therefore only valid instantiated with VSS on node 0, as every deck of sim/harness/dut.py does"
+   },
+   "status": "extracted",
+   "subckt_line": ".SUBCKT pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT",
+   "substrate_dc_tie": {
+    "mode": "hard",
+    "resistance_ohm": 0.001
+   },
+   "totals": {
+    "coupling_capacitance_ff": 388.304131,
+    "coupling_capacitors": 165,
+    "ground_capacitance_ff": 1239.383296,
+    "ground_capacitors": 49,
+    "nets": 49,
+    "resistance_ohm": 8971.8882,
+    "resistors": 421
+   },
+   "warnings": {
+    "count": 17,
+    "ignored_layers": [
+     {
+      "datatype": 0,
+      "layer": 0,
+      "shapes": 1
+     }
+    ],
+    "leg_resistance_spread": 14,
+    "poly_dominant_nets": 36
+   },
+   "wiring_resistance_levels": [
+    "Metal1",
+    "Metal2",
+    "Metal3",
+    "Metal4",
+    "Metal5",
+    "Poly2"
+   ]
+  },
+  "lvs": {
+   "body_verification": "verified",
+   "compared_parameters": {
+    "cap_mim_2f0_m4m5_noshield": [
+     "A",
+     "P"
+    ],
+    "nfet": [
+     "L",
+     "W"
+    ],
+    "pfet": [
+     "L",
+     "W"
+    ],
+    "ppolyf_u_1k": [
+     "L",
+     "W"
+    ]
+   },
+   "counts": {
+    "devices": {
+     "layout": 40,
+     "matched": 40,
+     "reference": 40
+    },
+    "nets": {
+     "layout": 18,
+     "matched": 18,
+     "reference": 18
+    },
+    "pins": {
+     "layout": 6,
+     "matched": 6,
+     "reference": 6
+    }
+   },
+   "deck": {
+    "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+    "name": "gf180mcu",
+    "options": {
+     "metal_top": "9K",
+     "mim_cap": "cap_mim_2f0_m4m5_noshield",
+     "poly_res": "1k"
+    },
+    "options_explicit": {
+     "metal_top": false,
+     "mim_cap": true,
+     "poly_res": true
+    },
+    "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05",
+    "released": false
+   },
+   "findings": [
+    "warning device.geometry_not_compared",
+    "warning device.parameter_excluded",
+    "warning device.parameter_excluded",
+    "warning device.placeholder_value",
+    "warning device.placeholder_value",
+    "warning topology",
+    "warning topology.top_level_pins_anchored"
+   ],
+   "option_reasons": {
+    "anchor_top_level_pins": "asserts each of the six pins against the same-named reference pin",
+    "combine_devices": "folds the fingers of every folded MOS unit and the series segments of every folded resistor on the layout side, and the m=10 expansion of MGAINN on the reference side, so each netlist instance pairs as one device",
+    "compare_mos_flavour": "compares the MOS flavour, so a 3.3 V card pairs only with a 3.3 V device",
+    "compare_parameters": "adds the resistor L/W and capacitor A/P to the compare; without it KLayout compares only the primary R and C, which the reference conversion leaves as placeholders",
+    "strict_top_level_pin_count": "a pin-count difference is a mismatch"
+   },
+   "options": {
+    "anchor_top_level_pins": true,
+    "combine_devices": true,
+    "combine_devices_max_attempts": 25,
+    "combine_devices_per_circuit": null,
+    "compare_mos_flavour": true,
+    "compare_parameters": {
+     "cap_mim_2f0_m4m5_noshield": [
+      "A",
+      "P"
+     ],
+     "ppolyf_u_1k": [
+      "L",
+      "W"
+     ]
+    },
+    "finfet_bulk": null,
+    "flatten_layout": false,
+    "flatten_reference": false,
+    "ignore_mos_bulk": false,
+    "netgen_setup": null,
+    "normalize_stacks": false,
+    "parameter_tolerance": null,
+    "power_connectivity": null,
+    "strict_top_level_pin_count": true,
+    "supply_nets": [
+     "GND",
+     "VCC",
+     "VDD",
+     "VGND",
+     "VPWR",
+     "VSS"
+    ]
+   },
+   "pins_paired": {
+    "CLKOUT": "CLKOUT",
+    "EN": "EN",
+    "VDD": "VDD",
+    "VSS": "VSS",
+    "XIN": "XIN",
+    "XOUT": "XOUT"
+   },
+   "request": "run_checks.py generates a temporary JSON request and passes it to klt lvs.",
+   "status": "match"
+  },
+  "pex_observation": {
+   "change_from_reference": {
+    "f_root_hz": 136.2875566855073,
+    "f_root_ppm": 5.678518701035529,
+    "r_neg_ohm": -43.84798273946308,
+    "r_neg_pct": -6.887685392978005
+   },
+   "deck": {
+    "base_deck": {
+     "path": "sim/dut-feasibility/corners/20261222-173835-ba0621e/ac_N_tt_25c_3.30v.spice",
+     "sha256": "48ab3a1e7c175e6c238bd79f0b9776a5206b2f7357adf758d29ed9f0e7aad383"
+    },
+    "composed_by": "sim/harness/dut.py ac_deck: fixture N, tt, 25 \u00b0C, 3.3 V",
+    "differs_from_base_in": "the DUT lines: the extracted netlist replaces the reference netlist",
+    "file": "pex-ac_N_tt_25c_3.30v.spice",
+    "instance": "X1 vdd 0 xin xout en clk pierce_osc_v3",
+    "sha256": "8b151cc0b68fb05f8a807540de34ffd1887582545cf75cb9d58249a4e33eae15"
+   },
+   "dut": {
+    "file": "pierce_osc_v3.pex.spice",
+    "sha256": "7dfe8b7b7df6e93a5f5baced5861161323886c142affbf164ccdbd768c3d74c6"
+   },
+   "exit_code": 0,
+   "measured": {
+    "f_root_hz": 24000683.588543613,
+    "r_neg_ohm": 592.7662096591346,
+    "re_zosc_ohm": -592.7662096591346,
+    "vdd_v": 3.3
+   },
+   "ngspice": "ngspice-47",
+   "reference_netlist": {
+    "f_root_hz": 24000547.300986927,
+    "r_neg_ohm": 636.6141923985977,
+    "re_zosc_ohm": -636.6141923985977,
+    "record": "sim/dut-feasibility/corners/20261222-173835-ba0621e/ac_N_tt_25c_3.30v.json"
+   },
+   "standing": "an observation. No specification row is claimed on it: the post-layout rows belong to the sign-off step",
+   "status": "ran"
+  }
+ },
+ "schema": "gf180-oscillator.layout.identity/2",
+ "supersedes": {
+  "gds_sha256": "864c557cab4aef3f4c2c2e3471b08882434736125e0408326948b8981b5fbe19",
+  "identity_sha256": "6af48df9e6aab1acf5ffe0d5ef7b26bd3d85a79cba75c3af434715c5221a0da3",
+  "netlist_sha256": "e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f",
+  "reason": "layout/reports describes the top cell before it had a placement boundary (GDS sha256 864c557cab4aef3f4c2c2e3471b08882434736125e0408326948b8981b5fbe19). Drawing the boundary in the top cell changed the GDS bytes, so DRC with both decks, LVS and the planted-defect controls were run again on the GDS that carries it. This record also adds what the earlier one did not have: the neighbour controls on the boundary, the extracted netlist, the instance selection and the AREA and AREA-EFF measurement, all on that same GDS.",
+  "record": "layout/reports"
+ },
+ "top": "pierce_osc_v3"
+}

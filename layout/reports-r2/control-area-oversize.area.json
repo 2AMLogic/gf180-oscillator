@@ -1,0 +1,56 @@
+{
+  "kind": "control",
+  "gds_sha256": "24c73ca5f53e0a15ca31c8c12c56f7ef17f719a33db7f3f7bd9d595326940a25",
+  "spec_revision": "e51a57f9da62018831ea4e4aaf22edb74a09bea8",
+  "top": "TOP",
+  "dbu_um": 0.001,
+  "boundary": {
+    "layer": [
+      100,
+      0
+    ],
+    "bbox_dbu": [
+      0,
+      0,
+      200000,
+      160000
+    ],
+    "width_um": 200.0,
+    "height_um": 160.0
+  },
+  "area": {
+    "dbu2": 32000000000.0,
+    "mm2": 0.032,
+    "limit_mm2": 0.03,
+    "verdict": "fail",
+    "stretch_limit_mm2": 0.015,
+    "meets_stretch": false
+  },
+  "instances": [
+    {
+      "path": [
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "DEVICE",
+      "device_class": "mos",
+      "bbox_dbu": [
+        5000,
+        0,
+        155000,
+        100000
+      ],
+      "included": true,
+      "lvs_device": "M1"
+    }
+  ],
+  "area_eff": {
+    "union_dbu2": 15000000000,
+    "union_mm2": 0.015,
+    "utilization_pct": 46.875,
+    "min_pct": 40,
+    "verdict": "pass"
+  }
+}

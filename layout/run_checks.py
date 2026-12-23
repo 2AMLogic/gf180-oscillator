@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build, verify and record the ``pierce_osc_v3`` top cell.
+"""Build, verify, extract, measure and record the ``pierce_osc_v3`` top cell.
 
-    python3 layout/run_checks.py                 # rerun every check and compare with the committed record
+    python3 layout/run_checks.py                 # rerun every step and compare with the committed record
     python3 layout/run_checks.py --record DIR    # publish this run as a new record in DIR
     python3 layout/run_checks.py --build ...     # rewrite the GDS first, then verify it
+    python3 layout/run_checks.py --check-record  # no PDK: the committed files and record are one revision
 
 Run it with the pinned ``klt`` on PATH and the Python that holds that build
 (``layout/README.md``). The steps run in this order and each one stops the
@@ -11,32 +12,49 @@ run when it fails:
 
 1. ``python3 layout/toolchain_pin.py check`` -- before anything else.
 2. The build reproduces the committed GDS byte for byte (``--check``).
-3. ``klt drc``, the curated deck: no violation.
-4. ``klt drc --engine both``: the PDK's own deck on the same layout. Every
+3. The placement boundary drawn in the top cell is the one the keep-out
+   table of ``layout_compose.py`` gives for the geometry of that GDS, and
+   every rule of the table stands in the installed PDK deck.
+4. ``klt drc``, the curated deck: no violation.
+5. ``klt drc --engine both``: the PDK's own deck on the same layout. Every
    finding it reports must be one of the whole-die density rules, which a
    macro cannot satisfy without chip-level dummy fill; any other rule fails
    the run. ``--skip-native-deck`` omits it and records why.
-5. ``klt lvs`` against the committed netlist: ``match``, 40 devices paired
+6. ``klt lvs`` against the committed netlist: ``match``, 40 devices paired
    with their parameters, the six pins paired by name, every MOS body tied.
-6. Two planted defects through the same two functions, each of which must
-   be reported: a Metal1 spacing error (DRC) and a via that shorts two nets
-   (LVS).
-7. The identity record that ties the reports to the netlist, the GDS, the
-   PDK, the toolchain and the decks, and lists the SHA-256 of every report
-   of the run.
+7. Planted defects through the same functions, each of which must be
+   reported: a Metal1 spacing error (DRC), a via that shorts two nets (LVS),
+   and a neighbour's shapes one grid step inside the placement boundary
+   (DRC), beside the same neighbour at the boundary, which must be clean.
+8. ``klt extract --parasitics``: the extracted netlist and its report. The
+   extracted devices are bound to the netlist's cards through the LVS net
+   pairing and held against the LVS report's device names (``extraction.py``).
+   A second ``klt extract --resistance-graph`` run, which writes no netlist,
+   solves the terminal-to-terminal resistance on the critical nets.
+9. AREA and AREA-EFF: the instance selection that binding gives, measured by
+   ``measure_area.py``, and its two failure controls through the same
+   command. A failing row is recorded as failed; it does not stop the run.
+10. One nominal-N AC deck of ``sim/harness/dut.py`` in ngspice with the
+    extracted netlist as its DUT, recorded as an observation.
+    ``--skip-observation`` omits it and records why.
+11. The identity record that ties the reports to the netlist, the GDS, the
+    PDK, the toolchain and the decks, and lists the SHA-256 of every report
+    of the run.
 
 A run writes its reports into a scratch directory of its own, never beside
 the reports of another run. Without ``--record`` the run's identity record
-is then compared with the committed one under ``layout/reports/`` and the
+is then compared with the committed one under ``layout/reports-r3/`` and the
 scratch directory is discarded, so a rerun, a run that skips a step and an
 interrupted run all leave the committed record as it was. ``--record DIR``
 publishes the run instead: once every step has passed, its reports and its
 identity record move into ``DIR`` together. Choose a new directory outside
-every earlier record. A later record says why it supersedes the earlier one
-(``ROADMAP.md``).
+every earlier record, and name the record it supersedes and why with
+``--supersedes DIR --reason TEXT`` (``ROADMAP.md``): the earlier record is
+read and left as it is.
 
-Run the identity record's ``drc_check`` and ``lvs_check`` commands from the
-checkout root. They name the published reports and their inputs explicitly.
+Run the identity record's ``drc_check``, ``lvs_check``, ``extract_check``
+and ``record_check`` commands from the checkout root. They name the
+published reports and their inputs explicitly.
 """
 
 from __future__ import annotations
@@ -46,6 +64,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -59,14 +78,15 @@ REPO_ROOT = LAYOUT_DIR.parent
 TOP = "pierce_osc_v3"
 NETLIST = REPO_ROOT / "design" / "netlist" / f"{TOP}.spice"
 GDS = LAYOUT_DIR / "gds" / f"{TOP}.gds"
-REPORTS = LAYOUT_DIR / "reports"  # the committed record
+REPORTS = LAYOUT_DIR / "reports-r3"  # the committed record; it supersedes layout/reports-r2
 IDENTITY = f"{TOP}.identity.json"
+PEX = f"{TOP}.pex.spice"
 PINS = ("VDD", "VSS", "XIN", "XOUT", "EN", "CLKOUT")
 DEVICES = 40
 
 PDK = "gf180mcuD"
 DECK = "gf180mcu"
-DECK_OPTIONS = {"poly_res": "1k", "mim_cap": "cap_mim_2f0_m4m5_noshield"}
+DECK_OPTIONS = {"poly_res": "1k", "mim_cap": "cap_mim_2f0_m4m5_noshield", "metal_top": "11K"}
 NATIVE_DECK_VARS = ("variant=gf180mcuD", "run_mode=deep")
 
 #: Rules of the PDK's own deck that a macro cannot satisfy: each one measures
@@ -108,6 +128,91 @@ LVS_OPTION_REASONS = {
         "placeholders"
     ),
 }
+#: The parasitic extraction: every flag beyond the deck, the PDK, the top cell
+#: and the pin order, and why it is set.
+EXTRACT_FLAGS = ("--parasitics", "--critical-net-all", "--substrate-tie-ohms", "0")
+EXTRACT_SETTINGS = {
+    "--pins " + ",".join(PINS): (
+        "the nets carrying these six labels become the ports of the subcircuit, in "
+        "this order, and the twelve other named nets stay internal"
+    ),
+    "--parasitics": (
+        "wiring resistance and capacitance are written into the netlist: without it "
+        "klt extract writes devices and connectivity only"
+    ),
+    "--critical-net-all": (
+        "same-layer coupling is computed for every net. By default only overlap "
+        "between adjacent metal levels couples two nets, which leaves out the "
+        "coupling between neighbouring tracks of one channel"
+    ),
+    "--substrate-tie-ohms 0": (
+        "the substrate node the ground capacitors return to is tied to node 0. The "
+        "layout taps the substrate to VSS in every NMOS unit; the default leaves "
+        "that node floating behind 1e12 ohm, in series with every ground capacitor. "
+        "The netlist is therefore only valid instantiated with VSS on node 0, as "
+        "every deck of sim/harness/dut.py does"
+    ),
+}
+#: Left at their defaults, and why.
+EXTRACT_NOT_SET = {
+    "--distributed-rc": (
+        "it chains a net's whole resistance along the device positions, which klt "
+        "extract documents as a proxy for the routing, and that resistance is the "
+        "sum of the net's fragments even where they are in parallel (the report's "
+        "by-level table: most of XIN's is the gate poly of 40 parallel fingers). "
+        "No run with it is part of this record; whether the sign-off needs a "
+        "distributed netlist is left to that step"
+    ),
+    "--safe-spice-names": "ngspice reads the names as written; the netlist is not edited after extraction",
+}
+#: What the extracted netlist does not carry, beyond the model text klt extract
+#: writes into the report and the netlist header.
+EXTRACT_LEAVES_OUT = (
+    "coupling between conductors that are not on adjacent metal levels or side by "
+    "side on one level, which includes the load capacitor plates to everything "
+    "beneath them",
+    "the path a current takes: each net is one resistance, the sum of its conductor "
+    "fragments whether they are in series or in parallel, spread over one leg per "
+    "device terminal. The gate poly of parallel fingers is summed the same way",
+    "contact and via resistance: a net's resistance is the sheet resistance of its "
+    "Poly2 and metal fragments and nothing else (wiring_resistance_levels)",
+    "shielding of one conductor by another in the capacitance to the substrate node",
+    "the substrate: one node tied to node 0, with no resistance between the taps "
+    "and no well or junction element beyond those inside the PDK device models",
+    "inductance, skin effect and any frequency dependence",
+    "process spread of the wiring: the deck's nominal coefficients only "
+    "(parasitic_corner nominal)",
+    "everything outside the macro: pads, bond wires, the board and a neighbour's "
+    "geometry",
+)
+
+#: The nets of the three extracted-critical structures of layout/README.md.
+CRITICAL_NETS = ("ns", "gd", "n1", "XIN", "XOUT", "VSS")
+LOAD_CAPACITORS = ("XC1", "XC2")
+#: Nets on which the terminal-to-terminal resistance is also solved from the
+#: drawn conductors: the reference resistor's node, the mirror's two gate nets
+#: and the divider node. VSS has more ports than the solver takes.
+GRAPH_NETS = ("ns", "n1", "gd", "XIN")
+
+#: The nominal-N AC deck of an earlier record; the observation reruns it with
+#: the extracted netlist in place of the reference netlist.
+OBSERVATION_UNIT = "ac_N_tt_25c_3.30v"
+OBSERVATION_BASE = (
+    REPO_ROOT / "sim" / "dut-feasibility" / "corners" / "20261222-173835-ba0621e"
+)
+
+#: Neighbour controls: metal and well drawn against the boundary from outside.
+NEIGHBOUR_WIDTH_UM = 2.0
+NEIGHBOUR_STEP_DBU = 5  # one step of the 5 nm manufacturing grid
+NEIGHBOUR_LAYERS = {
+    "Nwell": (21, 0),
+    "Metal1": (34, 0),
+    "Metal2": (36, 0),
+    "Metal3": (42, 0),
+    "Metal4": (46, 0),
+    "Metal5": (81, 0),
+}
+
 LVS_WARNING_CATEGORIES = {
     "device.geometry_not_compared",
     "device.parameter_excluded",
@@ -136,19 +241,24 @@ def require(condition, message):
         raise CheckError(message)
 
 
-def klt(*args, output=None, ok=(0,)):
+def klt(*args, output=None, ok=(0,), stdout=None):
     """Run the pinned ``klt`` and return its JSON envelope.
 
     ``ok`` lists the exit codes that still mean the command ran (``klt drc``
-    exits 3 when it found violations); any other code is an error."""
+    exits 3 when it found violations); any other code is an error. ``stdout``
+    names a file that receives the envelope as ``klt`` printed it, for a
+    command whose own ``-o`` is not the report (``klt extract``)."""
     command = ["klt", *args, "--format", "json"]
     if output is not None:
         command += ["-o", str(output)]
     proc = run(command)
     if proc.returncode not in ok:
         raise CheckError(
-            f"klt {' '.join(str(a) for a in args)} exited {proc.returncode}: {proc.stderr.strip()[:800]}"
+            f"klt {' '.join(str(a) for a in args)} exited {proc.returncode}: "
+            f"{(proc.stderr.strip() or proc.stdout.strip())[:800]}"
         )
+    if stdout is not None:
+        Path(stdout).write_text(proc.stdout)
     if output is not None:
         return json.loads(Path(output).read_text())
     return json.loads(proc.stdout)
@@ -456,12 +566,794 @@ def controls(gds, directory, reports):
     return {"drc": drc, "lvs": lvs}
 
 
+# -- the placement boundary ------------------------------------------------------------
+
+
+def read_top(gds):
+    import klayout.db as kdb
+
+    layout = kdb.Layout()
+    layout.read(str(gds))
+    top = layout.cell(TOP)
+    require(top is not None, f"{gds}: no cell {TOP}")
+    return layout, top
+
+
+def box_um(box, dbu):
+    return [round(v * dbu, 3) for v in (box.left, box.bottom, box.right, box.top)]
+
+
+def rule_sources():
+    """Hold the keep-out table against the installed PDK deck and the curated deck.
+
+    Every rule's sentence must stand in the PDK rule deck file the table
+    names, and a rule the curated deck also checks must have the same value
+    there. Returns the SHA-256 of each PDK rule deck file read."""
+    import layout_compose as lc
+
+    decks = (
+        Path(klt("pdk", "find", "--pdk", PDK)["assets"]["klayout"])
+        / "tech"
+        / "drc"
+        / "rule_decks"
+    )
+    curated = {rule["id"]: rule for rule in klt("deck", "rules", "--deck", DECK)["rules"]}
+    files = {}
+    for rule in lc.KEEPOUT_RULES:
+        path = decks / rule.deck_file
+        require(path.is_file(), f"{rule.rule}: the PDK has no rule deck {rule.deck_file}")
+        require(
+            rule.cite in path.read_text(),
+            f"{rule.rule}: {rule.deck_file} of the installed PDK does not state {rule.cite!r}",
+        )
+        files[rule.deck_file] = sha256(path)
+        if rule.curated is not None:
+            entry = curated.get(rule.curated)
+            require(
+                entry is not None and entry["value_um"] == rule.value_um,
+                f"{rule.rule}: the curated deck's {rule.curated} is "
+                f"{entry and entry['value_um']} µm, the keep-out table says {rule.value_um}",
+            )
+    return dict(sorted(files.items()))
+
+
+def check_boundary(sources):
+    """The drawn boundary is the one the keep-out table gives for this GDS.
+
+    The boundary is read the way ``measure_area.py`` reads it: one rectangle
+    on the boundary layer, directly in the top cell, enclosing everything.
+    The keep-outs are then derived again from the geometry of the committed
+    GDS, so an edit to the table, the geometry or the rectangle alone is
+    reported here."""
+    import layout_compose as lc
+    import measure_area
+
+    layout, top = read_top(GDS)
+    layer = layout.layer(*lc.PR_BOUNDARY)
+    try:
+        drawn = measure_area.placement_boundary(layout, top, list(lc.PR_BOUNDARY))
+    except ValueError as error:
+        raise CheckError(f"placement boundary: {error}") from error
+    elsewhere = sorted(
+        cell.name
+        for cell in layout.each_cell()
+        if cell.cell_index() != top.cell_index() and not cell.shapes(layer).is_empty()
+    )
+    require(not elsewhere, f"cells below {TOP} draw on the boundary layer: {elsewhere}")
+    geometry, keepouts = lc.placement_keepouts(layout, top)
+    expected = lc.boundary_box(geometry, keepouts)
+    require(
+        drawn == expected,
+        f"the drawn placement boundary {drawn} is not the {expected} the keep-out "
+        "table gives for this geometry",
+    )
+    dbu = layout.dbu
+    drawn_layers = set()
+    for index in layout.layer_indexes():
+        if index != layer and not top.bbox_per_layer(index).empty():
+            info = layout.get_info(index)
+            drawn_layers.add((info.layer, info.datatype))
+    sides = {}
+    for side in lc.SIDES:
+        size, rule, inset = keepouts[side]
+        require(rule is not None, f"no keep-out rule reaches the {side} side")
+        sides[side] = {
+            "keepout_um": round(size * dbu, 3),
+            "rule": rule.rule,
+            "layer": rule.name,
+            "rule_value_um": rule.value_um,
+            "layer_inset_um": round(inset * dbu, 3),
+            "spacing_to": rule.to,
+            "source": f"{rule.deck_file}: {rule.cite}",
+        }
+    return {
+        "layer": list(lc.PR_BOUNDARY),
+        "layer_name": "PR_bndry",
+        "drawn_in": TOP,
+        "bbox_um": box_um(drawn, dbu),
+        "width_um": round(drawn.width() * dbu, 3),
+        "height_um": round(drawn.height() * dbu, 3),
+        "geometry_bbox_um": box_um(geometry, dbu),
+        "keepouts": sides,
+        "rule": (
+            "on each side, the largest over the drawn layers of the layer's spacing "
+            "rule less the distance from that side of the geometry to the layer's "
+            "outermost shape"
+        ),
+        "rules": [
+            {
+                "layer": rule.name,
+                "gds": list(rule.layer),
+                "drawn": rule.layer in drawn_layers,
+                "rule": rule.rule,
+                "value_um": rule.value_um,
+                "spacing_to": rule.to,
+                "deck_file": rule.deck_file,
+                "curated_rule": rule.curated,
+            }
+            for rule in lc.KEEPOUT_RULES
+        ],
+        "pdk_rule_decks_sha256": sources,
+        "not_included": [
+            {"rule": rule, "value_um": value, "spacing_to": what}
+            for rule, value, what in lc.KEEPOUTS_NOT_INCLUDED
+        ],
+        "electrical_keepout": (
+            "none: no specification row and no design record of this revision asks "
+            "for a keep-out beyond the PDK's spacing rules, so the boundary carries "
+            "none. The extraction of this record is of the macro alone; coupling "
+            "from a neighbour into XIN and XOUT is not bounded by this boundary"
+        ),
+    }
+
+
+def plant_neighbours(source, target, binding, step):
+    """Draw a neighbour's shapes against the placement boundary.
+
+    With ``step`` 0 a 2 µm frame of Nwell and of every metal surrounds the
+    boundary and touches it from outside. Otherwise each side gets one strip
+    on the layer whose rule sets that side's keep-out, ``step`` DBU inside
+    the boundary."""
+    import klayout.db as kdb
+    import layout_compose as lc
+    import measure_area
+
+    layout, top = read_top(source)
+    box = measure_area.placement_boundary(layout, top, list(lc.PR_BOUNDARY))
+    width = um(NEIGHBOUR_WIDTH_UM)
+    if step == 0:
+        frame = kdb.Region(box.enlarged(width, width)) - kdb.Region(box)
+        for layer in NEIGHBOUR_LAYERS.values():
+            top.shapes(layout.layer(*layer)).insert(frame)
+    else:
+        strips = {
+            "left": kdb.Box(box.left + step - width, box.bottom, box.left + step, box.top),
+            "bottom": kdb.Box(box.left, box.bottom + step - width, box.right, box.bottom + step),
+            "right": kdb.Box(box.right - step, box.bottom, box.right - step + width, box.top),
+            "top": kdb.Box(box.left, box.top - step, box.right, box.top - step + width),
+        }
+        for side, rule in binding.items():
+            top.shapes(layout.layer(*rule.layer)).insert(strips[side])
+    layout.end_changes()
+    write_gds(layout, target)
+
+
+def rules_reported(report, native_deck):
+    """``(curated rule counts, native rule counts outside the density rules)``."""
+    if not native_deck:
+        return dict(report["rule_counts"]), None
+    curated, native = report["reports"]["curated"], report["reports"]["native"]
+    selection = native["native_deck"]["deck_selection"]
+    require(
+        not selection["omitted"] and not selection["not_reached"],
+        "PDK-native DRC did not run every rule deck on a neighbour control",
+    )
+    kept = {
+        rule: count
+        for rule, count in native["rule_counts"].items()
+        if rule not in DENSITY_RULES
+    }
+    return dict(curated["rule_counts"]), kept
+
+
+def neighbour_controls(gds, directory, reports, native_deck):
+    """A neighbour at the boundary is clean; one grid step inside, every side is reported.
+
+    Both layouts go through the same ``klt drc`` call as the real check. The
+    second one must report exactly the rule that sets each side's keep-out,
+    which shows the boundary is no larger on any side than its rule asks."""
+    import layout_compose as lc
+
+    layout, top = read_top(gds)
+    _, keepouts = lc.placement_keepouts(layout, top)
+    binding = {side: keepouts[side][1] for side in lc.SIDES}
+    dbu = layout.dbu
+    del layout, top
+
+    at_gds = directory / "planted_neighbour_at_boundary.gds"
+    plant_neighbours(gds, at_gds, binding, 0)
+    curated, native = rules_reported(
+        run_drc(
+            at_gds,
+            reports / "control-neighbour-at-boundary.drc.json",
+            crosscheck=native_deck,
+        ),
+        native_deck,
+    )
+    require(
+        not curated and not native,
+        f"a neighbour drawn at the boundary is reported: curated {curated}, native {native}",
+    )
+    at = {
+        "planted": (
+            f"a {NEIGHBOUR_WIDTH_UM:g} µm frame of {', '.join(NEIGHBOUR_LAYERS)} around the "
+            "boundary, touching it from outside"
+        ),
+        "control_gds_sha256": sha256(at_gds),
+        "curated": {"status": "clean"},
+        "native": (
+            {"status": "clean_outside_density_rules"}
+            if native_deck
+            else {"status": "not_run"}
+        ),
+    }
+
+    inside_gds = directory / "planted_neighbour_inside_boundary.gds"
+    plant_neighbours(gds, inside_gds, binding, NEIGHBOUR_STEP_DBU)
+    curated, native = rules_reported(
+        run_drc(
+            inside_gds,
+            reports / "control-neighbour-inside-boundary.drc.json",
+            crosscheck=native_deck,
+        ),
+        native_deck,
+    )
+    expected_curated = sorted(r.curated for r in binding.values() if r.curated)
+    require(
+        sorted(curated) == expected_curated,
+        f"a neighbour inside the boundary: curated deck reports {curated}, "
+        f"expected {expected_curated}",
+    )
+    expected_native = sorted(r.rule for r in binding.values())
+    if native_deck:
+        require(
+            sorted(native) == expected_native,
+            f"a neighbour inside the boundary: PDK-native deck reports {native}, "
+            f"expected {expected_native}",
+        )
+    inside = {
+        "planted": (
+            "one strip per side on the layer whose rule sets that side's keep-out, "
+            f"{NEIGHBOUR_STEP_DBU * dbu:g} µm inside the boundary: "
+            + ", ".join(f"{side} {rule.name}" for side, rule in binding.items())
+        ),
+        "control_gds_sha256": sha256(inside_gds),
+        "curated": {
+            "rule_counts": curated,
+            "not_modeled": sorted(
+                r.rule for r in binding.values() if r.curated is None
+            ),
+        },
+        "native": (
+            {"rule_counts": native} if native_deck else {"status": "not_run"}
+        ),
+    }
+    return {"at_boundary": at, "inside_boundary": inside}
+
+
+# -- the extracted netlist ---------------------------------------------------------------
+
+
+def pex_command(gds, netlist):
+    args = ["extract", gds, "--deck", DECK, "--pdk", PDK, "--top", TOP]
+    for key, value in DECK_OPTIONS.items():
+        args += ["--deck-option", f"{key}={value}"]
+    return [*args, "--pins", ",".join(PINS), *EXTRACT_FLAGS, "-o", netlist]
+
+
+def run_extract(reports):
+    """``klt extract --parasitics`` on the committed GDS: the netlist and its report."""
+    netlist = reports / PEX
+    report = klt(*pex_command(GDS, netlist), stdout=reports / f"{TOP}.extract.json")
+    return report, netlist
+
+
+def graph_command(gds):
+    args = ["extract", gds, "--deck", DECK, "--pdk", PDK, "--top", TOP]
+    for key, value in DECK_OPTIONS.items():
+        args += ["--deck-option", f"{key}={value}"]
+    args += ["--pins", ",".join(PINS), "--no-netlist", "--parasitics"]
+    for net in GRAPH_NETS:
+        args += ["--parasitics-net", net]
+    return [*args, "--resistance-graph"]
+
+
+def run_graph(reports):
+    """``klt extract --resistance-graph`` on the critical nets; it writes no netlist."""
+    return klt(*graph_command(GDS), stdout=reports / f"{TOP}.resistance-graph.json")
+
+
+def check_graph(report, extract, bound):
+    """The graph run is of the same GDS, deck and nets as the extracted netlist."""
+    import extraction
+
+    require(report["status"] == "extracted", f"klt extract --resistance-graph: {report['status']}")
+    require(
+        report["provenance"]["input"]["content_hash"] == "sha256:" + sha256(GDS)
+        and report["provenance"]["deck"]["content_hash"]
+        == extract["provenance"]["deck"]["content_hash"],
+        "the resistance-graph run is not of the committed GDS and the extraction's deck",
+    )
+    require(
+        report["netlist_sha256"] is None, "the resistance-graph run wrote a netlist"
+    )
+    try:
+        nets = extraction.graph_report(report, extract, GRAPH_NETS, bound, GDS, TOP)
+    except (KeyError, extraction.BindingError) as error:
+        raise CheckError(f"resistance graph: {error!r}") from error
+    star = {net["net"]: net["resistance_ohm"] for net in extract["parasitics"]["nets"]}
+    for name, found in nets.items():
+        require(
+            found["series_sum_ohm"] == star[name],
+            f"net {name}: the graph run's series sum {found['series_sum_ohm']} is not "
+            f"the {star[name]} the netlist spreads",
+        )
+        require(
+            "unresolved" not in found["ports"],
+            f"net {name}: a graph port lies in no one card's cell: {found['ports']}",
+        )
+    return {
+        "command": "klt " + shlex.join(str(a) for a in graph_command(gds_relative())),
+        "standing": (
+            "a diagnostic beside the netlist. The netlist carries the star of "
+            "critical_nets and not these values. The graph follows the drawn "
+            "conductors from terminal to terminal and adds the deck's resistance "
+            "per contact and via; the star does neither"
+        ),
+        "nets": nets,
+    }
+
+
+def bind_devices(extract, lvs):
+    """The leaf cell of every netlist card, agreed with the LVS report's device names."""
+    import extraction
+    from netlist_devices import parse_subckt
+
+    try:
+        bound = extraction.bind(extract, lvs, parse_subckt(NETLIST, TOP))
+        paired = extraction.check_against_lvs(bound, lvs)
+    except extraction.BindingError as error:
+        raise CheckError(f"device binding: {error}") from error
+    require(
+        len(bound) == DEVICES and paired == DEVICES,
+        f"{len(bound)} netlist cards bound and {paired} LVS devices found, expected {DEVICES}",
+    )
+    return bound
+
+
+def check_extract(report, netlist, lvs, bound):
+    """The extraction is of the committed GDS, with the settings and the form recorded."""
+    import extraction
+
+    require(report["status"] == "extracted", f"klt extract: {report['status']}")
+    require(
+        report["file"] == {"path": gds_relative(), "scope": "repo"},
+        f"extraction input {report['file']}",
+    )
+    provenance = report["provenance"]
+    require(
+        provenance["input"]["content_hash"] == "sha256:" + sha256(GDS),
+        "the extraction report does not name the committed GDS",
+    )
+    require(
+        provenance["deck"]["content_hash"] == lvs["provenance"]["deck"]["content_hash"],
+        "extraction and LVS ran different decks",
+    )
+    require(
+        report["netlist_sha256"] == sha256(netlist),
+        "the extraction report does not name the netlist beside it",
+    )
+    require(
+        report["pin_count"] == len(PINS) and report["declared_pins"] == sorted(PINS),
+        f"extracted ports {report['declared_pins']}",
+    )
+    form = extraction.netlist_cards(netlist.read_text(), TOP)
+    require(
+        form["subckt_line"] == f".SUBCKT {TOP} {' '.join(PINS)}",
+        f"extracted subcircuit line {form['subckt_line']!r}",
+    )
+    counts = report["device_counts"]
+    models = {"nfet": "nfet_03v3", "pfet": "pfet_03v3"}
+    expected = {f"X {models.get(cls, cls)}": count for cls, count in counts.items()}
+    cards = form["cards"]
+    require(
+        {form: n for form, n in cards.items() if form.startswith("X ")} == expected,
+        f"device cards {cards}, extracted devices {counts}",
+    )
+    parasitics = report["parasitics"]
+    tie = parasitics["substrate_dc_tie"]
+    require(tie["mode"] == "hard", f"substrate tie {tie}")
+    require(
+        parasitics["critical_net_all"] and parasitics["lateral_coupling"] == "computed",
+        "same-layer coupling was not computed for every net",
+    )
+    require(not parasitics["distributed_rc"], "the netlist is not the lumped one")
+    require(
+        cards.get("R") == parasitics["r_count"] + len(tie["nets"])
+        and cards.get("C") == parasitics["c_count"] + parasitics["cc_count"]
+        and set(cards) == set(expected) | {"R", "C"},
+        f"netlist elements {cards} against the report's parasitic counts",
+    )
+    require(
+        not parasitics["metals_without_coefficient"]
+        and not parasitics["overlap_pairs_without_coefficient"],
+        "the deck has no coefficient for a drawn conductor",
+    )
+    integrity = parasitics["integrity"]
+    faults = {
+        key: integrity[key]
+        for key in (
+            "open_nets",
+            "island_components",
+            "orphan_nodes",
+            "short_candidates",
+            "capacitance_mismatches",
+        )
+        if integrity[key]
+    }
+    require(not faults, f"parasitic network integrity: {faults}")
+    for field in (
+        "unmodelled_poly",
+        "unsupported_devices",
+        "dead_metal",
+        "single_terminal_nets",
+        "unbiased_pmos_body_nets",
+        "resistor_bend_approximations",
+        "split_net_labels",
+        "merged_net_labels",
+    ):
+        require(not report[field], f"extraction reports {field}: {report[field]}")
+    require(
+        report["ignored_layers"] == [{"layer": 0, "datatype": 0, "shapes": 1}],
+        f"layers outside the deck's connectivity: {report['ignored_layers']}",
+    )
+    by_name = {device["name"]: device for device in report["devices"]}
+    segments = {
+        b.card: len(b.devices) for b in bound if b.kind == "resistor"
+    }
+    capacitors = {
+        b.card: by_name[b.devices[0]]["params"]["c_f"] for b in bound if b.kind == "capacitor"
+    }
+    try:
+        nets = extraction.net_report(report, CRITICAL_NETS, bound)
+        beneath = extraction.beneath_plates(GDS, TOP, bound, LOAD_CAPACITORS)
+        pins = extraction.pin_labels(GDS, TOP, report, PINS)
+        levels = extraction.resistance_levels(report)
+        gates = extraction.gate_contacts(GDS, TOP, bound)
+    except extraction.BindingError as error:
+        raise CheckError(f"extraction: {error}") from error
+    require(
+        all(found["all_metal3_is_terminal"] for found in beneath.values()),
+        f"another net's Metal3 lies under a load capacitor plate: {beneath}",
+    )
+    # Every Metal3-to-Metal4 coupling of the two plate nets, wherever it is drawn.
+    plate_pairs = {
+        net: extraction.adjacent_level_partners(report, net, (2, 3))
+        for net in ("XIN", "XOUT")
+    }
+    return {
+        "status": report["status"],
+        "command": "klt " + shlex.join(str(a) for a in pex_command(gds_relative(), PEX)),
+        "settings": EXTRACT_SETTINGS,
+        "left_at_default": EXTRACT_NOT_SET,
+        "deck": provenance["deck"],
+        "gds_sha256": sha256(GDS),
+        "netlist": PEX,
+        "netlist_sha256": report["netlist_sha256"],
+        "netlist_normalized_sha256": report["netlist_normalized_sha256"],
+        "subckt_line": form["subckt_line"],
+        "pins": pins,
+        "pin_source": (
+            "each port is the net carrying the Metal3 label (42/10) of that name in "
+            "the top cell; --pins fixes which nets are ports and their order"
+        ),
+        "devices": {"leaf": report["device_count"], "by_class": counts},
+        "cards": cards,
+        "mos_card_form": (
+            "X<n> d g s b nfet_03v3|pfet_03v3 L= W= AS= AD= PS= PD=: a call of the "
+            "PDK device subcircuit, the form klt extract writes with --pdk; no MOS is "
+            "written as an M model card"
+        ),
+        "instantiate_with": "VSS on node 0: the ground capacitors return to node 0 through the hard substrate tie",
+        "model": parasitics["model"],
+        "model_revision": parasitics["model_revision"],
+        "leaves_out": list(EXTRACT_LEAVES_OUT),
+        "wiring_resistance_levels": levels,
+        "substrate_dc_tie": {"mode": tie["mode"], "resistance_ohm": tie["resistance_ohm"]},
+        "totals": {
+            "nets": report["net_count"],
+            "resistors": parasitics["r_count"],
+            "ground_capacitors": parasitics["c_count"],
+            "coupling_capacitors": parasitics["cc_count"],
+            "resistance_ohm": parasitics["total_resistance_ohm"],
+            "ground_capacitance_ff": parasitics["total_capacitance_ff"],
+            "coupling_capacitance_ff": parasitics["total_coupling_capacitance_ff"],
+        },
+        "warnings": {
+            "count": len(report["warnings"]),
+            "leg_resistance_spread": len(parasitics["leg_resistance_spread"]),
+            "poly_dominant_nets": integrity["poly_dominant_nets"],
+            "ignored_layers": report["ignored_layers"],
+        },
+        "critical_nets": nets,
+        "critical_devices": {
+            "XRS": {"cards": segments["XRS"], "form": "one ppolyf_u_1k card at the drawn 12 µm x 2 µm"},
+            "divider": {
+                "XCA_f": capacitors["XCA"],
+                "XCD_f": capacitors["XCD"],
+                "ratio_devices": capacitors["XCA"] / (capacitors["XCA"] + capacitors["XCD"]),
+                "ratio_with_gd_wiring": capacitors["XCA"]
+                / (
+                    capacitors["XCA"]
+                    + capacitors["XCD"]
+                    + 1e-15
+                    * (
+                        nets["gd"]["substrate_capacitance_ff"]
+                        + nets["gd"]["coupling_capacitance_ff"]
+                    )
+                ),
+                "note": (
+                    "arithmetic on the extracted values, taking all of gd's wiring "
+                    "capacitance as a load on the divider node; not a simulation"
+                ),
+            },
+            "mirror_fingers": {
+                b.card: len(b.devices) for b in bound if b.card in ("MN1", "MN2", "MGAINN")
+            },
+            "gate_poly": gates,
+        },
+        "handed_over": {
+            "load_capacitor_plates": {
+                "carried": False,
+                "what_is_carried": (
+                    "the Metal4 bottom plates as capacitance to the substrate node "
+                    "(by_level Metal4 of XIN and XOUT), computed as if nothing lay "
+                    "between plate and substrate"
+                ),
+                "what_is_left_out": (
+                    "coupling from either plate to the devices and wiring beneath it: "
+                    "the model couples two nets only where their conductors overlap on "
+                    "adjacent metal levels, and what lies beneath the plates is on "
+                    "Comp, Poly2, Metal1 and Metal2, two or more levels below Metal4. "
+                    "The only Metal3 under either plate is that plate's own terminal"
+                ),
+                "beneath": beneath,
+                "metal3_metal4_coupling_partners_of_net": plate_pairs,
+            },
+            "segmented_resistor_heads": {
+                "carried": True,
+                "how": (
+                    "one ppolyf_u_1k card per drawn segment, each with the two contacted "
+                    "heads the PDK subcircuit adds to every card, and the joints' wiring "
+                    "as parasitic resistance on the chain's internal nets"
+                ),
+                "cards_per_instance": segments,
+            },
+        },
+    }
+
+
+# -- the geometry rows ------------------------------------------------------------------
+
+
+def run_measure(gds, selection, output):
+    """``measure_area.py`` as the command it is; its stdout is the report.
+
+    Exit 0 (both rows pass) and exit 1 (a row failed) are both completed
+    measurements and both are recorded."""
+    proc = run([sys.executable, LAYOUT_DIR / "measure_area.py", gds, selection])
+    require(
+        proc.returncode in (0, 1),
+        f"measure_area.py exited {proc.returncode}: {proc.stderr.strip()}",
+    )
+    Path(output).write_text(proc.stdout)
+    return json.loads(proc.stdout)
+
+
+def area_summary(report):
+    return {
+        "top": report["top"],
+        "dbu_um": report["dbu_um"],
+        "spec_revision": report["spec_revision"],
+        "boundary_width_um": report["boundary"]["width_um"],
+        "boundary_height_um": report["boundary"]["height_um"],
+        "AREA": {
+            "mm2": report["area"]["mm2"],
+            "limit_mm2": report["area"]["limit_mm2"],
+            "verdict": report["area"]["verdict"],
+            "stretch_limit_mm2": report["area"]["stretch_limit_mm2"],
+            "meets_stretch": report["area"]["meets_stretch"],
+        },
+        "AREA-EFF": {
+            "union_mm2": report["area_eff"]["union_mm2"],
+            "utilization_pct": report["area_eff"]["utilization_pct"],
+            "min_pct": report["area_eff"]["min_pct"],
+            "verdict": report["area_eff"]["verdict"],
+        },
+        "instances_selected": len(report["instances"]),
+    }
+
+
+def measure_rows(bound, reports):
+    """The selection the LVS-matched extraction gives, and AREA and AREA-EFF on it."""
+    import extraction
+    import layout_compose as lc
+
+    try:
+        selected = extraction.selection(GDS, TOP, lc.PR_BOUNDARY, bound)
+    except extraction.BindingError as error:
+        raise CheckError(f"selection: {error}") from error
+    path = reports / f"{TOP}.selection.json"
+    write_json(path, selected)
+    report = run_measure(GDS, path, reports / f"{TOP}.area.json")
+    summary = area_summary(report)
+    summary["selection"] = {
+        "file": path.name,
+        "rule": (
+            "one leaf cell per netlist card: the cell that draws the extracted "
+            "devices LVS folds into that card. The leaf's box includes the unit's "
+            "body taps, well and implants"
+        ),
+        "by_class": {
+            kind: sum(1 for b in bound if b.kind == kind)
+            for kind in ("mos", "resistor", "capacitor")
+        },
+        "leaf_devices": sum(len(b.devices) for b in bound),
+    }
+    return summary
+
+
+AREA_CONTROLS = {
+    "oversize": {"area": "fail", "area_eff": "pass"},
+    "underused": {"area": "pass", "area_eff": "fail"},
+}
+
+
+def area_controls(directory, reports):
+    """Both failure controls through ``measure_area.py``, each failing its own row."""
+    proc = run([sys.executable, LAYOUT_DIR / "area_controls.py", directory])
+    require(proc.returncode == 0, f"area_controls.py failed: {proc.stderr.strip()}")
+    found = {}
+    for name, expected in AREA_CONTROLS.items():
+        report = run_measure(
+            directory / f"{name}.gds",
+            directory / f"{name}.json",
+            reports / f"control-area-{name}.area.json",
+        )
+        verdicts = {row: report[row]["verdict"] for row in ("area", "area_eff")}
+        require(
+            report["kind"] == "control" and verdicts == expected,
+            f"area control {name}: {verdicts}, expected {expected}",
+        )
+        found[name] = dict(
+            area_summary(report), control_gds_sha256=report["gds_sha256"]
+        )
+    return found
+
+
+# -- the nominal observation ------------------------------------------------------------
+
+
+def harness_dut():
+    """``sim/harness/dut.py``, the composer of every DUT deck in this repo."""
+    sim = str(REPO_ROOT / "sim")
+    if sim not in sys.path:
+        sys.path.insert(0, sim)
+    from harness import dut
+
+    return dut
+
+
+def simulate(deck, pdk_root):
+    """One ``ngspice -b`` on ``deck``: ``(exit code, wrdata text, log, version)``.
+
+    The deck names the PDK through ``$PDK_ROOT`` and writes its sweep beside
+    itself, so it runs in a scratch directory of its own."""
+    dut = harness_dut()
+    banner = re.search(r"ngspice-\d+", run(["ngspice", "--version"]).stdout)
+    version = banner.group(0) if banner else "unknown"
+    with tempfile.TemporaryDirectory(prefix=f"{TOP}_ngspice_") as scratch:
+        shutil.copy(deck, scratch)
+        proc = run(
+            ["ngspice", "-b", Path(deck).name],
+            cwd=scratch,
+            env=dict(os.environ, PDK_ROOT=str(pdk_root)),
+        )
+        out = Path(scratch) / dut.OUT_NAME
+        data = out.read_text() if out.is_file() else ""
+        log = (proc.stdout + proc.stderr).replace(str(pdk_root), "$PDK_ROOT")
+        return proc.returncode, data, log.replace(scratch, "."), version
+
+
+def observe(netlist, reports):
+    """The harness's nominal-N AC deck with the extracted netlist as its DUT.
+
+    The deck is the one an earlier record ran on the reference netlist, with
+    the DUT lines replaced and nothing else changed. What it gives is recorded
+    as an observation; it is no verdict on any specification row."""
+    dut = harness_dut()
+    fixture = dut.FIXTURES["N"]
+    base = OBSERVATION_BASE / f"{OBSERVATION_UNIT}.spice"
+    reference = [line.rstrip("\n") for line in NETLIST.read_text().splitlines()]
+    require(
+        dut.ac_deck(dut.NOMINAL, fixture, TOP, reference) == base.read_text(),
+        f"sim/harness/dut.py no longer composes {base.relative_to(REPO_ROOT)}",
+    )
+    deck = reports / f"pex-{OBSERVATION_UNIT}.spice"
+    deck.write_text(
+        dut.ac_deck(dut.NOMINAL, fixture, TOP, netlist.read_text().splitlines())
+    )
+    code, data, log, version = simulate(deck, klt("pdk", "find", "--pdk", PDK)["root"])
+    (reports / f"pex-{OBSERVATION_UNIT}.ngspice.txt").write_text(log)
+    require(code == 0, f"ngspice exited {code} on the extracted netlist:\n{log[-800:]}")
+    (reports / f"pex-{OBSERVATION_UNIT}.out.txt").write_text(data)
+    found = dut.analyze_ac(data, fixture)
+    require(found["status"] == "ok", f"nominal-N AC observation: {found}")
+    supply = dut.parse_measures(log).get("actual_vdd")
+    require(supply == dut.NOMINAL.vdd, f"the deck ran at VDD {supply}")
+    before = json.loads((OBSERVATION_BASE / f"{OBSERVATION_UNIT}.json").read_text())
+    return {
+        "status": "ran",
+        "standing": (
+            "an observation. No specification row is claimed on it: the post-layout "
+            "rows belong to the sign-off step"
+        ),
+        "deck": {
+            "file": deck.name,
+            "sha256": sha256(deck),
+            "composed_by": "sim/harness/dut.py ac_deck: fixture N, tt, 25 °C, 3.3 V",
+            "base_deck": {
+                "path": base.relative_to(REPO_ROOT).as_posix(),
+                "sha256": sha256(base),
+            },
+            "differs_from_base_in": "the DUT lines: the extracted netlist replaces the reference netlist",
+            "instance": f"X1 vdd 0 xin xout en clk {TOP}",
+        },
+        "dut": {"file": netlist.name, "sha256": sha256(netlist)},
+        "ngspice": version,
+        "exit_code": code,
+        "measured": {
+            "vdd_v": supply,
+            "f_root_hz": found["f_root_hz"],
+            "re_zosc_ohm": found["re_zosc_ohm"],
+            "r_neg_ohm": found["r_neg_ohm"],
+        },
+        "reference_netlist": {
+            "record": (OBSERVATION_BASE / f"{OBSERVATION_UNIT}.json")
+            .relative_to(REPO_ROOT)
+            .as_posix(),
+            "f_root_hz": before["f_root_hz"],
+            "re_zosc_ohm": before["re_zosc_ohm"],
+            "r_neg_ohm": before["r_neg_ohm"],
+        },
+        "change_from_reference": {
+            "r_neg_ohm": found["r_neg_ohm"] - before["r_neg_ohm"],
+            "r_neg_pct": 100 * (found["r_neg_ohm"] / before["r_neg_ohm"] - 1),
+            "f_root_hz": found["f_root_hz"] - before["f_root_hz"],
+            "f_root_ppm": 1e6 * (found["f_root_hz"] / before["f_root_hz"] - 1),
+        },
+    }
+
+
 # -- identity ------------------------------------------------------------------------
 
 
-def identity(gds_summary, drc, crosscheck, lvs, controls_found, reports, label):
+def identity(gds_summary, boundary, results, reports, label):
     """The record of one run. ``reports`` holds that run's reports and nothing else;
     ``label`` is the directory the record is kept in, as the record names it."""
+    drc, crosscheck, lvs = results["drc"], results["drc_native"], results["lvs"]
+    extraction = results["extraction"]
+    observation = results["pex_observation"]
     version = klt("version")
     cell_hash = klt("cell-hash", GDS, "--cell", TOP)["cell_hash"]
     import klayout.db as kdb
@@ -470,7 +1362,7 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found, reports, label):
     layout.read(str(GDS))
     box = layout.top_cell().bbox()
     return {
-        "schema": "gf180-oscillator.layout.identity/1",
+        "schema": "gf180-oscillator.layout.identity/2",
         "top": TOP,
         "netlist": {
             "path": netlist_relative(),
@@ -488,6 +1380,7 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found, reports, label):
             ],
             "cells": layout.cells(),
         },
+        "boundary": boundary,
         "pdk": {
             "variant": PDK,
             "open_pdks": drc_pdk_version(),
@@ -510,13 +1403,9 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found, reports, label):
             "drc_curated": drc["deck"],
             "drc_native": crosscheck.get("deck"),
             "lvs_extraction": lvs["deck"],
+            "parasitic_extraction": extraction["deck"],
         },
-        "results": {
-            "drc": drc,
-            "drc_native": crosscheck,
-            "lvs": lvs,
-            "controls": controls_found,
-        },
+        "results": results,
         "build": gds_summary,
         "reports": {path.name: sha256(path) for path in sorted(reports.iterdir())},
         "rerun": {
@@ -543,6 +1432,47 @@ def identity(gds_summary, drc, crosscheck, lvs, controls_found, reports, label):
                 ]
             ),
             "cell_hash": f"klt cell-hash {gds_relative()} --cell {TOP}",
+            "extract": extraction["command"],
+            "resistance_graph": extraction["resistance_graph"]["command"],
+            "extract_check": shlex.join(
+                [
+                    "klt",
+                    "extract",
+                    gds_relative(),
+                    "--check",
+                    f"./{label}/{TOP}.extract.json",
+                ]
+            ),
+            "area": shlex.join(
+                [
+                    "python3",
+                    "layout/measure_area.py",
+                    gds_relative(),
+                    f"./{label}/{TOP}.selection.json",
+                ]
+            ),
+            "area_controls": (
+                "python3 layout/area_controls.py DIR, then python3 layout/measure_area.py "
+                "DIR/oversize.gds DIR/oversize.json and the same for underused"
+            ),
+            **(
+                {
+                    "observation": shlex.join(
+                        [
+                            "env",
+                            f"PDK_ROOT=<root reported by klt pdk find --pdk {PDK}>",
+                            "ngspice",
+                            "-b",
+                            f"./{label}/{observation['deck']['file']}",
+                        ]
+                    )
+                }
+                if observation["status"] == "ran"
+                else {}
+            ),
+            "record_check": shlex.join(
+                ["python3", "layout/run_checks.py", "--check-record", f"./{label}"]
+            ),
             "all": "python3 layout/run_checks.py",
         },
     }
@@ -595,26 +1525,176 @@ def read_record(directory):
     return record
 
 
-def comparable(record, native_deck):
+#: Rerun commands that address the place a record is published in.
+LOCATED_COMMANDS = (
+    "drc_check",
+    "lvs_check",
+    "extract_check",
+    "area",
+    "observation",
+    "record_check",
+)
+
+
+def comparable(record, native_deck, observation=True):
     """What two runs on one layout must agree on.
 
     The build message describes the selected mode. Both modes identify the
     output by gds.sha256. Report hashes are specific to each run because DRC
     records include host PDK resolution and sync times, and the native deck
-    logs timestamps. A partial rerun also omits the three native-deck entries."""
+    logs timestamps. What a record supersedes is said once, when it is
+    published. The extracted netlist is compared by its normalized hash, its
+    parasitic totals and its critical nets: ``klt extract`` does not promise
+    the numbering of unnamed nets across hosts, which the hash of the file
+    follows. A partial rerun also omits the native-deck entries, and the
+    observation when it was skipped."""
     record = copy.deepcopy(record)
     record.pop("build", None)
     record.pop("reports", None)
+    record.pop("supersedes", None)
     # These commands address a publication location. Older records only saved LVS.
     rerun = record.get("rerun")
     if isinstance(rerun, dict):
-        for command in ("drc_check", "lvs_check"):
+        for command in LOCATED_COMMANDS:
             rerun.pop(command, None)
+    results = record.get("results", {})
+    results.get("extraction", {}).pop("netlist_sha256", None)
+    results.get("pex_observation", {}).get("dut", {}).pop("sha256", None)
+    results.get("pex_observation", {}).get("deck", {}).pop("sha256", None)
     if not native_deck:
         record.pop("klayout_application", None)
         record.get("decks", {}).pop("drc_native", None)
-        record.get("results", {}).pop("drc_native", None)
+        results.pop("drc_native", None)
+        for control in results.get("controls", {}).get("neighbour", {}).values():
+            control.pop("native", None)
+    if not observation:
+        results.pop("pex_observation", None)
     return record
+
+
+def superseded(directory, reason):
+    """What a new record says of the one it replaces. That record is read, never written."""
+    earlier = read_record(directory)
+    return {
+        "record": record_label(directory),
+        "identity_sha256": sha256(Path(directory) / IDENTITY),
+        "gds_sha256": earlier["gds"]["sha256"],
+        "netlist_sha256": earlier["netlist"]["sha256"],
+        "reason": reason,
+    }
+
+
+def check_superseded(record):
+    """Each predecessor in the supersession chain still has its recorded contents."""
+    seen = set()
+    while entry := record.get("supersedes"):
+        directory = (REPO_ROOT / entry["record"]).resolve()
+        require(directory not in seen, f"cycle in superseded records at {directory}")
+        seen.add(directory)
+        record = read_record(directory)
+        require(
+            sha256(directory / IDENTITY) == entry["identity_sha256"],
+            f"{entry['record']} is not the record this one superseded: its identity "
+            "record has changed",
+        )
+
+
+def check_revision(directory):
+    """Every way the committed files and the record in ``directory`` describe different revisions.
+
+    The committed GDS and netlist are hashed and held against the identity
+    record and against the input each report names; the extracted netlist
+    against the extraction report; the selection against the binding the
+    extraction and LVS reports give; the area report against a fresh
+    measurement of the committed GDS; the observation deck against the
+    extracted netlist it must contain. Needs no PDK and no ``klt``
+    executable. Returns the disagreements, an empty list when there is none."""
+    import extraction
+    import layout_compose as lc
+    import measure_area
+    from netlist_devices import parse_subckt
+
+    directory = Path(directory)
+    record = read_record(directory)
+    found = []
+
+    def same(what, recorded, actual):
+        if recorded != actual:
+            found.append(f"{what}: {str(recorded)[:90]}, expected {str(actual)[:90]}")
+
+    def load(name):
+        return json.loads((directory / name).read_text())
+
+    gds, netlist = sha256(GDS), sha256(NETLIST)
+    same("identity record gds.sha256", record["gds"]["sha256"], gds)
+    same("identity record netlist.sha256", record["netlist"]["sha256"], netlist)
+    drc = load(f"{TOP}.drc.json")
+    same("DRC report input", drc["provenance"]["input"]["content_hash"], f"sha256:{gds}")
+    if f"{TOP}.drc-native.json" in record["reports"]:
+        native = load(f"{TOP}.drc-native.json")
+        same(
+            "PDK-native DRC report input",
+            native["identity"]["layout_content_hash"],
+            f"sha256:{gds}",
+        )
+    lvs = load(f"{TOP}.lvs.json")
+    same("LVS report layout", lvs["environment"]["layout_sha256"], gds)
+    same("LVS report reference", lvs["environment"]["reference_sha256"], netlist)
+    extract = load(f"{TOP}.extract.json")
+    same(
+        "extraction report input",
+        extract["provenance"]["input"]["content_hash"],
+        f"sha256:{gds}",
+    )
+    same("extraction report netlist", extract["netlist_sha256"], sha256(directory / PEX))
+    same(
+        "extraction deck",
+        extract["provenance"]["deck"]["content_hash"],
+        lvs["provenance"]["deck"]["content_hash"],
+    )
+    same(
+        "identity record extraction netlist",
+        record["results"]["extraction"]["netlist_sha256"],
+        sha256(directory / PEX),
+    )
+    same(
+        "resistance-graph report input",
+        load(f"{TOP}.resistance-graph.json")["provenance"]["input"]["content_hash"],
+        f"sha256:{gds}",
+    )
+    selected = load(f"{TOP}.selection.json")
+    area = load(f"{TOP}.area.json")
+    same("selection gds_sha256", selected["gds_sha256"], gds)
+    same("area report gds_sha256", area["gds_sha256"], gds)
+    same("area report spec_revision", area["spec_revision"], measure_area.SPEC_REVISION)
+    same("identity record area", record["results"]["area"]["AREA"]["mm2"], area["area"]["mm2"])
+    same(
+        "identity record utilization",
+        record["results"]["area"]["AREA-EFF"]["utilization_pct"],
+        area["area_eff"]["utilization_pct"],
+    )
+    try:
+        bound = extraction.bind(extract, lvs, parse_subckt(NETLIST, TOP))
+        extraction.check_against_lvs(bound, lvs)
+        same(
+            "selection",
+            selected,
+            extraction.selection(GDS, TOP, lc.PR_BOUNDARY, bound),
+        )
+        same("area report", area, measure_area.measure(GDS, selected))
+    except (ValueError, KeyError, TypeError, RuntimeError) as error:
+        found.append(f"selection and area: {error}")
+    observation = record["results"]["pex_observation"]
+    if observation["status"] == "ran":
+        deck = directory / observation["deck"]["file"]
+        same("observation deck", observation["deck"]["sha256"], sha256(deck))
+        if (directory / PEX).read_text() not in deck.read_text():
+            found.append("observation deck: it does not contain the extracted netlist")
+    try:
+        check_superseded(record)
+    except CheckError as error:
+        found.append(str(error))
+    return found
 
 
 def differences(recorded, rerun, path=""):
@@ -671,10 +1751,18 @@ def publish(reports, target):
         raise CheckError(f"cannot publish the record as {target}: {error}") from error
 
 
-def run_steps(rebuild, native_deck, reports, label):
-    """Steps 2 to 7. Every report is written into ``reports``; the identity record is returned."""
+def run_steps(rebuild, native_deck, reports, label, observation=True):
+    """Steps 2 to 11. Every report is written into ``reports``; the identity record is returned."""
     summary = build(rebuild)
     print(f"build: {summary}")
+    boundary = check_boundary(rule_sources())
+    print(
+        f"placement boundary: {boundary['width_um']} x {boundary['height_um']} µm, keep-outs "
+        + ", ".join(
+            f"{side} {entry['keepout_um']} µm ({entry['rule']})"
+            for side, entry in boundary["keepouts"].items()
+        )
+    )
     drc = check_drc(run_drc(GDS, reports / f"{TOP}.drc.json"))
     print(
         f"DRC (curated deck {drc['deck']['content_hash']}): {drc['status']}, "
@@ -700,17 +1788,69 @@ def run_steps(rebuild, native_deck, reports, label):
             "reason": "caller selected --skip-native-deck",
         }
         print("DRC (PDK-native deck): not run (--skip-native-deck)")
-    lvs = check_lvs(run_lvs(GDS, reports / f"{TOP}.lvs.json"))
+    lvs_report = run_lvs(GDS, reports / f"{TOP}.lvs.json")
+    lvs = check_lvs(lvs_report)
     print(
         f"LVS: {lvs['status']}, {lvs['counts']['devices']}, pins {lvs['counts']['pins']}"
     )
     with tempfile.TemporaryDirectory(prefix=f"{TOP}_controls_") as scratch:
         found = controls(GDS, Path(scratch), reports)
+        found["neighbour"] = neighbour_controls(GDS, Path(scratch), reports, native_deck)
     print(
         f"controls: DRC {found['drc']['status']} {found['drc']['rule_counts']}; "
-        f"LVS {found['lvs']['status']}"
+        f"LVS {found['lvs']['status']}; neighbour at the boundary clean, inside it "
+        f"{found['neighbour']['inside_boundary']['native'].get('rule_counts', found['neighbour']['inside_boundary']['curated']['rule_counts'])}"
     )
-    return identity(summary, drc, crosscheck, lvs, found, reports, label)
+    extract_report, netlist = run_extract(reports)
+    bound = bind_devices(extract_report, lvs_report)
+    extracted = check_extract(extract_report, netlist, lvs_report, bound)
+    extracted["resistance_graph"] = check_graph(run_graph(reports), extract_report, bound)
+    totals = extracted["totals"]
+    print(
+        f"extraction: {extracted['devices']['leaf']} leaf devices bound to {len(bound)} "
+        f"netlist cards, {totals['resistors']} R, {totals['ground_capacitors']} C to "
+        f"substrate, {totals['coupling_capacitors']} C between nets"
+    )
+    area = measure_rows(bound, reports)
+    print(
+        f"AREA: {area['AREA']['mm2']:.6f} mm² {area['AREA']['verdict']} "
+        f"(limit {area['AREA']['limit_mm2']}); AREA-EFF: "
+        f"{area['AREA-EFF']['utilization_pct']:.2f} % {area['AREA-EFF']['verdict']} "
+        f"(minimum {area['AREA-EFF']['min_pct']})"
+    )
+    with tempfile.TemporaryDirectory(prefix=f"{TOP}_area_") as scratch:
+        found["area"] = area_controls(Path(scratch), reports)
+    print(
+        "area controls: "
+        + "; ".join(
+            f"{name} AREA {c['AREA']['verdict']}, AREA-EFF {c['AREA-EFF']['verdict']} "
+            f"at {c['AREA-EFF']['utilization_pct']:g} %"
+            for name, c in found["area"].items()
+        )
+    )
+    if observation:
+        observed = observe(netlist, reports)
+        print(
+            f"nominal-N AC observation ({observed['ngspice']}): "
+            f"-Re(Zosc) {observed['measured']['r_neg_ohm']:.3f} ohm at "
+            f"{observed['measured']['f_root_hz']:.1f} Hz; no row is claimed on it"
+        )
+    else:
+        observed = {
+            "status": "not_run",
+            "reason": "caller selected --skip-observation",
+        }
+        print("nominal-N AC observation: not run (--skip-observation)")
+    results = {
+        "drc": drc,
+        "drc_native": crosscheck,
+        "lvs": lvs,
+        "controls": found,
+        "extraction": extracted,
+        "area": area,
+        "pex_observation": observed,
+    }
+    return identity(summary, boundary, results, reports, label)
 
 
 def main(argv=None):
@@ -726,12 +1866,53 @@ def main(argv=None):
         help="do not run the PDK's own DRC deck; the omission is recorded",
     )
     parser.add_argument(
+        "--skip-observation",
+        action="store_true",
+        help="do not run the nominal-N AC observation in ngspice; the omission is recorded",
+    )
+    parser.add_argument(
         "--record",
         metavar="DIR",
         help="publish this run in a new directory outside every existing record "
         "(default: compare with the committed record)",
     )
+    parser.add_argument(
+        "--supersedes",
+        metavar="DIR",
+        help="with --record: the earlier record this one supersedes; needs --reason",
+    )
+    parser.add_argument(
+        "--reason",
+        help="with --supersedes: why the earlier record is superseded",
+    )
+    parser.add_argument(
+        "--check-record",
+        metavar="DIR",
+        nargs="?",
+        const=str(REPORTS),
+        help="run nothing: check that the committed GDS, netlist and the record in DIR "
+        "(default: the committed record) describe one revision",
+    )
     args = parser.parse_args(argv)
+    if args.check_record is not None:
+        try:
+            found = check_revision(args.check_record)
+        except CheckError as error:
+            found = [str(error)]
+        label = record_label(args.check_record)
+        if found:
+            print(
+                f"ERROR: {label} and the committed files describe different revisions:\n  "
+                + "\n  ".join(found),
+                file=sys.stderr,
+            )
+            return 1
+        print(f"record {label}: it describes the committed GDS and netlist")
+        return 0
+    if (args.supersedes is None) != (args.reason is None) or (
+        args.supersedes is not None and args.record is None
+    ):
+        parser.error("--supersedes and --reason go together, with --record")
     target = None
     if args.record is not None:
         requested = Path(args.record)
@@ -742,15 +1923,25 @@ def main(argv=None):
             print(f"ERROR: {error}", file=sys.stderr)
             return 2
     native_deck = not args.skip_native_deck
+    observation = not args.skip_observation
     try:
         pin_check()
         print("klt pin: ok")
         committed = read_record(REPORTS) if target is None else None
+        if committed is not None:
+            check_superseded(committed)
+        earlier = (
+            superseded(args.supersedes, args.reason)
+            if args.supersedes is not None
+            else None
+        )
         with tempfile.TemporaryDirectory(prefix=f"{TOP}_run_") as scratch:
             reports = Path(scratch) / "reports"
             reports.mkdir()
             label = record_label(REPORTS if target is None else target)
-            record = run_steps(args.build, native_deck, reports, label)
+            record = run_steps(args.build, native_deck, reports, label, observation)
+            if earlier is not None:
+                record["supersedes"] = earlier
             write_json(reports / IDENTITY, record)
             if target is not None:
                 publish(reports, target)
@@ -758,7 +1949,8 @@ def main(argv=None):
                 print(f"record: published as {label}")
                 return 0
         found = differences(
-            comparable(committed, native_deck), comparable(record, native_deck)
+            comparable(committed, native_deck, observation),
+            comparable(record, native_deck, observation),
         )
         require(
             not found,
@@ -772,6 +1964,11 @@ def main(argv=None):
                 ""
                 if native_deck
                 else "; its PDK-native deck result was not rerun and not compared"
+            )
+            + (
+                ""
+                if observation
+                else "; its ngspice observation was not rerun and not compared"
             )
         )
     except CheckError as error:

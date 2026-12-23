@@ -10,8 +10,8 @@ It drives an external parallel-resonant quartz crystal across XIN and XOUT to ge
 ## Status
 
 ```
-Area (measured, post-layout): not yet measured
-Design stage: spec
+Area (measured, post-layout): 0.0269 mm²
+Design stage: layout-DRC-LVS-clean
 ```
 
 <!-- The two fields above are correct as they stand for a repo where nothing is
@@ -30,8 +30,12 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Just opened, specification phase.** Nothing is designed yet, nothing has been
-taped out, and nothing has been measured.
+**Layout drawn, DRC-clean and LVS-matched; not yet verified on the extracted
+netlist.** The area above is the placement boundary of the `pierce_osc_v3` top
+cell, keep-outs included: 217.90 µm × 123.39 µm = 0.026887 mm², measured in the
+record [`layout/reports-r3/`](layout/README.md#area-and-area-eff-on-the-top-cell).
+The specification is still a draft, post-layout verification on the extracted
+netlist is the next step, and nothing has been taped out.
 
 **Not being built yet:**
 - **Fractional-N PLL frequency multiplication or spread-spectrum synthesis.** This block is the standalone crystal reference oscillator (`gf180-pll` owns PLL synthesis).
