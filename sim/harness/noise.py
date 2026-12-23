@@ -529,6 +529,33 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
     return result
 
 
+def phase_ensemble(records: list[dict], min_spectra: int = MIN_SPECTRA) -> dict:
+    """One :func:`phase_noise` estimate from several records of one deck, each
+    with its own noise realization: ``s_phi`` is the mean over every segment of
+    every record, so a record weighs as many spectra as it holds. All records
+    need the offset and segment length of the first; ``qualified`` asks the
+    pooled count for ``min_spectra`` and every record for the ENBW limit. The
+    caller answers for the independence of the realizations.
+    ``standard_error_db`` is the scatter of the record values as a standard
+    error of their mean, in dB of the estimate."""
+    if len(records) < 2 or any(r["spectra"] < 1 or not math.isfinite(r["s_phi"]) for r in records):
+        raise ValueError("an ensemble needs at least two records with a measured spectrum each")
+    first = records[0]
+    for r in records:
+        if r["offset_hz"] != first["offset_hz"] or not math.isclose(r["segment_s"], first["segment_s"], rel_tol=1e-3):
+            raise ValueError("the records of an ensemble need one offset and one segment length")
+    spectra = sum(r["spectra"] for r in records)
+    s_phi = sum(r["s_phi"] * r["spectra"] for r in records) / spectra
+    enbw = max(r["enbw_hz"] for r in records)
+    spread = sum(((r["s_phi"] - s_phi) * r["spectra"]) ** 2 for r in records)
+    error = math.sqrt(spread * len(records) / (len(records) - 1)) / spectra
+    return {"records": len(records), "spectra": spectra, "offset_hz": first["offset_hz"], "enbw_hz": enbw,
+            "carrier_hz": sum(r["carrier_hz"] for r in records) / len(records), "s_phi": s_phi,
+            "l_dbc_hz": 10.0 * math.log10(s_phi / 2.0) if s_phi > 0.0 else -math.inf,
+            "standard_error_db": 10.0 * math.log10(1.0 + error / s_phi) if s_phi > 0.0 else math.nan,
+            "qualified": spectra >= min_spectra and enbw <= ENBW_MAX * (1.0 + 1e-9)}
+
+
 def voltage_psd(t: list[float], y: list[float], freqs: list[float], n_seg: int) -> dict[float, float]:
     """Average Hann periodograms of non-overlapping, uniformly sampled segments.
     Map each frequency to the nearest bin, with bin 1 as the minimum."""
@@ -742,13 +769,16 @@ def check_export_grid(tstep: float, tmax: float) -> None:
 
 
 def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float, source: str = "trnoise",
-                        stream: int = 0, seed_a: float = dut.I_SEED) -> list[str]:
+                        stream: int = 0, seed_a: float = dut.I_SEED, shift: int = 0) -> list[str]:
     """The harness crystal with the motional resistor's thermal noise: a white
     source of one-sided PSD ``4 k T R_m`` and RMS :func:`trnoise_na` in series
     with ``Rm``, as a ``TRNOISE`` voltage source or a held B-source. ``seed_a``
-    is the seed current of :func:`harness.dut.crystal_lines`."""
+    is the seed current of :func:`harness.dut.crystal_lines`, ``shift`` the
+    index shift of a held source."""
+    if shift and source != "held":
+        raise ValueError("only a held source has an index shift")
     na = trnoise_na(thermal_psd(fixture.r_m, temp_c), nt)
-    noise = white_noise(na, nt, source, stream)
+    noise = white_noise(na, nt, source, stream, shift)
     card = f"Vnrm n2 nrm DC 0 {noise}" if source == "trnoise" else f"Bnrm n2 nrm V = {noise}"
     seeded = seed_a != dut.I_SEED
     return [
@@ -940,13 +970,18 @@ def settled_seed() -> float:
     return SETTLED_SEED_A
 
 
+# What the exports and measurements of a settling deck read.
+SETTLING_VECTORS = ("v(xin)", "v(xout)", "v(clk)", "i(lm)", "i(vdd)")
+
+
 def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str],
                       t_en_fall: float, t_end: float, windows: list[tuple[float, float]],
                       nt: float | None = None, tmax_per_cycle: int = 40, jit_cycles: int = 0,
                       seed: int = SEED, source: str = "trnoise", stream: int = 0,
                       dangling: bool = False, node_vectors: tuple[str, ...] = (),
                       jitter_filter: str = "deck", injection: Injection | None = None,
-                      jit_per_cycle: int | None = None, seed_a: float = dut.I_SEED) -> str:
+                      jit_per_cycle: int | None = None, seed_a: float = dut.I_SEED,
+                      shift: int = 0, save_exports: bool = False) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -979,7 +1014,11 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     it was, and any other value (:func:`settled_seed` is one that starts the
     ring at its settled amplitude) is the inductor's ``ic`` for a transient
     run with ``uic`` (:func:`harness.dut.crystal_lines`); the deck's metadata
-    line records such a seed."""
+    line records such a seed. ``shift`` is the realization of the held sources:
+    the index shift of the crystal's, and the one ``injection`` was built at.
+    ``save_exports`` keeps only the vectors the exports read. Without it the
+    engine holds every node of the deck at every output point: some 500
+    vectors with every source, 40 GB for two milliseconds at ``T/200``."""
     _check_filter(jitter_filter)
     if not math.isfinite(seed_a) or seed_a <= 0.0:
         raise ValueError(f"the seed current {seed_a!r} A must be positive and finite")
@@ -1000,7 +1039,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         crystal = dut.crystal_lines(fixture, seed_a)
         extra = dangling_noise_lines(RING_DANGLING_NA, nt, source, stream)
     else:
-        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a)
+        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a, shift)
         extra = []
     if nt is not None and source == "trnoise":
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_en_fall, t_en_fall + dut.T_RAMP, t_end])
@@ -1020,7 +1059,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                "wrdata jit.txt clkj" + (" clkfj" if deck_filter else ""), "setscale ts"]
     sources = ""
     if injection is not None:
-        sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=nt is not None and not dangling)
+        sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=nt is not None and not dangling,
+                                          shift=shift)
         injection.check_step(tmax)
     aliases = [node_alias(node) for node in node_vectors]
     if len(set(aliases)) != len(aliases):
@@ -1029,6 +1069,10 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
              for line in (f"let {alias} = v({node})[{first},{n_en}]",)]
     if node_vectors:
         nodes.append("wrdata nodes.txt " + " ".join(aliases))
+    saved = []
+    if save_exports:
+        filtered = ["v(clkf)"] if jit_cycles and jitter_filter == "deck" else []
+        saved = [" ".join(["save", *SETTLING_VECTORS, *filtered, *(f"v({node})" for node in node_vectors)])]
     return "\n".join([
         f"* pierce_osc settling {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         f"* dut=pierce_osc_v1 mos={dut.MOS_SECTIONS[condition.process]} "
@@ -1036,7 +1080,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         + ("" if source == "trnoise" else f" source={source}{' dangling' if dangling else ''}")
         + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}")
         + ("" if seed_a == dut.I_SEED else f" seed={seed_a!r} uic")
-        + ("" if jit_per_cycle is None else f" jit_per_cycle={per_cycle}") + sources,
+        + ("" if jit_per_cycle is None else f" jit_per_cycle={per_cycle}")
+        + (f" source_shift={shift}" if shift else "") + sources,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
         *(dut_lines if injection is None else injection.dut_lines),
@@ -1051,7 +1096,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         "Rload clk 0 1e9",
         *(filter_lines() if jit_cycles and jitter_filter == "deck" else []),
         ".options method=trap interp",
-        *_control(["op", "print v(vdd)"],
+        *_control(["op", "print v(vdd)", *saved],
                   f"{tstep!r} {t_end!r} 0 {tmax!r}" + ("" if seed_a == dut.I_SEED else " uic"),
                   ["let vd = v(xin,xout)", "let im = i(lm)", *measures,
                    *dut.fine_window_lines(first, n_en), *jit, *nodes],
@@ -2058,6 +2103,9 @@ FLICKER_SHARE_MIN = 1e-2
 # Sequence shifts of the sources of the candidate, in samples of their
 # stream: the crystal source keeps shift 0.
 SOURCE_SHIFT_STRIDE = 1_000_003
+# Sequence shift between two realizations of a whole deck: past the last of
+# its 47 shifted sources by 3 million samples, 3.7 ms at the 1.25 ns hold.
+REALIZATION_STRIDE = 50_000_141
 # Probe current for pin-to-pin resistance and frequency for terminal thermal PSD.
 RESISTOR_PROBE_CURRENT = 1e-3
 RESISTOR_THERMAL_F = 1e8
@@ -2082,9 +2130,14 @@ class Injection:
     summer: str = "behavioural"
     poles_per_octave: int = FLICKER_POLES_PER_OCTAVE
     level: float = 1.0
+    shift: int = 0
 
-    def deck_metadata(self, dut_lines: list[str], temp_c: float, nt: float | None, *, crystal: bool) -> str:
-        """Check the rendered cards and describe the sources connected in this deck."""
+    def deck_metadata(self, dut_lines: list[str], temp_c: float, nt: float | None, *, crystal: bool,
+                      shift: int = 0) -> str:
+        """Check the rendered cards and describe the sources connected in this
+        deck. ``shift`` is the realization of the deck's crystal source."""
+        if self.shift != shift:
+            raise ValueError("injection realization differs from the deck's source shift")
         if nt is not None and self.nt != nt:
             raise ValueError("injection hold interval differs from the deck; rebuild the injection")
         if self.temp_c != temp_c or self.candidate != tuple(dut_lines):
@@ -2312,7 +2365,8 @@ def device_noise_lines(device: dict, white: dict, flicker: dict | None, nt: floa
 
 def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[str, float],
                   temp_c: float, nt: float, summer: str = "behavioural",
-                  poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0) -> Injection:
+                  poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0,
+                  shift: int = 0) -> Injection:
     """The transient noise sources of the candidate for the DUT decks.
     ``summary`` is the ``devices`` list of :func:`switching_noise` (the AC
     noise of every instance at the biases of its settled trajectory, one
@@ -2329,7 +2383,10 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     source set is ``summer="native"`` with
     ``poles_per_octave=FLICKER_POLES_CHEAP`` and ``level=FLICKER_LEVEL_QUIET``,
     the same sources, streams and shifts through the same band response
-    within ``FLICKER_RIPPLE_DB`` (:func:`flicker_ripple_db`)."""
+    within ``FLICKER_RIPPLE_DB`` (:func:`flicker_ripple_db`). ``shift``
+    advances every source by that many samples: decks at shifts further apart
+    than their sources and records reach (:data:`REALIZATION_STRIDE`) read
+    disjoint spans of the sequences."""
     _check_summer(summer)
     devices = dut_devices("\n".join([*dut_lines, X1_CARD]))
     by_name = {entry["name"]: entry for entry in summary}
@@ -2344,13 +2401,13 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     for dev, (white_stream, flicker_stream) in zip(devices, device_streams(devices)):
         entry = by_name[dev["name"]]
         white = {"kind": "white", "device": dev["name"], "psd": entry["thermal_psd"], "stream": white_stream,
-                 "shift": SOURCE_SHIFT_STRIDE * next(shifts)}
+                 "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
         fit = entry["flicker_fit"]
         flicker = None
         if fit["a"] > 0.0 and entry["flicker_at_offset"] >= FLICKER_SHARE_MIN * entry["thermal_psd"]:
             flicker = {"kind": "flicker", "device": dev["name"], "a": fit["a"], "alpha": fit["alpha"],
                        "psd": entry["flicker_at_offset"], "stream": flicker_stream,
-                       "shift": SOURCE_SHIFT_STRIDE * next(shifts)}
+                       "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
             sources.append(flicker)
         sources.append(white)
         lines += device_noise_lines(dev, white, flicker, nt, summer=summer, level=level,
@@ -2361,12 +2418,12 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
         if found is None:
             body.append(raw)
             continue
-        stream, shift = len(sources) % HELD_SOURCES, SOURCE_SHIFT_STRIDE * next(shifts)
+        stream, index = len(sources) % HELD_SOURCES, shift + SOURCE_SHIFT_STRIDE * next(shifts)
         sources.append({"kind": "resistor", "device": found["name"], "resistance": resistances[found["name"]],
-                        "psd": resistor_current_psd(resistances[found["name"]], temp_c), "stream": stream, "shift": shift})
-        body += resistor_noise_lines(found, resistances[found["name"]], temp_c, nt, stream, shift)
+                        "psd": resistor_current_psd(resistances[found["name"]], temp_c), "stream": stream, "shift": index})
+        body += resistor_noise_lines(found, resistances[found["name"]], temp_c, nt, stream, index)
     return Injection(tuple(lines), tuple(body), tuple(sources), tuple(dut_lines), temp_c, nt, summer,
-                     poles_per_octave, level)
+                     poles_per_octave, level, shift)
 
 
 # The output chain of the candidate behind the first buffer: B1, B2, the
@@ -2689,14 +2746,25 @@ def compose(directory: Path, decks: dict[str, tuple[str, float]]) -> list[dict]:
 
 def klt_request(units: list[dict], *, backend: str = "batch", max_workers: int = 1,
                 image_profile: str = KLT_IMAGE_PROFILE, capacity_wait_s: float = KLT_CAPACITY_WAIT_S,
-                ceiling_check: str = KLT_CEILING_CHECK) -> dict:
+                ceiling_check: str = KLT_CEILING_CHECK, job_timeout_s: float | None = None) -> dict:
     """A ``klt sim`` deck-list request for the noise decks. The engine is
     pinned to the major version of the records (``sim/toolchain.json``). On
     ``batch`` the worker's PDK revision is graded against the submitting
     host's install when the run is collected, the job takes the fleet's
     ``simlong`` profile, waits out a capacity refusal and is refused before
     any launch when its serial bound (the sum of the deck timeouts plus the
-    runner's reserve) exceeds the profile's whole-job ceiling."""
+    runner's reserve) exceeds the profile's whole-job ceiling. A pool with a
+    worker for every deck ends with its longest deck and not after their sum:
+    ``job_timeout_s`` states that wall bound instead (klt's
+    ``batch.job_timeout_s``), and is refused above the ceiling, below the
+    longest deck timeout with the reserve, or for a pool that queues."""
+    if job_timeout_s is not None:
+        longest = max(unit["timeout_s"] for unit in units) + KLT_RESERVE_S
+        if backend != "batch" or max_workers < len(units):
+            raise ValueError("a stated job bound needs a batch pool with a worker for every deck")
+        if not longest <= job_timeout_s <= KLT_PROFILE_JOB_S.get(image_profile, 0.0):
+            raise ValueError(f"job_timeout_s {job_timeout_s} s must hold the longest deck and its reserve "
+                             f"({longest} s) within the {image_profile!r} profile's ceiling")
     pins = toolchain.load_pins()
     request = dut.klt_request(units, backend=backend, max_workers=max_workers)
     request["engine_version"] = str(pins["ngspice_min_major"])
@@ -2705,6 +2773,8 @@ def klt_request(units: list[dict], *, backend: str = "batch", max_workers: int =
         request["options"]["require_pdk_match"] = True
         request["batch"] = {"image_profile": image_profile, "capacity_wait_s": capacity_wait_s,
                             "job_ceiling_check": ceiling_check}
+        if job_timeout_s is not None:
+            request["batch"]["job_timeout_s"] = job_timeout_s
     return request
 
 

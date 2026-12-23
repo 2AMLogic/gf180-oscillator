@@ -408,6 +408,19 @@ measured at the source and at one offset; their transfer to the buffered
 output is not yet shown. Both DUT noise rows remain `incomplete`
 ([section 25](noise-qualification/README.md#25-held-source-levels-at-10-khz-for-the-nominal-deck--2026-12-23)).
 
+Section 26 starts the every-source deck on its limit cycle within 100 µs
+(`seed_a=`), saves only the exported vectors (`save_exports=True`) and gives
+each run its own noise realization (`shift=`), so a deck fits the fleet's
+`sim` profile. The filtered period RMS is 1.938 ps at `T/400` and 1.884 ps at
+`T/800`, inside the draft's 5 % rule, for one realization at each step; eight
+others at `T/400` spread from 1.71 to 3.26 ps. At `T/200` the clock falls in
+and out of a state whose edges alternate from cycle to cycle, so the 24
+phase-noise realizations pooled by `noise.phase_ensemble` are recorded as a
+failed measurement. `static_injection.py` compares the MOS sources with ngspice's AC
+noise of the whole candidate at a static bias. Both DUT noise rows remain
+`incomplete`
+([section 26](noise-qualification/README.md#26-the-jitter-pair-at-t400-and-t800-24-phase-noise-realizations-at-t200-and-the-mos-sources-against-ac-noise--2026-12-23)).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request

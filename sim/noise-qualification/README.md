@@ -2109,3 +2109,180 @@ With ngspice-47 on PATH, reproduce the four clock measurements from the recorded
 python3 "$record/shifted_source_levels.py" --planted "$out/clocks" --workers 2
 PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.HeldNoiseSource test_noise.PhaseNoiseControls test_noise.SeededStart test_noise.NoiseRecord
 ```
+
+## 26. The jitter pair at `T/400` and `T/800`, 24 phase-noise realizations at `T/200`, and the MOS sources against AC noise — 2026-12-23
+
+**PERIOD-JITTER.** The every-source reading meets the draft's 5 % rule for the first time. It is 1.938 ps RMS at `T/400` and 1.884 ps at `T/800`, with the hold halved and the export rate doubled: a change of 2.8 %, against a limit of 10 ps. This is one noise realization at each step, and eight others at `T/400` spread from 1.71 to 3.26 ps. From `T/200` to `T/400` the reading changes by 20.7 %, which fails the rule.
+
+**PHASE-NOISE.** There is still no estimate. The 24 realizations at `T/200` supply the draft's 20 spectra at 993 Hz ENBW, but the deck does not stay in one state at that step. In 11 of them the raw period RMS leaves its 2 to 4 ps level during the measured segment and reaches up to 29 ps. The pooled −119.9 dBc/Hz comes from those 11 records. It is recorded here as a failed measurement and says nothing about the −130 dBc/Hz limit. At `T/400` none of eight sequences locks into that state, though three show a weaker form of it.
+
+**Sources.** With all 45 MOS sources running in the static candidate, the noise at four nodes is within 1.2 dB of ngspice's AC noise from 7 kHz to 30 MHz.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23. The readings are in [settled-records-20261223.csv](settled-records-20261223.csv) and the raw periods in blocks of 1000 in [settled-record-states-20261223.csv](settled-record-states-20261223.csv).
+
+### Step comparison of the jitter record
+
+Each record is the last 10,001 CLK_OUT edges of 0.55 ms, read through the 200 MHz digital filter. The hold is six maximum steps except where the table says otherwise.
+
+| Deck, step, hold | Settled | Filtered RMS / adjacent (ps) | Raw RMS (ps) | Run (s) | SHA-256 deck / `jit.txt` (first 16) |
+|---|---|---:|---:|---:|---|
+| every source, `T/200`, 1.25 ns | yes | 2.4443 / 3.0669 | 2.1651 | 581 | `9454a8e8cdd954d7` / `ff3dbf399cb880b5` |
+| every source, `T/400`, 0.625 ns | yes | 1.9382 / 3.2178 | 1.9474 | 1069 | `1516ebcad6559a73` / `3ca0a2e733027d1c` |
+| every source, `T/800`, 0.3125 ns | yes | 1.8838 / 3.1973 | 1.8882 | 2043 | `4255bde62678838d` / `53b0064a328d963f` |
+| every source, `T/400`, 1.25 ns | yes | 1.7368 / 2.9139 | 1.7498 | 1052 | `0924e82fc4868ebf` / `3f079ffcb4bf73a2` |
+| no source, `T/200` | no | 1.3465 / 0.3553 | 1.6743 | 164 | `d4a5d45446f245c1` / `3eb8b8cd2f08bf32` |
+| no source, `T/400` | yes | 0.1997 / 0.0357 | 0.1420 | 285 | `f9fcaf084c145c85` / `46063eb1b728d5a8` |
+| no source, `T/800` | yes | 0.0071 / 0.0031 | 0.0118 | 545 | `ea53f57d31a53c2c` / `90c55c928223774d` |
+
+1. Between `T/400` and `T/800` the noise sequences differ, because the hold differs. The 2.8 % is therefore a comparison of two realizations as well as of two steps.
+2. The `T/200` and `T/400` decks with a 1.25 ns hold share one noise sequence. They differ by 28.9 %, so the `T/200` reading is a property of its step.
+3. Without a source the pattern left by the solver falls from 1.35 ps at `T/200` to 0.20 ps at `T/400` and 0.007 ps at `T/800`. At `T/200` it is more than half of the every-source reading.
+
+### Phase noise at `T/200`
+
+`phase-a`, `phase-b` and `phase-c` are the every-source `T/200` deck with EN held for 1.85 ms and every source index shifted by 50,000,141 per realization (`noise.REALIZATION_STRIDE`), so that no two sources read the same samples. Each record gives one 1.51 ms segment after the 0.22 ms the demodulator discards. The deck without sources reads −170.9 dBc/Hz.
+
+Every exported sample goes through the demodulator (4.8 GS/s, two or three samples on each clock edge). Reading every fourth one instead moved realization 23 from −137.3 to −144.9 dBc/Hz and realization 1 from −148.7 to −166.0, so a thinned export is no substitute.
+
+| Realization | L(10 kHz) (dBc/Hz) | Carrier − 23,998,000 (Hz) | Filtered RMS (ps) | Raw RMS per 1000 periods from 0.31 ms, min to max (ps) | Alternating blocks of 41 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | −148.7 | 60.3 | 2.41 | 2.0 to 2.2 | 0 |
+| 2 | −128.1 | 59.4 | 2.47 | 2.4 to 10.6 | 0 |
+| 3 | −118.7 | 75.0 | 27.70 | 3.7 to 29.3 | 16 |
+| 4 | −143.7 | 60.7 | 2.45 | 2.0 to 2.7 | 3 |
+| 5 | −143.6 | 60.7 | 2.10 | 2.1 to 3.5 | 0 |
+| 6 | −154.5 | 60.4 | 2.10 | 2.5 to 2.8 | 0 |
+| 7 | −153.4 | 60.5 | 2.19 | 2.2 to 3.0 | 0 |
+| 8 | −137.1 | 67.2 | 27.45 | 24.9 to 27.9 | 41 |
+| 9 | −110.7 | 69.8 | 2.93 | 2.3 to 27.9 | 23 |
+| 10 | −131.7 | 60.9 | 3.74 | 3.5 to 4.0 | 0 |
+| 11 | −152.0 | 60.3 | 2.46 | 2.0 to 2.2 | 0 |
+| 12 | −113.4 | 64.3 | 2.46 | 2.1 to 16.3 | 0 |
+| 13 | −141.1 | 60.0 | 2.31 | 2.1 to 2.8 | 0 |
+| 14 | −121.4 | 60.9 | 4.51 | 3.6 to 8.3 | 0 |
+| 15 | −114.5 | 68.7 | 10.91 | 2.3 to 26.2 | 1 |
+| 16 | −118.5 | 67.5 | 24.98 | 2.5 to 29.1 | 27 |
+| 17 | −131.0 | 61.0 | 2.31 | 2.2 to 5.9 | 0 |
+| 18 | −157.1 | 60.7 | 2.38 | 2.3 to 2.9 | 0 |
+| 19 | −148.7 | 60.3 | 2.24 | 2.6 to 2.8 | 0 |
+| 20 | −115.2 | 81.7 | 7.51 | 2.7 to 19.3 | 0 |
+| 21 | −160.1 | 60.6 | 2.46 | 2.0 to 3.8 | 0 |
+| 22 | −119.1 | 64.3 | 2.53 | 2.2 to 21.1 | 0 |
+| 23 | −137.3 | 62.7 | 2.41 | 2.2 to 3.0 | 2 |
+| 24 | −139.0 | 61.5 | 2.40 | 2.2 to 2.9 | 0 |
+
+`summary` calls a record steady when every block that reaches into the measured segment stays under 4 ps. That limit was chosen after seeing the records, so the split describes them and is not a selection rule for an estimate:
+
+| Records | Spectra | L(10 kHz), pooled (dBc/Hz) | Range (dBc/Hz) |
+|---|---:|---:|---:|
+| all | 24 | −119.9 | −160.1 to −110.7 |
+| steady | 13 | −140.3 | −160.1 to −131.7 |
+| not steady | 11 | −116.5 | −137.1 to −110.7 |
+
+1. In the disturbed stretches the CLK_OUT edges alternate between two positions from one cycle to the next. The lag-1 correlation of the periods is below −0.9 for whole blocks in 7 realizations, against −0.5 for white edge noise. Realization 8 does this for the entire record.
+2. The carrier of realization 8 is 7.0 Hz above that of realization 1. A record that changes state part-way has a frequency step in it, which the estimator reads as phase noise near the carrier. Realization 8, which never leaves the alternating state, reads −137.1 dBc/Hz.
+3. The state also reaches the jitter row. The filtered RMS of the 24 records runs from 2.10 to 27.70 ps, and four exceed 10 ps. The `T/200` readings in section 23 and in the table above come from records that stayed quiet, and one record cannot show that.
+4. Realization 2 differs in another way: its crystal swing falls from 4.577 V at 100 µs to 4.388 V at the end, where every other record holds 4.630 to 4.631 V. It does the same at `T/400` (4.577 to 4.444 V by 0.55 ms), so this comes with its noise sequence and not with the step. It was not traced further.
+
+### Eight noise sequences at `T/200` and `T/400`
+
+The `step` job repeats realizations 1 to 8 at `T/400` with the same noise sequences (1.25 ns hold) over 0.55 ms. The `T/200` columns are the nine blocks of the phase records that lie in the same interval.
+
+| Realization | Raw RMS per 1000 periods, `T/200` (ps) | `T/400` (ps) | Alternating blocks, `T/200` / `T/400` | Filtered RMS / adjacent, `T/400` (ps) | Settled | SHA-256 deck / `jit.txt` (first 16) |
+|---:|---:|---:|---:|---:|---|---|
+| 1 | 2.0 to 2.2 | 1.7 to 1.8 | 0 of 9 / 0 of 10 | 1.757 / 2.948 | yes | `a1ab5ff32d971692` / `2fde7fe0203a297e` |
+| 2 | 2.4 to 10.6 | 2.1 to 4.7 | 0 of 9 / 0 of 10 | 3.263 / 5.801 | yes | `c2d2e3b88780d3f2` / `d1a6d8a75e8edc0a` |
+| 3 | 6.0 to 15.7 | 1.6 to 1.7 | 0 of 9 / 0 of 10 | 1.710 / 2.872 | yes | `60dce29b6b312c02` / `96eb091c09e3b401` |
+| 4 | 2.5 to 28.9 | 2.6 to 4.3 | 3 of 9 / 0 of 10 | 2.969 / 5.501 | yes | `7e8085fdd37d9c6b` / `2c95f884db97a794` |
+| 5 | 2.1 to 5.0 | 2.0 to 2.9 | 0 of 9 / 0 of 10 | 2.518 / 4.620 | yes | `19f102054173213d` / `15cee324d405d27d` |
+| 6 | 2.6 to 2.7 | 1.7 to 1.9 | 0 of 9 / 0 of 10 | 1.756 / 2.951 | yes | `0319f9ba58da7d75` / `fdd3644b7a8bb050` |
+| 7 | 2.2 to 2.9 | 1.7 to 1.9 | 0 of 9 / 0 of 10 | 1.753 / 2.945 | yes | `9c984dbe6dba0348` / `09a5fd892be9898a` |
+| 8 | 26.4 to 27.6 | 1.6 to 1.8 | 9 of 9 / 0 of 10 | 1.736 / 2.917 | yes | `9f42fc7d883329c5` / `f8271f3dd02c32f7` |
+
+1. No block at `T/400` has a correlation below −0.9, where realizations 4 and 8 alternate at `T/200` in the same interval. With the noise unchanged, the locked alternation comes from the step.
+2. `T/400` still shows a weaker form of it. Realizations 2, 4 and 5 rise to between 2.9 and 4.7 ps raw with a correlation down to −0.79, where the other five stay between 1.6 and 1.9 ps.
+3. The filtered readings at `T/400` run from 1.71 to 3.26 ps, all inside the 10 ps limit. That spread is far wider than 5 %, so the 2.8 % between the `T/400` and `T/800` records above shows agreement for one quiet realization at each step. It does not show that every realization converges.
+
+### The injected MOS sources against the AC noise of the whole candidate
+
+Sections 14 and 18 checked each source against the AC noise of its own device. This check runs all 45 through the candidate's circuit. `static_injection.py` holds the candidate at its enabled operating point: EN at VDD, the harness load, and the crystal reduced to its shunt capacitance. Nothing oscillates there, so ngspice's `.noise` of the same circuit is the reference. The transient sources come from the same code as the oscillator decks (`dut_injection`, held sources, quiet 1/f networks), at each instance's AC noise at that bias. The resistor sources are left out because the resistor model has no noise in the reference (section 18).
+
+Transient over AC in dB, with the standard error over the eight realizations of 1 ms after 0.1 ms, at a 2.5 ns hold. The AC side includes the hold's own power response.
+
+| Band | xout | nb1 | nb2 | clk |
+|---|---:|---:|---:|---:|
+| 7–20 kHz | −0.76 ± 0.40 | −0.74 ± 0.41 | −1.12 ± 0.21 | −0.02 ± 0.70 |
+| 20–200 kHz | +0.01 ± 0.09 | −0.01 ± 0.09 | +0.15 ± 0.15 | +0.08 ± 0.19 |
+| 0.2–1 MHz | −0.39 ± 0.22 | −0.39 ± 0.22 | −0.19 ± 0.17 | +0.12 ± 0.11 |
+| 1–3 MHz | −0.47 ± 0.09 | −0.46 ± 0.10 | +0.45 ± 0.12 | −0.24 ± 0.18 |
+| 3–10 MHz | −0.12 ± 0.12 | −0.01 ± 0.11 | −0.17 ± 0.11 | +0.14 ± 0.13 |
+| 10–30 MHz | −0.25 ± 0.16 | −0.24 ± 0.11 | −0.12 ± 0.10 | +0.09 ± 0.09 |
+
+Readings:
+
+1. Every band is within the ±1.5 dB calibration tolerance of section 13. Three departures exceed three standard errors: −0.47 dB at XOUT and nb1 from 1 to 3 MHz, −1.12 dB at nb2 from 7 to 20 kHz and +0.45 dB at nb2 from 1 to 3 MHz. They were not traced. Section 25 found departures of this size in single held sequences at one offset.
+2. The check covers the source levels, the 1/f shaping, the connection of the sources and the circuit's transfer at one static bias. At that bias the buffer behind B1 sits at the rails. It does not test the period-stationary approximation: an oscillating device's noise varies over the period and the injected source keeps its average (section 14).
+
+| Deck | SHA-256 deck / `tran.txt` (first 16) | Run (s) |
+|---|---|---:|
+| `static_r0` | `7245cfcb37cacf0f` / `6ecc5f2d52f69523` | 107 |
+| `static_r1` | `ea9348a17e6281d1` / `f80d21b1fc69e553` | 111 |
+| `static_r2` | `9bcf9d2b8ce79211` / `208c4ad40e97dc0e` | 109 |
+| `static_r3` | `006361ae40bec41d` / `d229e78019a08d3f` | 108 |
+| `static_r4` | `e92576857d1149f2` / `2396a39e9831ae89` | 108 |
+| `static_r5` | `c471fdf801d447c8` / `5c2942fe3f9af03f` | 109 |
+| `static_r6` | `db54599deccf6bce` / `7132530f23232837` | 106 |
+| `static_r7` | `2249b03dcdbe8fdf` / `efde658a61ec2524` | 108 |
+
+### A start that reaches the limit cycle in 100 µs
+
+Section 23's start leaves the ring 0.8 % under its limit cycle at 80 µs and 0.03 % under at 1 ms. Raising the seed removes that tail. Three deterministic `T/200` decks of 150 µs ran locally with the seed at 1.000, 1.010 and 1.016 times `settled_seed()`. The table gives swing / motional RMS current in 256-cycle windows, relative to `seed_t200_det` at 2 ms (4.630521 V, 2.737446 mA):
+
+| Seed factor | Deck SHA-256 (first 16) | 50 µs | 75 µs | 100 µs | 125 µs |
+|---:|---|---:|---:|---:|---:|
+| 1.000 | `86b9328a094719ca` | +0.267 / −1.253 % | −0.783 / −1.080 % | −0.972 / −0.982 % | −0.911 / −0.905 % |
+| 1.010 | `257b334ce73a3e56` | +1.254 / −0.313 % | +0.101 / −0.200 % | −0.143 / −0.162 % | −0.140 / −0.141 % |
+| 1.016 | `e08f679b0628399e` | +1.853 / +0.254 % | +0.641 / +0.330 % | +0.345 / +0.333 % | +0.313 / +0.317 % |
+
+Interpolating the current at 125 µs between the last two rows gives zero error at 1.0118, the factor of every seeded deck in this section.
+
+`save_exports=True` adds one `save` line with the five vectors the exports read. Without it ngspice keeps every node at every output point, about 500 vectors with every source, which is some 40 GB for two milliseconds at `T/200`. On 30 µs decks at `T/200` the exports are byte-identical with and without the line: `jit.txt` `06bbab9542570bcf` and `ss.txt` `7b8a3d6c4fcc498d` for the deterministic deck, `784b65bacca65a3a` and `9e4b7d44c2d85d68` with every source. Peak memory of the every-source deck fell from 0.63 to 0.03 GB.
+
+### Fleet
+
+All jobs ran on Spot instances of the `sim` profile with ngspice-47 (build 2026-12-07 11:16:27 UTC), eight decks at a time.
+
+| Job | Id | Instance | Wall (s) |
+|---|---|---|---:|
+| `series` | `klt-sim-dc0755f34f0e` | c7i.4xlarge | 2058 |
+| `phase-a` | `klt-sim-8488f13a3205` | c7i.4xlarge | 2079 |
+| `phase-b` | `klt-sim-862e9fc2da47` | c7i.4xlarge | 2380 |
+| `phase-c` | `klt-sim-4cb8bb9e346d` | c7i.4xlarge | 2160 |
+| `step` | `klt-sim-101545b3d271` | m6i.4xlarge | 1632 |
+| static bench | `klt-sim-4ea24eae8993` | m6i.4xlarge | 129 |
+
+### What remains
+
+1. Whether `T/800` is free of the alternation in several realizations, and what in the deck starts it.
+2. A PHASE-NOISE record at a step that is. A `T/400` deck with one full segment (1.72 ms) would need about 3350 s by the run times above and a `T/800` deck twice that, so 20 of them need the `simlong` profile or a cheaper deck.
+3. The 5 % comparison over several realizations at `T/400` and `T/800`.
+4. The effect of the period-stationary approximation on the DUT rows (section 14), which the static comparison cannot test.
+5. Corners, supply and load for both rows.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/settled_records.py" summary                       # every pooled number above, from the CSVs
+python3 "$record/settled_records.py" compose                       # the decks, checked against the CSV by the tests
+klt sim "$record/_build/fleet/settled/series/decks/batch.json" --backend batch --submit-only \
+    --wait-for-capacity 600 -o "$record/_build/fleet/settled/series/receipt"   # one job after another
+python3 "$record/settled_records.py" read series <job-id>          # settled-records-20261223.csv
+python3 "$record/settled_records.py" states                        # settled-record-states-20261223.csv
+python3 "$record/static_injection.py" compose "$record/_build/static"
+python3 "$record/static_injection.py" read "$record/_build/static" <job-id>
+PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.SettledRecords test_noise.NoiseRecord
+```
+
+The phase-noise columns were computed with a C port of `noise.phase_noise`, because the Python reader needs minutes per record on a loaded host. The committed reader gives identical rows for realizations 1 to 8, and `noise.phase_noise` the same value for realization 23.
