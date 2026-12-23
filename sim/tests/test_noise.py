@@ -2237,6 +2237,41 @@ class SettledRecords(unittest.TestCase):
         self.assertEqual({len(job) for job in self.records.JOBS.values()}, {self.records.POOL})
         self.assertGreaterEqual(self.records.REALIZATIONS, noise.MIN_SPECTRA)
 
+    def test_recorded_rows_are_of_the_composed_decks(self):
+        rows, states = self.records.recorded(), self.records.recorded(self.records.STATES)
+        self.assertEqual(list(rows), list(states))
+        self.assertLessEqual(set(self.records.JOBS["series"]), set(rows))
+        self.assertEqual(len(self.records.phase_records(rows)), self.records.REALIZATIONS)
+        for name, row in rows.items():
+            digest = noise.hashlib.sha256(self.records.deck(name).encode()).hexdigest()
+            self.assertEqual((row["status"], row["deck_sha256"]), ("pass", digest[:16]), name)
+
+    def test_grid_edges_are_the_crossings_of_the_export(self):
+        step, period = 2.0833333333e-10, 4.1669e-8
+        times = [1.05e-4 + k * step for k in range(4000)]
+        clock = [1.65 + 1.65 * math.tanh(4 * math.sin(2 * math.pi * t / period)) for t in times]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "jit.txt"
+            path.write_text("".join(f"{t: .10e} {v: .10e} \n" for t, v in zip(times, clock)))
+            expected = noise.crossings(*(lambda t, c: (t, c[0]))(*noise.parse_wrdata(path)), 1.65, rising=True)
+            found = self.records.grid_edges(path, 1.65)
+            self.assertEqual(len(found), 20)
+            for a, b in zip(found, expected, strict=True):
+                self.assertAlmostEqual(a, b, delta=1e-18)
+            path.write_text(path.read_text() + "1.0 2.0\n")
+            with self.assertRaisesRegex(ValueError, "fixed-width"):
+                self.records.grid_edges(path, 1.65)
+
+    def test_blocks_tell_alternating_edges_from_white_ones(self):
+        size, period = self.records.BLOCK, 4.1669e-8
+        alternating = [k * period + (k % 2) * 13.5e-12 for k in range(2 * size + 1)]
+        white = [k * period + 2e-12 * noise.held_sample(k, 0) for k in range(2 * size + 1)]
+        for rms, lag in self.records.blocks(alternating):
+            self.assertAlmostEqual(rms, 13.5, places=1)
+            self.assertLess(lag, self.records.ALTERNATING)
+        for rms, lag in self.records.blocks(white):
+            self.assertAlmostEqual(lag, -0.5, delta=0.1)
+
     def test_ensemble_weighs_records_by_their_spectra(self):
         def record(s_phi, spectra=1, **changes):
             return {"s_phi": s_phi, "spectra": spectra, "offset_hz": 1e4, "segment_s": 1.51e-3,

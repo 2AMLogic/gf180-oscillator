@@ -14,6 +14,8 @@ pools with one worker per deck, sized by the job's stated wall bound.
   deterministic controls.
 * ``phase-a``, ``phase-b``, ``phase-c``: realizations of the every-source
   ``T/200`` deck for the PHASE-NOISE estimate, one spectrum each.
+* ``step``: the first eight of them at ``T/400`` with the same noise sequences,
+  over the interval of the ``series`` decks.
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/settled_records.py compose
 
@@ -45,6 +47,7 @@ import cmath
 import csv
 import json
 import math
+import mmap
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -55,6 +58,8 @@ from harness import dut, noise
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "_build" / "fleet" / "settled"
 RECORD = HERE / "settled-records-20261223.csv"
+STATES = HERE / "settled-record-states-20261223.csv"
+STEP_PAIRS = HERE / "settled-step-pairs-20261223.csv"
 HOLD_S = {200: 1.25e-9, 400: 0.625e-9, 800: 0.3125e-9}
 # The amplitude error at 125 us is linear in the seed: -0.141 % at 1.010 and
 # +0.317 % at 1.016 of the settled peak current (section 26).
@@ -65,6 +70,7 @@ T_SERIES_S = 0.55e-3
 PHASE_CYCLES = 41_880
 T_PHASE_S = 1.85e-3
 REALIZATIONS = 24
+STEP_REALIZATIONS = 8
 POOL = 8
 UNIT_S = 3460.0
 JOB_S = 3590.0
@@ -72,10 +78,23 @@ JOB_S = 3590.0
 # where it needs 8 (section 26 compares the two on one record).
 PHASE_STRIDE = 4
 SEGMENT_S = 1.51e-3
+# Bytes per sample of ``jit.txt``: two numbers of ten digits and a line end.
+LINE = 37
+# Periods per block of the ``states`` table, and the lag-1 correlation below
+# which a block's edges alternate between two positions.
+BLOCK = 1000
+ALTERNATING = -0.9
+# The raw period RMS (ps) every block of a steady record stays under: twice the
+# 2 ps of the undisturbed ones. Chosen after seeing the records.
+STEADY_PS = 4.0
 
 
 def phase_unit(realization: int) -> str:
     return f"phase_t200_r{realization:02d}"
+
+
+def step_unit(realization: int) -> str:
+    return f"step_t400_r{realization:02d}"
 
 
 def unit_options() -> dict[str, dict]:
@@ -90,20 +109,22 @@ def unit_options() -> dict[str, dict]:
     units["phase_t200_det"] = dict(phase, sources=None)
     for r in range(1, REALIZATIONS + 1):
         units[phase_unit(r)] = dict(phase, sources="all", shift=r * noise.REALIZATION_STRIDE)
+    for r in range(1, STEP_REALIZATIONS + 1):
+        units[step_unit(r)] = dict(units["series_t400_all_h1250ps"], shift=r * noise.REALIZATION_STRIDE)
     return units
 
 
 UNITS = tuple(unit_options())
 JOBS = {"series": UNITS[:POOL], "phase-a": UNITS[POOL:2 * POOL], "phase-b": UNITS[2 * POOL:3 * POOL],
-        "phase-c": UNITS[3 * POOL:]}
+        "phase-c": UNITS[3 * POOL:4 * POOL], "step": UNITS[4 * POOL:]}
 
 
 def deck(unit_id: str) -> str:
     return seeded_pair.deck(**unit_options()[unit_id])
 
 
-def compose() -> None:
-    for job, members in JOBS.items():
+def compose(jobs: list[str]) -> None:
+    for job, members in ((job, JOBS[job]) for job in jobs):
         out = BUILD / job
         units = noise.compose(out / "decks", {name: (deck(name), UNIT_S) for name in members})
         request = noise.klt_request(units, max_workers=len(units), image_profile="sim", job_timeout_s=JOB_S)
@@ -175,9 +196,17 @@ def read(job: str, job_id: str, workers: int) -> None:
             sys.stdout.flush()
 
 
-def recorded() -> dict[str, dict]:
-    with RECORD.open() as handle:
-        return {row["unit"]: row for row in csv.DictReader(handle)}
+def recorded(path: Path = RECORD, key: str = "unit") -> dict[str, dict]:
+    with path.open() as handle:
+        return {row[key]: row for row in csv.DictReader(handle)}
+
+
+def steady(row: dict) -> bool:
+    """Whether a phase record's raw periods stay under ``STEADY_PS`` in every
+    block that reaches into its measured segment."""
+    period = dut.FIXTURES["N"].t_cycle
+    discarded = int((T_PHASE_S - SEGMENT_S - float(row["first_edge_s"])) / (BLOCK * period))
+    return max(map(float, row["block_rms_ps"].split()[discarded:])) < STEADY_PS
 
 
 def phase_records(rows: dict[str, dict]) -> dict[int, dict]:
@@ -207,73 +236,134 @@ def pair(rows: dict[str, dict], coarse: str, fine: str) -> dict:
 
 
 def summary() -> None:
-    rows = recorded()
+    rows, states = recorded(), recorded(STATES)
     for coarse, fine in PAIRS:
-        if rows.get(coarse, {}).get("status") == rows.get(fine, {}).get("status") == "pass":
-            print(coarse, fine, json.dumps(pair(rows, coarse, fine)))
-    print("phase noise", json.dumps(noise.phase_ensemble(list(phase_records(rows).values()))))
-    readings = [float(rows[phase_unit(r)]["filtered_rms_ps"]) for r in phase_records(rows)]
-    mean = sum(readings) / len(readings)
-    print("filtered period jitter of the realizations (ps): mean", round(mean, 4), "standard deviation",
-          round(math.sqrt(sum((x - mean) ** 2 for x in readings) / (len(readings) - 1)), 4),
-          "range", min(readings), max(readings))
+        print(coarse, fine, json.dumps(pair(rows, coarse, fine)))
+    records = phase_records(rows)
+    groups = {True: {}, False: {}}
+    for r, record in records.items():
+        groups[steady(states[phase_unit(r)])][r] = record
+    for name, group in (("all", records), ("steady", groups[True]), ("not steady", groups[False])):
+        pooled = noise.phase_ensemble(list(group.values()))
+        levels = {r: round(10 * math.log10(record["s_phi"] / 2.0), 1) for r, record in group.items()}
+        jitter = [float(rows[phase_unit(r)]["filtered_rms_ps"]) for r in group]
+        print(f"phase noise at T/200, {name}: L = {pooled['l_dbc_hz']:.2f} dBc/Hz from {pooled['spectra']} spectra, "
+              f"by realization {levels}; filtered period RMS {min(jitter)} to {max(jitter)} ps")
+    if not STEP_PAIRS.is_file():
+        return
+    pairs = recorded(STEP_PAIRS, "realization").values()
+    coarse, fine = ([complex(float(p[f"{tag}_re"]), float(p[f"{tag}_im"])) for p in pairs] for tag in ("t200", "t400"))
+    power = [sum(abs(c) ** 2 for c in side) for side in (coarse, fine)]
+    cross = abs(sum(a.conjugate() * b for a, b in zip(coarse, fine))) ** 2 / (power[0] * power[1])
+    level = [10 * math.log10(p / len(pairs) * dut.FIXTURES["N"].t_cycle) for p in power]
+    print(f"one noise sequence at two steps, {len(pairs)} pairs: L = {level[0]:.2f} dBc/Hz at T/200, {level[1]:.2f} at "
+          f"T/400, coherence^2 {cross:.3f}")
 
 
-def source_coefficient(task: tuple[int, int]) -> complex:
-    """Fourier coefficient at the offset of one held source over the measured
-    segment, scaled so that its mean square is 1 at the nominal ``2 NT``."""
-    stream, shift = task
-    hold, first = HOLD_S[200], round((T_PHASE_S - SEGMENT_S) / HOLD_S[200])
-    count = round(SEGMENT_S / hold)
-    samples = noise._detrend([noise.held_sample(k, stream, shift) for k in range(first, first + count)])
-    rotation, phasor, total, energy = cmath.exp(-2j * math.pi * noise.OFFSET * hold), 1 + 0j, 0j, 0.0
-    for sample, weight in zip(samples, noise._hann(count)):
-        total += sample * weight * phasor
-        energy += weight * weight
-        phasor *= rotation
-    return total / math.sqrt(energy)
+def grid_edges(path: Path, level: float, stride: int = 20) -> list[float]:
+    """The rising crossings of ``noise.crossings`` read straight from the file:
+    ``jit.txt`` is two ten-digit columns, so sample ``k`` sits at a fixed byte
+    and only every ``stride``-th one is read until a pair brackets an edge."""
+    with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        count = len(data) // LINE
+        if len(data) != count * LINE or any(data[k * LINE - 1] != 10 for k in (1, count // 2, count)):
+            raise ValueError(f"{path}: not a fixed-width export")
+
+        def value(k: int) -> float:
+            return float(data[k * LINE + LINE // 2:(k + 1) * LINE])
+
+        edges, last = [], value(0)
+        for k in range(stride, count, stride):
+            here = value(k)
+            if last < level <= here:
+                lo, hi = k - stride, k
+                while hi - lo > 1:
+                    middle = (lo + hi) // 2
+                    lo, hi = (middle, hi) if value(middle) < level else (lo, middle)
+                t0, t1 = (float(data[j * LINE:j * LINE + LINE // 2]) for j in (lo, hi))
+                edges.append(t0 + (level - value(lo)) / (value(hi) - value(lo)) * (t1 - t0))
+            last = here
+    return edges
 
 
-def sources(workers: int) -> None:
-    rows, lines = recorded(), dut.load_dut()
-    output = {r: complex(float(rows[phase_unit(r)]["edge_phase_re"]), float(rows[phase_unit(r)]["edge_phase_im"]))
-              for r in phase_records(rows)}
-    listed, tasks = [], []
-    for r in output:
-        shift = r * noise.REALIZATION_STRIDE
-        held = [{"device": "Rm", "kind": "motional", "stream": 0, "shift": shift},
-                *seeded_pair.device_injection(lines, HOLD_S[200], shift).sources]
-        listed = [(s["device"], s["kind"], s["stream"]) for s in held]
-        tasks += [(s["stream"], s["shift"]) for s in held]
+def blocks(edges: list[float]) -> list[tuple[float, float]]:
+    """RMS deviation (ps) and lag-1 correlation of the raw periods in every
+    ``BLOCK`` periods. A clock whose edges alternate between two positions has
+    a correlation of -1; white edge noise has -0.5."""
+    periods = [1e12 * (b - a) for a, b in zip(edges, edges[1:])]
+    out = []
+    for first in range(0, len(periods) - BLOCK + 1, BLOCK):
+        part = periods[first:first + BLOCK]
+        mean = sum(part) / BLOCK
+        energy = sum((x - mean) ** 2 for x in part)
+        out.append((math.sqrt(energy / BLOCK),
+                    sum((x - mean) * (y - mean) for x, y in zip(part, part[1:])) / energy))
+    return out
+
+
+def record_edges(unit: str) -> list[float]:
+    job = next(job for job, members in JOBS.items() if unit in members)
+    return grid_edges(BUILD / job / "run" / unit / "jit.txt", 0.5 * dut.NOMINAL.vdd)
+
+
+def state(unit: str) -> dict:
+    edges = record_edges(unit)
+    found = blocks(edges)
+    return {"unit": unit, "first_edge_s": f"{edges[0]:.9e}", "edges": len(edges),
+            "alternating_blocks": sum(lag < ALTERNATING for _, lag in found), "blocks": len(found),
+            "block_rms_ps": " ".join(f"{rms:.2f}" for rms, _ in found),
+            "block_lag1": " ".join(f"{lag:.2f}" for _, lag in found)}
+
+
+def step_pair(realization: int) -> dict:
+    """The +10 kHz phase of one noise sequence at the two steps, over the
+    interval of the ``T/400`` record."""
+    fine, coarse = record_edges(step_unit(realization)), record_edges(phase_unit(realization))
+    out = {"realization": realization, "start_s": f"{fine[0]:.9e}", "stop_s": f"{fine[-1]:.9e}"}
+    for tag, edges in (("t200", coarse), ("t400", fine)):
+        c = edge_phase(edges, fine[0], fine[-1])
+        out |= {f"{tag}_re": f"{c.real:.6e}", f"{tag}_im": f"{c.imag:.6e}",
+                f"{tag}_l_dbc_hz": f"{10 * math.log10(abs(c) ** 2 * dut.FIXTURES['N'].t_cycle):.3f}"}
+    return out
+
+
+def table(function, tasks: list, workers: int) -> None:
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        values = list(pool.map(source_coefficient, tasks, chunksize=4))
-    writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(("device", "source", "stream", "mean_level_db", "coherence_with_output"))
-    total = sum(abs(c) ** 2 for c in output.values())
-    for k, name in enumerate(listed):
-        own = values[k::len(listed)]
-        power = sum(abs(v) ** 2 for v in own)
-        cross = sum(c * v.conjugate() for c, v in zip(output.values(), own))
-        writer.writerow((*name, f"{10 * math.log10(power / len(own)):.3f}", f"{abs(cross) ** 2 / (total * power):.4f}"))
+        writer = None
+        for row in pool.map(function, tasks):
+            if writer is None:
+                writer = csv.DictWriter(sys.stdout, row, lineterminator="\n")
+                writer.writeheader()
+            writer.writerow(row)
+            sys.stdout.flush()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("compose")
+    commands.add_parser("compose").add_argument("jobs", nargs="*", metavar="job", help=" ".join(JOBS))
     reader = commands.add_parser("read")
     reader.add_argument("job", choices=JOBS)
     reader.add_argument("job_id")
     commands.add_parser("summary")
-    for sub in (reader, commands.add_parser("sources")):
+    states = commands.add_parser("states")
+    states.add_argument("jobs", nargs="*", metavar="job", help=" ".join(JOBS))
+    for sub in (reader, states, commands.add_parser("pairs")):
         sub.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
+    jobs = getattr(args, "jobs", None) or list(JOBS)
+    if unknown := set(jobs) - set(JOBS):
+        parser.error(f"no job {sorted(unknown)}")
     if args.command == "read":
         read(args.job, args.job_id, args.workers)
-    elif args.command == "sources":
-        sources(args.workers)
+    elif args.command == "states":
+        table(state, [unit for job in jobs for unit in JOBS[job]], args.workers)
+    elif args.command == "pairs":
+        table(step_pair, list(range(1, STEP_REALIZATIONS + 1)), args.workers)
+    elif args.command == "compose":
+        compose(jobs)
     else:
-        {"compose": compose, "summary": summary}[args.command]()
+        summary()
 
 
 if __name__ == "__main__":

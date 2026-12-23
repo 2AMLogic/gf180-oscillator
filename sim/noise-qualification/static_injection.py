@@ -9,15 +9,21 @@ oscillator decks (``dut_injection``, the quiet flicker networks) from each
 instance's AC noise at that bias. The resistor sources are left out, because
 the resistor model has no noise in the reference.
 
-    PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/static_injection.py <new-dir>
+    PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/static_injection.py compose <new-dir>
 
-runs three local ngspice units one after another, two short ones and the
-transient, and prints, per node and band, the PSD of both and their ratio.
+runs the reference and the per-device map locally (seconds), writes the
+transient as the ``REALIZATIONS`` decks of one fleet job,
+``<new-dir>/decks/request.json``, and dry-runs it. With the submitted job's id,
+
+    ... static_injection.py read <dir> <job-id>
+
+collects it and prints per node and band the PSD of both and their ratio.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import math
 from pathlib import Path
 
@@ -25,12 +31,15 @@ import seeded_pair
 from harness import dut, noise
 
 HOLD_S = 2.5e-9
-RECORD_S = 5e-3
+REALIZATIONS = 8
 DISCARD_S = 100e-6
+RECORD_S = DISCARD_S + 1e-3
+UNIT_S = 3000.0
+JOB_S = 3500.0
 NODES = ("xout", "x1.nb1", "x1.nb2", "clk")
-# (from, to, samples per segment, most segments averaged, most bins read)
-BANDS_HZ = ((7e3, 2e4, 200_000, 99, 99), (2e4, 2e5, 40_000, 99, 20), (2e5, 1e6, 10_000, 20, 40),
-            (1e6, 3e6, 10_000, 20, 40), (3e6, 1e7, 10_000, 20, 40), (1e7, 3e7, 10_000, 20, 40))
+# (from, to, samples per segment, segments per realization, most bins read)
+BANDS_HZ = ((7e3, 2e4, 200_000, 2, 99), (2e4, 2e5, 40_000, 10, 20), (2e5, 1e6, 10_000, 4, 40),
+            (1e6, 3e6, 10_000, 4, 40), (3e6, 1e7, 10_000, 4, 40), (1e7, 3e7, 10_000, 4, 40))
 
 
 def bench(lines: list[str], sources: list[str], control: list[str]) -> str:
@@ -44,12 +53,7 @@ def bench(lines: list[str], sources: list[str], control: list[str]) -> str:
         ".endc", ".end", ""])
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("directory", type=Path)
-    parser.add_argument("--record", type=float, default=RECORD_S, help="transient length in seconds")
-    args = parser.parse_args()
-    root, record_s = args.directory, args.record
+def compose(root: Path) -> None:
     root.mkdir(parents=True)
     lines = dut.load_dut()
     devices = noise.dut_devices("\n".join([*lines, noise.X1_CARD]))
@@ -57,7 +61,7 @@ def main() -> None:
 
     control = ["op", "print " + " ".join(f"v({n})" for n in nodes)]
     for k, node in enumerate(NODES):
-        control += [f"noise v({node}) vdd dec 20 1e4 1e8 1", f"setplot noise{2 * k + 1}",
+        control += [f"noise v({node}) vdd dec 20 1e3 1e8 1", f"setplot noise{2 * k + 1}",
                     f"wrdata ac_{k}.txt onoise_spectrum"]
     _, log = noise.run_deck(bench(lines, [], control), root / "ac", "ac")
     volts = {n: float(v) for n, v in noise.re.findall(r"^v\(([\w.]+)\)\s*=\s*([-+0-9.eE]+)", log, noise.re.MULTILINE)}
@@ -67,33 +71,69 @@ def main() -> None:
     noise.run_deck(noise.switching_noise_deck(devices, biases, dut.NOMINAL.temp_c), root / "map", "map")
     spectra = noise.read_switching_noise(root / "map", devices, biases)
     summary = [{"name": dev["name"], **noise.switching_summary(s)} for dev, s in zip(devices, spectra)]
-    injection = noise.dut_injection(summary, lines, seeded_pair.RESISTANCES, dut.NOMINAL.temp_c, HOLD_S,
-                                    **seeded_pair.QUIET)
     export = [f"let n{k} = v({node})" for k, node in enumerate(NODES)]
-    deck = bench(lines, list(injection.lines), [
-        "save " + " ".join(f"v({node})" for node in NODES), f"tran {HOLD_S!r} {record_s!r} 0 {HOLD_S!r}",
-        *export, "wrdata tran.txt " + " ".join(f"n{k}" for k in range(len(NODES)))])
-    noise.run_deck(deck, root / "tran", "tran")
+    decks = {}
+    for r in range(REALIZATIONS):
+        injection = noise.dut_injection(summary, lines, seeded_pair.RESISTANCES, dut.NOMINAL.temp_c, HOLD_S,
+                                        shift=r * noise.REALIZATION_STRIDE, **seeded_pair.QUIET)
+        decks[f"static_r{r}"] = (bench(lines, list(injection.lines), [
+            "save " + " ".join(f"v({node})" for node in NODES), f"tran {HOLD_S!r} {RECORD_S!r} 0 {HOLD_S!r}",
+            *export, "wrdata tran.txt " + " ".join(f"n{k}" for k in range(len(NODES)))]), UNIT_S)
+    units = noise.compose(root / "decks", decks)
+    request = root / "decks" / "request.json"
+    request.write_text(json.dumps(noise.klt_request(units, max_workers=len(units), image_profile="sim",
+                                                    job_timeout_s=JOB_S), indent=1) + "\n")
+    plan = noise.klt_sim(request, root / "dry", "--backend", "batch", "--dry-run")
+    print(request, plan.get("status"))
+    if not plan.get("dry_run") or plan.get("status") != "valid":
+        raise SystemExit(f"the dry run is not valid: {plan}")
 
-    t, columns = noise.parse_wrdata(root / "tran" / "tran.txt")
+
+def read(root: Path, job_id: str) -> None:
+    run = root / "run"
+    sealed = run / noise.KLT_SEALED_REPORT
+    report = (json.loads(sealed.read_text()) if sealed.is_file()
+              else noise.klt_sim(root / "decks" / "request.json", run, "--backend", "batch", "--attach", job_id))
+    records = []
+    for name, unit in noise.collected_units(report, run, root / "decks").items():
+        print(name, unit["status"], unit.get("duration_s"), unit["deck_sha256"][:16],
+              {f: digest[:16] for f, digest in unit["files"].items()})
+        if unit["status"] != "pass":
+            raise SystemExit(f"{name} did not pass")
+        records.append(noise.parse_wrdata(unit["directory"] / "tran.txt"))
+
     first = round(DISCARD_S / HOLD_S)
-    for k, (node, column) in enumerate(zip(NODES, columns)):
+    for k, node in enumerate(NODES):
         freqs, (density,) = noise.parse_wrdata(root / "ac" / f"ac_{k}.txt")
         reference = {"f": freqs, "psd": [d * d for d in density]}
-        for lo, hi, segment, most, count in BANDS_HZ:
+        for lo, hi, segment, segments, count in BANDS_HZ:
             step = 1.0 / (segment * HOLD_S)
-            segments = min(most, (len(t) - first) // segment)
-            if segments < 1:
-                continue
             last = first + segments * segment
             bins = [b * step for b in range(math.ceil(lo / step - 1e-9), math.floor(hi / step + 1e-9) + 1)]
             bins = bins[::math.ceil(len(bins) / count)]
-            measured = noise.voltage_psd(t[first:last], column[first:last], bins, segment)
             expected = [noise._log_log(reference, "psd", f) * 10 ** (noise.hold_power_db(f, HOLD_S) / 10) for f in bins]
-            ratio = sum(measured[f] / e for f, e in zip(bins, expected)) / len(bins)
-            print(f"{node:7s} {lo:.0e}-{hi:.0e} Hz  AC {sum(expected) / len(bins):.4e}  "
-                  f"transient {sum(measured.values()) / len(bins):.4e} V^2/Hz  "
-                  f"mean ratio {10 * math.log10(ratio):+.2f} dB  ({segments} segments, {len(bins)} bins)", flush=True)
+            ratios = []
+            for t, columns in records:
+                measured = noise.voltage_psd(t[first:last], columns[k][first:last], bins, segment)
+                ratios.append(sum(measured[f] / e for f, e in zip(bins, expected)) / len(bins))
+            mean = sum(ratios) / len(ratios)
+            error = math.sqrt(sum((x - mean) ** 2 for x in ratios) / (len(ratios) - 1) / len(ratios))
+            print(f"{node:7s} {lo:.0e}-{hi:.0e} Hz  AC {sum(expected) / len(bins):.4e} V^2/Hz  transient / AC "
+                  f"{10 * math.log10(mean):+.2f} dB, standard error {10 * math.log10(1 + error / mean):.2f} dB "
+                  f"({len(records) * segments} segments, {len(bins)} bins)", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("compose", "read"):
+        commands.add_parser(name).add_argument("directory", type=Path)
+    commands.choices["read"].add_argument("job_id")
+    args = parser.parse_args()
+    if args.command == "compose":
+        compose(args.directory)
+    else:
+        read(args.directory, args.job_id)
 
 
 if __name__ == "__main__":
