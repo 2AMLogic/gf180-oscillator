@@ -1,6 +1,7 @@
 """Noise measurement flow (sim/harness/noise.py): the planted controls of the
 pinned specification draft must come out at their known answers, and each row
 check must reject the control it was designed to reject."""
+import csv
 import hashlib
 import importlib.util
 import json
@@ -517,6 +518,13 @@ class PhaseNoiseControls(unittest.TestCase):
     def test_planted_phase_deck_exports_on_the_step_grid(self):
         deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)
         self.assertIn(".options interp", deck)
+
+    def test_shifted_planted_phase_uses_the_requested_realization(self):
+        deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 1.25e-9, 34e-3,
+                                        source="held", stream=3, shift=4_000_012)
+        self.assertIn(noise.held_noise_expression(1.25e-9, 3, 4_000_012), deck)
+        with self.assertRaisesRegex(ValueError, "shift"):
+            noise.planted_phase_deck(2e-12, 24e6, 3.3, 1.25e-9, 34e-3, shift=1)
 
     def test_planted_phase_deck_amplitude(self):
         deck = noise.planted_phase_deck(2e-12, 24e6, 3.3, 4e-9, 32e-3)
@@ -1212,6 +1220,20 @@ class HeldNoiseSource(unittest.TestCase):
             noise.growth_rate(trajectory[:1], windows)
         with self.assertRaises(ValueError):
             noise.growth_rate([{"irms": 0.0}] + trajectory[1:], windows)
+
+    def test_spectrum_of_a_shifted_source_uses_its_deck_indices(self):
+        nt, frequency, stream = 2.5e-9, 25e6, 2
+        first, shift, length = 27, 46 * noise.SOURCE_SHIFT_STRIDE, 64
+        count = 12 * length
+        # An integer shift must advance the realization without moving the
+        # measurement window. Cross-check the normalization on native samples.
+        window = noise._hann(length)
+        powers = []
+        for start in range(first, first + count, length):
+            samples = [noise.held_sample(i + shift, stream) for i in range(start, start + length)]
+            powers.append(noise._segment_psd(noise._detrend(samples), window, 1 / nt, frequency))
+        measured = noise.held_spectrum(stream, nt, first * nt, count * nt, [frequency], bin_target=4, shift=shift)
+        self.assertAlmostEqual(measured[frequency], sum(powers) / len(powers) / (2 * nt))
 
     def test_hold_response_and_the_sequence_spectrum(self):
         self.assertEqual(noise.hold_power_db(0, 2.5e-9), 0.0)
@@ -2120,6 +2142,27 @@ class SeededStart(unittest.TestCase):
         with patch.object(pair, "DECKS", pair.DECKS[:1] + (("seed_t200_det", 200, None, 2000.0, "0" * 16),)
                           + pair.DECKS[2:]), self.assertRaisesRegex(SystemExit, "differs from the recorded"):
             pair.decks()
+
+    def test_offset_record_covers_each_seeded_source_at_both_holds(self):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        spec = importlib.util.spec_from_file_location("seeded_pair", directory / "seeded_pair.py")
+        pair = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pair)
+        expected = []
+        for steps in (100, 200):
+            hold = pair.HOLD_S[steps]
+            expected.append((steps, hold, "Rm", "motional", 0, 0))
+            for s in pair.device_injection(dut.load_dut(), hold).sources:
+                expected.append((steps, hold, s["device"], s["kind"], s["stream"], s["shift"]))
+        with (directory / "shifted-source-levels-20261223.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertCountEqual([(int(r["steps_per_cycle"]), float(r["hold_s"]), r["device"], r["source"],
+                                int(r["stream"]), int(r["shift_samples"])) for r in rows], expected)
+        for row in rows:
+            gain_db = 20 * math.log10(float(row["amplitude_gain"]))
+            self.assertAlmostEqual(gain_db + float(row["fit_level_db"]), 0.0, delta=1e-5)
+            self.assertAlmostEqual(gain_db + float(row["holdout_level_db"]),
+                                   float(row["corrected_holdout_db"]), delta=2e-5)
 
 
 class KltDeckList(unittest.TestCase):

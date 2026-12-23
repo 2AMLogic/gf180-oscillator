@@ -2008,3 +2008,54 @@ The script runs 400 µs, the record of reading 6; the table's hash is the same d
 ### What remains unmeasured (supersedes section 21)
 
 The every-source deck gave 2.40 ps filtered RMS at `T/200`. A `T/400` run with doubled bandwidth and export density is still needed to compare against the 5 % tolerance. What sets the solver's step pattern at the buffer's edges with held sources in the deck: the natural start's every-source deck reads 10.73 ps at `T/100` and the seeded one 85.45 ps at the same step, hold and export; the deterministic deck reads 0.31 or 1.16 ps at `T/200` by its start; and section 21's first regime ends at 5.81 ms. The deterministic readings show sensitivity to the start. The numerical contribution in the every-source deck remains open. The chain's filtered period jitter in the step (section 20), unchanged. Criterion 3: the +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, the level of the held white sources in the earlier `T/40` decks held 2.5 ns, and the resistor body's thermal noise, which has no AC reference in ngspice-47 (sections 18 and 20). The PHASE-NOISE row of the candidate, not measured: twenty independent spectra at a 1 kHz ENBW need records of tens of milliseconds (section 8's controls ran 34 ms), which the settled start shortens by the start-up alone. The two samples in 400,000 at which the engine's sequence differs from the Python reference, and the split of a deck list by the fleet client (klayout-tools#10375), as in section 20. Both DUT rows.
+
+## 24. Held-source levels at +10 kHz for the nominal deck — 2026-12-23
+
+Of the 48 sources in the nominal v1 deck, 42 at the 2.5 ns hold and 39 at the 1.25 ns hold reproduced their target input density within ±1.5 dB in a second window after fitting a gain in the first. The largest residual was 2.73 dB. A gain determined from one window therefore fails the section 13 calibration tolerance for some sources in the next window. Both DUT rows remain `incomplete` against the draft at `e51a57f`.
+
+### Source measurements
+
+Section 23 supplies the source assignments from the nominal N, tt, 25 °C, 3.30 V decks with the output buffer and 50 fF load. Their SHA-256 prefixes are `b3f2b4856d5b6758` at T/100 and `331a38171d3cf60b` at T/200. The candidate is `pierce_osc_v1.spice` at `ff4804f`. Each hold uses the crystal motional source, 25 MOS thermal sources, the white inputs of 20 MOS flicker networks and two resistor sources. The calculation uses the actual stream and integer shift of each source, including shift zero for the crystal. [Per-source levels and gains](shifted-source-levels-20261223.csv)
+
+We evaluated the held sequences beyond the duration of the section 23 jitter decks. Starting at 15 ms follows section 14's allowance for startup. To match the 34 ms planted-clock control of section 13, we discarded 220 µs and evaluated 22 consecutive 1.51 ms segments per window. The first window covers [15.22, 48.44) ms and the second [48.44, 81.66) ms. Each segment uses a linear detrend, a periodic Hann window (993.38 Hz ENBW) and a Fourier coefficient at exactly +10 kHz. The two windows are disjoint in time. The four deterministic base streams and their shifted copies can be correlated, so the segment count alone cannot establish statistical independence.
+
+The CSV gives the mean one-sided periodogram in each window relative to the nominal unit-amplitude PSD of `2 NT`, including the zero-order hold power response. For a first-window level of `d` dB the fitted amplitude multiplier is `10^(-d/20)`. Applying it to the same source in the second window leaves a level of `d_second − d_first` dB. Unity gain in the second window is the reference for the raw counts below.
+
+| Hold | First-window level range (dB) | First window within ±1.5 dB, raw | Fitted amplitude multiplier | Second window within ±1.5 dB, raw → corrected | Corrected second-window range (dB) |
+|---|---:|---:|---:|---:|---:|
+| 2.5 ns (T/100) | −4.31 to +0.03 | 10/48 | 0.997 to 1.642 | 13/48 → 42/48 | −2.69 to +2.28 |
+| 1.25 ns (T/200) | −7.73 to +2.28 | 16/48 | 0.769 to 2.435 | 22/48 → 39/48 | −2.12 to +2.73 |
+
+The largest second-window errors were on the bias diode `mnbd`. Its thermal stream at T/100 was 2.69 dB low and its flicker input at T/200 was 2.73 dB high after correction. The motional source alone stayed within tolerance at both holds (+0.53 and −0.60 dB). These are input levels at a single offset. A broadband gain would also change the injected noise in the jitter band. Deriving a correction for CLK_OUT requires the device and circuit transfer over frequency and switching phase.
+
+### Planted 24 MHz clock
+
+The sustaining pair's `mdp2` flicker input uses stream 3 and shift 4,000,012. We connected that white input to the phase modulator of an ideal 24 MHz clock. At each hold we multiplied the source amplitude by its first-window gain and kept that multiplier for the second run. The target at +10 kHz was `Sφ = 2 × 10⁻¹² rad²/Hz`, equivalent to −120 dBc/Hz. Each 34 ms deck advanced the source index by its window start minus the 220 µs estimator discard. The clock used the four 6 MHz filter poles of section 13, a 2.60417 ns export step, a 0.65104 ns maximum timestep, seed 20261221 and ngspice-47 (build 2026-12-07 11:16:27 UTC). Each export contained 13,056,001 CLK samples and gave 22 spectra at 993.38 Hz ENBW.
+
+| Hold | Window | Deck shift | Carrier (Hz) | Sφ (10⁻¹² rad²/Hz) | L (dBc/Hz) | Predicted / measured error from plant (dB) | Deck / waveform SHA-256 prefixes |
+|---|---|---:|---:|---:|---:|---:|---|
+| 2.5 ns | Fit | 10,000,012 | 23,999,999.870 | 2.08625 | −119.81665 | 0 / +0.18335 | `30c262a92f2ba6bb` / `958d54b08b166248` |
+| 2.5 ns | Second | 23,288,012 | 23,999,999.853 | 2.85267 | −118.45778 | +1.55332 / +1.54222 | `3974a54746ff8717` / `09f01fc42634d33f` |
+| 1.25 ns | Fit | 16,000,012 | 24,000,000.159 | 2.18857 | −119.60869 | 0 / +0.39131 | `0a98b3c0ab727684` / `21ab199b84600789` |
+| 1.25 ns | Second | 42,576,012 | 24,000,000.093 | 2.76783 | −118.58891 | +1.32441 / +1.41109 | `3bdd254115384dec` / `3823cdb8f23a2d27` |
+
+The row check rejected all four controls against −130 dBc/Hz. In the second window, the 2.5 ns clock missed the ±1.5 dB plant tolerance by 0.042 dB and the 1.25 ns clock met it. This exercises one shifted input through the phase estimator. The actual flicker shaping, noise during device switching and transfer to buffered CLK_OUT still need end-to-end validation on the settled oscillator. The T/200 to T/400 jitter convergence comparison and the long DUT phase record are also outstanding.
+
+### Reproduce
+
+Run from the repository root. The first command evaluates the source sequences from the recorded nominal source map. The recorded run used PyPy 8.0.1 (Python 3.11.17, Linux x86-64). CPython 3.12.3 reproduced the displayed `mdp2` flicker row at 2.5 ns. The CSV SHA-256 is `a5334aab532b4516a6bd31a7005b94c84948095f292561ce82238429972ba08c`.
+
+```sh
+record=sim/noise-qualification
+mkdir -p "$record/_build"
+out=$(mktemp -d "$record/_build/offset-XXXXXXXX")
+python3 "$record/shifted_source_levels.py" --workers 4 > "$out/levels.csv"
+cmp "$out/levels.csv" "$record/shifted-source-levels-20261223.csv"
+```
+
+With ngspice-47 on PATH, reproduce the four clock measurements from the recorded gains. Each run saves its deck, simulator log and raw `pn.txt` under the supplied directory. The JSON lines report the carrier, PSD, SSB level, verdict and full deck and export digests.
+
+```sh
+python3 "$record/shifted_source_levels.py" --planted "$out/clocks" --workers 2
+PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.HeldNoiseSource test_noise.PhaseNoiseControls test_noise.SeededStart
+```

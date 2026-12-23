@@ -53,6 +53,12 @@ JOBS = (("twins", ("seed_t100_det", "seed_t200_det", "seed_t100_mot", "seed_t200
         ("all-t200", ("seed_t200_all",), 1))
 
 
+def device_injection(lines: list[str], hold: float) -> noise.Injection:
+    """MOS and resistor sources for the seeded nominal deck. The fixture adds Rm."""
+    table = json.loads((HERE / "switching-sources.json").read_text())
+    return noise.dut_injection(table["devices"], lines, RESISTANCES, dut.NOMINAL.temp_c, hold, **QUIET)
+
+
 def deck(steps: int, sources: str | None) -> str:
     """The seeded deck at ``steps`` per cycle with ``sources`` (None for the
     deterministic deck, ``"crystal"`` for the crystal's source alone,
@@ -70,11 +76,10 @@ def deck(steps: int, sources: str | None) -> str:
         return noise.dut_settling_deck(dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3,
                                        noise.settling_windows(T_EN_S, WINDOW_S, fx), nt=hold,
                                        source="held", **common)
-    table = json.loads((HERE / "switching-sources.json").read_text())
     return noise.dut_settling_deck(
         dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3, noise.settling_windows(T_EN_S, WINDOW_S, fx),
         nt=hold, source="held", **common,
-        injection=noise.dut_injection(table["devices"], lines, RESISTANCES, dut.NOMINAL.temp_c, hold, **QUIET))
+        injection=device_injection(lines, hold))
 
 
 def decks() -> dict[str, tuple[str, float]]:
