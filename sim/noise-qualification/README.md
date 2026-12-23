@@ -2058,6 +2058,7 @@ PYCODE
 ```
 
 The `seed_t200_mot` line reads `pass 889.371 17a01243cea27474095911e28b01f54fec5eaffd028c3053541bdabfbc4071e2 {'ss.txt': 'c7515a325d595e305d444772593da6bc1e1b1691769623831ff6a7482a61671f', 'jit.txt': '1c762e2cf57c9125c8148b656fbc7e2f34c9fd40a9375b65873e440701c61265'}`. `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.NoiseRecord` holds the record's prefix columns, and the superseded cell to this entry.
+
 ## 25. Held-source levels at +10 kHz for the nominal deck — 2026-12-23
 
 Of the 48 sources in the nominal v1 deck, 42 at the 2.5 ns hold and 39 at the 1.25 ns hold reproduced their target input density within ±1.5 dB in a second window after fitting a gain in the first. The largest residual was 2.73 dB. A gain determined from one window therefore fails the section 13 calibration tolerance for some sources in the next window. Both DUT rows remain `incomplete` against the draft at `e51a57f`.
@@ -2081,7 +2082,7 @@ The largest second-window errors were on the bias diode `mnbd`. Its thermal stre
 
 The sustaining pair's `mdp2` flicker input uses stream 3 and shift 4,000,012. We connected that white input to the phase modulator of an ideal 24 MHz clock. At each hold we multiplied the source amplitude by its first-window gain and kept that multiplier for the second run. The target at +10 kHz was `Sφ = 2 × 10⁻¹² rad²/Hz`, equivalent to −120 dBc/Hz. Each 34 ms deck advanced the source index by its window start minus the 220 µs estimator discard. The clock used the four 6 MHz filter poles of section 13, a 2.60417 ns export step, a 0.65104 ns maximum timestep, seed 20261221 and ngspice-47 (build 2026-12-07 11:16:27 UTC). Each export contained 13,056,001 CLK samples and gave 22 spectra at 993.38 Hz ENBW.
 
-| Hold | Window | Deck shift | Carrier (Hz) | Sφ (10⁻¹² rad²/Hz) | L (dBc/Hz) | Predicted / measured error from plant (dB) | Deck / waveform SHA-256 prefixes |
+| Hold | Window | Deck shift | Carrier (Hz) | Sφ (10⁻¹² rad²/Hz) | L (dBc/Hz) | Predicted / measured error from plant (dB) | Deck / waveform SHA-256 (first 16) |
 |---|---|---:|---:|---:|---:|---:|---|
 | 2.5 ns | Fit | 10,000,012 | 23,999,999.870 | 2.08625 | −119.81665 | 0 / +0.18335 | `30c262a92f2ba6bb` / `958d54b08b166248` |
 | 2.5 ns | Second | 23,288,012 | 23,999,999.853 | 2.85267 | −118.45778 | +1.55332 / +1.54222 | `3974a54746ff8717` / `09f01fc42634d33f` |
@@ -2106,5 +2107,5 @@ With ngspice-47 on PATH, reproduce the four clock measurements from the recorded
 
 ```sh
 python3 "$record/shifted_source_levels.py" --planted "$out/clocks" --workers 2
-PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.HeldNoiseSource test_noise.PhaseNoiseControls test_noise.SeededStart
+PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.HeldNoiseSource test_noise.PhaseNoiseControls test_noise.SeededStart test_noise.NoiseRecord
 ```
