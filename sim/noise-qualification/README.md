@@ -2545,3 +2545,141 @@ python3 "$record/chain_noise.py" sensitivity         # the output chain without 
 python3 "$record/edge_steps.py" probe trtol-1        # one short deck; PROBES lists them
 cd sim/tests && python3 -m unittest test_noise.EdgeSteps test_benches.NoiseControlBenches test_benches.DeviceNoiseBenches
 ```
+
+## 28. The dense streams at `T/400`: eight phase records and three corners of the solver-or-streams square — 2026-12-23
+
+**The square, three corners of four.** Section 27 could not say whether the 8 dB between its `T/400` and `T/800` records at +10 kHz is the solver's or the sparse streams'. At `T/400` the dense streams read −141.7 dBc/Hz against −140.6 on the sparse ones, 1.2 dB apart where eight spectra scatter by about 1 dB. The reading at that step is not the streams'. The dense `T/800` corner, which decides the 8 dB, is submitted and not collected.
+
+**PHASE-NOISE.** Eight records at `T/400` with `trtol` 1/16, on the dense streams and at the row's resolution, pool to −140.78 ± 1.41 dBc/Hz (8 spectra at 986.8 Hz ENBW). Section 27's 24 at `T/200` gave −113.7. Every record settles. Eight spectra are fewer than the draft's 20 and no two steps agree, so there is still no estimate of the row.
+
+**PERIOD-JITTER** on the dense streams at `T/400`: 1.820 ± 0.006 ps RMS over eight sequences, where the sparse ones gave 1.810 ± 0.006 ps.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, with every source on the dense streams 4 to 7 (`noise.DENSE_STREAMS`). The sources still give every device its period average (section 27).
+
+### The square: solver or streams
+
+`dense_steps.py` moves the every-source deck of section 26 to the dense streams at the step and tolerance of section 27's `fine` job. Its `split-400` and `split-800` jobs are the dense twins of `fine` and `half`: the same eight noise sequences, step, hold, tolerance and length, with only the 48 held sources on other streams. A test checks that the decks differ in nothing else. With section 27's records they make a square: across a row the solver changes, across a column the streams.
+
+| Streams, maximum step, `trtol`, hold | Carrier (Hz) | Phase at 10 / 30 / 100 / 1000 kHz (dBc/Hz) | Duty at 10 / 30 / 100 / 1000 kHz (dBc/Hz) |
+|---|---:|---|---|
+| Sparse, `T/400`, 1/16, 0.625 ns (section 27, `fine`) | 23999568.2 to 23999569.3 | −140.6 / −145.7 / −149.3 / −147.9 | −132.2 / −134.4 / −136.7 / −143.5 |
+| Dense, `T/400`, 1/16, 0.625 ns | 23999568.2 to 23999569.5 | −141.7 / −148.1 / −146.0 / −152.4 | −130.6 / −133.8 / −137.8 / −145.9 |
+| Sparse, `T/800`, 1/16, 0.3125 ns (section 27, `half`) | 23999914.9 to 23999915.5 | −148.9 / −151.1 / −150.0 / −149.3 | −133.3 / −141.9 / −141.6 / −147.2 |
+| Dense, `T/800`, 1/16, 0.3125 ns | | | |
+
+Eight records of 10,000 periods stand behind every cell, at 3.6 kHz of noise bandwidth. The dense rows are in [dense-step-offsets-20261223.csv](dense-step-offsets-20261223.csv).
+
+| Change (dB) | Phase at 10 / 30 / 100 / 1000 kHz | Duty at 10 / 30 / 100 / 1000 kHz |
+|---|---|---|
+| Sparse to dense at `T/400` | −1.18 / −2.44 / +3.32 / −4.48 | +1.59 / +0.66 / −1.13 / −2.40 |
+| `T/400` to `T/800`, sparse streams | −8.36 / −5.48 / −0.66 / −1.45 | −1.04 / −7.45 / −4.85 / −3.70 |
+| `T/400` to `T/800`, dense streams | | |
+
+1. At +10 kHz the streams move the `T/400` reading by −1.18 dB, inside the scatter of eight spectra. What that step reads is what the solver makes of the noise. Section 27's 8 dB is not explained at `T/400` by the streams.
+2. At 100 kHz and 1 MHz the streams move it by +3.32 and −4.48 dB, more than that scatter. A sparse stream holds about one line in each kilohertz, and which of them fall in a bin is a property of the stream (section 27). Away from the carrier the dense streams are the ones to read with.
+3. The sparse levels at +10 kHz were measured in sections 25 and 27 at the 2.5 ns and 1.25 ns holds, not at 0.625 ns or 0.3125 ns. The sparse row's 8.36 dB can therefore still be the streams' change of level from one hold to the other. The dense `T/800` corner settles it.
+4. Duty at +10 kHz changes by −1.04 dB from `T/400` to `T/800` on the sparse streams, inside the scatter, where the phase falls by 8.36 dB. A noise that moves the crystal's frequency moves both edges of the clock together and leaves their distance alone (section 27), so the duty spectrum does not carry that fall.
+
+### Eight phase records at `T/400`
+
+`dense-a` is realizations 1 to 8 of the every-source deck at `T/400` with `trtol` 1/16, on the dense streams, over the length of a phase record. Each gives one 1.51 ms segment at 986.8 Hz ENBW, read by `noise.phase_noise` at the full export rate. A record is section 27's `phase_lte` deck with the maximum step, the hold and the export grid changed for `T/400`, `trtol` quartered to 1/16 and the streams replaced; a test checks that nothing else differs.
+
+| Realization | L(10 kHz) (dBc/Hz) | Carrier (Hz) | Filtered RMS (ps) | Raw RMS per 1000 periods, min to max (ps) | Settled | Run (s) | SHA-256 deck / `jit.txt` (first 16) |
+|---:|---:|---:|---:|---|---|---:|---|
+| 1 | -151.4 | 23999568.0 | 1.83 | 1.74 to 1.98 | yes | 6154 | `e6656761f11a2896` / `be621f55e66b3484` |
+| 2 | -139.1 | 23999568.9 | 1.83 | 1.71 to 2.00 | yes | 6224 | `fb058ed9aa7e9026` / `57aea271fc906825` |
+| 3 | -142.5 | 23999567.5 | 1.84 | 1.73 to 2.00 | yes | 6014 | `b081d82d54a1349f` / `f06cd91a37004905` |
+| 4 | -146.2 | 23999568.6 | 1.82 | 1.73 to 1.97 | yes | 6076 | `0781cc6db33db8c7` / `9c0bb11a51c3ba2c` |
+| 5 | -135.9 | 23999567.1 | 1.80 | 1.74 to 1.97 | yes | 5770 | `11ab316f0c69b768` / `224623b8a2de9ed5` |
+| 6 | -137.7 | 23999567.6 | 1.83 | 1.80 to 1.96 | yes | 5981 | `e9f25bc76f51d6ea` / `dc19c8f2f774ea53` |
+| 7 | -145.6 | 23999569.0 | 1.83 | 1.78 to 2.01 | yes | 6085 | `5d3323568688c093` / `f616ca6fa8dea417` |
+| 8 | -152.0 | 23999567.9 | 1.82 | 1.70 to 1.96 | yes | 6051 | `0786632570cc2882` / `59c852ac3a75fe5f` |
+
+The readings are in [dense-steps-20261223.csv](dense-steps-20261223.csv) and the raw periods in blocks of 1000 in [dense-step-states-20261223.csv](dense-step-states-20261223.csv). The eight pool to **−140.78 ± 1.41 dBc/Hz**: `noise.phase_ensemble` weighs each record as one spectrum and takes the scatter of the record values as the standard error of their mean. Eight spectra are under the draft's 20, so its `qualified` flag is false.
+
+1. All eight records are steady. No block of 1000 raw periods leaves 1.70 to 2.01 ps and none alternates. At `T/200` with `trtol` 1/4, section 27 had 9 of 24 records unsteady, with raw blocks to 7.4 ps.
+2. From `T/200` to `T/400` the pooled reading falls by 27.1 dB, from −113.7 ± 0.9. The sparse streams fall by another 8.4 dB from `T/400` to `T/800` (table above). No two steps agree, so the row has no estimate. For the sources these decks use it reads at or below the lowest of the three, and those sources are not yet the qualified ones (section 27).
+3. The same eight realizations read −141.7 dBc/Hz over a jitter record at 3.6 kHz of noise bandwidth and −140.78 over the phase records at 986.8 Hz.
+4. Each record accepted 25.7 to 27.1 M steps, 579 to 611 per cycle over 44,400 cycles, and rejected 2.7 to 3.2 M. On an m7i.4xlarge it ran 5770 to 6224 s.
+
+### Period jitter on the dense streams
+
+`split-400` is realizations 1 to 8 over a jitter record at `T/400` with `trtol` 1/16: the last 10,001 CLK_OUT edges of 0.55 ms, through the 200 MHz digital filter. It is section 27's `fine` job on the dense streams.
+
+| Realization | Filtered RMS (ps), `T/400` | `T/800` |
+|---:|---:|---:|
+| 1 | 1.799 | |
+| 2 | 1.797 | |
+| 3 | 1.824 | |
+| 4 | 1.828 | |
+| 5 | 1.839 | |
+| 6 | 1.823 | |
+| 7 | 1.847 | |
+| 8 | 1.806 | |
+| **pooled** | **1.820 ± 0.006** | |
+| raw, pooled | 1.863 | |
+| settled records | 8 | |
+
+| Unit | Deck SHA-256 (first 16) | `jit.txt` (first 16) |
+|---|---|---|
+| `dsplit_t400_r01` | `4338535686f63d51` | `e4cad516490798bf` |
+| `dsplit_t400_r02` | `b19118793cfb1164` | `27ca46a218b31e11` |
+| `dsplit_t400_r03` | `018464950d1387f0` | `fe6fa823096c1158` |
+| `dsplit_t400_r04` | `2bdf327e531db848` | `5bd7f4914bbafe5c` |
+| `dsplit_t400_r05` | `94b544e956c42faf` | `bd51010ffb0663fa` |
+| `dsplit_t400_r06` | `8aa0abcb96450c43` | `b8366adf6eb48f54` |
+| `dsplit_t400_r07` | `570a84af2b3f1d6a` | `b4ff636c6460fe9d` |
+| `dsplit_t400_r08` | `0ea97c804a91a60d` | `9f9bf37f1bbc6117` |
+
+At this step and tolerance the sparse streams gave 1.810 ± 0.006 ps (section 27). The `T/800` column is the `split-800` job, not collected.
+
+### Fleet
+
+All jobs ran on Spot instances with ngspice-47, eight decks at a time.
+
+| Job | Id | Profile | Instance | Decks | Wall (s) |
+|---|---|---|---|---:|---:|
+| `split-400` | `klt-sim-c0c4d507bbb9` | `sim` | c7i.4xlarge | 8 | 1616 |
+| `dense-a` | `klt-sim-a2984eaf8efd` | `simlong` | m7i.4xlarge | 8 | 6245 |
+
+Five more submissions did not come back.
+
+1. `split-800` as `klt-sim-d1c02c9d8bf5` (`sim`, c7i.4xlarge) and `dense-b` as `klt-sim-c02cfe91cfc9` (`simlong`, m6i.4xlarge) were reclaimed by Spot about half an hour in.
+2. `split-800` as `klt-sim-4d46c4596754` (`sim`, m6i.4xlarge) ended at 3491 s, 31 s after that profile's unit bound of 3460 s, with the aggregate status of its units an error. Its report carries no engine version, so `read` refuses it (`engine_version_unmet`). The same decks take 2424 to 2562 s on a c7i.4xlarge (section 27).
+3. `dense-c` as `klt-sim-ecd753879930` (`simlong`, m6i.4xlarge) ended at 7029 s, 29 s after the `simlong` unit bound of 7000 s, with `job command exited 4`.
+
+The per-unit statuses of the two failed jobs were not read. Their times put the unit bound at the cause, and the fleet assigns the instance: the same deck ran 5770 to 6224 s on an m7i.4xlarge and was still going at 7000 s on an m6i.4xlarge. Every job of `dense_steps.py` is therefore composed on `simlong` from now on, whose 7000 s unit bound holds the `T/800` jitter record on either instance. `split-400` ran before that change, on `sim`.
+
+Submitted and running when this was written:
+
+| Job | Id | Profile | Instance | Launched (UTC) | Decks |
+|---|---|---|---|---|---:|
+| `dense-b` | `klt-sim-25164dcde67a` | `simlong` | m6i.4xlarge | 12:39:30 | 8 |
+| `split-800` | `klt-sim-ba6019dc9ad3` | `simlong` | m6i.4xlarge | 13:40:45 | 8 |
+
+`dense-b` runs on an m6i.4xlarge as well, where `dense-c` reached the unit bound; it ends at about 14:37 UTC. The `dsplit_t800_r01` to `r08` decks hash to `f049327201f42f75`, `cf3b2ba1abbd5271`, `ea19a24a507acdfe`, `30d2d5d74faac1d5`, `7e812ddf19dc9085`, `1fad78ac847eb444`, `372d5abdbf899dd7` and `3ce2d68593af467e`.
+
+### What remains
+
+This list replaces that of section 27.
+
+1. Collect `klt-sim-ba6019dc9ad3`. Its eight records complete the square and decide whether the 8 dB from `T/400` to `T/800` at +10 kHz is the solver's.
+2. The other sixteen `T/400` phase records, `dense-b` and `dense-c`, for the draft's 20 spectra. `dense-c` was killed at the unit bound on an m6i.4xlarge and needs a resubmission; `dense-b` runs on one.
+3. The PHASE-NOISE row needs two steps that agree at the row's length. A `T/800` record of 1.85 ms takes 2424 to 2562 s per 0.55 ms on a c7i.4xlarge, so 8200 to 8600 s as one unit, above the `simlong` ceiling of 7200 s. It needs a longer ceiling, a continuation of one transient across jobs, or a setting that costs less.
+4. Noise that follows the switching in the other 15 MOS instances, the crystal's driver among them (criterion 3). These records still use the period averages.
+5. Corners, supply and load for both rows.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/dense_steps.py" summary              # every pooled number above, from the CSVs
+python3 "$record/dense_steps.py" compose              # the decks, checked against the CSV by the tests
+klt sim "$record/_build/fleet/dense/split-800/decks/batch.json" --backend batch --submit-only \
+    --wait-for-capacity 600 -o "$record/_build/fleet/dense/split-800/receipt"   # one job after another
+python3 "$record/dense_steps.py" read split-400 klt-sim-c0c4d507bbb9   # dense-steps-20261223.csv, one job after another
+python3 "$record/dense_steps.py" states split-400 dense-a             # dense-step-states-20261223.csv
+python3 "$record/dense_steps.py" offsets 2                            # dense-step-offsets-20261223.csv
+cd sim/tests && python3 -m unittest test_noise.DenseSteps
+```

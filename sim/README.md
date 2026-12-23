@@ -443,6 +443,18 @@ of their period average its 1/f phase noise at +10 kHz is −152.7 dBc/Hz, 20.5 
 higher. Both DUT noise rows remain `incomplete`
 ([section 27](noise-qualification/README.md#27-the-solvers-tolerance-at-the-clock-edges-the-jitter-pair-over-eight-realizations-and-an-output-chain-with-switching-noise--2026-12-23)).
 
+Section 28 moves the phase records to the dense streams at `T/400` with
+`trtol` 1/16 (`dense_steps.py`): eight full records pool to −140.78 ± 1.41
+dBc/Hz at 986.8 Hz ENBW, 27 dB below section 27's `T/200` reading. All settle,
+and eight spectra are fewer than the draft's 20. At `T/400` the sparse and the
+dense streams read within 1.2 dB at +10 kHz, so that reading is not the
+streams'. The dense `T/800` corner that decides the 8 dB to `T/800`, and the
+other sixteen records, are submitted and not collected. Two jobs were killed at
+their unit bound on an m6i.4xlarge, a `T/800` jitter record at the `sim`
+profile's 3460 s and a `T/400` phase record at `simlong`'s 7000 s, so every job
+of that script is composed on `simlong`. Both DUT noise rows remain `incomplete`
+ ([section 28](noise-qualification/README.md#28-the-dense-streams-at-t400-eight-phase-records-and-three-corners-of-the-solver-or-streams-square--2026-12-23)).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request

@@ -2702,6 +2702,170 @@ class EdgeSteps(unittest.TestCase):
         self.assertEqual((pool["range_ps"], pool["settled"]), ([1.0, 7.0], True))
 
 
+class DenseSteps(unittest.TestCase):
+    """The records of the noise record's section 28: the every-source deck on
+    the dense streams at ``T/400`` and ``T/800``, the square they make with
+    section 27's sparse records, and the phase records at ``T/400``."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("dense_steps", directory / "dense_steps.py")
+            cls.dense = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.dense)
+
+    @staticmethod
+    def neutral(text, up_to):
+        """``text`` with the constant pairs of the first ``up_to`` streams
+        replaced by names, as the decks write each pair."""
+        for stream in range(up_to):
+            pairs = noise.HELD_HASH[stream * noise.HELD_TERMS:(stream + 1) * noise.HELD_TERMS]
+            for k, (c, m) in enumerate(pairs):
+                text = text.replace(f"*{c!r})*{m!r}", f"*c{stream % 4}.{k})*m")
+        return text.replace(" held_streams=dense", "")
+
+    def test_split_decks_are_section_27_twins_on_the_dense_streams(self):
+        edges = self.dense.edges
+        twins = {400: edges.fine_unit(3), 800: edges.pair_unit(800, 3)}
+        for steps, twin in twins.items():
+            new = self.neutral(self.dense.deck(self.dense.split_unit(steps, 3)), noise.HELD_STREAMS)
+            old = self.neutral(edges.deck(twin), noise.DENSE_STREAMS)
+            self.assertEqual(new, old)
+
+    def test_the_split_halves_the_hold_and_keeps_the_tolerance(self):
+        coarse, fine = (self.dense.unit_options()[self.dense.split_unit(steps, 3)] for steps in (400, 800))
+        self.assertEqual((fine["steps"], fine["hold"]), (2 * coarse["steps"], coarse["hold"] / 2))
+        self.assertEqual(fine["solver"], coarse["solver"])
+        self.assertEqual(coarse["solver"]["trtol"], self.dense.edges.FINE_TRTOL)
+        same = {"steps", "hold"}
+        self.assertEqual({k: v for k, v in coarse.items() if k not in same}, {k: v for k, v in fine.items() if k not in same})
+
+    def test_dense_records_are_phase_records_at_t400(self):
+        base, edges = self.dense.base, self.dense.edges
+        new = self.dense.deck(self.dense.dense_unit(5)).splitlines()
+        old = self.neutral(edges.deck(edges.phase_unit(5)), noise.DENSE_STREAMS).splitlines()
+        header = [k for k, line in enumerate(new) if line.startswith("* dut=")]
+        self.assertEqual(len(header), 1)
+        k = header[0]
+        self.assertIn(" nt=6.25e-10 ", new[k])
+        self.assertIn(" jit_per_cycle=400 ", new[k])
+        self.assertIn(" nt=1.25e-09 ", old[k])
+        self.assertIn(" jit_per_cycle=200 ", old[k])
+
+        def rest(lines):
+            return [line for j, line in enumerate(lines) if j != k and "floor(time/" not in line
+                    and not line.startswith(("Gf", "tran ", ".options")) and not (line.startswith("let ") and "[" in line)]
+
+        def windows(lines):
+            return {line.split()[1]: tuple(int(x) for x in line.split("[")[1].split("]")[0].split(","))
+                    for line in lines if line.startswith("let ") and "[" in line}
+
+        self.assertEqual(rest(new), rest(old))
+        # Every export window ends at EN falling and covers the same time on half the grid.
+        self.assertEqual(len(windows(new)), len(windows(old)))
+        for name, (first, last) in windows(new).items():
+            self.assertEqual((first, last), tuple(2 * x for x in windows(old)[name]))
+        self.assertEqual(windows(new)["clkj"][1] - windows(new)["clkj"][0], base.PHASE_CYCLES * 400)
+        # The export holds one whole measured segment after what the demodulator discards.
+        self.assertGreaterEqual((windows(new)["clkj"][1] - windows(new)["clkj"][0]) * dut.FIXTURES["N"].t_cycle,
+                                base.T_PHASE_S - base.SEGMENT_S + 0.21e-3)
+
+        def held(lines):
+            return [line for line in lines if "floor(time/" in line]
+
+        def flicker(lines):
+            return {line.split()[0]: float(line.split()[-1]) for line in lines if line.startswith("Gf")}
+
+        # A held source's amplitude at half the hold is sqrt(2) times higher
+        # for the same PSD, and the admittance of a 1/f section follows within
+        # 6 % (the cheap network's lowest sections least).
+        self.assertEqual((len(held(new)), len(held(old))), (48, 48))
+        self.assertTrue(all("floor(time/6.25e-10)" in line for line in held(new)))
+        self.assertTrue(all("floor(time/1.25e-09)" in line for line in held(old)))
+        (a,), (b,) = ([float(line.split(" = ")[1].split("*")[0]) for line in held(lines)[:1]] for lines in (new, old))
+        self.assertAlmostEqual(a / b, math.sqrt(2.0), places=12)
+        self.assertEqual(sorted(flicker(new)), sorted(flicker(old)))
+        for name, value in flicker(new).items():
+            self.assertAlmostEqual(value / flicker(old)[name], math.sqrt(2.0), delta=0.09)
+        self.assertEqual([line for line in new if line.startswith(".options")], [".options method=trap interp trtol=0.0625"])
+        self.assertEqual([line for line in old if line.startswith(".options")], [".options method=trap interp trtol=0.25"])
+        (tran,) = [line for line in new if line.startswith("tran ")]
+        self.assertEqual(tran.split()[1:5], [f"{dut.FIXTURES['N'].t_cycle / 400!r}", f"{base.T_PHASE_S + 2 * dut.T_RAMP!r}", "0",
+                                             f"{dut.FIXTURES['N'].t_cycle / 400!r}"])
+        self.assertTrue(all(self.dense.dense_unit(r).startswith("phase_") for r in range(1, 25)))
+        self.assertEqual(self.dense.dense_unit(24), "phase_dense_t400_r24")
+
+    def test_jobs_cover_the_units_and_take_the_long_profile(self):
+        self.assertEqual(sorted(name for job in self.dense.JOBS.values() for name in job), sorted(self.dense.unit_options()))
+        # Every job's unit bound holds the slowest instance the fleet assigns.
+        self.assertEqual(set(self.dense.CAMPAIGN.long), set(self.dense.JOBS))
+        base = self.dense.base
+        self.assertLessEqual(base.LONG_UNIT_S + noise.KLT_RESERVE_S, base.LONG_JOB_S)
+        self.assertLessEqual(base.LONG_JOB_S, noise.KLT_PROFILE_JOB_S["simlong"])
+        self.assertGreaterEqual(sum(map(len, self.dense.PHASES.values())), noise.MIN_SPECTRA)
+        self.assertEqual(self.dense.CAMPAIGN.build, self.dense.base.BUILD.with_name("dense"))
+        for steps in self.dense.SPLITS:
+            self.assertEqual(self.dense.unit_options()[self.dense.split_unit(steps, 1)]["t_en"], base.T_SERIES_S)
+            self.assertIn(f" jit_per_cycle={steps} ", self.dense.deck(self.dense.split_unit(steps, 8)).split("* dut=")[1].split("\n")[0])
+        self.assertIn(" jit_per_cycle=400 ", self.dense.deck(self.dense.dense_unit(1)).split("* dut=")[1].split("\n")[0])
+        self.assertEqual(self.dense.unit_options()[self.dense.dense_unit(1)]["t_en"], base.T_PHASE_S)
+        self.assertEqual(self.dense.CAMPAIGN.fields[-2:], ("accepted", "rejected"))
+        self.assertIs(self.dense.CAMPAIGN.reading, base.reading)
+
+    def test_the_square_splits_the_change_between_solver_and_streams(self):
+        levels = {("sparse", 400): (-140.6, -132.2), ("dense", 400): (-139.6, -133.0),
+                  ("sparse", 800): (-148.9, -133.3), ("dense", 800): (-147.9, -133.5)}
+        sparse, dense = {}, {}
+        for (streams, steps), (phase, duty) in levels.items():
+            rows = sparse if streams == "sparse" else dense
+            rows.update({self.dense.SQUARE[(streams, steps)](r): {"carrier_hz": "23998156.0", "phase_10k_dbc_hz": f"{phase}",
+                                                                    "duty_10k_dbc_hz": f"{duty}"} for r in range(1, 9)})
+        found = self.dense.square(sparse, dense)
+        self.assertEqual(found["corners"][("dense", 400)]["dbc_hz"], {"phase_10k_dbc_hz": -139.6, "duty_10k_dbc_hz": -133.0})
+        self.assertEqual(found["corners"][("dense", 400)]["carrier_hz"], (23998156.0, 23998156.0))
+        change = {name: {k: round(v, 1) for k, v in found["change"][name].items()} for name in found["change"]}
+        self.assertEqual(change, {"solver on sparse streams": {"phase_10k_dbc_hz": -8.3, "duty_10k_dbc_hz": -1.1},
+                                  "solver on dense streams": {"phase_10k_dbc_hz": -8.3, "duty_10k_dbc_hz": -0.5},
+                                  "streams at T/400": {"phase_10k_dbc_hz": 1.0, "duty_10k_dbc_hz": -0.8},
+                                  "streams at T/800": {"phase_10k_dbc_hz": 1.0, "duty_10k_dbc_hz": -0.2}})
+        # A corner without a record leaves its two differences out.
+        missing = self.dense.square(sparse, {k: v for k, v in dense.items() if not k.startswith("dsplit_t800")})
+        self.assertEqual(sorted(missing["change"]), ["solver on sparse streams", "streams at T/400"])
+        self.assertIsNone(missing["corners"][("dense", 800)])
+
+    def test_around_is_the_power_mean_of_the_realizations_that_ran(self):
+        unit = lambda r: f"u{r}"  # noqa: E731
+        rows = {unit(r): {"carrier_hz": f"{23998150 + r}.5", "phase_10k_dbc_hz": f"{10 * math.log10(power):.6f}"}
+                for r, power in zip(range(1, 9), (1.0, 1.0, 1.0, 1.0, 0.25, 0.25, 0.25, 0.25))}
+        found = self.dense.around(rows, unit)
+        self.assertAlmostEqual(found["dbc_hz"]["phase_10k_dbc_hz"], 10 * math.log10(0.625), places=5)
+        self.assertEqual((found["records"], found["carrier_hz"]), (8, (23998151.5, 23998158.5)))
+        self.assertIsNone(self.dense.around(rows, lambda r: f"v{r}"))
+
+    def test_recorded_rows_are_of_the_composed_decks(self):
+        base = self.dense.base
+        rows, states, near = (base.recorded(path) for path in (self.dense.RECORD, self.dense.STATES, self.dense.OFFSET))
+        self.assertEqual(set(rows), set(states))
+        self.assertLessEqual(set(rows), set(near))
+        self.assertLessEqual({self.dense.split_unit(400, 1), self.dense.dense_unit(1)}, set(rows))
+        for name, row in rows.items():
+            if row["status"] == "pass":
+                digest = hashlib.sha256(self.dense.deck(name).encode()).hexdigest()
+                self.assertEqual(row["deck_sha256"], digest[:16], name)
+        # A jitter record holds one segment of the edge spectrum, a phase record four.
+        self.assertEqual(near[self.dense.split_unit(400, 1)]["segments"], "1")
+        self.assertEqual(near[self.dense.dense_unit(1)]["segments"], "4")
+
+    def test_the_record_names_what_is_submitted_and_not_collected(self):
+        text = (self.dense.base.HERE / "README.md").read_text()
+        self.assertIn("## 28. ", text)
+        for job in self.dense.JOBS:
+            self.assertIn(f"`{job}`", text)
+        for failed in ("klt-sim-4d46c4596754", "klt-sim-ecd753879930"):
+            self.assertIn(failed, text)
+
+
 class NoiseRecord(unittest.TestCase):
     """The noise qualification record (``sim/noise-qualification/README.md``):
     a table column headed ``(first N)`` holds SHA-256 prefixes of N lowercase
