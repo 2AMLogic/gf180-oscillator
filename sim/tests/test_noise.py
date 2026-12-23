@@ -2136,16 +2136,44 @@ class NoiseRecord(unittest.TestCase):
     README = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md"
     SEED_T200_MOT_SS = "c7515a325d595e305d444772593da6bc1e1b1691769623831ff6a7482a61671f"
     SUPERSEDED = ("`seed_t200_mot`", 16, f"`{SEED_T200_MOT_SS[:15]}`")
+    RING_DECK = (
+        "| Ring deck | SHA-256 (first 16) |",
+        "|---|---|",
+        "| Deterministic, `T/40` | `ae94869e0d1d554b` |",
+        "| `TRNOISE` unconnected RC, 4 ns / 40 ns | `aa92ac703a45095b` / `03e005e16c764549` |",
+        "| Held unconnected RC, 4 ns / 2.5 ns / 40 ns | `f7fe94db114c7db0` / `b803c45700761df8` / `cf7ec5165d76cfe1` |",
+        "| `TRNOISE` motional, 4 ns / 40 ns | `78a067b1fa0b1d0d` / `911ad96dd989bee9` |",
+        "| Held motional, 4 ns | `b5618175a8f9d6be` |",
+        "| Held motional, 2.5 ns, streams 0 / 1 / 2 / 3 | `3295d308697e4429` / `6c16ad601b6df627` / `c14670a86ff6e409` / `b9b608fe072c2f12` |",
+        "| `T/80`: deterministic / held unconnected RC / `TRNOISE` unconnected RC | `7859dc96d2b42741` / `c18e18c5ec0b0c9d` / `90fa06fc7922300d` |",
+        "| `T/100`: deterministic / held unconnected RC / `TRNOISE` unconnected RC / held motional | `f9f709774d461f71` / `dac8b1e22faba9ea` / `ff89e79403d42506` / `527bb37a97851bfb` |",
+    )
+    STREAMS = (
+        "| Interval | Stream | `kT / C` | 1 MHz | 50 MHz | 100 MHz | 150 MHz | 200 MHz | Deck / export SHA-256 (first 16) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| 2.5 ns | 0 | 1.0325 | -0.30 | -0.40 | -0.99 | -1.91 | -3.64 | `68722a48dafb0d65` / `197a1974bc96705a` |",
+        "| 2.5 ns | 1 | 0.9300 | +0.02 | -0.09 | -1.02 | -1.89 | -4.13 | `dfc8eee0cf44bc5d` / `119b5d5ed10f30ee` |",
+        "| 2.5 ns | 2 | 0.9477 | +0.08 | -0.38 | -0.85 | -1.78 | -3.73 | `2562b29783d779e3` / `4061ca0430f37fbd` |",
+        "| 2.5 ns | 3 | 0.9843 | +0.18 | -0.17 | -0.81 | -2.22 | -4.01 | `44a6fbe92abecf3d` / `a19beaa227abd8ac` |",
+        "| 1.25 ns | 0 | 1.0004 | +0.39 | -0.06 | -0.18 | -0.48 | -0.91 | `2b8f37700d44d782` / `1cd93eb9522ee41c` |",
+        "| 1.25 ns | 1 | 0.9399 | -0.47 | +0.12 | -0.31 | -0.45 | -0.86 | `e59771bbe376a166` / `d11f4fc95e37ec4f` |",
+        "| 1.25 ns | 2 | 0.9807 | +0.22 | +0.10 | -0.29 | -0.77 | -0.83 | `923fce1a5f31bac2` / `eb70f619a42fdb4d` |",
+        "| 1.25 ns | 3 | 1.0514 | +0.25 | -0.03 | -0.42 | -0.36 | -0.84 | `db3a3099c9a610ea` / `a15256d3ed96fce3` |",
+        "| 2.5 ns | hold (dB) | \u2014 | -0.00 | -0.23 | -0.91 | -2.11 | -3.92 | |",
+        "| 1.25 ns | hold (dB) | \u2014 | -0.00 | -0.06 | -0.23 | -0.51 | -0.91 | |",
+    )
 
     @staticmethod
     def short_prefixes(text: str) -> list[tuple[int, str, int, str]]:
         """``(line, row label, width, cell)`` for every cell that a table
         column headed ``(first N)`` does not hold as N lowercase hex digits
         in backticks, or ``a / b`` for a deck and its export: a cell that
-        differs, one left empty in a row whose other prefix cells are filled,
-        and a heading that says ``(first`` without a width (width 0). A
-        summary row names no file and leaves its cells empty. A table heading
-        is a table line followed by a separator row, wherever it stands."""
+        differs, one left empty, and a heading that says ``(first``
+        without a width (width 0). A row names a deck, and every prefix
+        cell it leaves empty is reported, alone or beside filled ones,
+        except on a file-free summary marked ``hold (dB)`` in the
+        ``Stream`` column with all prefix cells empty. A table heading is
+        a table line followed by a separator row, wherever it stands."""
         digits = r"`[0-9a-f]{%s}`(?: / `[0-9a-f]{%s}`)*"
         width_of = re.compile(r"\(first (\d+)\)$")
 
@@ -2168,22 +2196,24 @@ class NoiseRecord(unittest.TestCase):
             while n < len(lines) and lines[n].startswith("|") and not separator(n + 1):
                 row = cells_of(lines[n])
                 cells = {k: (row[k] if k < len(row) else "") for k, _ in columns}
+                label = row[0] if row else ""
+                summary = ("Stream", "hold (dB)") in zip(heading, row)
                 for k, width in columns:
                     if cells[k]:
                         if not re.fullmatch(digits % (width, width), cells[k]):
-                            short.append((n + 1, row[0], width, cells[k]))
-                    elif any(cells.values()):
-                        short.append((n + 1, row[0], width, ""))
+                            short.append((n + 1, label, width, cells[k]))
+                    elif any(cells.values()) or not summary:
+                        short.append((n + 1, label, width, ""))
                 n += 1
         return short
 
     def test_short_prefixes_reports_every_cell_that_is_not_n_hex_digits(self):
         """Reported, in order: a character short, a cell dropped from a row
         that has hashes, three digits where twelve are wanted, upper case,
-        not hex digits, the whole digest, not in backticks, and a heading the
-        check cannot read. Not reported: a summary row without hashes, a
-        heading repeated inside its table, prose, and a table whose heading
-        names no width."""
+        not hex digits, the whole digest, not in backticks, every prefix of
+        the row ``d`` left empty under ``Deck``, and a heading the check
+        cannot read. Not reported: a heading repeated inside its table,
+        prose, and a table whose heading names no width."""
         table = "\n".join((
             "| Deck | `jit.txt` (first 16) | `ss.txt` (first 16) | Export (first 12) | Unit (s) |",
             "|---|---|---|---|---:|",
@@ -2210,12 +2240,58 @@ class NoiseRecord(unittest.TestCase):
             (4, "`b`", 16, "`c7515a325d595e3`"),
             (5, "`c`", 16, ""),
             (5, "`c`", 12, "`abc`"),
+            (6, "`d`", 16, ""),
+            (6, "`d`", 16, ""),
+            (6, "`d`", 12, ""),
             (9, "`e`", 16, "`7302E002BB4CB4BF`"),
             (9, "`e`", 12, "`x`"),
             (10, "`f`", 16, "`7302e002bb4cb4bff72dd5d213eb568734bd9ac8`"),
             (10, "`f`", 12, "1"),
             (18, "Deck", 0, "SHA-256 (first 16 digits)"),
         ])
+
+    def test_a_deck_row_with_its_only_prefix_deleted_is_reported(self):
+        """Section 13's ``Ring deck`` table holds one prefix column, so a
+        deleted prefix leaves its row with none. Every row of it names a
+        deck: the cleared row is reported for its empty cell, and only it.
+        The table as recorded passes."""
+        table = list(self.RING_DECK)
+        self.assertEqual(self.short_prefixes("\n".join(table)), [])
+        for k, row in enumerate(table[2:], start=2):
+            label, prefix = row.split("|")[1:3]
+            with self.subTest(row=label.strip()):
+                cleared = table[:k] + [row.replace(prefix, " ")] + table[k + 1:]
+                self.assertEqual(self.short_prefixes("\n".join(cleared)), [(k + 1, label.strip(), 16, "")])
+
+    def test_a_summary_row_leaves_its_prefix_empty(self):
+        """The two ``hold (dB)`` rows of section 14's end-to-end table name
+        no run. Each numbered stream names a run and requires a prefix."""
+        table = list(self.STREAMS)
+        self.assertEqual(self.short_prefixes("\n".join(table)), [])
+        for k in range(2, 10):
+            cells = table[k].split("|")
+            label, stream, prefix = cells[1].strip(), cells[2].strip(), cells[-2]
+            with self.subTest(row=f"{label} {stream}"):
+                cleared = table[:k] + [table[k].replace(prefix, " ")] + table[k + 1:]
+                self.assertEqual(self.short_prefixes("\n".join(cleared)), [(k + 1, label, 16, "")])
+
+    def test_a_numbered_stream_with_unavailable_variance_requires_a_prefix(self):
+        table = list(self.STREAMS)
+        table[3] = "| 2.5 ns | 1 | — | +0.02 | -0.09 | -1.02 | -1.89 | -4.13 | |"
+        self.assertEqual(self.short_prefixes("\n".join(table)), [(4, "2.5 ns", 16, "")])
+
+    def test_a_second_run_of_a_repeated_label_is_no_summary(self):
+        """Section 20's network table lists one deck at two steps, the
+        second repeating the first's label and, like it, standing the dash
+        for its error. The second names a run: its cleared prefix is
+        reported."""
+        twins = (
+            "| Network | `tmax` | Error (dB) | Export SHA-256 (first 16) |",
+            "|---|---|---:|---|",
+            "| 1 V, `NT` 2.5 ns | `T/40` | \u2014 | `9240fc0887c05279` |",
+            "| 1 V, `NT` 2.5 ns | `T/100` | \u2014 | |",
+        )
+        self.assertEqual(self.short_prefixes("\n".join(twins)), [(4, "1 V, `NT` 2.5 ns", 16, "")])
 
     def test_the_record_s_prefix_columns_hold_their_width(self):
         """Every ``(first N)`` cell of the record is N lowercase hex digits
