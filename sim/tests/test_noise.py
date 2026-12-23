@@ -2136,7 +2136,6 @@ class NoiseRecord(unittest.TestCase):
     README = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md"
     SEED_T200_MOT_SS = "c7515a325d595e305d444772593da6bc1e1b1691769623831ff6a7482a61671f"
     SUPERSEDED = ("`seed_t200_mot`", 16, f"`{SEED_T200_MOT_SS[:15]}`")
-    DASH = "\u2014"
     RING_DECK = (
         "| Ring deck | SHA-256 (first 16) |",
         "|---|---|",
@@ -2172,28 +2171,17 @@ class NoiseRecord(unittest.TestCase):
         differs, one left empty, and a heading that says ``(first``
         without a width (width 0). A row names a deck, and every prefix
         cell it leaves empty is reported, alone or beside filled ones,
-        unless it is a summary: it repeats the label of rows above it in
-        its table and stands the dash where one of them holds a reading,
-        as a ``hold (dB)`` row does. A table heading is a table line
-        followed by a separator row, wherever it stands."""
+        except on a file-free summary marked ``hold (dB)`` in the
+        ``Stream`` column with all prefix cells empty. A table heading is
+        a table line followed by a separator row, wherever it stands."""
         digits = r"`[0-9a-f]{%s}`(?: / `[0-9a-f]{%s}`)*"
         width_of = re.compile(r"\(first (\d+)\)$")
-        dash = NoiseRecord.DASH
 
         def cells_of(line: str) -> list[str]:
             return [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
 
         def separator(k: int) -> bool:
             return k < len(lines) and re.fullmatch(r"\|(?:\s*:?-+:?\s*\|)+", lines[k].strip()) is not None
-
-        def summary_of(row: list[str], earlier: dict[str, list[list[str]]]) -> bool:
-            """``row`` summarises the rows of its label read before it: it
-            repeats that label and stands the dash where one of them holds
-            a reading."""
-            label = row[0] if row else ""
-            return bool(label) and any(
-                cell == dash and any(k < len(run) and run[k] not in ("", dash) for run in earlier.get(label, ()))
-                for k, cell in enumerate(row))
 
         short, lines, n = [], text.split("\n"), 0
         while n < len(lines):
@@ -2205,19 +2193,17 @@ class NoiseRecord(unittest.TestCase):
                        for m in [width_of.search(cell)] if m]
             short += [(n + 1, heading[0], 0, cell) for cell in heading if "(first" in cell and not width_of.search(cell)]
             n += 2
-            earlier: dict[str, list[list[str]]] = {}
             while n < len(lines) and lines[n].startswith("|") and not separator(n + 1):
                 row = cells_of(lines[n])
                 cells = {k: (row[k] if k < len(row) else "") for k, _ in columns}
                 label = row[0] if row else ""
-                summary = summary_of(row, earlier)
+                summary = ("Stream", "hold (dB)") in zip(heading, row)
                 for k, width in columns:
                     if cells[k]:
                         if not re.fullmatch(digits % (width, width), cells[k]):
                             short.append((n + 1, label, width, cells[k]))
                     elif any(cells.values()) or not summary:
                         short.append((n + 1, label, width, ""))
-                earlier.setdefault(label, []).append(row)
                 n += 1
         return short
 
@@ -2279,10 +2265,7 @@ class NoiseRecord(unittest.TestCase):
 
     def test_a_summary_row_leaves_its_prefix_empty(self):
         """The two ``hold (dB)`` rows of section 14's end-to-end table name
-        no run: each repeats the interval of the rows it summarises and
-        stands the dash where they hold ``kT / C``, so its empty prefix
-        passes. The stream rows name runs: each is reported once its
-        prefix is cleared, label repeated or not."""
+        no run. Each numbered stream names a run and requires a prefix."""
         table = list(self.STREAMS)
         self.assertEqual(self.short_prefixes("\n".join(table)), [])
         for k in range(2, 10):
@@ -2292,12 +2275,16 @@ class NoiseRecord(unittest.TestCase):
                 cleared = table[:k] + [table[k].replace(prefix, " ")] + table[k + 1:]
                 self.assertEqual(self.short_prefixes("\n".join(cleared)), [(k + 1, label, 16, "")])
 
+    def test_a_numbered_stream_with_unavailable_variance_requires_a_prefix(self):
+        table = list(self.STREAMS)
+        table[3] = "| 2.5 ns | 1 | — | +0.02 | -0.09 | -1.02 | -1.89 | -4.13 | |"
+        self.assertEqual(self.short_prefixes("\n".join(table)), [(4, "2.5 ns", 16, "")])
+
     def test_a_second_run_of_a_repeated_label_is_no_summary(self):
         """Section 20's network table lists one deck at two steps, the
         second repeating the first's label and, like it, standing the dash
         for its error. The second names a run: its cleared prefix is
-        reported, because it dashes where its twin dashes, not where a
-        reading is."""
+        reported."""
         twins = (
             "| Network | `tmax` | Error (dB) | Export SHA-256 (first 16) |",
             "|---|---|---:|---|",
