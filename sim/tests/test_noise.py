@@ -2416,6 +2416,10 @@ class EdgeSteps(unittest.TestCase):
         for bad in (dict(phases=[0.0, 0.5, 0.9]), dict(phases=[0.0, 1.0]), dict(values=[1.0, -1.0, 1.0]), dict(psd=0.0)):
             with self.assertRaises(ValueError):
                 noise.phase_modulator("m", **{**good, **bad})
+        drive = json.loads((self.edges.base.HERE / "chain-drive.json").read_text())
+        with self.assertRaisesRegex(ValueError, "saves only its exports"):
+            noise.buffer_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), drive["t"], drive["xout"], [], 200,
+                              1.25e-9, 10, save_exports=True, export_nodes=("xout",))
 
     def test_recorded_rows_are_of_the_composed_decks(self):
         rows, states = self.edges.base.recorded(self.edges.RECORD), self.edges.base.recorded(self.edges.STATES)
@@ -2428,8 +2432,10 @@ class EdgeSteps(unittest.TestCase):
 
     def test_the_record_names_the_local_decks(self):
         text = (self.edges.base.HERE / "README.md").read_text()
-        decks = [self.edges.chain_noise.sensitivity_deck()[0], self.edges.chain_noise.pulse_deck()[0],
-                 *map(self.edges.probe_deck, [*self.edges.PROBES, *self.edges.CHAIN_PROBES])]
+        chain = self.edges.chain_noise
+        decks = [chain.sensitivity_deck()[0], chain.pulse_deck()[0],
+                 chain.quiet_chain(chain.GAIN_GRID, drive_table=True, export_nodes=("clk",)),
+                 *map(self.edges.probe_deck, self.edges.PROBES)]
         for deck in decks:
             self.assertTrue(hashlib.sha256(deck.encode()).hexdigest()[:16] in text, deck[:80])
 
@@ -2448,6 +2454,53 @@ class EdgeSteps(unittest.TestCase):
         self.assertAlmostEqual(self.edges.chain_noise.white_variance(box, 0.0) / (width / 2.0), 1.0, delta=0.04)
         held = width ** 2 / hold - width ** 3 / (3.0 * hold ** 2)
         self.assertAlmostEqual(self.edges.chain_noise.white_variance(box, hold) / (held / 2.0), 1.0, delta=0.02)
+
+    def test_flicker_variance_of_a_constant_response(self):
+        # A white spectrum (alpha 0) of density a gives the variance of the
+        # difference of two independent integrals, twice that of one.
+        chain = self.edges.chain_noise
+        first, last = chain.PROFILE_SAMPLES.index(90), chain.PROFILE_SAMPLES.index(148)
+        box = [1.0 if first <= k <= last else 0.0 for k in range(len(chain.PROFILE_SAMPLES))]
+        self.assertAlmostEqual(chain.flicker_variance(box, 1.0, 0.0, 1.25e-9) / (2.0 * chain.white_variance(box, 1.25e-9)),
+                               1.0, delta=0.05)
+        # Slow noise cancels in a period.
+        self.assertLess(chain.flicker_variance(box, 1e18, 3.0, 0.0), chain.flicker_variance(box, 1.0, 0.0, 0.0))
+
+    def test_edge_gain_is_one_on_a_ramp_and_varies_on_an_edge_the_grid_misses(self):
+        chain, n = self.edges.chain_noise, self.edges.chain_noise.GAIN_GRID
+        slow = [1.65 - 1.65 * math.cos(2 * math.pi * k / n) for k in range(n)]
+        self.assertAlmostEqual(chain.edge_gain(slow, 400, True), 1.0, places=3)
+        steep = [1.65 - 1.65 * math.tanh(40 * math.cos(2 * math.pi * k / n)) for k in range(n)]
+        gains = [chain.edge_gain(steep, 200, rising, k / 10) for k in range(10) for rising in (True, False)]
+        self.assertGreater(max(gains), 1.05)
+        self.assertLess(min(gains), 0.95)
+        self.assertAlmostEqual(sum(gains) / len(gains), 1.0, delta=0.05)
+
+    def test_offsets_separate_the_phase_from_the_duty_cycle(self):
+        # A 1 ps, 10 kHz shift of both edges together, then against each other.
+        period, step = 4.1669e-8, 2.0833333333e-10
+        times = [k * step for k in range(int(10_020 * period / step))]
+        found = []
+        with tempfile.TemporaryDirectory() as tmp:
+            for sign in (1.0, -1.0):
+                path = Path(tmp) / f"unit{sign:+.0f}" / "jit.txt"
+                path.parent.mkdir()
+                with path.open("w") as handle:
+                    for t in times:
+                        shift = 1e-12 * math.sin(2 * math.pi * 1e4 * t)
+                        turn = 2 * math.pi * t / period
+                        # Near the rising edge cos is positive, near the falling one negative.
+                        moved = shift * (1.0 if sign > 0 else math.copysign(1.0, math.cos(turn)))
+                        value = 1.65 + 1.65 * math.tanh(4 * math.sin(2 * math.pi * (t - moved) / period))
+                        handle.write(f"{t: .10e} {value: .10e} \n")
+                found.append(self.edges.near_carrier(path))
+        together, apart = found
+        self.assertGreater(float(together["phase_10k_dbc_hz"]), float(together["duty_10k_dbc_hz"]) + 40)
+        self.assertGreater(float(apart["duty_10k_dbc_hz"]), float(apart["phase_10k_dbc_hz"]) + 40)
+        # S/2 of a sine of amplitude A over the 3.6 kHz bandwidth of the segment.
+        expected = 10 * math.log10((2 * math.pi / period * 1e-12) ** 2 / 4 / (noise.HANN_ENBW / (10_000 * period)))
+        self.assertAlmostEqual(float(together["phase_10k_dbc_hz"]), expected, delta=0.3)
+        self.assertAlmostEqual(float(apart["duty_10k_dbc_hz"]), expected, delta=0.3)
 
     def test_phase_jobs_take_the_long_profile(self):
         self.assertEqual(set(self.edges.CAMPAIGN.long), set(self.edges.PHASES))

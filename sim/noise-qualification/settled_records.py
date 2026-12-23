@@ -244,17 +244,19 @@ def summary() -> None:
               f"by realization {levels}; filtered period RMS {min(jitter)} to {max(jitter)} ps")
 
 
-def grid_edges(path: Path, level: float, stride: int = 20) -> list[float]:
-    """The rising crossings of ``noise.crossings`` read straight from the file:
+def grid_edges(path: Path, level: float, stride: int = 20, rising: bool = True) -> list[float]:
+    """The crossings of ``noise.crossings`` read straight from the file:
     ``jit.txt`` is two ten-digit columns, so sample ``k`` sits at a fixed byte
     and only every ``stride``-th one is read until a pair brackets an edge."""
+    sign = 1.0 if rising else -1.0
+    level *= sign
     with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
         count = len(data) // LINE
         if len(data) != count * LINE or any(data[k * LINE - 1] != 10 for k in (1, count // 2, count)):
             raise ValueError(f"{path}: not a fixed-width export")
 
         def value(k: int) -> float:
-            return float(data[k * LINE + LINE // 2:(k + 1) * LINE])
+            return sign * float(data[k * LINE + LINE // 2:(k + 1) * LINE])
 
         edges, last = [], value(0)
         for k in range(stride, count, stride):

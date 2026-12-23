@@ -17,8 +17,9 @@ transient and one noise map, about two minutes).
 
 computes the noise of the clock without a random record: the 1/f phase noise
 at +10 kHz from the shift of the edges under a constant drain current in one
-instance at a time, and the thermal phase noise and period RMS from the shifts
-under a short pulse at every phase of the period (about two minutes).
+instance at a time, and the period RMS and thermal phase noise from the shifts
+under a short pulse at every phase of the period. It also gives the gain with
+which an export grid reads a small shift (about two minutes).
 ``chain_deck`` is the transient with random sources that ``edge_steps.py`` runs.
 """
 
@@ -42,9 +43,9 @@ PROFILE_GRID = 2000
 PROFILE_SAMPLES = sorted({*range(0, PROFILE_GRID + 1, 50), *range(0, 90, 5), *range(90, 150, 2), *range(150, 205, 5),
                           *range(1340, 1414, 5), *range(1414, 1472, 2)})
 MODES = ("cyclo", "stationary")
-# Maximum steps per cycle of the chain's decks and their ``trtol``, halving
-# every step from that of the phase decks.
-TRTOL = {200: 0.25, 400: 0.0625, 800: 0.015625}
+# Maximum steps per cycle of the chain's decks and their ``trtol``: that of the
+# phase decks, and a quarter of every step.
+TRTOL = {200: 0.25, 800: 0.015625}
 
 
 def drive() -> tuple[list[float], list[float]]:
@@ -74,11 +75,12 @@ def chain_deck(mode: str, realization: int, cycles: int = base.PHASE_CYCLES, ste
                              solver={"trtol": TRTOL[steps]}, save_exports=True, drive_table=True, **seeded.QUIET)
 
 
-def quiet_chain(**options) -> str:
-    """The output chain without a source on the grid of the profiles."""
+def quiet_chain(grid: int = PROFILE_GRID, **options) -> str:
+    """The output chain without a source, at ``grid`` steps and exported
+    samples per period."""
     dut = base.dut
-    return noise.buffer_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), *drive(), [], PROFILE_GRID,
-                             base.HOLD_S[200], 10, export_per_cycle=PROFILE_GRID, **options)
+    return noise.buffer_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), *drive(), [], grid,
+                             base.HOLD_S[200], 10, export_per_cycle=grid, **options)
 
 
 def with_control(deck: str, sources: list[str], control: list[str], digits: int) -> str:
@@ -100,8 +102,9 @@ def profile_decks() -> tuple[str, Callable[[list[float], list[list[float]]], str
 
     def noise_map(t: list[float], columns: list[list[float]]) -> str:
         biases = noise.switching_biases(devices, nodes, t, columns, PROFILE_GRID + 1)
-        return noise.switching_noise_deck(devices, [[points[k] for k in PROFILE_SAMPLES] for points in biases],
-                                          base.dut.NOMINAL.temp_c, fmin=noise.OFFSET, fmax=100 * noise.OFFSET, per_decade=1)
+        sampled = [[points[k] for k in PROFILE_SAMPLES] for points in biases]
+        return noise.switching_noise_deck(devices, sampled, base.dut.NOMINAL.temp_c,
+                                          fmin=noise.OFFSET, fmax=100 * noise.OFFSET, per_decade=1)
     return record, noise_map
 
 
@@ -276,14 +279,18 @@ def impulse_sensitivity(out: Path) -> dict[tuple[str, str], list[tuple[float, fl
     return found
 
 
+def on_grid(values: list[float]) -> list[float]:
+    """``values`` at ``PROFILE_SAMPLES``, interpolated onto ``PROFILE_GRID``."""
+    return [x + (y - x) * j / (b - a) for a, b, x, y in zip(PROFILE_SAMPLES, PROFILE_SAMPLES[1:], values, values[1:])
+            for j in range(b - a)]
+
+
 def white_variance(weights: list[float], hold_s: float) -> float:
     """Variance of the integral over time of a white current of unit one-sided
     PSD times ``weights`` (per ``PROFILE_SAMPLES``, interpolated), for the
     ideal source or, with ``hold_s``, for one held that long at a random phase
     against the clock."""
-    step, uniform = base.dut.FIXTURES["N"].t_cycle / PROFILE_GRID, []
-    for a, b, x, y in zip(PROFILE_SAMPLES, PROFILE_SAMPLES[1:], weights, weights[1:]):
-        uniform += [x + (y - x) * j / (b - a) for j in range(b - a)]
+    step, uniform = base.dut.FIXTURES["N"].t_cycle / PROFILE_GRID, on_grid(weights)
     reach = math.ceil(hold_s / step)
     total = sum(w * w for w in uniform) * step if not reach else 0.0
     for lag in range(-reach, reach + 1) if reach else ():
@@ -292,34 +299,98 @@ def white_variance(weights: list[float], hold_s: float) -> float:
     return total / 2.0
 
 
-def white(holds: tuple[float, ...] = (1.25e-9, 0.625e-9, 0.3125e-9, 0.0)) -> None:
-    """The thermal noise of the output chain as the phase noise and the raw
-    period RMS it amounts to, for each hold of the sources (0 for ideal ones)."""
+def flicker_variance(weights: list[float], a: float, alpha: float, hold_s: float) -> float:
+    """Variance of one period from a 1/f current ``a f^-alpha`` held
+    ``hold_s``, as the difference of its integrals over time with ``weights``
+    in two successive cycles, up to 800 MHz."""
+    period = base.dut.FIXTURES["N"].t_cycle
+    step = period / PROFILE_GRID
+    points = [(k * step, w * step) for k, w in enumerate(on_grid(weights)) if w]
+    df, total = 1e6, 0.0
+    for k in range(800):
+        f = (k + 0.5) * df
+        psd = a * f ** -alpha * (10.0 ** (noise.hold_power_db(f, hold_s) / 10.0) if hold_s else 1.0)
+        turn = -2.0 * math.pi * f
+        re, im = sum(w * math.cos(turn * t) for t, w in points), sum(w * math.sin(turn * t) for t, w in points)
+        total += psd * 2.0 * (1.0 - math.cos(turn * period)) * (re * re + im * im) * df
+    return total
+
+
+def budget(holds: tuple[float, ...] = (1.25e-9, 0.625e-9, 0.3125e-9, 0.0)) -> None:
+    """The phase noise and the raw period RMS that the noise of the output
+    chain amounts to, for each hold of the sources (0 for ideal ones)."""
     out = BUILD / "sensitivity"
     out.mkdir(parents=True, exist_ok=True)
     found = impulse_sensitivity(out)
     print("deck", digest(pulse_deck()[0]))
     recorded, used = json.loads(PROFILES.read_text())["devices"], period_averages()
     devices, period = noise.buffer_devices(base.dut.load_dut()), base.dut.FIXTURES["N"].t_cycle
+    flat = [1.0] * len(PROFILE_SAMPLES)
     for mode in MODES:
         for hold_s in holds:
-            rows = {}
+            thermal, flicker, s_phi = {}, {}, 0.0
             for dev in devices:
-                name = dev["name"]
-                psd = (recorded[name]["thermal"] if mode == "cyclo"
-                       else [used[name]["thermal_psd"]] * len(PROFILE_SAMPLES))
-                rising, phase = [], []
-                for (rise, fall), value in zip(found[signal_pair(dev)], psd):
-                    rising.append(rise * math.sqrt(value))
-                    phase.append(2.0 * math.pi / period * (rise + fall) / 2.0 * math.sqrt(value))
-                # The edges of different cycles are independent: a period is the
-                # difference of two, and their phase is white up to half the clock.
-                rows[name] = 2.0 * white_variance(rising, hold_s), 2.0 * period * white_variance(phase, hold_s)
-            jitter, s_phi = (sum(row[k] for row in rows.values()) for k in (0, 1))
-            share = sorted(((row[0] / jitter, name) for name, row in rows.items()), reverse=True)[:3]
-            print(f"{mode}, hold {1e9 * hold_s:g} ns: raw period RMS {1e12 * math.sqrt(jitter):.3f} ps, "
-                  f"L(10 kHz) {10 * math.log10(s_phi / 2.0):.2f} dBc/Hz; "
-                  + ", ".join(f"{name} {100 * part:.0f} %" for part, name in share))
+                name, response = dev["name"], found[signal_pair(dev)]
+                psd, shape = [used[name]["thermal_psd"] * x for x in flat], flat
+                if mode == "cyclo":
+                    psd = recorded[name]["thermal"]
+                    shape = [x / used[name]["flicker_at_offset"] for x in recorded[name]["flicker"]]
+                rising = [rise * math.sqrt(value) for (rise, _), value in zip(response, psd)]
+                phase = [math.pi / period * (rise + fall) * math.sqrt(value)
+                         for (rise, fall), value in zip(response, psd)]
+                # The thermal edges of different cycles are independent: a period is
+                # the difference of two, and their phase is white up to half the clock.
+                thermal[name] = 2.0 * white_variance(rising, hold_s)
+                s_phi += 2.0 * period * white_variance(phase, hold_s)
+                if name != "mnda":  # Its 1/f noise is left out of the decks.
+                    fit, weights = used[name]["flicker_fit"], [r * math.sqrt(x) for (r, _), x in zip(response, shape)]
+                    flicker[name] = flicker_variance(weights, fit["a"], fit["alpha"], hold_s)
+            white, pink = sum(thermal.values()), sum(flicker.values())
+            share = (thermal["mb1n"] + thermal["mb1p"] + flicker["mb1n"] + flicker["mb1p"]) / (white + pink)
+            print(f"{mode}, hold {1e9 * hold_s:g} ns: raw period RMS thermal {1e12 * math.sqrt(white):.3f}, "
+                  f"1/f {1e12 * math.sqrt(pink):.3f}, both {1e12 * math.sqrt(white + pink):.3f} ps, "
+                  f"{100 * share:.1f} % of the variance from the first buffer; "
+                  f"thermal L(10 kHz) {10 * math.log10(s_phi / 2.0):.2f} dBc/Hz")
+
+
+GAIN_GRID = 16_000
+
+
+def edge_gain(clock: list[float], grid: int, rising: bool, offset: float = 0.0, shift_s: float = 1.5e-12) -> float:
+    """How far the interpolated crossing moves on an export of ``grid``
+    samples per period when an edge of ``clock``, one period on
+    ``GAIN_GRID``, moves by ``shift_s``, as a fraction of that. ``offset`` (in
+    export samples) moves the clock against the grid; the chain's period is a
+    whole number of samples, so in its records an edge keeps one offset."""
+    n, sign, level = len(clock), 1.0 if rising else -1.0, 0.5 * base.dut.NOMINAL.vdd
+    step, delta = n // grid, shift_s / base.dut.FIXTURES["N"].t_cycle * n
+
+    def crossing(shift: float) -> float:
+        samples = []
+        for k in range(grid + 1):
+            at = k * step - shift
+            low = math.floor(at)
+            samples.append(sign * (clock[low % n] + (at - low) * (clock[(low + 1) % n] - clock[low % n])))
+        return next(k + (sign * level - a) / (b - a) for k, (a, b) in enumerate(zip(samples, samples[1:]))
+                    if a < sign * level <= b) * step
+
+    return (crossing(offset * step + delta) - crossing(offset * step - delta)) / (2.0 * delta)
+
+
+def gains() -> None:
+    """:func:`edge_gain` of the chain's clock at the export grids of its decks."""
+    out = BUILD / "gain"
+    out.mkdir(parents=True, exist_ok=True)
+    text = quiet_chain(GAIN_GRID, drive_table=True, export_nodes=("clk",))
+    noise.run_deck(text, out, "gain", timeout=120.0)
+    _, (clock,) = noise.parse_wrdata(out / "nodes.txt")
+    print("deck", digest(text))
+    for grid in (200, 400, 800):
+        own = [edge_gain(clock[:GAIN_GRID], grid, rising) for rising in (True, False)]
+        sliding = [edge_gain(clock[:GAIN_GRID], grid, True, k / 20) for k in range(20)]
+        rms = math.sqrt(sum(gain * gain for gain in sliding) / len(sliding))
+        print(f"{grid} samples per period: gain {own[0]:.3f} at the rising edge, {own[1]:.3f} at the falling one;"
+              f" over all positions {min(sliding):.3f} to {max(sliding):.3f}, RMS {rms:.3f}")
 
 
 if __name__ == "__main__":
@@ -327,6 +398,7 @@ if __name__ == "__main__":
         profiles()
     elif sys.argv[1:] == ["sensitivity"]:
         sensitivity()
-        white()
+        gains()
+        budget()
     else:
         raise SystemExit(__doc__)

@@ -2526,7 +2526,8 @@ def drive_lines(t: list[float], y: list[float], table: bool = False) -> list[str
     spacing = drive_period(t, y) / len(y)
     points = [(k * spacing, value) for k, value in enumerate(y)] + [(len(y) * spacing, y[0])]
     if table:
-        return ["Bdrive xout 0 V = " + phase_table(drive_period(t, y), ((k / len(y), v) for k, v in enumerate([*y, y[0]])))]
+        closed = ((k / len(y), value) for k, value in enumerate([*y, y[0]]))
+        return ["Bdrive xout 0 V = " + phase_table(drive_period(t, y), closed)]
     return ["Vdrive xout 0 PWL(" + " ".join(f"{at!r} {value!r}" for at, value in points) + ") r=0"]
 
 
@@ -2592,7 +2593,7 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
     :func:`dut_settling_deck`. ``export_nodes`` are written over the last
     period to ``nodes.txt``, both ends included. ``drive_table`` drives the
     chain without breakpoints (:func:`drive_lines`): the 40 of the PWL source
-    take more than half of the solver's steps at ``trtol`` 0.25."""
+    take a fifth of the solver's steps at ``T/200`` and ``trtol`` 0.25."""
     _check_summer(summer)
     if export_nodes and save_exports:
         raise ValueError("a deck that saves only its exports has no other nodes")
@@ -2662,7 +2663,8 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
         solver_line(solver),
         *_control(["op", "print v(vdd)", *(["save v(clk) v(clkf)"] if save_exports else [])],
                   f"{tstep!r} {t_end!r} 0 {tmax!r}",
-                  [*(["rusage all"] if solver else []), f"let clkj = v(clk)[{first},{n_end}]", f"let clkfj = v(clkf)[{first},{n_end}]",
+                  [*(["rusage all"] if solver else []),
+                   f"let clkj = v(clk)[{first},{n_end}]", f"let clkfj = v(clkf)[{first},{n_end}]",
                    f"let tj = time[{first},{n_end}]", "setscale tj", "wrdata jit.txt clkj clkfj",
                    *node_exports],
                   seed),
