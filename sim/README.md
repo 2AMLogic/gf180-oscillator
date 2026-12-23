@@ -421,6 +421,22 @@ noise of the whole candidate at a static bias. Both DUT noise rows remain
 `incomplete`
 ([section 26](noise-qualification/README.md#26-the-jitter-pair-at-t400-and-t800-24-phase-noise-realizations-at-t200-and-the-mos-sources-against-ac-noise--2026-12-23)).
 
+Section 27 traces the alternating edges to ngspice's `trtol`: at its default of
+7 the solver takes no smaller steps through the clock edges
+(`solver={"trtol": …}` in `dut_settling_deck` and `buffer_deck` lowers it).
+With a lower `trtol` the jitter pair agrees within the draft's 5 % over eight
+noise sequences at each step: 1.819 ps RMS at `T/400` and 1.886 ps at `T/800`.
+`held` streams 4 to 7 (`noise.DENSE_STREAMS`) have a level at +10 kHz that
+averages out over realizations, which streams 0 to 3 do not.
+PHASE-NOISE still has no estimate: at `T/200` a step count that varies from cycle
+to cycle modulates the carrier (24 records pool to −113.7 dBc/Hz), so it needs
+`T/400` or finer.
+`chain_noise.py sensitivity` computes the noise of the output chain from
+deterministic edge shifts: with 1/f sources that follow the switching instead
+of their period average its 1/f phase noise at +10 kHz is −152.7 dBc/Hz, 20.5 dB
+higher. Both DUT noise rows remain `incomplete`
+([section 27](noise-qualification/README.md#27-the-solvers-tolerance-at-the-clock-edges-the-jitter-pair-over-eight-realizations-and-an-output-chain-with-switching-noise--2026-12-23)).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
