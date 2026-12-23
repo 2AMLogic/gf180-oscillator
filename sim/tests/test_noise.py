@@ -1980,6 +1980,148 @@ class OutputChainDeck(unittest.TestCase):
             grid.decks(grid.QUIET_CELLS, grid.SAME_HOLD_S, "_q", grid.QUIET)
 
 
+class SeededStart(unittest.TestCase):
+    """A seed that starts the candidate at its settled amplitude, the
+    halved-step comparison of two settling records, and the seeded decks of
+    the noise record (section 23) at their recorded hashes."""
+
+    def _deck(self, **options):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        windows = noise.settling_windows(2.0e-3, 2.5e-4, fixture)
+        return noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 2.0e-3, 2.12e-3, windows,
+                                       nt=2.5e-9, source="held", jitter_filter="digital", **options)
+
+    def test_seed_is_the_settled_peak_motional_current(self):
+        self.assertEqual(noise.settled_seed(), noise.SETTLED_SEED_A)
+        self.assertAlmostEqual(noise.settled_seed(), math.sqrt(2.0) * noise.SETTLED_IRMS_A)
+        self.assertAlmostEqual(noise.SETTLED_IRMS_A, 0.5 * (2.737075e-3 + 2.737086e-3), delta=1e-12)
+
+    def test_default_seed_leaves_the_decks_unchanged(self):
+        fixture = dut.FIXTURES["N"]
+        card = f"Iseed n1 xin PWL(0 {dut.I_SEED!r} {dut.T_RELEASE!r} 0)"
+        self.assertEqual(dut.crystal_lines(fixture), [f"Lm xin n1 {fixture.l_m!r} ic=0", f"Cm n1 n2 {fixture.c_m!r}",
+                                                      f"Rm n2 xout {fixture.r_m!r}", f"C0 xin xout {fixture.c_0!r}", card])
+        self.assertEqual(dut.crystal_lines(fixture), dut.crystal_lines(fixture, seed_a=dut.I_SEED))
+        self.assertEqual(noise.crystal_noise_lines(fixture, 25.0, 2.5e-9, "held"),
+                         noise.crystal_noise_lines(fixture, 25.0, 2.5e-9, "held", seed_a=dut.I_SEED))
+        self.assertIn(card, noise.crystal_noise_lines(fixture, 25.0, 2.5e-9, "held"))
+        plain = self._deck()
+        self.assertEqual(plain, self._deck(seed_a=dut.I_SEED))
+        self.assertNotIn(" seed=", plain)
+
+    def test_seeded_deck_is_the_inductors_ic_under_uic(self):
+        seed = noise.settled_seed()
+        fixture = dut.FIXTURES["N"]
+        self.assertEqual(dut.crystal_lines(fixture, seed_a=seed),
+                         [f"Lm xin n1 {fixture.l_m!r} ic={seed!r}", f"Cm n1 n2 {fixture.c_m!r}",
+                          f"Rm n2 xout {fixture.r_m!r}", f"C0 xin xout {fixture.c_0!r}"])
+        plain, seeded = self._deck().splitlines(), self._deck(seed_a=seed).splitlines()
+        self.assertEqual(len(plain), len(seeded) + 1)
+        self.assertEqual(set(a for a in plain if a not in seeded),
+                         {f"Lm xin n1 {fixture.l_m!r} ic=0",
+                          f"tran {fixture.t_cycle / 40!r} 0.00212 0 {fixture.t_cycle / 40!r}",
+                          f"Iseed n1 xin PWL(0 {dut.I_SEED!r} {dut.T_RELEASE!r} 0)",
+                          next(a for a in plain if a.startswith("* dut="))})
+        self.assertEqual(set(b for b in seeded if b not in plain),
+                         {f"Lm xin n1 {fixture.l_m!r} ic={seed!r}",
+                          f"tran {fixture.t_cycle / 40!r} 0.00212 0 {fixture.t_cycle / 40!r} uic",
+                          next(b for b in seeded if b.startswith("* dut="))})
+        header = next(b for b in seeded if b.startswith("* dut="))
+        self.assertEqual(header, next(a for a in plain if a.startswith("* dut=")) + f" seed={seed!r} uic")
+        self.assertNotIn("Iseed", seeded)
+        # The deterministic and the dangling decks take the seed as well.
+        for options in ({}, dict(nt=2.5e-9, source="held", dangling=True)):
+            deck = noise.dut_settling_deck(dut.NOMINAL, fixture, dut.load_dut(), 2.0e-3, 2.12e-3, [],
+                                           seed_a=2e-3, **options).splitlines()
+            self.assertIn(f"Lm xin n1 {fixture.l_m!r} ic=0.002", deck)
+            self.assertNotIn("Iseed", "\n".join(deck))
+            self.assertTrue(next(line for line in deck if line.startswith("tran ")).endswith(" uic"))
+            self.assertIn(" seed=0.002 uic", deck[1])
+
+    def test_seed_must_be_positive_and_finite(self):
+        for bad in (0.0, -1e-3, math.nan, math.inf):
+            with self.assertRaisesRegex(ValueError, "seed current"):
+                self._deck(seed_a=bad)
+
+    def test_step_convergence_compares_the_filtered_rms(self):
+        def record(rms, settled=True, status="incomplete"):
+            return {"jitter": {"rms_ps": rms, "status": status}, "settled": settled}
+
+        pair = noise.step_convergence(record(10.0), record(10.4))
+        self.assertAlmostEqual(pair["relative_change"], 0.4 / 10.4)
+        self.assertEqual((pair["coarse_rms_ps"], pair["fine_rms_ps"], pair["tolerance"]), (10.0, 10.4, 0.05))
+        self.assertEqual((pair["within_tolerance"], pair["settled"], pair["status"]), (True, [True, True], ["incomplete"] * 2))
+        self.assertTrue(noise.step_convergence(record(10.0), record(9.5))["within_tolerance"])
+        self.assertFalse(noise.step_convergence(record(10.0), record(10.6))["within_tolerance"])
+        self.assertFalse(noise.step_convergence(record(10.0), record(9.4))["within_tolerance"])
+        self.assertEqual(noise.step_convergence(record(10.0), record(10.4), tolerance=0.03)["within_tolerance"], False)
+        unsettled = noise.step_convergence(record(10.0, settled=False), record(10.4))
+        self.assertEqual(unsettled["settled"], [False, True])
+        self.assertTrue(unsettled["within_tolerance"])
+        with self.assertRaisesRegex(ValueError, "tolerance"):
+            noise.step_convergence(record(10.0), record(10.4), tolerance=1.0)
+
+    def test_step_convergence_for_exact_periods(self):
+        jitter = noise.period_jitter([n * 2**-25 for n in range(10001)])
+        self.assertEqual((jitter["periods"], jitter["rms_ps"]), (10000, 0.0))
+        coarse = {"jitter": {**jitter, "status": "incomplete"}, "settled": False}
+        fine = {"jitter": {**jitter, "status": "pass"}, "settled": True}
+        pair = noise.step_convergence(coarse, fine)
+        self.assertEqual(pair["relative_change"], 0.0)
+        self.assertTrue(pair["within_tolerance"])
+        self.assertEqual(pair["settled"], [False, True])
+        self.assertEqual(pair["status"], ["incomplete", "pass"])
+
+        noisy = {"jitter": {"rms_ps": 1.0, "status": "pass"}, "settled": True}
+        for records in ((coarse, noisy), (noisy, fine)):
+            pair = noise.step_convergence(*records)
+            self.assertEqual(pair["relative_change"], 1.0)
+            self.assertFalse(pair["within_tolerance"])
+
+    def test_recorded_seeded_decks_compose_to_their_hashes(self):
+        # The decks of the noise record's section 23: ``decks`` refuses one
+        # whose SHA-256 prefix is not the recorded one, so a change to a
+        # deck's bytes fails here.
+        path = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "seeded_pair.py"
+        spec = importlib.util.spec_from_file_location("seeded_pair", path)
+        pair = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pair)
+        built = pair.decks()
+        self.assertEqual(list(built), [unit_id for unit_id, *_ in pair.DECKS])
+        cycle = dut.FIXTURES["N"].t_cycle
+        for unit_id, steps, sources, timeout_s, recorded in pair.DECKS:
+            deck, timeout = built[unit_id]
+            self.assertEqual(timeout, timeout_s)
+            self.assertEqual(hashlib.sha256(deck.encode()).hexdigest()[:16], recorded)
+            lines = deck.splitlines()
+            header = next(line for line in lines if line.startswith("* dut="))
+            self.assertIn(f" jitter_filter=digital seed={noise.settled_seed()!r} uic jit_per_cycle={steps}", header)
+            self.assertIn(f"tran {cycle / steps!r} {pair.T_EN_S + 0.12e-3!r} 0 {cycle / steps!r} uic", lines)
+            self.assertIn(f"Lm xin n1 {dut.FIXTURES['N'].l_m!r} ic={noise.settled_seed()!r}", lines)
+            self.assertNotIn("Iseed", deck)
+            self.assertEqual(noise.hold_steps(pair.HOLD_S[steps], cycle / steps), 6)
+            self.assertEqual("Bnrm n2 nrm V" in deck, sources in ("crystal", "all"))
+            self.assertEqual("sources=crystal,devices,resistors" in deck, sources == "all")
+            self.assertEqual(noise.deck_outputs(deck), ["ss.txt", "jit.txt"])
+        # T/200 halves the step and the hold of T/100 and doubles the export.
+        self.assertEqual(pair.HOLD_S, {100: 2.5e-9, 200: 1.25e-9})
+        self.assertEqual([(unit_id, steps, sources) for unit_id, steps, sources, _, _ in pair.DECKS],
+                         [("seed_t100_det", 100, None), ("seed_t200_det", 200, None),
+                          ("seed_t100_mot", 100, "crystal"), ("seed_t200_mot", 200, "crystal"),
+                          ("seed_t100_all", 100, "all"), ("seed_t200_all", 200, "all")])
+        self.assertEqual(pair.QUIET, dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP,
+                                          level=noise.FLICKER_LEVEL_QUIET))
+        for _, members, _ in pair.JOBS:
+            self.assertLessEqual(sum(built[name][1] for name in members) + noise.KLT_RESERVE_S, noise.KLT_SIMLONG_JOB_S)
+        self.assertEqual(pair.JOBS[0][1], ("seed_t100_det", "seed_t200_det", "seed_t100_mot", "seed_t200_mot"))
+        self.assertEqual([members for _, members, _ in pair.JOBS[1:]], [("seed_t100_all",), ("seed_t200_all",)])
+        with self.assertRaisesRegex(ValueError, "unknown source set"):
+            pair.deck(100, "devices")
+        with patch.object(pair, "DECKS", pair.DECKS[:1] + (("seed_t200_det", 200, None, 2000.0, "0" * 16),)
+                          + pair.DECKS[2:]), self.assertRaisesRegex(SystemExit, "differs from the recorded"):
+            pair.decks()
+
+
 class KltDeckList(unittest.TestCase):
     """The noise decks as a ``klt sim`` deck-list request: the composed units,
     the request's pins and the collected report bound to the composed bytes."""

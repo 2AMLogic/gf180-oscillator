@@ -185,15 +185,20 @@ def model_lines(condition: Condition) -> list[str]:
     return lines
 
 
-def crystal_lines(fixture: Fixture) -> list[str]:
+def crystal_lines(fixture: Fixture, seed_a: float = I_SEED) -> list[str]:
     """Motional branch, C_0 and the seed source. The motional inductor is
-    ``lm``; its current is positive XIN -> XOUT."""
+    ``lm``; its current is positive XIN -> XOUT. With the harness seed
+    (:data:`I_SEED`), the DC current returns through the parallel inductor
+    while the series motional capacitor is open. The source ramps to zero
+    by ``T_RELEASE``. Any other ``seed_a`` sets the inductor's ``ic`` directly
+    for a transient run with ``uic`` (:func:`harness.noise.settled_seed`)."""
+    seeded = seed_a != I_SEED
     return [
-        f"Lm xin n1 {fixture.l_m!r} ic=0",
+        f"Lm xin n1 {fixture.l_m!r} ic={seed_a if seeded else 0!r}",
         f"Cm n1 n2 {fixture.c_m!r}",
         f"Rm n2 xout {fixture.r_m!r}",
         f"C0 xin xout {fixture.c_0!r}",
-        f"Iseed n1 xin PWL(0 {I_SEED!r} {T_RELEASE!r} 0)",
+        *([] if seeded else [f"Iseed n1 xin PWL(0 {I_SEED!r} {T_RELEASE!r} 0)"]),
     ]
 
 
