@@ -2810,3 +2810,66 @@ python3 "$record/dense_steps.py" failed dense-c klt-sim-ecd753879930
 python3 "$record/dense_steps.py" summary                              # every pooled number above, with its standard error
 cd sim/tests && python3 -m unittest test_noise.DenseSteps
 ```
+
+## 30. The crystal's driver under a constant current: the 1/f phase noise of the fifteen other instances from the carrier's shift — 2026-12-23
+
+**The 1/f noise of the sustaining stage is not what the phase records read.** Section 27 computed the output chain's 1/f phase noise from the shift of its edges under a constant current in one instance at a time. The same current in the drain-source port of each of the candidate's other fifteen MOS instances moves the carrier instead, and a carrier moved by `K` hertz per ampere turns the 1/f source of the decks into `L = K² S / (2 f²)` at offset `f`: the DC term of that port's impulse sensitivity, the path a noise slower than the carrier takes. With the period-average sources the decks use, the fifteen give **−172.7 dBc/Hz at +10 kHz**, `mdp2` alone −176.5. The chain gave −152.7 with its 1/f noise following the switching and −173.2 with period averages (section 27), and the eight `T/400` phase records read −140.78 ± 1.41 (section 28). The measured reading is therefore not the 1/f noise of these fifteen instances through this path, nor with the 20 dB that following the switching added in the chain. It is at or below the lowest of the candidates: white thermal noise of the pair, whose path is the harmonics of the same function, is the one left uncomputed.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, without a noise source.
+
+### The measurement
+
+`driver_noise.py run` runs the deterministic twin of the phase deck on this host: `T/400`, `trtol` 1/16, the seeded start of section 26, six thousand cycles, the last three thousand exported at the step's own grid. `T/200` is too coarse for it: the block means of a period there move by 0.06 ps between two blocks of a thousand periods, more than the shift of most instances. Into the drain-source port of one instance at a time it puts a current of a tenth of that instance's drain current at the operating point (`DRAIN_CURRENT_A`, the `op` of the enabled candidate; 1 µA where there is none), in the direction of the device's own current and against it, and reads the mean period of the last two whole blocks of 1000 rising half-supply crossings of CLK_OUT, against the same deck without a current. The two directions' moves are (ref − value)/(ref × value) per block in hertz; half their difference is `K` and their mean is kept apart as the even part, the shift a current of either sign gives. The standard error is the scatter of the two block values.
+
+At 300 µA, twice the pair's own current, the `mdp1` port has no oscillation to read: in a `T/200` probe CLK_OUT stays at 3.300 V through the last 3000 of 6000 cycles. At a tenth of it the decks run and settle. The current is therefore not small in the sense the chain's was: it moves the settled swing by up to 1.4 % (table below), so `K` is read in a range where the pair is already leaving its linear part, and the odd part carries the cubic error of that. The two blocks of every deck agree within their scatter except where noted.
+
+| Instance | Port (drain, source) | Current (µA) | `K` (Hz/A) | Standard error | Even part (Hz/A) | Blocks (Hz) | Swing from current (%, + / −) | L(10 kHz) (dBc/Hz) |
+|---|---|---:|---:|---:|---:|---|---|---:|
+| `mdp1` | `x1.ndl`, `x1.vtail` | 14.484 | −3.26e4 | 2.46e4 | −1.22e5 | −0.83 / −0.12 | −0.16 / +0.03 | −195.0 |
+| `mdp2` | `xout`, `x1.vtail` | 14.540 | −4.51e5 | 0.66e5 | −1.63e5 | −7.51 / −5.60 | −1.41 / +1.24 | −176.5 |
+| `mtail` | `x1.vtail`, `0` | 29.025 | +1.15e5 | 0.21e5 | −7.91e4 | +2.72 / +3.92 | +1.21 / −1.30 | −186.9 |
+| `mlm` | `x1.ndl`, `vdd` | 14.484 | +3.18e5 | 0.99e5 | −1.21e5 | +6.03 / +3.18 | +0.45 / −0.62 | −192.2 |
+| `mlr` | `xout`, `vdd` | 14.540 | −2.14e5 | 0.70e5 | −8.88e4 | −4.14 / −2.09 | −0.76 / +0.63 | −197.9 |
+| `miref` | `x1.vref`, `vdd` | 2.457 | −4.40e5 | 1.89e5 | −8.32e5 | −1.54 / −0.62 | +0.40 / −0.46 | −198.4 |
+| `mref` | `x1.vref`, `0` | 2.457 | −4.77e5 | 2.43e5 | −9.95e5 | −1.77 / −0.58 | +0.40 / −0.46 | −196.6 |
+| `mpbd` | `x1.pbias`, `vdd` | 2.446 | +3.59e5 | 1.61e5 | −1.16e6 | +1.27 / +0.48 | −0.46 / +0.40 | −200.4 |
+| `mnm` | `x1.pbias`, `x1.nbss` | 2.446 | +3.56e5 | 0.38e5 | −1.22e6 | +0.96 / +0.78 | −0.39 / +0.33 | −187.3 |
+| `mnbd` | `x1.nbias`, `x1.nbss` | 2.416 | −1.39e6 | 0.56e5 | −3.89e5 | −4.71 / −2.00 | −0.81 / +0.60 | −175.8 |
+| `menn` | `x1.nbss`, `0` | 4.861 | −2.17e5 | 1.26e5 | −6.07e4 | −1.67 / −0.44 | −0.13 / +0.13 | −198.3 |
+| `menp` | `x1.pbias`, `vdd` | 1.000 | −1.03e6 | 0.41e5 | −4.32e4 | −1.43 / −0.62 | −0.18 / +0.17 | −386.7 |
+| `menip` | `x1.enb`, `vdd` | 1.000 | −7.20e3 | 0.33e5 | +1.01e4 | +0.03 / −0.04 | 0.00 / 0.00 | not resolved |
+| `menin` | `x1.enb`, `0` | 1.000 | −7.06e4 | 0.22e5 | −5.69e5 | −0.05 / −0.09 | 0.00 / 0.00 | −267.8 |
+| `mpdn` | `xout`, `0` | 1.000 | +6.93e5 | 0.40e5 | −3.33e5 | +1.09 / +0.30 | −0.05 / +0.05 | −353.3 |
+
+The readings are in [driver-current-20261223.csv](driver-current-20261223.csv): 31 decks, every one settled (swing 4.566 to 4.688 V, motional current 2.699 to 2.771 mA). The reference deck reads 41667.41522 and 41667.41081 ps in its two blocks, 0.1 ppm apart, and 23999570.1 Hz over both. The current line is the only difference between a deck and the reference.
+
+1. Ten instances are resolved from zero at two standard errors or more, `mnm` (9.4) and `mdp2` (6.9) first. `mdp1`, whose 1/f level is the highest of the fifteen, is not (1.3): its two blocks give −0.83 and −0.12 Hz. Neither are `mref` (1.97), `menn` (1.7), `mpdn` (1.7) and `menip` (0.2). The bias devices at a 2.4 µA current move the carrier by 0.5 to 4.7 Hz in a block, and the four that are off at the operating point by less than 1.5 Hz.
+2. The sum of the fifteen is set by `mdp2` (−176.5 dBc/Hz), `mnbd` (−175.8) and `mnm` (−187.3), and the instances that are not resolved enter it with the level their reading gives; `mdp1` at one standard error above its reading (−5.7e4 Hz/A, −190.1 dBc/Hz) would add 0.05 dB. The total is −172.7 dBc/Hz, and with every reading taken one standard error larger in magnitude −170.5.
+3. Through the DC term the fifteen give 31.9 dB less than the phase records read, `mdp2` alone 35.7 dB. The chain's 1/f noise stands 20.5 dB higher with its sources following the switching than with their averages (section 27); a like rise here would put the fifteen at about −152 dBc/Hz, still 11 dB under the reading. The reading at +10 kHz is not the 1/f noise of the candidate's MOS instances by either path.
+4. The even part is of the order of the odd one or larger for the bias devices: a current of either sign through `mpbd` or `mnm` lowers the carrier by 1.2 MHz/A. The even part is a shift of the operating point and is not a noise path for a source of zero mean; it is what the two directions remove.
+5. A current that is a tenth of the device's own moves the swing by 1.2 to 1.4 % in the pair and the tail and by 0.4 to 0.8 % in the mirror and bias devices. The pair's current limits the oscillation (section 17), so the carrier's move at these currents is read in a state the current has changed. The linear range of `K` is below a tenth of the device current, and there the shift of all but the pair is under the 0.1 ppm of a block mean at `T/400`: a smaller current needs a longer record or a finer step, neither of which this increment had.
+6. Each deck accepted 3.54 to 3.65 M steps, 591 to 609 per cycle over 6000 cycles, and rejected 0.38 to 0.43 M. On this host they ran 232 s each, two at a time, from 20:54 to 21:54 UTC.
+
+### Fleet
+
+`dense-b` was submitted a fifth time, at 20:11:45 UTC as `klt-sim-55f12fc68bed`, with a capacity wait of 600 s, and refused before any launch: `batch_no_capacity` after 6 launch attempts, 64 vCPU running and 192 vCPU in flight against the 224 vCPU budget, one instance of up to 32 vCPU over what was left. `klt sim --list-jobs` had shown 176 of 224 vCPU free at 20:08 UTC. The in-flight figure is the one section 29 recorded through its hour; it held for this attempt as well. Nothing of this record is in flight or queued, and the other sixteen `T/400` phase records remain unrun.
+
+### What remains
+
+This list replaces that of section 29.
+
+1. The other sixteen `T/400` phase records, `dense-b` and `dense-c`, for the draft's 20 spectra: refused five times for capacity. They need a launch when the budget has room and a draw that is not the m6i.4xlarge, or a deck that finishes inside the ceiling on any instance.
+2. The PHASE-NOISE row needs two steps that agree at the row's length (section 29).
+3. Noise that follows the switching in the fifteen instances (criterion 3). The DC term of every port is measured here, in a range where the current already moves the swing; the harmonics of the same function, which carry the white thermal noise of the pair, are not, and that is the path the reading at +10 kHz has left. The 1/f part with the profiles of these instances instead of their averages is not either.
+4. Corners, supply and load for both rows.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/driver_noise.py" decks        # the SHA-256 of the reference and the thirty current decks
+python3 "$record/driver_noise.py" run          # the thirty-one decks on this host, two at a time, about an hour
+python3 "$record/driver_noise.py" summary      # K, its standard error and L(10 kHz) of every instance, from the CSV
+cd sim/tests && python3 -m unittest test_noise.DriverNoise
+```
