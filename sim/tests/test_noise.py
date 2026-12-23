@@ -3180,6 +3180,117 @@ class NoiseRecord(unittest.TestCase):
         self.assertIn(f"`{digest}`", later)
 
 
+class DriverNoise(unittest.TestCase):
+    """The crystal's driver under a constant current: the decks, the
+    sensitivity and the 1/f phase noise of the noise record's section 30."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("driver_noise", directory / "driver_noise.py")
+            cls.driver = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.driver)
+
+    def test_the_ports_are_the_instances_outside_the_output_chain(self):
+        driver = self.driver
+        ports = driver.ports()
+        lines = dut.load_dut()
+        devices = noise.dut_devices("\n".join([*lines, noise.X1_CARD]))
+        self.assertEqual(set(ports) | set(noise.BUFFER_DEVICES), {dev["name"] for dev in devices})
+        self.assertEqual(len(ports), 15)
+        for dev in devices:
+            if dev["name"] in ports:
+                self.assertEqual(ports[dev["name"]], (dev["d"], dev["s"]))
+
+    def test_a_current_deck_differs_from_its_twin_by_the_current_line_alone(self):
+        driver = self.driver
+        twin = driver.twin()
+        self.assertEqual(driver.deck(), twin)
+        self.assertTrue(twin.splitlines()[1].endswith(" jit_per_cycle=400"))
+        self.assertIn(".options method=trap interp trtol=0.0625\n", twin)
+        self.assertNotIn("floor(time/", twin)
+        for name, sign in (("mdp2", 1), ("mnbd", -1), ("mpdn", 1)):
+            lines = driver.deck(name, sign).splitlines()
+            added = [line for line in lines if line.startswith("Idrive ")]
+            rest = [line for line in lines if not line.startswith("Idrive ")]
+            self.assertEqual(rest, twin.splitlines())
+            drain, source = driver.ports()[name]
+            self.assertEqual(added, [f"Idrive {drain} {source} {sign * driver.current(name)!r}"])
+            self.assertLess(lines.index(added[0]), lines.index(".control"))
+        with self.assertRaises(ValueError):
+            driver.deck("mb1n", 1)
+        with self.assertRaises(ValueError):
+            driver.deck("mdp1", 0)
+        self.assertEqual(len(driver.decks()), 31)
+
+    def test_the_current_is_a_tenth_of_the_drain_current_or_the_floor(self):
+        driver = self.driver
+        self.assertAlmostEqual(driver.current("mdp1"), 14.4843e-6)
+        self.assertAlmostEqual(driver.current("mtail"), 29.0247e-6)
+        self.assertEqual(driver.current("menp"), driver.CURRENT_FLOOR_A)
+        self.assertEqual(driver.current("miref"), 2.4568e-6)
+        self.assertEqual(driver.current("menip"), driver.CURRENT_FLOOR_A)
+        self.assertTrue(all(driver.current(name) > 0.0 for name in driver.ports()))
+
+    def test_sensitivity_takes_the_odd_part_and_its_scatter(self):
+        reference = [41669.9] * 3
+        plus = [r + 0.1 * k for r, k in zip(reference, (1.0, 1.2, 1.1))]
+        minus = [r - 0.1 * k for r, k in zip(reference, (1.0, 1.2, 1.1))]
+        found = self.driver.sensitivity(reference, plus, minus, 14.4843e-6)
+        # Half the difference of the two directions' moves: the +I deck has the
+        # longer period and the lower carrier, so K is negative here.
+        blocks = [(1e12 / p - 1e12 / r - (1e12 / m - 1e12 / r)) / 2.0 for r, p, m in zip(reference, plus, minus)]
+        self.assertTrue(all(b < 0.0 for b in blocks))
+        self.assertEqual(len(found["blocks_hz"]), 3)
+        for got, want in zip(found["blocks_hz"], blocks):
+            self.assertAlmostEqual(got, want, places=9)
+        self.assertAlmostEqual(found["k_hz_per_a"], sum(blocks) / 3 / 14.4843e-6, delta=1e-3)
+        mean = sum(blocks) / 3
+        error = math.sqrt(sum((b - mean) ** 2 for b in blocks) / 2 / 3)
+        self.assertAlmostEqual(found["k_error_hz_per_a"], error / 14.4843e-6, delta=1e-3)
+        # The even part of a symmetric pair is second order: under a
+        # millihertz for a 0.1 ps move of a 41.67 ns period.
+        self.assertLess(abs(found["even_hz_per_a"] * 14.4843e-6), 1e-3)
+        with self.assertRaises(ValueError):
+            self.driver.sensitivity(reference, plus[:2], minus, 1e-6)
+
+    def test_the_phase_noise_of_a_slow_current(self):
+        level = self.driver.phase_noise(1e6, 1e-21)
+        self.assertAlmostEqual(level, 10 * math.log10(1e12 * 1e-21 / 2e8))
+        self.assertAlmostEqual(level, -173.0103, places=3)
+        self.assertEqual(self.driver.phase_noise(0.0, 1e-21), -math.inf)
+        self.assertEqual(self.driver.phase_noise(1e6, 0.0), -math.inf)
+        # A source of twice the PSD, or a carrier twice as sensitive, is 6 dB louder.
+        self.assertAlmostEqual(self.driver.phase_noise(2e6, 1e-21) - level, 10 * math.log10(4.0))
+
+    def test_the_record_holds_the_composed_decks(self):
+        driver = self.driver
+        rows = driver.recorded()
+        self.assertEqual(set(rows), set(driver.decks()))
+        for name, text in driver.decks().items():
+            self.assertEqual(rows[name]["deck_sha256"], noise.hashlib.sha256(text.encode()).hexdigest()[:16])
+            self.assertEqual(rows[name]["status"], "pass")
+            self.assertEqual(rows[name]["settled"], "True")
+            self.assertEqual(len(rows[name]["block_period_ps"].split()), 2)
+
+    def test_the_summary_is_the_recorded_one(self):
+        driver = self.driver
+        rows = driver.recorded()
+        sources = {d["name"]: d for d in json.loads((driver.base.HERE / "switching-sources.json").read_text())["devices"]}
+        reference = [float(v) for v in rows["driver_ref"]["block_period_ps"].split()]
+        total, resolved = 0.0, []
+        for name in driver.ports():
+            found = driver.sensitivity(reference, [float(v) for v in rows[driver.unit(name, 1)]["block_period_ps"].split()],
+                                       [float(v) for v in rows[driver.unit(name, -1)]["block_period_ps"].split()], driver.current(name))
+            if abs(found["k_hz_per_a"]) >= 2.0 * found["k_error_hz_per_a"]:
+                resolved.append(name)
+            total += 10 ** (driver.phase_noise(found["k_hz_per_a"], sources[name]["flicker_at_offset"]) / 10.0)
+        self.assertAlmostEqual(10 * math.log10(total), -172.68, places=2)
+        self.assertEqual(len(resolved), 10)
+        self.assertEqual(set(driver.ports()) - set(resolved), {"mdp1", "mref", "menn", "menip", "mpdn"})
+
+
 class KltDeckList(unittest.TestCase):
     """The noise decks as a ``klt sim`` deck-list request: the composed units,
     the request's pins and the collected report bound to the composed bytes."""
