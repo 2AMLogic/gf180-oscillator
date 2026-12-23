@@ -2291,13 +2291,6 @@ class SettledRecords(unittest.TestCase):
             with self.assertRaises(ValueError):
                 noise.phase_ensemble(bad)
 
-    def test_edge_phase_reads_a_planted_modulation(self):
-        f0, depth, count = 24e6, 1e-5, 36_000
-        edges = [k / f0 - depth * math.sin(2 * math.pi * noise.OFFSET * k / f0) / (2 * math.pi * f0) for k in range(count)]
-        c = self.records.edge_phase(edges, 0.0, 1.0)
-        # A tone of peak ``depth`` reads depth^2 / 2 over the 1.5 / T bandwidth.
-        self.assertAlmostEqual(2 * abs(c) ** 2 / f0 * 1.5 * f0 / count / (depth**2 / 2), 1.0, delta=0.01)
-
 
 class NoiseRecord(unittest.TestCase):
     """The noise qualification record (``sim/noise-qualification/README.md``):

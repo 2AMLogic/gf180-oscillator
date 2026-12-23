@@ -2114,7 +2114,7 @@ PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.HeldNoiseSource test_noi
 
 **PERIOD-JITTER.** The every-source reading meets the draft's 5 % rule for the first time. It is 1.938 ps RMS at `T/400` and 1.884 ps at `T/800`, with the hold halved and the export rate doubled: a change of 2.8 %, against a limit of 10 ps. From `T/200` to `T/400` the reading changes by 20.7 %, which fails the rule.
 
-**PHASE-NOISE.** There is still no estimate. The 24 realizations at `T/200` supply the draft's 20 spectra at 993 Hz ENBW, but the deck does not stay in one state at that step. In 11 of them the raw period RMS leaves its 2 to 4 ps level during the measured segment and reaches up to 29 ps. The pooled −116.4 dBc/Hz comes from those 11 records. It is recorded here as a failed measurement and says nothing about the −130 dBc/Hz limit. At `T/400` the one sequence tried does not do this.
+**PHASE-NOISE.** There is still no estimate. The 24 realizations at `T/200` supply the draft's 20 spectra at 993 Hz ENBW, but the deck does not stay in one state at that step. In 11 of them the raw period RMS leaves its 2 to 4 ps level during the measured segment and reaches up to 29 ps. The pooled −119.9 dBc/Hz comes from those 11 records. It is recorded here as a failed measurement and says nothing about the −130 dBc/Hz limit. At `T/400` the one sequence tried does not do this.
 
 **Sources.** With all 45 MOS sources running in the static candidate, the noise at four nodes is within 1.2 dB of ngspice's AC noise from 7 kHz to 30 MHz.
 
@@ -2140,45 +2140,47 @@ Each record is the last 10,001 CLK_OUT edges of 0.55 ms, read through the 200 MH
 
 ### Phase noise at `T/200`
 
-`phase-a`, `phase-b` and `phase-c` are the every-source `T/200` deck with EN held for 1.85 ms and every source index shifted by 50,000,141 per realization (`noise.REALIZATION_STRIDE`), so that no two sources read the same samples. Each record gives one 1.51 ms segment after the 0.22 ms the demodulator discards. The deck without sources reads −170.0 dBc/Hz.
+`phase-a`, `phase-b` and `phase-c` are the every-source `T/200` deck with EN held for 1.85 ms and every source index shifted by 50,000,141 per realization (`noise.REALIZATION_STRIDE`), so that no two sources read the same samples. Each record gives one 1.51 ms segment after the 0.22 ms the demodulator discards. The deck without sources reads −170.9 dBc/Hz.
+
+Every exported sample goes through the demodulator (4.8 GS/s, two or three samples on each clock edge). Reading every fourth one instead moved realization 23 from −137.3 to −144.9 dBc/Hz and realization 1 from −148.7 to −166.0, so a thinned export is no substitute.
 
 | Realization | L(10 kHz) (dBc/Hz) | Carrier − 23,998,000 (Hz) | Filtered RMS (ps) | Raw RMS per 1000 periods from 0.31 ms, min to max (ps) | Alternating blocks of 41 |
 |---:|---:|---:|---:|---:|---:|
-| 1 | −166.0 | 62.9 | 2.41 | 2.0 to 2.2 | 0 |
-| 2 | −109.1 | 63.1 | 2.47 | 2.4 to 10.6 | 0 |
-| 3 | −113.6 | 75.0 | 27.70 | 3.7 to 29.3 | 16 |
-| 4 | −143.7 | 61.7 | 2.45 | 2.0 to 2.7 | 3 |
-| 5 | −134.0 | 62.6 | 2.10 | 2.1 to 3.5 | 0 |
-| 6 | −150.7 | 62.6 | 2.10 | 2.5 to 2.8 | 0 |
-| 7 | −149.5 | 62.9 | 2.19 | 2.2 to 3.0 | 0 |
-| 8 | −134.5 | 72.5 | 27.45 | 24.9 to 27.9 | 41 |
-| 9 | −108.6 | 74.3 | 2.93 | 2.3 to 27.9 | 23 |
-| 10 | −124.9 | 62.2 | 3.74 | 3.5 to 4.0 | 0 |
-| 11 | −150.3 | 62.9 | 2.46 | 2.0 to 2.2 | 0 |
-| 12 | −111.0 | 64.3 | 2.46 | 2.1 to 16.3 | 0 |
-| 13 | −139.0 | 62.5 | 2.31 | 2.1 to 2.8 | 0 |
-| 14 | −126.8 | 62.0 | 4.51 | 3.6 to 8.3 | 0 |
-| 15 | −113.3 | 73.2 | 10.91 | 2.3 to 26.2 | 1 |
-| 16 | −115.1 | 73.0 | 24.98 | 2.5 to 29.1 | 27 |
-| 17 | −119.3 | 62.4 | 2.31 | 2.2 to 5.9 | 0 |
-| 18 | −137.4 | 62.6 | 2.38 | 2.3 to 2.9 | 0 |
-| 19 | −152.3 | 62.2 | 2.24 | 2.6 to 2.8 | 0 |
-| 20 | −113.2 | 85.3 | 7.51 | 2.7 to 19.3 | 0 |
-| 21 | −135.4 | 62.4 | 2.46 | 2.0 to 3.8 | 0 |
-| 22 | −116.1 | 64.6 | 2.53 | 2.2 to 21.1 | 0 |
-| 23 | −144.9 | 62.3 | 2.41 | 2.2 to 3.0 | 2 |
-| 24 | −140.8 | 62.5 | 2.40 | 2.2 to 2.9 | 0 |
+| 1 | −148.7 | 60.3 | 2.41 | 2.0 to 2.2 | 0 |
+| 2 | −128.1 | 59.4 | 2.47 | 2.4 to 10.6 | 0 |
+| 3 | −118.7 | 75.0 | 27.70 | 3.7 to 29.3 | 16 |
+| 4 | −143.7 | 60.7 | 2.45 | 2.0 to 2.7 | 3 |
+| 5 | −143.6 | 60.7 | 2.10 | 2.1 to 3.5 | 0 |
+| 6 | −154.5 | 60.4 | 2.10 | 2.5 to 2.8 | 0 |
+| 7 | −153.4 | 60.5 | 2.19 | 2.2 to 3.0 | 0 |
+| 8 | −137.1 | 67.2 | 27.45 | 24.9 to 27.9 | 41 |
+| 9 | −110.7 | 69.8 | 2.93 | 2.3 to 27.9 | 23 |
+| 10 | −131.7 | 60.9 | 3.74 | 3.5 to 4.0 | 0 |
+| 11 | −152.0 | 60.3 | 2.46 | 2.0 to 2.2 | 0 |
+| 12 | −113.4 | 64.3 | 2.46 | 2.1 to 16.3 | 0 |
+| 13 | −141.1 | 60.0 | 2.31 | 2.1 to 2.8 | 0 |
+| 14 | −121.4 | 60.9 | 4.51 | 3.6 to 8.3 | 0 |
+| 15 | −114.5 | 68.7 | 10.91 | 2.3 to 26.2 | 1 |
+| 16 | −118.5 | 67.5 | 24.98 | 2.5 to 29.1 | 27 |
+| 17 | −131.0 | 61.0 | 2.31 | 2.2 to 5.9 | 0 |
+| 18 | −157.1 | 60.7 | 2.38 | 2.3 to 2.9 | 0 |
+| 19 | −148.7 | 60.3 | 2.24 | 2.6 to 2.8 | 0 |
+| 20 | −115.2 | 81.7 | 7.51 | 2.7 to 19.3 | 0 |
+| 21 | −160.1 | 60.6 | 2.46 | 2.0 to 3.8 | 0 |
+| 22 | −119.1 | 64.3 | 2.53 | 2.2 to 21.1 | 0 |
+| 23 | −137.3 | 62.7 | 2.41 | 2.2 to 3.0 | 2 |
+| 24 | −139.0 | 61.5 | 2.40 | 2.2 to 2.9 | 0 |
 
 `summary` calls a record steady when every block that reaches into the measured segment stays under 4 ps. That limit was chosen after seeing the records, so the split describes them and is not a selection rule for an estimate:
 
 | Records | Spectra | L(10 kHz), pooled (dBc/Hz) | Range (dBc/Hz) |
 |---|---:|---:|---:|
-| all | 24 | −116.4 | −166.0 to −108.6 |
-| steady | 13 | −134.7 | −166.0 to −124.9 |
-| not steady | 11 | −113.0 | −134.5 to −108.6 |
+| all | 24 | −119.9 | −160.1 to −110.7 |
+| steady | 13 | −140.3 | −160.1 to −131.7 |
+| not steady | 11 | −116.5 | −137.1 to −110.7 |
 
 1. In the disturbed stretches the CLK_OUT edges alternate between two positions from one cycle to the next. The lag-1 correlation of the periods is below −0.9 for whole blocks in 7 realizations, against −0.5 for white edge noise. Realization 8 does this for the entire record.
-2. The carrier of realization 8 is 9.6 Hz above that of realization 1. A record that changes state part-way has a frequency step in it, which the estimator reads as phase noise near the carrier. Realization 8, which never leaves the alternating state, reads −134.5 dBc/Hz.
+2. The carrier of realization 8 is 7.0 Hz above that of realization 1. A record that changes state part-way has a frequency step in it, which the estimator reads as phase noise near the carrier. Realization 8, which never leaves the alternating state, reads −137.1 dBc/Hz.
 3. The state also reaches the jitter row. The filtered RMS of the 24 records runs from 2.10 to 27.70 ps, and four exceed 10 ps. The `T/200` readings in section 23 and in the table above come from records that stayed quiet, and one record cannot show that.
 4. Realization 2 differs in another way: its crystal swing falls from 4.577 V at 100 µs to 4.388 V at the end, where every other record holds 4.630 to 4.631 V. The cause is not known.
 
@@ -2273,6 +2275,8 @@ python3 "$record/static_injection.py" compose "$record/_build/static"
 python3 "$record/static_injection.py" read "$record/_build/static" <job-id>
 PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.SettledRecords test_noise.NoiseRecord
 ```
+
+The phase-noise columns were computed with a C port of `noise.phase_noise`, because the Python reader needs minutes per record on a loaded host. The committed reader gives identical rows for realizations 1 to 4, and `noise.phase_noise` the same value for realization 23.
 
 The `T/400` deck of realization 8 is the `step_t400_r08` deck cut to 145 µs (about 8 minutes on one core):
 

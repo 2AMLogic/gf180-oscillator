@@ -41,7 +41,6 @@ those two files.
 from __future__ import annotations
 
 import argparse
-import cmath
 import csv
 import json
 import math
@@ -71,9 +70,6 @@ STEP_REALIZATIONS = 8
 POOL = 8
 UNIT_S = 3460.0
 JOB_S = 3590.0
-# The demodulator reads every fourth exported sample: 50 per carrier period,
-# where it needs 8 (section 26 compares the two on one record).
-PHASE_STRIDE = 4
 SEGMENT_S = 1.51e-3
 # Bytes per sample of ``jit.txt``: two numbers of ten digits and a line end.
 LINE = 37
@@ -134,23 +130,9 @@ def compose(jobs: list[str]) -> None:
             raise SystemExit(f"{job}: the dry run is not valid: {plan}")
 
 
-def edge_phase(edges: list[float], start: float, stop: float, frequency: float = noise.OFFSET) -> complex:
-    """Fourier coefficient at ``frequency`` of the detrended phase of the
-    crossings ``edges`` between ``start`` and ``stop`` under a Hann window, in
-    rad and scaled so that ``2 |c|^2 / f0`` is its one-sided PSD. The time
-    origin is the deck's, so records of one noise sequence compare in phase."""
-    kept = [e for e in edges if start <= e < stop]
-    n = len(kept)
-    period = (kept[-1] - kept[0]) / (n - 1)
-    phase = noise._detrend([-2.0 * math.pi * (e - kept[0] - k * period) / period for k, e in enumerate(kept)])
-    window = noise._hann(n)
-    total = sum(p * w * cmath.exp(-2j * math.pi * frequency * e) for p, w, e in zip(phase, window, kept))
-    return total / math.sqrt(sum(w * w for w in window))
-
-
 FIELDS = ("unit", "status", "unit_s", "deck_sha256", "jit_sha256", "ss_sha256", "settled", "period_change_ppm",
           "swing_100us_v", "swing_v", "irms_ma", "raw_rms_ps", "filtered_rms_ps", "filtered_adjacent_ps", "periods",
-          "edge_phase_re", "edge_phase_im", "carrier_hz", "enbw_hz", "spectra", "s_phi", "l_dbc_hz")
+          "carrier_hz", "enbw_hz", "spectra", "s_phi", "l_dbc_hz")
 
 
 def reading(task: tuple[str, dict, float]) -> dict:
@@ -163,17 +145,13 @@ def reading(task: tuple[str, dict, float]) -> dict:
     result = noise.settling_result(unit["log"], unit["directory"], unit["deck_text"], dut.NOMINAL, dut.FIXTURES["N"])
     jitter, stable = result["jitter"], result["stability"]
     t, (clock,) = noise.parse_wrdata(unit["directory"] / "jit.txt")
-    edges = noise.crossings(t, clock, level, rising=True)
-    phase = name.startswith("phase_")
-    c = edge_phase(edges, T_PHASE_S - SEGMENT_S if phase else edges[0], edges[-1])
     out.update(settled=result["settled"], period_change_ppm=f"{stable['period']['change_ppm']:.3f}",
                swing_100us_v=f"{result['trajectory'][1]['vpp']:.6f}", swing_v=f"{stable['vpp']['w2']:.6f}",
                irms_ma=f"{1e3 * stable['irms']['w2']:.6f}", raw_rms_ps=f"{jitter['unfiltered_rms_ps']:.4f}",
                filtered_rms_ps=f"{jitter['rms_ps']:.4f}", periods=jitter["periods"],
-               filtered_adjacent_ps=f"{jitter['wander']['adjacent_difference_rms_ps']:.4f}",
-               edge_phase_re=f"{c.real:.6e}", edge_phase_im=f"{c.imag:.6e}")
-    if phase:
-        row = noise.phase_row(t[::PHASE_STRIDE], clock[::PHASE_STRIDE], unit["deck_text"], level)
+               filtered_adjacent_ps=f"{jitter['wander']['adjacent_difference_rms_ps']:.4f}")
+    if name.startswith("phase_"):
+        row = noise.phase_row(t, clock, unit["deck_text"], level)
         out.update(carrier_hz=f"{row['carrier_hz']:.3f}", enbw_hz=f"{row['enbw_hz']:.3f}", spectra=row["spectra"],
                    s_phi=f"{row['s_phi']:.6e}", l_dbc_hz=f"{row['l_dbc_hz']:.4f}")
     return out
@@ -219,12 +197,10 @@ PAIRS = (("series_t200_all", "series_t400_all"), ("series_t400_all", "series_t80
 
 
 def pair(rows: dict[str, dict], coarse: str, fine: str) -> dict:
-    """The draft's step comparison of two recorded units, and the size of the
-    difference of their phase at +10 kHz against the coarse one's."""
+    """The draft's step comparison of two recorded units."""
     records = [{"settled": rows[u]["settled"] == "True",
                 "jitter": {"rms_ps": float(rows[u]["filtered_rms_ps"]), "status": "incomplete"}} for u in (coarse, fine)]
-    a, b = (complex(float(rows[u]["edge_phase_re"]), float(rows[u]["edge_phase_im"])) for u in (coarse, fine))
-    return {**noise.step_convergence(*records), "phase_difference_db": 20 * math.log10(abs(a - b) / abs(a))}
+    return noise.step_convergence(*records)
 
 
 def summary() -> None:
