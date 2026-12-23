@@ -388,6 +388,13 @@ makes the draft's comparison of two steps, and `noise-qualification/seeded_pair.
 composes the six decks at their recorded hashes. Both DUT noise rows remain
 `incomplete` ([section 23](noise-qualification/README.md#23-the-every-source-t100-record-without-the-deck-filter-and-the-halved-step-pair-from-a-settled-start--2026-12-23)).
 
+Section 24 corrects one cell of that entry's twins table: the `ss.txt` prefix
+of `seed_t200_mot`, recorded with fifteen characters, is `c7515a325d595e30`
+from the collected job. `NoiseRecord` in `test_noise.py` reads the record and
+holds every table column headed `(first N)` to N lowercase hex digits, so a
+prefix that loses a character on its way into the record fails the hermetic
+tests ([section 24](noise-qualification/README.md#24-the-corrected-sstxt-prefix-of-seed_t200_mot-in-the-section-23-twins-table--2026-12-23)).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
