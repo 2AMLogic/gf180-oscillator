@@ -265,21 +265,28 @@ class CurrentControlTests(unittest.TestCase):
 
 class EsrControlTests(unittest.TestCase):
     def test_decay_control_requires_noise_floor_and_no_clock(self):
-        tau = 100e-6
+        tau, amplitude = 20e-6, 1e-6
         period = dut.FIXTURES["N"].t_cycle
         start, end = 10e-6, 10e-6 + 10 * tau
         unit = {"start_s": start, "end_s": end}
-        envelope = [{"t_end": t, "irms_sq": (1e-6 * math.exp(-(t - start) / tau)) ** 2}
-                    for t in (k * period for k in range(round(end / period) + 2))]
+        t = [k * period / 40 for k in range(40 * round(end / period) + 80)]
+        sustained = [amplitude * math.sin(dut.TAU * x / period) for x in t]
+        decaying = [i * math.exp(-(x - start) / tau) for x, i in zip(t, sustained)]
         meas = {"control_clk_min": 0.0, "control_clk_max": 0.01}
-        self.assertEqual(dut.esr_control_result(unit, envelope, meas, 3.3)["verdict"], "pass")
+
+        result = dut.esr_control_result(unit, t, decaying, meas, 3.3)
+        self.assertEqual(result["verdict"], "pass")
+        # RMS of the decaying sine over the first and last 32 cycles.
+        ratio = 32 * period / tau
+        early = amplitude / 2 * math.sqrt((1 - math.exp(-2 * ratio)) / ratio)
+        late = early * math.exp(ratio - 10)
+        self.assertAlmostEqual(result["early_rms_a"] / early, 1.0, delta=TOL)
+        self.assertAlmostEqual(result["late_rms_a"] / late, 1.0, delta=TOL)
+
+        self.assertEqual(dut.esr_control_result(unit, t, sustained, meas, 3.3)["verdict"], "fail")
+        self.assertEqual(dut.esr_control_result(unit, t[:-200], decaying[:-200], meas, 3.3)["verdict"], "incomplete")
         meas["control_clk_max"] = 3.3
-        self.assertEqual(dut.esr_control_result(unit, envelope, meas, 3.3)["verdict"], "fail")
-        self.assertEqual(dut.esr_control_result(unit, envelope[:100], meas, 3.3)["verdict"], "incomplete")
-        meas["control_clk_max"] = 0.01
-        for row in envelope:
-            row["irms_sq"] = 1e-12
-        self.assertEqual(dut.esr_control_result(unit, envelope, meas, 3.3)["verdict"], "fail")
+        self.assertEqual(dut.esr_control_result(unit, t, decaying, meas, 3.3)["verdict"], "fail")
 
 
 class DutReportingTests(unittest.TestCase):
@@ -755,20 +762,14 @@ class DeckTests(unittest.TestCase):
 
 
 class ParseTests(unittest.TestCase):
-    def test_parse_columns_envelope_and_measures(self):
+    def test_parse_columns_and_measures(self):
         cols = dut.parse_columns("0 1 0 2\n1 3 1 4\n", ("a", "b"))
         self.assertEqual(cols["t"], [0.0, 1.0])
         self.assertEqual(cols["a"], [1.0, 3.0])
         self.assertEqual(cols["b"], [2.0, 4.0])
         with self.assertRaises(ValueError):
             dut.parse_columns("0 1 0 2\n", ("a", "b", "c"))
-        log = "ENV 0 1.5 -1.5 1e-6\nENV 1 1.6 -1.6 1.1e-6\ni_off = -2.0e-07 from=1 to=2\nclk_off_max = 3.0e-03 at=1\n"
-        env = dut.parse_envelope(log, dut.tran_geometry(dut.FIXTURES["N"])["tstep"])
-        self.assertEqual([e["k"] for e in env], [0, 1])
-        self.assertAlmostEqual(env[1]["t_end"], 2 * dut.FIXTURES["N"].t_cycle)
-        self.assertAlmostEqual(env[0]["vpp"], 3.0)
-        self.assertEqual(env[0]["irms_sq"], 1e-6)
-        meas = dut.parse_measures(log)
+        meas = dut.parse_measures("i_off = -2.0e-07 from=1 to=2\nclk_off_max = 3.0e-03 at=1\n")
         self.assertEqual(meas, {"i_off": -2e-07, "clk_off_max": 3e-03})
 
     def test_waveform_envelope_and_fine_record_share_actual_crossings(self):
@@ -806,7 +807,7 @@ class ParseTests(unittest.TestCase):
     def test_h_no_oscillation_short_record_has_ten_ms_deadline(self):
         text = "0 0 0 0 0 0 0 1e-6\n1e-9 0 1e-9 0 1e-9 0 1e-9 1e-6\n"
         out = dut.analyze_tran("i_off = -2e-6\nclk_off_max = 0\n", text,
-                               dut.FIXTURES["H"], 3.3, True)
+                               dut.FIXTURES["H"], 3.3, True, envelope=[])
         self.assertEqual(out["status"], "no_oscillation")
         self.assertEqual(out["t90"]["deadline_s"], 0.010)
         self.assertEqual(out["t90"]["verdict"], "incomplete")
@@ -823,7 +824,7 @@ class ParseTests(unittest.TestCase):
                 clk = [float((k % 16) < 8) * 3.3 if final_cycles == 256 and k < start
                        else float(k >= start and (k - start) % 8 < 4) * 3.3 for k in range(len(t))]
                 text = "".join(f"{x} {v} {x} {v} {x} {c} {x} 0.0004\n" for x, v, c in zip(t, im, clk))
-                out = dut.analyze_tran("i_off = 0", text, fixture, 3.3, True)
+                out = dut.analyze_tran("i_off = 0", text, fixture, 3.3, True, envelope=[])
                 self.assertEqual(out["freq"]["verdict"], "incomplete")
                 if final_cycles == 256:
                     self.assertAlmostEqual(out["freq"]["f_out_hz"] / dut.F_MARK, 1.0)
@@ -841,7 +842,7 @@ class ParseTests(unittest.TestCase):
             idd = 400e-6 if k >= 260 * 32 else 100e-6
             return f"{x} {5e-6 * sine} {x} {1e-8 * sine} {x} 0 {x} {idd}\n"
         out = dut.analyze_tran("i_off = 0", "".join(row(k, x) for k, x in enumerate(t)),
-                               fixture, 3.3, True)
+                               fixture, 3.3, True, envelope=[])
         point = dut.point_summary({}, out, fixture, dut.NOMINAL)
         self.assertEqual(point["tran_status"], "no_oscillation")
         self.assertEqual(point["motional_window_cycles"], 256)
@@ -900,20 +901,38 @@ class ParseTests(unittest.TestCase):
             self.assertEqual(dut.clock_start(t, bad, im, 3.3)["status"], "not_observed")
         self.assertEqual(dut.clock_start(t, [], im, 3.3)["status"], "unmeasured")
 
+    def test_startup_reads_rises_and_falls_from_one_clock_scan(self):
+        t = [k / 64 for k in range(64 * 75)]
+        im = [math.sin(dut.TAU * (x - 0.1)) for x in t]
+        clk = [3.3 * (0 <= (x - .25) % 1 < .5) for x in t]
+        points = dut.measure._crossing_points
+        with patch.object(dut.measure, "_crossing_points", wraps=points) as scan:
+            start = dut.clock_start(t, clk, im, 3.3)
+            cycles = dut.clock_cycles(t, clk, 3.3)
+        # The clock once for the startup gate and once for the cycle rows;
+        # the motional current is the only other waveform read.
+        scanned = [id(call.args[1]) for call in scan.call_args_list]
+        self.assertEqual(scanned, [id(clk), id(im), id(clk)])
+        self.assertEqual(start["status"], "observed")
+        self.assertEqual(len(cycles), 74)
+        self.assertTrue(all(cycle["duty"] is not None for cycle in cycles))
+
     def test_missing_standby_still_archives_readable_cycle_rows(self):
         unit = {"id": "tran_N_tt_25c_3.30v", "kind": "tran", "fixture": "N",
-                "condition": dut.NOMINAL.id, "outputs": ["ss.txt"]}
+                "condition": dut.NOMINAL.id, "outputs": ["ss.txt", "env.txt"]}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             folder = root / unit["id"]
             folder.mkdir()
-            rows = []
+            rows, enabled = [], []
             for k in range(4 * 32):
                 t = k * dut.FIXTURES["N"].t_cycle / 32
                 x = math.sin(dut.TAU * (k % 32) / 32 - 0.21)
                 clk = 3.3 if x > 0 else 0
                 rows.append(f"{t} {x} {t} {x*1e-3} {t} {clk} {t} 5e-4\n")
+                enabled.append(f"{t} {x} {x*1e-3} {clk}\n")
             (folder / "ss.txt").write_text("".join(rows))
+            (folder / "env.txt").write_text("".join(enabled))
             with patch.object(dut, "per_cycle", wraps=dut.per_cycle) as extract:
                 result, keep = dut.collect_unit(unit, root, dut.FIXTURES, "")
                 extract.assert_called_once()
@@ -923,8 +942,16 @@ class ParseTests(unittest.TestCase):
             cycles = table.read_text().splitlines()[1:]
             self.assertEqual([row[0] for row in cycles], list("ccckkk"))
 
+    def test_missing_enabled_waveform_is_an_error_even_if_undeclared(self):
+        for outputs in (["ss.txt", "env.txt"], ["ss.txt"]):
+            unit = {"id": "tran_N_tt_25c_3.30v", "kind": "tran", "fixture": "N",
+                    "condition": dut.NOMINAL.id, "outputs": outputs}
+            with self.subTest(outputs=outputs), tempfile.TemporaryDirectory() as tmp:
+                result, _ = dut.collect_unit(unit, Path(tmp), dut.FIXTURES, "i_off = 0")
+                self.assertEqual((result["status"], result["message"]), ("error", "missing enabled waveform"))
+
     def test_missing_standby_measurement_is_an_error(self):
-        out = dut.analyze_tran("ENV 0 0 0 0\n", "", dut.FIXTURES["N"], 3.3, True)
+        out = dut.analyze_tran("", "", dut.FIXTURES["N"], 3.3, True, envelope=[])
         self.assertEqual(out["status"], "error")
 
 

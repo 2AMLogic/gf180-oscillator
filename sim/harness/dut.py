@@ -56,6 +56,7 @@ from pathlib import Path
 from typing import TextIO
 
 from . import measure, toolchain
+from .measure import clock_edges
 from .report import finalize_bundle, git_provenance, reserve_record_id
 from .spice import OUT_NAME, TEST_CURRENT
 
@@ -534,26 +535,6 @@ def parse_measures(log: str) -> dict[str, float]:
     return found
 
 
-def parse_envelope(log: str, tstep: float) -> list[dict]:
-    """Per-cycle extremes of the enabled phase from the ``ENV`` echo lines:
-    ``block, v_max, v_min, i_sq_mean``; time is the cycle's end."""
-    rows = []
-    for line in log.splitlines():
-        parts = line.split()
-        if len(parts) == 5 and parts[0] == "ENV":
-            rows.append(
-                {
-                    "k": int(parts[1]),
-                    "t_end": (int(parts[1]) + 1) * SAMPLES_PER_CYCLE * tstep,
-                    "v_max": float(parts[2]),
-                    "v_min": float(parts[3]),
-                    "vpp": float(parts[2]) - float(parts[3]),
-                    "irms_sq": float(parts[4]),
-                }
-            )
-    return rows
-
-
 def _peak(t: list[float], y: list[float], i: int, high: bool) -> float:
     """Extreme of the parabola through sample ``i`` and its neighbours: a
     peak lying between two samples is recovered to the grid's curvature
@@ -622,10 +603,6 @@ def read_enabled_waveform(path: Path, enabled_s: float = T_EN_FALL) -> tuple[lis
             im.append(current)
             clk.extend(clock)
     return t, vd, im, clk
-
-
-def clock_edges(t: list[float], clk: list[float], vdd: float) -> tuple[list[float], list[float]]:
-    return (measure.crossings(t, clk, 0.5 * vdd), measure.crossings(t, clk, 0.5 * vdd, rising=False))
 
 
 def clock_cycles(t: list[float], clk: list[float], vdd: float,
@@ -1036,13 +1013,10 @@ def clock_frequency(fine: FineWindow, fixture: Fixture, step_divisor: int) -> di
 
 
 def analyze_tran(log: str, ss_text: str | FineWindow, fixture: Fixture, vdd: float, nominal: bool,
-                 *, references: dict[str, tuple[float, float]] | None = None,
-                 tail_bounded: bool = False, envelope: list[dict] | None = None,
-                 enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE) -> dict:
+                 *, envelope: list[dict], references: dict[str, tuple[float, float]] | None = None,
+                 tail_bounded: bool = False, enabled_s: float = T_EN_FALL,
+                 step_divisor: int = TMAX_PER_CYCLE) -> dict:
     """Everything the transient record shows, with its verdicts."""
-    exact_timing = envelope is not None
-    if envelope is None:
-        envelope = parse_envelope(log, tran_geometry(fixture)["tstep"])
     meas = parse_measures(log)
     out: dict = {"envelope_cycles": len(envelope)}
     if "i_off" not in meas:
@@ -1078,7 +1052,7 @@ def analyze_tran(log: str, ss_text: str | FineWindow, fixture: Fixture, vdd: flo
                       "detail": "no sustained oscillation or steady-state reference within the enabled record"}
         return out
     out["status"] = "ok"
-    if exact_timing and envelope:
+    if envelope:
         out["observed_envelope"] = observed_envelope(envelope, out["motional_window"])
     references = references or {}
     ref_v = reference_interval([c["vpp"] for c in cycles], reference=references.get("vpp"))
@@ -1094,8 +1068,8 @@ def analyze_tran(log: str, ss_text: str | FineWindow, fixture: Fixture, vdd: flo
     ref_i = refs["irms"]
     w = clocks[-WINDOW_CYCLES:]
     duties = [c["duty"] for c in w if c["duty"] is not None]
-    startup = startup_result(envelope, ref_v, fixture, stab["ok"] and exact_timing)
-    settle = settling_result(envelope, ref_v, ref_i, stab["ok"] and exact_timing, tail_bounded=tail_bounded)
+    startup = startup_result(envelope, ref_v, fixture, stab["ok"])
+    settle = settling_result(envelope, ref_v, ref_i, stab["ok"], tail_bounded=tail_bounded)
     out["i_off"] = standby_result(meas, vdd, settled=settle["verdict"] == "pass")
     duty_lo, duty_hi = LIMITS["duty"]
     lev_lo, lev_hi = LIMITS["level"]
@@ -1128,31 +1102,19 @@ def analyze_tran(log: str, ss_text: str | FineWindow, fixture: Fixture, vdd: flo
     return out
 
 
-def esr_control_result(unit: dict, envelope: list[dict], meas: dict, vdd: float,
-                       waveform: tuple[list[float], list[float], list[float]] | None = None) -> dict:
+def esr_control_result(unit: dict, t: list[float], im: list[float], meas: dict, vdd: float) -> dict:
     """Require decay to the seed/noise scale and no clock crossings for 10 tau."""
     start, end = unit["start_s"], unit["end_s"]
-    period = 1 / F_MARK
-    early = [e["irms_sq"] for e in envelope if start <= e["t_end"] < start + 32 * period]
-    late = [e["irms_sq"] for e in envelope if end - 32 * period <= e["t_end"] <= end]
     lo, hi = meas.get("control_clk_min"), meas.get("control_clk_max")
     result = {"early_rms_a": None, "late_rms_a": None, "clock_min_v": lo, "clock_max_v": hi,
               "verdict": "incomplete"}
-    if lo is None or hi is None:
+    if lo is None or hi is None or not t or t[0] > start or t[-1] < end:
         return result
-    if waveform is not None:
-        t, _, im = waveform
-        if not t or t[0] > start or t[-1] < end:
-            return result
-        duration = 32 * period
-        # Measure over fixed time windows because a decayed seed may no longer
-        # have complete zero-crossing cycles.
-        initial = math.sqrt(measure._integrate(t, im, start, start + duration, True) / duration)
-        final = math.sqrt(measure._integrate(t, im, end - duration, end, True) / duration)
-    else:
-        if not early or not late or envelope[-1]["t_end"] < end:
-            return result
-        initial, final = math.sqrt(_mean(early)), math.sqrt(_mean(late))
+    duration = 32 / F_MARK
+    # Measure over fixed time windows because a decayed seed may no longer
+    # have complete zero-crossing cycles.
+    initial = math.sqrt(measure._integrate(t, im, start, start + duration, True) / duration)
+    final = math.sqrt(measure._integrate(t, im, end - duration, end, True) / duration)
     no_clock = hi < 0.5 * vdd or lo > 0.5 * vdd
     # Ten e-folds should suppress even the enable-induced seed to the noise
     # scale; allow a factor of two for the finite 32-cycle sampling windows.
@@ -1627,7 +1589,7 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: st
     udir = outdir / unit["id"]
     log_path = udir / "log_summary.txt"
     if udir.is_dir():
-        log_path.write_text("\n".join(line for line in log.splitlines() if not line.startswith("ENV ")) + "\n")
+        log_path.write_text("\n".join(log.splitlines()) + "\n")
     logs = [log_path] if log_path.is_file() else []
     if re.search(r"^\s*(Error|ERROR|Fatal|fatal error|doAnalyses:)", log, re.MULTILINE):
         return {"unit": unit["id"], "status": "error", "message": next(
@@ -1641,14 +1603,13 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: st
     if unit["kind"] == "esr_control":
         fixture = replace(fixture, r_m=unit["r_m_ohm"])
     waveform_path = udir / "env.txt"
-    if "env.txt" in unit["outputs"] and not waveform_path.is_file():
+    if not waveform_path.is_file():
         return {"unit": unit["id"], "status": "error", "message": "missing enabled waveform"}, logs
     enabled_s = unit.get("enabled_s", T_EN_FALL)
     step_divisor = unit.get("step_divisor", TMAX_PER_CYCLE)
     fine = FineWindow.from_text(ss, condition.vdd) if ss else None
-    waveform = read_enabled_waveform(waveform_path, enabled_s) if waveform_path.is_file() else None
-    if "enabled_s" in unit and waveform is not None:
-        t = waveform[0]
+    t, vd, im, clk = read_enabled_waveform(waveform_path, enabled_s)
+    if "enabled_s" in unit:
         step = fixture.t_cycle / unit.get("samples_per_cycle", SAMPLES_PER_CYCLE)
         if not t or t[0] > step or t[-1] < enabled_s - 1.01 * step:
             raise ValueError("enabled waveform does not cover the requested measurement interval")
@@ -1656,27 +1617,20 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: st
             start = enabled_s - SS_CYCLES * fixture.t_cycle
             if abs(fine.times[0] - start) > 1.01 * step or abs(fine.times[-1] - enabled_s) > 1.01 * step:
                 raise ValueError("fine waveform differs from the requested final window")
-    envelope = ([cycle for _, cycle in cycle_envelope(*waveform[:3])] if waveform is not None
-                else parse_envelope(log, tran_geometry(fixture)["tstep"]))
+    envelope = [cycle for _, cycle in cycle_envelope(t, vd, im)]
     result = {"unit": unit["id"], "kind": "tran", "fixture": fixture.name, "condition": condition.id,
               **analyze_tran(log, fine or ss, fixture, condition.vdd, condition.nominal,
-                             enabled_s=enabled_s, step_divisor=step_divisor,
-                             envelope=envelope if waveform is not None else None)}
+                             envelope=envelope, enabled_s=enabled_s, step_divisor=step_divisor)}
     if fine is not None and unit.get("samples_per_cycle", SAMPLES_PER_CYCLE) > SAMPLES_PER_CYCLE:
         result["current_export_phases"] = current_export_phases(fine, unit["samples_per_cycle"])
-    keep = logs
-    if waveform is not None:
-        t, _, im, clk = waveform
-        clock_path = udir / "enabled_clock_cycles.txt.gz"
-        with gzip.open(clock_path, "wt", encoding="ascii") as fh:
-            result["clock_start"] = clock_start(t, clk, im, condition.vdd, fh)
-        keep.append(clock_path)
+    clock_path = udir / "enabled_clock_cycles.txt.gz"
+    with gzip.open(clock_path, "wt", encoding="ascii") as fh:
+        result["clock_start"] = clock_start(t, clk, im, condition.vdd, fh)
+    keep = [*logs, clock_path]
     if unit["kind"] == "esr_control":
-        control = esr_control_result(unit, envelope, parse_measures(log), condition.vdd, waveform[:3] if waveform else None)
+        control = esr_control_result(unit, t, im, parse_measures(log), condition.vdd)
         result.update({k: v for k, v in unit.items() if k not in ("_deck_dir", "id", "outputs", "deck")})
         result.update(control)
-    if unit["kind"] == "esr_control" and waveform is not None:
-        t, vd, im = waveform[:3]
         tab = udir / "control_windows.txt"
         duration = 32 * fixture.t_cycle
         with tab.open("w") as fh:

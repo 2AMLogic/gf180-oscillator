@@ -274,10 +274,10 @@ class ForcedKnownAnswers(BenchCase):
         cols = self.transient(netlist, 40 / fx.F_L, ["v(clk)"], tmax=fx.T_L / 1000.0)
         t, clk = cols.scale, cols.vectors["v0"]
         self.assertTrue(fx.within(measure.clock_frequency(t, clk, fx.V_DD), fx.F_L, TOL))
-        self.assertTrue(
-            fx.within(measure.clock_duty(t, clk, fx.V_DD), math.acos(reference) / math.pi, TOL),
-            measure.clock_duty(t, clk, fx.V_DD),
-        )
+        with patch.object(measure, "_crossing_points", wraps=measure._crossing_points) as scan:
+            duty = measure.clock_duty(t, clk, fx.V_DD)
+        self.assertEqual(scan.call_count, 1)
+        self.assertTrue(fx.within(duty, math.acos(reference) / math.pi, TOL), duty)
 
 
 @unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")
@@ -630,7 +630,9 @@ class KltDeckListBenches(BenchCase):
 
     def test_a_rerun_into_the_sealed_directory_is_refused(self):
         # One deck under one unit id, run twice into one directory with only
-        # an included file changed: klt reports the same deck both times.
+        # an included file changed: klt reports the same deck both times. A klt
+        # that also reports digests of the include and the output must give both
+        # in both runs, each changed; an older one gives neither in either run.
         work = Path(self.work.name) / "rerun"
         resistor = "Rn n1 n3 100000.0\n"
         deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
@@ -650,8 +652,15 @@ class KltDeckListBenches(BenchCase):
                                "--format", "json"], capture_output=True, text=True, check=False)
         rerun = json.loads(done.stdout)["units"][0]
         sealed = report["units"][0]
-        self.assertEqual({key: rerun[key] for key in rerun if key != "duration_s"},
-                         {key: sealed[key] for key in sealed if key not in ("duration_s", "manifest")})
+        digests = ("include_sha256", "output_sha256")
+        if not any(key in unit for unit in (sealed, rerun) for key in digests):
+            digests = ()
+        for key in digests:
+            self.assertTrue(sealed.get(key), msg=f"no {key} in the sealed run")
+            self.assertTrue(rerun.get(key), msg=f"no {key} in the rerun")
+            self.assertNotEqual(rerun[key], sealed[key], msg=key)
+        self.assertEqual({key: rerun[key] for key in rerun if key not in ("duration_s", *digests)},
+                         {key: sealed[key] for key in sealed if key not in ("duration_s", "manifest", *digests)})
         self.assertNotEqual(hashlib.sha256((work / "out" / "johnson" / "ktc.txt").read_bytes()).hexdigest(), first)
         with self.assertRaisesRegex(ValueError, "differs from the sealed manifest"):
             noise.collected_units(report, work / "out", work / "decks")

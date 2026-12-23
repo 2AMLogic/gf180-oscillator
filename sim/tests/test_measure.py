@@ -10,8 +10,10 @@ extractors that pass it at the nominal operating point.
 
 from __future__ import annotations
 
+import itertools
 import math
 import unittest
+from unittest.mock import patch
 
 import _fixture as fx
 from harness import bvd, measure
@@ -175,6 +177,11 @@ class EnvelopeTests(unittest.TestCase):
         )
 
 
+# Touches from below and above, real changes through two exact-level
+# samples, and exact-level samples at an unbracketed endpoint.
+PLATEAU_TRACE = [1, 0, 1, 1, 0, 1, 1, 2, 1, 1, 2, 1, 1, 0, 1, 1, 2, 1]
+
+
 class ClockTests(unittest.TestCase):
     def test_threshold_touches_do_not_create_clock_edges(self):
         for y in ([0, 1, 0, 0, 0, 1, 0, 0, 0], [0, 1, 1, 0, 0, 1, 1, 0, 0]):
@@ -188,14 +195,30 @@ class ClockTests(unittest.TestCase):
                     measure.clock_duty(t, y, 2)
 
     def test_threshold_plateaus_cross_only_with_opposite_signs(self):
-        # Touches from below and above, real changes through two exact-level
-        # samples, and exact-level samples at an unbracketed endpoint.
-        y = [1, 0, 1, 1, 0, 1, 1, 2, 1, 1, 2, 1, 1, 0, 1, 1, 2, 1]
+        y = PLATEAU_TRACE
         t = list(range(len(y)))
         self.assertEqual(measure.crossings(t, y, 1), [5, 14])
         self.assertEqual(measure.crossings(t, y, 1, rising=False), [11])
         self.assertAlmostEqual(measure.clock_frequency(t, y, 2), 1 / 9)
         self.assertAlmostEqual(measure.clock_duty(t, y, 2), 6 / 9)
+
+    def test_clock_edges_are_the_two_direction_lists_from_one_scan(self):
+        y = PLATEAU_TRACE
+        t = list(range(len(y)))
+        with patch.object(measure, "_crossing_points", wraps=measure._crossing_points) as scan:
+            self.assertEqual(measure.clock_edges(t, y, 2), ([5, 14], [11]))
+        self.assertEqual(scan.call_count, 1)
+
+    def test_clock_edges_match_the_direction_filters_on_every_short_trace(self):
+        # Every trace of up to eight samples taken below, at or above the level.
+        for length in range(9):
+            for samples in itertools.product((0, 1, 2), repeat=length):
+                t, y = list(range(length)), list(samples)
+                self.assertEqual(
+                    measure.clock_edges(t, y, 2),
+                    (measure.crossings(t, y, 1), measure.crossings(t, y, 1, rising=False)),
+                    samples,
+                )
 
     def test_frequency_and_duty_from_interpolated_crossings(self):
         reference = 0.25
@@ -203,6 +226,17 @@ class ClockTests(unittest.TestCase):
         t, y = clocked_sine(1.0, reference, fx.V_DD, fx.F_L)
         self.assertTrue(fx.within(measure.clock_frequency(t, y, fx.V_DD), fx.F_L, TOL))
         self.assertTrue(fx.within(measure.clock_duty(t, y, fx.V_DD), duty, TOL))
+
+    def test_duty_reads_rises_and_falls_from_one_scan(self):
+        t, y = clocked_sine(1.0, 0.25, fx.V_DD, fx.F_L)
+        duty = math.acos(0.25) / math.pi
+        windows = ({}, {"t_start": 10 / fx.F_L}, {"t_end": 30 / fx.F_L},
+                   {"t_start": 10 / fx.F_L, "t_end": 30 / fx.F_L})
+        with patch.object(measure, "_crossing_points", wraps=measure._crossing_points) as scan:
+            duties = [measure.clock_duty(t, y, fx.V_DD, **window) for window in windows]
+        self.assertEqual(scan.call_count, len(windows))
+        for value in duties:
+            self.assertTrue(fx.within(value, duty, TOL), value)
 
     def test_symmetric_input_gives_half_duty(self):
         t, y = clocked_sine(1.0, 0.0, fx.V_DD, fx.F_L)
