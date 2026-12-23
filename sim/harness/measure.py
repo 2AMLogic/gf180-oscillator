@@ -20,6 +20,8 @@ floats and ``y`` the matching samples. The conventions they implement:
 * **Clock.** ``clock_frequency()`` / ``clock_duty()`` measure the CMOS output
   from interpolated ``0.5*VDD`` crossings: frequency from rising-to-rising
   periods, duty cycle as the mean high-time fraction per cycle.
+  ``clock_edges()`` returns the rising and the falling crossing times from
+  one scan of the waveform.
 * **Drive level.** ``drive_power()`` is ``I_m,rms**2 * R_m``.
 * **1-port sweeps.** ``neg_resistance`` is ``-Re(Z)`` and ``c_eff`` the
   series-equivalent capacitance ``-1/(2*pi*f*Im(Z))`` (``bvd.py`` states the
@@ -218,6 +220,17 @@ def clock_frequency(
     return (len(edges) - 1) / (edges[-1] - edges[0])
 
 
+def clock_edges(t: list[float], y: list[float], vdd: float) -> tuple[list[float], list[float]]:
+    """``(rising, falling)`` interpolated ``0.5*VDD`` crossing times, each in
+    time order, both read from one scan of the samples (a run of exact-level
+    samples counts once, at its first sample, as in ``crossings()``)."""
+    rises: list[float] = []
+    falls: list[float] = []
+    for edge, rising in _crossing_points(t, y, 0.5 * vdd):
+        (rises if rising else falls).append(edge)
+    return rises, falls
+
+
 def clock_duty(
     t: list[float],
     y: list[float],
@@ -227,8 +240,7 @@ def clock_duty(
 ) -> float:
     """Mean high-time fraction from rising and falling ``0.5*VDD`` crossings
     (using the first sample of any crossing plateau, as in ``crossings()``)."""
-    rises = crossings(t, y, 0.5 * vdd, rising=True)
-    falls = crossings(t, y, 0.5 * vdd, rising=False)
+    rises, falls = clock_edges(t, y, vdd)
     duties: list[float] = []
     for ra, rb in pairwise(rises):
         if (t_start is not None and ra < t_start) or (t_end is not None and rb > t_end):

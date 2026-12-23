@@ -56,6 +56,7 @@ from pathlib import Path
 from typing import TextIO
 
 from . import measure, toolchain
+from .measure import clock_edges
 from .report import finalize_bundle, git_provenance, reserve_record_id
 from .spice import OUT_NAME, TEST_CURRENT
 
@@ -622,10 +623,6 @@ def read_enabled_waveform(path: Path, enabled_s: float = T_EN_FALL) -> tuple[lis
             im.append(current)
             clk.extend(clock)
     return t, vd, im, clk
-
-
-def clock_edges(t: list[float], clk: list[float], vdd: float) -> tuple[list[float], list[float]]:
-    return (measure.crossings(t, clk, 0.5 * vdd), measure.crossings(t, clk, 0.5 * vdd, rising=False))
 
 
 def clock_cycles(t: list[float], clk: list[float], vdd: float,
