@@ -21,7 +21,7 @@ name: CI
 #                  physical acceptance tests and the pierce_osc_v3 build
 #                  checks with its KLayout Python package, and re-hashes the
 #                  committed DRC, LVS and extraction reports of the record
-#                  layout/reports-r2 against the committed GDS and netlist
+#                  layout/reports-r3 against the committed GDS and netlist
 #                  (klt drc/lvs/extract --check). It then holds that whole
 #                  record against the committed files (layout/run_checks.py
 #                  --check-record): the GDS, the reference netlist, the DRC
@@ -31,9 +31,8 @@ name: CI
 #                  The GF180 PDK is not installed, so the DRC, LVS and
 #                  extraction runs themselves are not repeated here:
 #                  layout/run_checks.py runs them on a host that holds the
-#                  PDK and commits their reports. layout/reports is the
-#                  record layout/reports-r2 supersedes: it describes the
-#                  earlier GDS, is kept byte for byte, and is not re-hashed.
+#                  PDK and commits their reports. The record check validates the
+#                  archived predecessors in layout/reports-r2 and layout/reports.
 #   netlist-agreement  python3 only: the committed `klt netlist` export of
 #                  design/xschem/pierce_osc_v3.sch must equal the committed
 #                  reference design/netlist/pierce_osc_v3.spice device for
@@ -121,9 +120,9 @@ jobs:
         run: python3 -m unittest discover -s layout -p "test_pierce_osc_v3.py" -v
       - name: Committed DRC, LVS and extraction reports bind to the committed GDS and netlist
         run: |
-          klt drc --check layout/reports-r2/pierce_osc_v3.drc.json
-          klt lvs --check layout/reports-r2/pierce_osc_v3.lvs.json
-          klt extract --check layout/reports-r2/pierce_osc_v3.extract.json
+          klt drc --check layout/reports-r3/pierce_osc_v3.drc.json
+          klt lvs --check layout/reports-r3/pierce_osc_v3.lvs.json
+          klt extract --check layout/reports-r3/pierce_osc_v3.extract.json
       - name: GDS, netlist, reports, extracted netlist and area record describe one revision
         run: python3 layout/run_checks.py --check-record
 

@@ -43,7 +43,7 @@ run when it fails:
 
 A run writes its reports into a scratch directory of its own, never beside
 the reports of another run. Without ``--record`` the run's identity record
-is then compared with the committed one under ``layout/reports-r2/`` and the
+is then compared with the committed one under ``layout/reports-r3/`` and the
 scratch directory is discarded, so a rerun, a run that skips a step and an
 interrupted run all leave the committed record as it was. ``--record DIR``
 publishes the run instead: once every step has passed, its reports and its
@@ -78,7 +78,7 @@ REPO_ROOT = LAYOUT_DIR.parent
 TOP = "pierce_osc_v3"
 NETLIST = REPO_ROOT / "design" / "netlist" / f"{TOP}.spice"
 GDS = LAYOUT_DIR / "gds" / f"{TOP}.gds"
-REPORTS = LAYOUT_DIR / "reports-r2"  # the committed record; it supersedes layout/reports
+REPORTS = LAYOUT_DIR / "reports-r3"  # the committed record; it supersedes layout/reports-r2
 IDENTITY = f"{TOP}.identity.json"
 PEX = f"{TOP}.pex.spice"
 PINS = ("VDD", "VSS", "XIN", "XOUT", "EN", "CLKOUT")
@@ -86,7 +86,7 @@ DEVICES = 40
 
 PDK = "gf180mcuD"
 DECK = "gf180mcu"
-DECK_OPTIONS = {"poly_res": "1k", "mim_cap": "cap_mim_2f0_m4m5_noshield"}
+DECK_OPTIONS = {"poly_res": "1k", "mim_cap": "cap_mim_2f0_m4m5_noshield", "metal_top": "11K"}
 NATIVE_DECK_VARS = ("variant=gf180mcuD", "run_mode=deep")
 
 #: Rules of the PDK's own deck that a macro cannot satisfy: each one measures
@@ -1033,7 +1033,7 @@ def check_extract(report, netlist, lvs, bound):
     except extraction.BindingError as error:
         raise CheckError(f"extraction: {error}") from error
     require(
-        all(not found["drawn_beneath_um2"]["Metal3"] for found in beneath.values()),
+        all(found["all_metal3_is_terminal"] for found in beneath.values()),
         f"another net's Metal3 lies under a load capacitor plate: {beneath}",
     )
     # Every Metal3-to-Metal4 coupling of the two plate nets, wherever it is drawn.
@@ -1585,17 +1585,18 @@ def superseded(directory, reason):
 
 
 def check_superseded(record):
-    """The record this one supersedes still stands as it was when it was superseded."""
-    entry = record.get("supersedes")
-    if entry is None:
-        return
-    directory = REPO_ROOT / entry["record"]
-    read_record(directory)
-    require(
-        sha256(directory / IDENTITY) == entry["identity_sha256"],
-        f"{entry['record']} is not the record this one superseded: its identity "
-        "record has changed",
-    )
+    """Each predecessor in the supersession chain still has its recorded contents."""
+    seen = set()
+    while entry := record.get("supersedes"):
+        directory = (REPO_ROOT / entry["record"]).resolve()
+        require(directory not in seen, f"cycle in superseded records at {directory}")
+        seen.add(directory)
+        record = read_record(directory)
+        require(
+            sha256(directory / IDENTITY) == entry["identity_sha256"],
+            f"{entry['record']} is not the record this one superseded: its identity "
+            "record has changed",
+        )
 
 
 def check_revision(directory):

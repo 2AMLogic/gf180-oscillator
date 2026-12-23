@@ -183,6 +183,15 @@ KEEPOUT_RULES = (
         "sab.space.1",
     ),
     SpacingRule(
+        (62, 0),
+        "RESISTOR",
+        "HRES.1",
+        0.4,
+        "another high-poly-resistor marker",
+        "hres.rb",
+        "HRES.1 : Minimum space: 0.4µm",
+    ),
+    SpacingRule(
         (75, 0),
         "FuseTop",
         "MIMTM.6",
@@ -194,11 +203,11 @@ KEEPOUT_RULES = (
     SpacingRule(
         METAL5,
         "Metal5",
-        "M5.2b",
-        0.3,
-        "unrelated Metal5: the plates' Metal5 is wider than 10 µm",
-        "metal.rb",
-        "Space to wide Metal#{idx} (length & width > 10um) : 0.3µm",
+        "MT.2a",
+        0.46,
+        "unrelated top metal on the gf180mcuD five-metal stack (11K)",
+        "metaltop.rb",
+        "MT.2a : min. metaltop spacing : 0.46µm",
     ),
 )
 
@@ -211,6 +220,7 @@ KEEPOUTS_NOT_INCLUDED = (
     ("NW.2b_MV", 1.7, "a neighbour's 5 V/6 V Nwell to Nwell"),
     ("DF.16_MV", 0.6, "a neighbour's 5 V/6 V Nwell to NCOMP outside Nwell"),
     ("M1.2b, M2.2b, M3.2b", 0.3, "a neighbour's Metal1 to Metal3 wider than 10 µm"),
+    ("MT.2b", 0.6, "a neighbour's top metal with length and width over 10 µm"),
     ("PRES.9b", 20.0, "a neighbour's RES_MK mark larger than 15,000 µm² to RES_MK"),
 )
 

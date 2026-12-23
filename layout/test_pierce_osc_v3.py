@@ -27,8 +27,9 @@ from klayout import db
 from klayout_tools.cli import main as klt_main
 
 LAYOUT = Path(__file__).resolve().parent
-RECORD = LAYOUT / "reports-r2"  # the committed record
-SUPERSEDED = LAYOUT / "reports"  # the record it supersedes, kept as it was
+RECORD = LAYOUT / "reports-r3"  # the committed record
+SUPERSEDED = LAYOUT / "reports-r2"
+ORIGINAL = LAYOUT / "reports"
 
 SUBCKT = nd.parse_subckt(build.NETLIST, build.TOP)
 BY_NAME = {d.name: d for d in SUBCKT.mos + SUBCKT.resistors + SUBCKT.capacitors}
@@ -501,6 +502,21 @@ class Boundary(unittest.TestCase):
             },
         )
 
+    def test_top_metal_and_high_resistor_keepouts(self):
+        # MT.2a applies to the narrow rails on 81/0. The MiM plate width
+        # on another layer does not trigger the wide top-metal rule.
+        rails = db.Region(self.top.begin_shapes_rec(self.layout.layer(*lc.METAL5))).merged()
+        self.assertEqual(rails.count(), 7)
+        for rail in rails.each():
+            self.assertTrue(rail.is_box())
+            self.assertEqual(min(rail.bbox().width(), rail.bbox().height()), lc.um(0.46))
+        for layer, rule, clearance in ((lc.METAL5, "MT.2a", 460), ((62, 0), "HRES.1", 400)):
+            with self.subTest(layer=layer):
+                cell = self.cell([(layer, (0, 0, 460, 2000))])
+                _, sides = lc.placement_keepouts(cell.layout, cell.top)
+                for size, binding, inset in sides.values():
+                    self.assertEqual((size, binding.rule, inset), (clearance, rule, 0))
+
     def test_the_table_covers_the_drawn_layers_and_agrees_with_the_curated_deck(self):
         status, deck = klt_json("deck", "rules", "--deck", rc.DECK)
         self.assertEqual(status, 0)
@@ -515,9 +531,9 @@ class Boundary(unittest.TestCase):
         self.assertEqual(
             len({rule.layer for rule in lc.KEEPOUT_RULES}), len(lc.KEEPOUT_RULES)
         )
-        # Every drawn layer has a rule, or is a mark that draws no mask shape of
-        # its own: labels, the resistor and capacitor marks, and the boundary.
-        marks = {(36, 10), (42, 10), (62, 0), (110, 5), (117, 5), (117, 10)}
+        # Labels and the remaining device identification marks do not set a
+        # keep-out for this geometry. The RESISTOR marker on 62/0 does.
+        marks = {(36, 10), (42, 10), (110, 5), (117, 5), (117, 10)}
         drawn = set()
         for index in self.layout.layer_indexes():
             if not self.top.bbox_per_layer(index).empty():
@@ -910,6 +926,16 @@ class Evidence(unittest.TestCase):
 
     def test_the_superseded_record_is_named_and_stands_as_it_was(self):
         entry = self.record["supersedes"]
+        self.assertEqual(entry["record"], "layout/reports-r2")
+        self.assertEqual(
+            entry["identity_sha256"],
+            "4847c3374eb740208f44288772c5786b8dab548e788725f797cf0cb6cee69982",
+        )
+        prior = rc.read_record(SUPERSEDED)
+        self.assertEqual(self.record["gds"]["sha256"], prior["gds"]["sha256"])
+        self.assertEqual(prior["reports"][rc.PEX], self.record["reports"][rc.PEX])
+        self.assertTrue(entry["reason"].strip())
+        entry = prior["supersedes"]
         self.assertEqual(entry["record"], "layout/reports")
         self.assertTrue(entry["reason"].strip())
         # The identity record lists the SHA-256 of every other file of that
@@ -918,10 +944,10 @@ class Evidence(unittest.TestCase):
             entry["identity_sha256"],
             "6af48df9e6aab1acf5ffe0d5ef7b26bd3d85a79cba75c3af434715c5221a0da3",
         )
-        self.assertEqual(sha256(SUPERSEDED / rc.IDENTITY), entry["identity_sha256"])
-        earlier = rc.read_record(SUPERSEDED)
+        self.assertEqual(sha256(ORIGINAL / rc.IDENTITY), entry["identity_sha256"])
+        earlier = rc.read_record(ORIGINAL)
         self.assertEqual(
-            sorted(p.name for p in SUPERSEDED.iterdir()),
+            sorted(p.name for p in ORIGINAL.iterdir()),
             [
                 "control-planted-drc-violation.drc.json",
                 "control-planted-lvs-mismatch.lvs.json",
@@ -996,6 +1022,10 @@ class Evidence(unittest.TestCase):
         for entry in found["pins"].values():
             self.assertEqual([label["layer"] for label in entry["labels"]], [[42, 10]])
         self.assertIn("--parasitics --critical-net-all --substrate-tie-ohms 0", found["command"])
+        for file in ("extract", "resistance-graph", "lvs"):
+            deck = load(f"pierce_osc_v3.{file}.json")["provenance"]["deck"]
+            self.assertEqual(deck["options"]["metal_top"], "11K")
+            self.assertTrue(deck["options_explicit"]["metal_top"])
         self.assertEqual(found["substrate_dc_tie"]["mode"], "hard")
         self.assertEqual(report["parasitics"]["lateral_coupling"], "computed")
         self.assertFalse(report["parasitics"]["distributed_rc"])
@@ -1031,9 +1061,13 @@ class Evidence(unittest.TestCase):
         for card in rc.LOAD_CAPACITORS:
             with self.subTest(card=card):
                 beneath = plates["beneath"][card]
-                self.assertEqual(beneath["drawn_beneath_um2"]["Metal3"], 0.0)
-                self.assertGreater(beneath["own_terminal_beneath_um2"]["Metal3"], 0)
-                self.assertGreater(beneath["drawn_beneath_um2"]["Poly2"], 100)
+                self.assertTrue(beneath["all_metal3_is_terminal"])
+                self.assertEqual(beneath["metal3_terminal_beneath_um2"], 13.83)
+                self.assertEqual(beneath["total_drawn_beneath_um2"]["Metal3"], 13.83)
+                self.assertEqual(
+                    beneath["total_drawn_beneath_um2"]["Metal1"],
+                    {"XC1": 512.15, "XC2": 94.64}[card],
+                )
                 self.assertGreater(len(beneath["cards_beneath"]), 5)
         self.assertEqual(len(found["leaves_out"]), 8)
         self.assertIn("beneath", found["leaves_out"][0])
@@ -1211,7 +1245,7 @@ class Revision(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(rc.main(["--check-record"]), 0)
             self.assertEqual(rc.main(["--check-record", str(self.record)]), 0)
-        self.assertIn("record layout/reports-r2: it describes the committed", out.getvalue())
+        self.assertIn("record layout/reports-r3: it describes the committed", out.getvalue())
 
     def test_a_changed_gds_is_reported_against_every_report_of_it(self):
         layout = db.Layout()
@@ -1256,6 +1290,24 @@ class Revision(unittest.TestCase):
         self.assertIn("extraction report netlist", found)
         self.assertIn("identity record extraction netlist", found)
         self.assertIn("observation deck: it does not contain the extracted netlist", found)
+
+    def test_a_series_path_plus_a_disconnected_cycle_is_refused(self):
+        def disconnect(text):
+            report = json.loads(text)
+            segments = [
+                device for device in report["devices"]
+                if device["instance_path"][0]["cell"].startswith("XRD_")
+            ]
+            # Reuse all three original joint names and both external terminals.
+            nets = {device["nets"][end] for device in segments for end in ("a", "b")}
+            i, j, k = sorted(nets - {"gd", "n1"})
+            edges = [("gd", i), (i, "n1"), (j, k), (j, k)]
+            for device, (a, b) in zip(segments, edges, strict=True):
+                device["nets"].update(a=a, b=b)
+            return json.dumps(report)
+
+        rewrite(self.record, "pierce_osc_v3.extract.json", disconnect)
+        self.assertIn("series path connects 2 of 4 segments", self.found())
 
     def test_an_extraction_report_of_another_gds_is_reported(self):
         digest = sha256(build.GDS)
@@ -1326,7 +1378,7 @@ class Revision(unittest.TestCase):
         rc.write_json(self.record / rc.IDENTITY, identity)
         self.assertEqual(rc.check_revision(self.record), [])
         kept = (earlier / rc.IDENTITY).read_bytes()
-        (earlier / rc.IDENTITY).write_bytes(kept.replace(b"216.42", b"216.43", 1))
+        (earlier / rc.IDENTITY).write_bytes(kept.replace(b"217.9", b"217.8", 1))
         self.assertIn("is not the record this one superseded", self.found())
         (earlier / rc.IDENTITY).write_bytes(kept)
         (earlier / "pierce_osc_v3.drc.json").unlink()
@@ -1582,7 +1634,7 @@ class Runner(unittest.TestCase):
 
     def test_a_record_names_the_one_it_supersedes_and_leaves_it(self):
         earlier = self.scratch / "earlier"
-        shutil.copytree(SUPERSEDED, earlier)
+        shutil.copytree(ORIGINAL, earlier)
         before = self.files(earlier)
         target = self.scratch / "new"
         status, _, err = self.run_checks(

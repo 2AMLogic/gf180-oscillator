@@ -29,7 +29,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -139,17 +139,31 @@ def fold(where, devices, attachments):
             "w_um": sum(d["params"]["w_um"] for d in devices),
         }
     if cls in RESISTOR_MODELS:
-        ends = Counter(d["nets"][t] for d in devices for t in ("a", "b"))
-        outer = sorted(net for net, count in ends.items() if count == 1)
-        inner = sorted(net for net, count in ends.items() if count == 2)
-        if len(outer) != 2 or len(outer) + len(inner) != len(ends):
-            raise BindingError(
-                f"{where}: {len(devices)} segments are not one series chain: {dict(ends)}"
-            )
+        neighbours = defaultdict(list)
+        for device in devices:
+            a, b = device["nets"]["a"], device["nets"]["b"]
+            neighbours[a].append(b)
+            neighbours[b].append(a)
+        outer = sorted(net for net, adjacent in neighbours.items() if len(adjacent) == 1)
+        inner = sorted(net for net, adjacent in neighbours.items() if len(adjacent) == 2)
+        if len(outer) != 2 or len(outer) + len(inner) != len(neighbours):
+            raise BindingError(f"{where}: {len(devices)} segments are not one series chain")
         shared = [net for net in inner if attachments[net] != 2]
         if shared:
             raise BindingError(
                 f"{where}: series joint(s) {shared} also reach another device"
+            )
+        # Degree counts alone also accept a path plus a disconnected cycle.
+        net = outer[0]
+        walked = 0
+        while neighbours[net]:
+            other = neighbours[net].pop()
+            neighbours[other].remove(net)
+            net = other
+            walked += 1
+        if net != outer[1] or walked != len(devices):
+            raise BindingError(
+                f"{where}: series path connects {walked} of {len(devices)} segments"
             )
         return {
             "kind": "resistor",
@@ -708,7 +722,7 @@ def beneath_plates(gds, top_name, bound, cards):
 
     Per capacitor: the plate area, the area of every lower conductor layer
     drawn under it, the plate's own terminal there (the Metal3 a Via3 under
-    the plate joins to it, which is the same net and is counted apart), and
+    the plate joins to it, which is the same net and is included in the total), and
     the netlist cards whose leaf cell reaches under it. These are drawn
     areas, not capacitances."""
     from klayout import db
@@ -739,17 +753,20 @@ def beneath_plates(gds, top_name, bound, cards):
         )
         # The plate's own terminal: Metal3 joined to it by a Via3 under the plate.
         landing = db.Region(top.begin_shapes_rec(layout.layer(*VIA3))).merged() & plate
-        under, own = {}, {}
+        under = {}
         for name, layer in BENEATH:
             drawn = db.Region(top.begin_shapes_rec(layout.layer(*layer))).merged()
-            mine = drawn.interacting(landing) if layer == METAL3 else db.Region()
-            under[name] = round(((drawn - mine) & plate).area() * square_um, 2)
-            if not mine.is_empty():
-                own[name] = round((mine & plate).area() * square_um, 2)
+            overlap = drawn & plate
+            under[name] = round(overlap.area() * square_um, 2)
+            if layer == METAL3:
+                terminal = drawn.interacting(landing) & plate
+                terminal_um2 = round(terminal.area() * square_um, 2)
+                all_metal3_is_terminal = (overlap - terminal).is_empty()
         found[b.card] = {
             "plate_metal4_um2": round(plate.area() * square_um, 2),
-            "drawn_beneath_um2": under,
-            "own_terminal_beneath_um2": own,
+            "total_drawn_beneath_um2": under,
+            "metal3_terminal_beneath_um2": terminal_um2,
+            "all_metal3_is_terminal": all_metal3_is_terminal,
             "cards_beneath": sorted(
                 card
                 for card, box in leaf_boxes.items()

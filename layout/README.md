@@ -15,7 +15,9 @@ python3 layout/toolchain_pin.py install-spec   # the validated install URL, for 
 
 `gds/pierce_osc_v3.gds` is the top cell for `design/netlist/pierce_osc_v3.spice` (SHA-256 `e50d8ff1…23d1f`, 40 devices, pins `VDD VSS XIN XOUT EN CLKOUT`). `CLKOUT` follows the netlist; the roadmap and the draft specification write `CLK_OUT` for the same pin. It is 216.42 × 121.72 µm of geometry inside a 217.90 × 123.39 µm [placement boundary](#placement-boundary), on which [AREA and AREA-EFF](#area-and-area-eff-on-the-top-cell) are measured.
 
-**Two records.** `reports-r2/` is the current record: DRC with both decks, LVS, the planted-defect controls, the extracted netlist, the instance selection and the area measurement, all of one GDS (SHA-256 `988f94da…4859`). It supersedes `reports/`, which describes the cell before it had a placement boundary (GDS `864c557c…be19`). Drawing the boundary in the top cell changed the GDS bytes, so every check was run again on the GDS that carries it. The DRC, native-deck DRC and LVS results in the two identity records are equal entry for entry; of the earlier results only the hashes of the two planted-defect copies differ. `reports/` is kept byte for byte as the evidence of that earlier revision, so its reports no longer match the committed GDS. The identity record of `reports-r2/` names it under `supersedes`, with the SHA-256 of its identity record and the reason, and the runner and CI fail if it changes. Every report named below is in `reports-r2/`.
+The current record, `reports-r3/`, contains both DRC runs, LVS, the planted controls, the extracted netlist, the instance selection and the area measurements for GDS `988f94da…4859`. It supersedes `reports-r2/` on the same GDS. This run corrects the top-metal and high-resistor spacing rules, verifies connectivity before summing resistor lengths, and measures total drawn overlap beneath each load plate. LVS and both extractions explicitly select the GF180MCU-D 11K top metal. The extracted netlist has the same SHA-256 in both runs.
+
+The first record, `reports/`, describes the earlier GDS (`864c557c…be19`) before the placement boundary was drawn. Each subsequent identity record gives its predecessor, the SHA-256 of that identity and the reason for supersession. CI checks the reports and hashes along this chain.
 
 ### Reproduce
 
@@ -42,7 +44,7 @@ The runner does, in order, and stops at the first failure:
 10. One nominal-N AC deck of `sim/harness/dut.py` in ngspice with the extracted netlist as its DUT (`pex-ac_N_tt_25c_3.30v.*`), recorded as an observation.
 11. `pierce_osc_v3.identity.json`, which ties the reports to the netlist hash, the GDS hash and cell hash, the boundary, the PDK variant and revision, the `klt` commit, both KLayout versions, the deck identities and the rerun commands, names the record it supersedes, and lists every report of the run with its SHA-256.
 
-**A run never writes into a record.** Every report of a run goes into a scratch directory of its own. Without `--record`, the runner compares the evidence with the committed record in `reports-r2/` and discards the scratch directory. It names each difference and exits 1 if any evidence differs. A rerun, a run that skips a step and an interrupted run therefore leave the record byte for byte as it was. `--record DIR` publishes a run instead: once every step has passed, its reports and its identity record move into `DIR` together, and `DIR` must be a new directory outside every existing record. `--supersedes OLD --reason TEXT` names the record the new one replaces and why. The two flags go together and only with `--record`; the earlier record must be intact, and it is read and never written. `reports-r2/` was published that way, as one run. The runner and `test_pierce_osc_v3.py` refuse a directory whose files are not exactly the reports its identity record lists, at the hashes it lists, so reports of two runs cannot stand as one record ([`ROADMAP.md`](../ROADMAP.md): a recorded result is not deleted or overwritten).
+**A run never writes into a record.** Every report of a run goes into a scratch directory of its own. Without `--record`, the runner compares the evidence with the committed record in `reports-r3/` and discards the scratch directory. It names each difference and exits 1 if any evidence differs. A rerun, a run that skips a step and an interrupted run therefore leave the record byte for byte as it was. `--record DIR` publishes a run instead: once every step has passed, its reports and its identity record move into `DIR` together, and `DIR` must be a new directory outside every existing record. `--supersedes OLD --reason TEXT` names the record the new one replaces and why. The two flags go together and only with `--record`; the earlier record must be intact, and it is read and never written. `reports-r3/` was published that way, as one run. The runner and `test_pierce_osc_v3.py` refuse a directory whose files are not exactly the reports its identity record lists, at the hashes it lists, so reports of two runs cannot stand as one record ([`ROADMAP.md`](../ROADMAP.md): a recorded result is not deleted or overwritten).
 
 To verify a published record, run the commands saved in its identity JSON under `rerun.drc_check`, `rerun.lvs_check`, `rerun.extract_check` and `rerun.record_check` from the checkout root. They use paths relative to that root and supply the layout and, for LVS, the reference netlist. This also works for archives outside the checkout. If you move the archive, set `archive` to its new directory and run these checks.
 
@@ -105,7 +107,7 @@ On each side the keep-out is the largest, over the layers the macro draws, of th
 | right | 0.280 µm | `M2.2a`, 0.28 µm | Metal2, at the geometry's edge | unrelated Metal2 | `metal.rb`: `2 => { metal_drawn: 'metal2_drawn', min_width: 0.28, min_space: 0.28 }` |
 | top | 0.280 µm | `M3.2a`, 0.28 µm | Metal3, at the geometry's edge | unrelated Metal3 | `metal.rb`: `3 => { metal_drawn: 'metal3_drawn', min_width: 0.28, min_space: 0.28 }` |
 
-The table the four sides are taken from has one rule for each of the 17 layers the macro draws, the largest the PDK's deck requires between that layer and unrelated geometry for 3.3 V devices without DNWELL:
+The table the four sides are taken from has one rule for each of the 18 layers with applicable spacing rules, the largest the PDK's deck requires between that layer and unrelated geometry for 3.3 V devices without DNWELL:
 
 | Layer | Rule | Spacing | Layer | Rule | Spacing |
 | --- | --- | --- | --- | --- | --- |
@@ -116,12 +118,14 @@ The table the four sides are taken from has one rule for each of the 17 layers t
 | Nplus | `NP.2` | 0.4 µm | Via4 | `V4.2b` | 0.36 µm |
 | Contact | `CO.2b` | 0.28 µm | SAB | `SB.2` | 0.42 µm |
 | Metal1 | `M1.2a` | 0.23 µm | FuseTop | `MIMTM.6` | 0.6 µm |
-| Via1 | `V1.2b` | 0.36 µm | Metal5 | `M5.2b` | 0.3 µm |
-| Metal2 | `M2.2a` | 0.28 µm | | | |
+| Via1 | `V1.2b` | 0.36 µm | Metal5 (top, 81/0) | `MT.2a` | 0.46 µm |
+| Metal2 | `M2.2a` | 0.28 µm | RESISTOR (62/0) | `HRES.1` | 0.4 µm |
 
-Step 3 of the runner recomputes the boundary from the committed GDS and this table and fails if the drawn rectangle is any other. It finds each rule's sentence in the rule deck file of the installed PDK (`libs.tech/klayout/tech/drc/rule_decks/`), records the SHA-256 of the nine files it read, and holds the seven rules the curated deck also models against the value `klt deck rules` gives. The identity record carries the table, the four sides and those hashes under `boundary`.
+The native deck treats layer 81/0 as top metal on this five-metal stack. All seven merged shapes on it are 0.46 µm wide. Their minimum spacing is 0.46 µm under `MT.2a` in `metaltop.rb`. The 0.60 µm wide-metal rule `MT.2b` applies when a neighbour supplies wide top metal. On 62/0, `HRES.1` in `hres.rb` requires 0.4 µm between markers that identify high-poly resistors. In scratch copies of the GDS, a 0.455 µm gap between narrow top-metal strips triggered `MT.2a`, and a 0.395 µm gap between high-resistor markers triggered `HRES.1`. At 0.460 µm and 0.400 µm respectively, both findings cleared. A 12 µm square of top metal beside a narrow strip triggered `MT.2b` at 0.595 µm.
 
-**Not included.** Seven spacing rules can only be triggered by shapes this macro does not draw, so the block that draws them carries the spacing: a neighbour's DNWELL (`NW.3` 3.1 µm to Nwell, `DF.18` 2.5 µm and `DF.19_LV` 3.2 µm to PCOMP and NCOMP outside Nwell), a neighbour's 5 V/6 V Nwell (`NW.2b_MV` 1.7 µm, `DF.16_MV` 0.6 µm), a neighbour's Metal1 to Metal3 wider than 10 µm (`M1.2b`, `M2.2b`, `M3.2b`, 0.3 µm) and a neighbour's `RES_MK` mark larger than 15,000 µm² (`PRES.9b`, 20 µm). The record lists them under `boundary.not_included`.
+Step 3 of the runner recomputes the boundary from the committed GDS and this table and fails if the drawn rectangle is any other. It finds each rule's sentence in the rule deck file of the installed PDK (`libs.tech/klayout/tech/drc/rule_decks/`), records the SHA-256 of the eleven files it read, and holds the seven rules the curated deck also models against the value `klt deck rules` gives. The identity record carries the table, the four sides and those hashes under `boundary`.
+
+**Not included.** The following spacing rules can only be triggered by shapes this macro does not draw, so the block that draws them carries the spacing: a neighbour's DNWELL (`NW.3` 3.1 µm to Nwell, `DF.18` 2.5 µm and `DF.19_LV` 3.2 µm to PCOMP and NCOMP outside Nwell), a neighbour's 5 V/6 V Nwell (`NW.2b_MV` 1.7 µm, `DF.16_MV` 0.6 µm), a neighbour's Metal1 to Metal3 wider than 10 µm (`M1.2b`, `M2.2b`, `M3.2b`, 0.3 µm), a neighbour’s top metal with length and width above 10 µm (`MT.2b`, 0.6 µm), and a neighbour's `RES_MK` mark larger than 15,000 µm² (`PRES.9b`, 20 µm). The record lists them under `boundary.not_included`.
 
 **No electrical keep-out.** No specification row and no design record of this revision asks for a keep-out beyond the PDK's spacing rules, so the boundary carries none. The extraction below is of the macro alone: coupling from a neighbour into `XIN` and `XOUT` is not bounded by this boundary.
 
@@ -138,7 +142,7 @@ The `mos_array` primitive ties the body with 0.42 µm square taps, each 0.1764 �
 
 ### LVS
 
-`klt lvs` extracts the GDS with the curated deck (`poly_res: 1k`, `mim_cap: cap_mim_2f0_m4m5_noshield`, both the deck defaults) and compares it with the committed netlist, which is the reference unchanged. The reference is read in the `subckt-call` form with the `gf180mcu` device map: that conversion is `klt lvs`'s own, in memory. It rewrites each `X` card to a plain element with the card's `r_length`, `r_width`, `c_length` and `c_width`, maps each `M` card's model to the deck's device class and flavour, and expands `MGAINN`'s `m=10` into ten parallel cards. No derived reference file exists and the committed netlist is not modified.
+`klt lvs` extracts the GDS with the curated deck (`poly_res: 1k`, `mim_cap: cap_mim_2f0_m4m5_noshield`, `metal_top: 11K`) and compares it with the committed netlist, which is the reference unchanged. The reference is read in the `subckt-call` form with the `gf180mcu` device map: that conversion is `klt lvs`'s own, in memory. It rewrites each `X` card to a plain element with the card's `r_length`, `r_width`, `c_length` and `c_width`, maps each `M` card's model to the deck's device class and flavour, and expands `MGAINN`'s `m=10` into ten parallel cards. No derived reference file exists and the committed netlist is not modified.
 
 Result: `status: match`, 40 devices on each side and 40 matched, 18 nets on each side and 18 matched, 6 pins on each side and 6 paired by name (`VDD VSS XIN XOUT EN CLKOUT`), every MOS body verified against drawn taps. The options in force and why each is set:
 
@@ -172,16 +176,16 @@ The last two together show that each side's keep-out is enough and is not larger
 
 ### Extracted netlist
 
-`reports-r2/pierce_osc_v3.pex.spice` (SHA-256 `7dfe8b7b…74c6`) is the parasitic-extracted netlist of the committed GDS (`988f94da…4859`), written by step 8 with this command:
+`reports-r3/pierce_osc_v3.pex.spice` (SHA-256 `7dfe8b7b…74c6`) is the parasitic-extracted netlist of the committed GDS (`988f94da…4859`), written by step 8 with this command:
 
 ```sh
 klt extract layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 \
-    --deck-option poly_res=1k --deck-option mim_cap=cap_mim_2f0_m4m5_noshield \
+    --deck-option poly_res=1k --deck-option mim_cap=cap_mim_2f0_m4m5_noshield --deck-option metal_top=11K \
     --pins VDD,VSS,XIN,XOUT,EN,CLKOUT --parasitics --critical-net-all --substrate-tie-ohms 0 \
     -o pierce_osc_v3.pex.spice
 ```
 
-`klt` 0.10.8.dev201 at commit `c3e630d2…b6c2` with KLayout 0.30.14, PDK `gf180mcuD` at `open_pdks f6eeac7d…dcf7`. The deck is the curated `gf180mcu` deck LVS ran (`sha256:7c0dac60…848c`) with `poly_res: 1k`, `mim_cap: cap_mim_2f0_m4m5_noshield`, `metal_top: 9K` and `parasitic_corner: nominal` (options hash `sha256:37e7e5ce…9e07`); the parasitic model is the tool's revision 4. The report is `pierce_osc_v3.extract.json`, and the identity record repeats the command, the settings, the deck and the GDS hash under `results.extraction`.
+`klt` 0.10.8.dev201 at commit `c3e630d2…b6c2` with KLayout 0.30.14, PDK `gf180mcuD` at `open_pdks f6eeac7d…dcf7`. The deck is the curated `gf180mcu` deck LVS ran (`sha256:7c0dac60…848c`) with `poly_res: 1k`, `mim_cap: cap_mim_2f0_m4m5_noshield`, `metal_top: 11K` and `parasitic_corner: nominal` (options hash `sha256:168f67e2…2bc5`); the parasitic model is the tool's revision 4. The report is `pierce_osc_v3.extract.json`, and the identity record repeats the command, the settings, the deck and the GDS hash under `results.extraction`.
 
 | Setting | Why |
 | --- | --- |
@@ -189,7 +193,7 @@ klt extract layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top p
 | `--critical-net-all` | computes same-layer coupling for every net. By default only overlap between adjacent metal levels couples two nets, which leaves out neighbouring tracks of one channel |
 | `--substrate-tie-ohms 0` | ties the substrate node the ground capacitors return to onto node 0. The layout taps the substrate to `VSS` in every NMOS unit; the default leaves that node floating behind 1e12 Ω, in series with every ground capacitor |
 | `--pins VDD,VSS,XIN,XOUT,EN,CLKOUT` | makes the nets carrying these six labels the ports of the subcircuit, in this order; the twelve other named nets stay internal |
-| `--deck-option …` | the two deck options LVS ran with |
+| `--deck-option …` | LVS and both extractions use the same three options. The PDK’s `drc/options.rb` maps `gf180mcuD` to 11K |
 
 Left at the default: `--distributed-rc`, which chains a net's whole resistance along the device positions. `klt extract` documents that as a proxy for the routing, and the resistance it chains is the sum of the net's fragments even where they are in parallel. No run with it is part of this record; whether the sign-off needs a distributed netlist is left to that step. `--safe-spice-names` is also unset: ngspice reads the names as written, and the netlist is not edited after extraction.
 
@@ -239,7 +243,14 @@ The topology-aware network that would put the graph's values into a netlist is n
 
 #### The two parasitics handed to this step
 
-- **Load capacitor plates over devices and wiring: not carried** (`handed_over.load_capacitor_plates.carried: false`). Each of the `XC1` and `XC2` bottom plates is 4,279.78 µm² of Metal4. Under the `XIN` plate of `XC1` lie 1,041.96 µm² of Poly2, 512.15 µm² of Metal1, 168.41 µm² of Metal2 and 79.98 µm² of Comp of other nets, belonging to 15 netlist cards; under the `XOUT` plate of `XC2`, 790.94 µm² of Poly2, 355.84 µm² of Metal2, 94.64 µm² of Metal1 and 20.56 µm² of Comp, belonging to 6 cards. The model couples two nets only where their conductors overlap on adjacent levels, and all of this is two or more levels below Metal4, so the netlist has no element for it (klayout-tools#10570). The only Metal3 under either plate is that plate's own terminal, 13.83 µm². What the netlist does carry is the Metal4 of each net as capacitance to the substrate node, 51.74 fF on `XIN` and 39.90 fF on `XOUT`, computed as if nothing lay between plate and substrate. The sign-off step cannot take the coupling of `XIN` and `XOUT` into the circuits beneath the plates from this netlist.
+- **Load capacitor plates over devices and wiring: not carried** (`handed_over.load_capacitor_plates.carried: false`). Each of the `XC1` and `XC2` bottom plates is 4,279.78 µm² of Metal4. The measured areas below are total drawn overlap, including conductors on the plate net.
+
+  | Bottom plate | Comp | Poly2 | Metal1 | Metal2 | Metal3 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | `XC1` (`XIN`), µm² | 79.98 | 1,041.96 | 512.15 | 168.41 | 13.83 |
+  | `XC2` (`XOUT`), µm² | 20.56 | 790.94 | 94.64 | 355.84 | 13.83 |
+
+  The device bounding boxes of 15 other netlist cards intersect the `XC1` plate and six intersect `XC2`. On Metal3 the full overlap under each plate is its own terminal, connected through Via3. Comp, Poly2, Metal1 and Metal2 lie two or more levels below Metal4, beyond the model’s adjacent-level coupling range (klayout-tools#10570). What the netlist does carry is the Metal4 of each net as capacitance to the substrate node, 51.74 fF on `XIN` and 39.90 fF on `XOUT`, computed as if nothing lay between plate and substrate. The sign-off step cannot take the coupling of `XIN` and `XOUT` into the circuits beneath the plates from this netlist.
 - **Contacted heads of the segmented resistors: carried** (`handed_over.segmented_resistor_heads.carried: true`). The netlist has one `ppolyf_u_1k` card per drawn segment, 20 for `XRF`, 4 each for `XRD`, `XRQ`, `XRSN` and `XRSP` and 1 for `XRS`, each with the heads the PDK subcircuit adds to every card, and the joints' wiring as resistance on the chain's internal nets.
 
 #### One deck on the extracted netlist: an observation
@@ -247,7 +258,7 @@ The topology-aware network that would put the graph's values into a netlist is n
 Step 10 composes the nominal-N AC deck of `sim/harness/dut.py` (fixture N, `tt`, 25 °C, 3.3 V) with the extracted netlist in place of the reference netlist and runs it once. The deck differs from the recorded `sim/dut-feasibility/corners/20261222-173835-ba0621e/ac_N_tt_25c_3.30v.spice` only in the DUT lines; the instance is `X1 vdd 0 xin xout en clk pierce_osc_v3`.
 
 ```sh
-env PDK_ROOT=<root reported by klt pdk find --pdk gf180mcuD> ngspice -b layout/reports-r2/pex-ac_N_tt_25c_3.30v.spice
+env PDK_ROOT=<root reported by klt pdk find --pdk gf180mcuD> ngspice -b layout/reports-r3/pex-ac_N_tt_25c_3.30v.spice
 ```
 
 ngspice-47 exits 0. `R_neg = −Re(Z_osc)` is 592.77 Ω at the root frequency 24,000,683.6 Hz. The reference netlist in the same deck gave 636.61 Ω at 24,000,547.3 Hz, so the extracted netlist is 43.85 Ω (6.9 %) lower and 136.3 Hz (5.68 ppm) higher. The deck, the ngspice output and its log are `pex-ac_N_tt_25c_3.30v.spice`, `.out.txt` and `.ngspice.txt`.
@@ -258,7 +269,7 @@ ngspice-47 exits 0. `R_neg = −Re(Z_osc)` is 592.77 Ω at the root frequency 24
 
 Step 9 measures the two geometry rows on the committed GDS with `measure_area.py`, run as it is.
 
-**Selection.** One leaf cell per netlist card: the cell that draws the extracted devices LVS folds into that card. The leaf's box includes the unit's body taps, well and implants. `extraction.py` derives it from the LVS-matched extraction of the same GDS. It binds each of the 118 extracted leaf devices to one of the 40 netlist cards by device class, by the nets LVS paired and by the folded dimensions (parallel fingers add in W, a series chain adds in L), and holds the result against the device names in the LVS report. `klt lvs` reports which nets it paired but not which devices (klayout-tools#10568), which is why the binding is rebuilt here. Every card binds exactly one leaf instance and the run stops if the top cell instantiates a cell no card binds. The 40 selected instances are 27 MOS, 6 resistors and 7 capacitors; `pierce_osc_v3.selection.json` archives each with its `lvs_device` and its `extracted_devices`.
+**Selection.** One leaf cell per netlist card: the cell that draws the extracted devices LVS folds into that card. The leaf's box includes the unit's body taps, well and implants. `extraction.py` derives it from the LVS-matched extraction of the same GDS. It binds each of the 118 extracted leaf devices to one of the 40 netlist cards by device class, by the nets LVS paired and by the folded dimensions (parallel fingers add in W, a series chain adds in L), and holds the result against the device names in the LVS report. Starting at one external resistor terminal, the verifier follows segments to the other and requires that path to consume every segment. `klt lvs` reports which nets it paired but not which devices (klayout-tools#10568), which is why the binding is rebuilt here. Every card binds exactly one leaf instance and the run stops if the top cell instantiates a cell no card binds. The 40 selected instances are 27 MOS, 6 resistors and 7 capacitors; `pierce_osc_v3.selection.json` archives each with its `lvs_device` and its `extracted_devices`.
 
 | | |
 | --- | --- |
@@ -276,7 +287,7 @@ Step 9 measures the two geometry rows on the committed GDS with `measure_area.py
 The report is `pierce_osc_v3.area.json`. `run_checks.py --check-record` repeats the measurement and compares it with that file, and this command prints it:
 
 ```sh
-python3 layout/measure_area.py layout/gds/pierce_osc_v3.gds layout/reports-r2/pierce_osc_v3.selection.json
+python3 layout/measure_area.py layout/gds/pierce_osc_v3.gds layout/reports-r3/pierce_osc_v3.selection.json
 ```
 
 The two failure controls of `area_controls.py` go through the same command in the same run (`control-area-oversize.area.json`, `control-area-underused.area.json`). The 200 µm × 160 µm boundary fails AREA at 0.032 mm² and passes AREA-EFF at 46.875 %. The 0.025 mm² boundary with a 0.009 mm² union passes AREA and fails AREA-EFF at 36 %. A run in which either control does not fail its own row stops. A row that fails on the top cell is recorded as failed and the run goes on; the limits, the boundary rule and the selection rule are not inputs a run can change.
