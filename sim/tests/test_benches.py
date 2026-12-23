@@ -630,7 +630,8 @@ class KltDeckListBenches(BenchCase):
 
     def test_a_rerun_into_the_sealed_directory_is_refused(self):
         # One deck under one unit id, run twice into one directory with only
-        # an included file changed: klt reports the same deck both times.
+        # an included file changed: klt reports the same deck both times, and
+        # another digest for the include and for the output it changes.
         work = Path(self.work.name) / "rerun"
         resistor = "Rn n1 n3 100000.0\n"
         deck = noise.johnson_deck(1e5, 1e-12, 5e-9, 100e-6, 25.0, source="held")
@@ -650,8 +651,11 @@ class KltDeckListBenches(BenchCase):
                                "--format", "json"], capture_output=True, text=True, check=False)
         rerun = json.loads(done.stdout)["units"][0]
         sealed = report["units"][0]
-        self.assertEqual({key: rerun[key] for key in rerun if key != "duration_s"},
-                         {key: sealed[key] for key in sealed if key not in ("duration_s", "manifest")})
+        changed = ("include_sha256", "output_sha256")
+        for key in changed:
+            self.assertNotEqual(rerun[key], sealed[key], msg=key)
+        self.assertEqual({key: rerun[key] for key in rerun if key not in ("duration_s", *changed)},
+                         {key: sealed[key] for key in sealed if key not in ("duration_s", "manifest", *changed)})
         self.assertNotEqual(hashlib.sha256((work / "out" / "johnson" / "ktc.txt").read_bytes()).hexdigest(), first)
         with self.assertRaisesRegex(ValueError, "differs from the sealed manifest"):
             noise.collected_units(report, work / "out", work / "decks")
