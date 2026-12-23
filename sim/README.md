@@ -427,7 +427,13 @@ Section 27 traces the alternating edges to ngspice's `trtol`: at its default of
 With a lower `trtol` the jitter pair agrees within the draft's 5 % over eight
 noise sequences at each step: 1.819 ps RMS at `T/400` and 1.886 ps at `T/800`.
 `held` streams 4 to 7 (`noise.DENSE_STREAMS`) have a level at +10 kHz that
-averages out over realizations, which streams 0 to 3 do not.
+averages out over realizations, which streams 0 to 3 do not. They end where
+ngspice loses count of the turns of a sine's argument: from index
+1,349,303,771 of a stream of constant 10 (1,499,226,412 of constant 9) on, the
+deck still exits 0 on another sequence. `held_noise_expression` refuses a
+dense source whose shift plus the holds to the deck's stop time reaches that
+index. Every deck of `harness.noise` passes its stop time (`t_end`); the
+recorded decks leave 1.0e8 holds or more to it.
 PHASE-NOISE still has no estimate: at `T/200` a step count that varies from cycle
 to cycle modulates the carrier (24 records pool to −113.7 dBc/Hz), so it needs
 `T/400` or finer.
