@@ -83,6 +83,10 @@ Engine behavior observed on ngspice-47:
   avoids restart damping. In the disconnected-source test its ring trajectory
   matches the deterministic deck (:func:`ring_growth`). Its reproducible
   sequence has long-lag correlations (noise qualification record, section 13).
+* The ``sin`` of a B-source loses count of the turns of its argument past
+  ``2^31`` of them, and the deck still exits 0 on another sequence. The
+  dense streams are the engine's own (:func:`engine_sine`) and end there:
+  a record that would reach it is refused (:func:`check_held_reach`).
 
 The device noise of the candidate is not evaluated by ngspice in a transient.
 :func:`calibrate_device_noise` derives the transient current sources for one
@@ -164,7 +168,9 @@ HELD_HASH = (
 # 27). Streams 4 to 7 have multipliers near 1e8, which resolves how the engine
 # folds a sine's argument (:func:`engine_sine`): their constants are integers,
 # so that ``n c`` is exact, and at most 10, so that indices to 1.3e9 stay
-# within its turn count.
+# within its turn count. A source whose record passes it is refused
+# (:func:`check_held_reach`).
+ENGINE_TURNS = 2 ** 31
 HELD_SOURCES = 4
 DENSE_STREAMS = HELD_SOURCES
 HELD_STREAMS = len(HELD_HASH) // HELD_TERMS
@@ -205,7 +211,7 @@ def engine_sine(x: float, fused: bool = False) -> float:
     A build whose compiler fuses the two (Ubuntu 26.04's ngspice-45.2) does
     not, and its sine differs by up to some 1e-7 again."""
     turns = int(x / math.tau)
-    if abs(turns) >= 2 ** 31:
+    if abs(turns) >= ENGINE_TURNS:
         raise ValueError(f"sin({x!r}) is beyond the engine's turn count")
     if fused:
         return math.sin(float(Fraction(x) - turns * Fraction(math.tau)))
@@ -228,7 +234,32 @@ def held_sample(n: int, stream: int = 0, shift: int = 0, fused: bool = False) ->
     return HELD_SCALE * (total - HELD_TERMS / 2.0)
 
 
-def held_noise_expression(nt: float, stream: int = 0, shift: int = 0) -> str:
+def check_held_reach(nt: float, stream: int, shift: int = 0, t_end: float = 0.0) -> None:
+    """Refuse a held source whose record leaves the sequence
+    :func:`held_sample` describes. In a transient that stops at ``t_end`` the
+    index ``floor(time / nt)`` ends at ``floor(t_end / nt)``, so the last
+    index of the source is that many holds past its ``shift``. On a dense
+    stream the engine's turn count (:func:`engine_sine`) overflows where
+    that index times the stream's largest constant passes ``2^31`` turns:
+    from index 1,349,303,771 on streams 5 and 7 and from 1,499,226,412 on
+    streams 4 and 6. A deck past it still runs and exits 0, on a sequence
+    that differed from the unrefused reference by 1.6 to 2.8 in every
+    overflowed stream on ngspice-47 (issue #77). The limit is on the last
+    index, so a record can start inside it and end past it. The first four
+    streams are compared with the exact sine and have no such limit."""
+    if not 0.0 <= t_end < math.inf:
+        raise ValueError(f"the stop time {t_end!r} s of the record must be non-negative and finite")
+    if stream < DENSE_STREAMS:
+        return
+    holds = math.floor(t_end / nt)
+    last = shift + holds
+    largest = max(c for c, _ in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS])
+    if int(last * largest / math.tau) >= ENGINE_TURNS:
+        raise ValueError(f"dense stream {stream} reaches index {last}, {holds} holds of {nt!r} s past its shift "
+                         f"{shift}: sin({last * largest}) is beyond the engine's turn count")
+
+
+def held_noise_expression(nt: float, stream: int = 0, shift: int = 0, t_end: float = 0.0) -> str:
     """A deterministic noise sequence held for ``nt`` seconds, as a B-source
     expression of ``time``: the sum of ``HELD_TERMS`` fractional hashes of
     the index of the current interval, ``floor(time / nt)``. The value is a
@@ -239,13 +270,19 @@ def held_noise_expression(nt: float, stream: int = 0, shift: int = 0) -> str:
     The hold multiplies the sequence spectrum by ``(sin(pi*f*nt)/(pi*f*nt))^2``.
     ``shift`` advances the sequence index by that integer number of samples:
     two sources on one stream at different shifts are two windows of the same
-    realization, with the stream's spectral structure (:func:`stream_correlation`)."""
+    realization, with the stream's spectral structure (:func:`stream_correlation`).
+    ``t_end`` is the stop time of the transient that reads the source. It
+    does not enter the expression: a dense stream is refused when the record
+    reaches an index past the engine's turn count (:func:`check_held_reach`),
+    and without a stop time only the first sample is checked. The decks of
+    this module pass theirs."""
     if not nt > 0.0 or not math.isfinite(nt):
         raise ValueError("the hold interval must be positive and finite")
     if not 0 <= stream < HELD_STREAMS:
         raise ValueError(f"stream {stream!r} is outside 0..{HELD_STREAMS - 1}")
     if not isinstance(shift, int) or isinstance(shift, bool) or shift < 0:
         raise ValueError("the sequence shift must be a non-negative integer number of samples")
+    check_held_reach(nt, stream, shift, t_end)
     index = "floor(time/" f"{nt!r})" if not shift else f"(floor(time/{nt!r}){shift:+d})"
     terms = []
     for c, m in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS]:
@@ -254,14 +291,16 @@ def held_noise_expression(nt: float, stream: int = 0, shift: int = 0) -> str:
     return f"{HELD_SCALE!r}*({'+'.join(terms)}-{HELD_TERMS / 2.0!r})"
 
 
-def white_noise(na: float, nt: float, source: str = "trnoise", stream: int = 0, shift: int = 0) -> str:
+def white_noise(na: float, nt: float, source: str = "trnoise", stream: int = 0, shift: int = 0,
+                t_end: float = 0.0) -> str:
     """White noise of RMS ``na`` held ``nt`` seconds, as the ``TRNOISE(...)``
     parameters of an independent source or as the value expression of a held
-    B-source."""
+    B-source. ``t_end`` is the stop time of the deck, for the reach of a held
+    source (:func:`held_noise_expression`)."""
     if source == "trnoise":
         return f"TRNOISE({na!r} {nt!r} 0 0)"
     if source == "held":
-        return f"{na!r}*{held_noise_expression(nt, stream, shift)}"
+        return f"{na!r}*{held_noise_expression(nt, stream, shift, t_end)}"
     raise ValueError(f"unknown noise source {source!r}; expected one of {SOURCES}")
 
 
@@ -807,16 +846,18 @@ def check_export_grid(tstep: float, tmax: float) -> None:
 
 
 def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float, source: str = "trnoise",
-                        stream: int = 0, seed_a: float = dut.I_SEED, shift: int = 0) -> list[str]:
+                        stream: int = 0, seed_a: float = dut.I_SEED, shift: int = 0,
+                        t_end: float = 0.0) -> list[str]:
     """The harness crystal with the motional resistor's thermal noise: a white
     source of one-sided PSD ``4 k T R_m`` and RMS :func:`trnoise_na` in series
     with ``Rm``, as a ``TRNOISE`` voltage source or a held B-source. ``seed_a``
     is the seed current of :func:`harness.dut.crystal_lines`, ``shift`` the
-    index shift of a held source."""
+    index shift of a held source and ``t_end`` the stop time of the deck that
+    reads it (:func:`held_noise_expression`)."""
     if shift and source != "held":
         raise ValueError("only a held source has an index shift")
     na = trnoise_na(thermal_psd(fixture.r_m, temp_c), nt)
-    noise = white_noise(na, nt, source, stream, shift)
+    noise = white_noise(na, nt, source, stream, shift, t_end)
     card = f"Vnrm n2 nrm DC 0 {noise}" if source == "trnoise" else f"Bnrm n2 nrm V = {noise}"
     seeded = seed_a != dut.I_SEED
     return [
@@ -829,10 +870,12 @@ def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float, source: 
     ]
 
 
-def dangling_noise_lines(na: float, nt: float, source: str = "trnoise", stream: int = 0) -> list[str]:
+def dangling_noise_lines(na: float, nt: float, source: str = "trnoise", stream: int = 0,
+                         t_end: float = 0.0) -> list[str]:
     """A white noise source of RMS ``na`` into an RC that is connected to
-    nothing else: the noise of a deck that leaves the crystal noiseless."""
-    noise = white_noise(na, nt, source, stream)
+    nothing else: the noise of a deck that leaves the crystal noiseless.
+    ``t_end`` is the stop time of the deck (:func:`held_noise_expression`)."""
+    noise = white_noise(na, nt, source, stream, t_end=t_end)
     card = f"Vnrc nrc 0 DC 0 {noise}" if source == "trnoise" else f"Bnrc nrc 0 V = {noise}"
     return [card, "Rnrc nrc nrcf 1e3", "Cnrc nrcf 0 1e-9"]
 
@@ -854,7 +897,7 @@ def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, see
     its interval shows the zero-order hold's spectral roll-off on the source
     node."""
     na = trnoise_na(thermal_psd(r, temp_c), nt)
-    noise = white_noise(na, nt, source, stream)
+    noise = white_noise(na, nt, source, stream, t_end=t_end)
     card = f"Vn n1 0 DC 0 {noise}" if source == "trnoise" else f"Bn n1 0 V = {noise}"
     return "\n".join([
         "* Johnson noise of R in C via TRNOISE -- GENERATED by sim/harness/noise.py",
@@ -880,7 +923,7 @@ def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: fl
     na = math.sqrt(s_phi / (2.0 * nt))
     if shift and source != "held":
         raise ValueError("an index shift requires a held source")
-    noise = white_noise(na, nt, source, stream, shift)
+    noise = white_noise(na, nt, source, stream, shift, t_end)
     card = f"Vwn nk 0 DC 0 {noise}" if source == "trnoise" else f"Bwn nk 0 V = {noise}"
     # Buffered unity-gain RC sections keep the planted phase PSD flat around
     # the measurement offset without injecting wideband phase modulation.
@@ -918,7 +961,9 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
     ``"deck"`` for that filter, or ``"digital"`` to leave it out of the deck
     and export the raw clock alone, for :func:`single_pole` to filter.
     ``injection`` (:func:`dut_injection`) adds the transient noise sources of
-    the candidate's own MOS instances and resistors."""
+    the candidate's own MOS instances and resistors. A held source is refused
+    when the record to ``t_end`` takes it past the engine's turn count
+    (:func:`check_held_reach`)."""
     _check_filter(jitter_filter)
     tstep = fixture.t_cycle / EXPORT_PER_CYCLE
     tmax = fixture.t_cycle / tmax_per_cycle
@@ -928,6 +973,7 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
     sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=True) if injection else ""
     if injection is not None:
         injection.check_step(tmax)
+        injection.check_reach(t_end)
     return "\n".join([
         f"* pierce_osc noise {fixture.name} {condition.id} -- GENERATED by sim/harness/noise.py",
         (
@@ -943,7 +989,7 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
         "VDD vdd 0 {vdd_val}",
         f"VEN en 0 PWL(0 0 {dut.T_RAMP!r} {{vdd_val}} {t_end!r} {{vdd_val}})",
         "X1 vdd 0 xin xout en clk pierce_osc_v1",
-        *crystal_noise_lines(fixture, condition.temp_c, nt, source, stream),
+        *crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, t_end=t_end),
         *(() if injection is None else injection.lines),
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
@@ -1070,6 +1116,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     run with ``uic`` (:func:`harness.dut.crystal_lines`); the deck's metadata
     line records such a seed. ``shift`` is the realization of the held sources:
     the index shift of the crystal's, and the one ``injection`` was built at.
+    A held source is refused when the record to ``t_end`` takes it past the
+    engine's turn count (:func:`check_held_reach`).
     ``save_exports`` keeps only the vectors the exports read. Without it the
     engine holds every node of the deck at every output point: some 500
     vectors with every source, 40 GB for two milliseconds at ``T/200``.
@@ -1094,9 +1142,9 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         extra: list[str] = []
     elif dangling:
         crystal = dut.crystal_lines(fixture, seed_a)
-        extra = dangling_noise_lines(RING_DANGLING_NA, nt, source, stream)
+        extra = dangling_noise_lines(RING_DANGLING_NA, nt, source, stream, t_end=t_end)
     else:
-        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a, shift)
+        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a, shift, t_end=t_end)
         extra = []
     if nt is not None and source == "trnoise":
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_en_fall, t_en_fall + dut.T_RAMP, t_end])
@@ -1119,6 +1167,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=nt is not None and not dangling,
                                           shift=shift)
         injection.check_step(tmax)
+        injection.check_reach(t_end)
     aliases = [node_alias(node) for node in node_vectors]
     if len(set(aliases)) != len(aliases):
         raise ValueError("node vectors need distinct aliases")
@@ -1519,7 +1568,8 @@ def _check_summer(summer: str) -> None:
 
 def flicker_network_lines(prefix: str, out: str, a: float, alpha: float, nt: float, stream: int = 0,
                           ref: str = "0", shift: int = 0, mod: str | None = None,
-                          summer: str = "behavioural", level: float = 1.0, **band: float) -> list[str]:
+                          summer: str = "behavioural", level: float = 1.0, t_end: float = 0.0,
+                          **band: float) -> list[str]:
     """The held 1/f source as SPICE lines: a B-source of the unit-variance
     held sequence of ``stream``, one low-pass section per pole and a current
     source ``B<prefix>`` from ``out`` to ``ref`` that sums the sections with
@@ -1529,7 +1579,8 @@ def flicker_network_lines(prefix: str, out: str, a: float, alpha: float, nt: flo
     complements when the two differ. An ``.ic`` line starts every section
     discharged: at the operating point the sections would otherwise all sit
     on the input, a step of the sum of the gains that the slowest pole takes
-    milliseconds to forget.
+    milliseconds to forget. ``t_end`` is the stop time of the deck, for the
+    reach of the held sequence (:func:`held_noise_expression`).
 
     ``summer`` selects how the sections are summed. ``"behavioural"`` is the
     one B-source above, an expression of every section voltage that the
@@ -1567,7 +1618,7 @@ def flicker_network_lines(prefix: str, out: str, a: float, alpha: float, nt: flo
         summed = "+".join(f"{gain!r}*v({prefix}{k})" for k, (_, gain, _, _) in enumerate(sections))
         output = [f"B{prefix} {out} {ref} I = " + (f"v({mod})*({summed})" if mod else summed)]
     return [
-        f"B{wide} {wide} 0 V = {white_noise(level, nt, 'held', stream, shift)}",
+        f"B{wide} {wide} 0 V = {white_noise(level, nt, 'held', stream, shift, t_end)}",
         *(line for k, (pole, gain, resistance, capacitance) in enumerate(sections)
           for line in (f"R{prefix}{k} {wide} {prefix}{k} {resistance!r}", f"C{prefix}{k} {prefix}{k} 0 {capacitance!r}")),
         *output,
@@ -1592,7 +1643,7 @@ def flicker_network_probe_deck(a: float, alpha: float, nt: float, t_end: float, 
     check_export_grid(tstep, tmax)
     return "\n".join([
         "* Held 1/f source level -- GENERATED by sim/harness/noise.py",
-        *flicker_network_lines("fl", "n", a, alpha, nt, stream, **network),
+        *flicker_network_lines("fl", "n", a, alpha, nt, stream, t_end=t_end, **network),
         "Rn n 0 1",
         *([".options interp"] if interp else []),
         *_control([], f"{tstep!r} {t_end!r} 0 {tmax!r}",
@@ -1758,13 +1809,14 @@ def device_source_deck(model: str, w: float, length: float, vgs: float, vds: flo
         if flicker_a is None:
             raise ValueError('the held flicker source needs its coefficient "flicker_a"')
         flicker_lines = [] if flicker_a == 0.0 else flicker_network_lines(
-            "fl", "d", flicker_a, nalpha, nt, (stream + 1) % HELD_SOURCES if flicker_stream is None else flicker_stream)
+            "fl", "d", flicker_a, nalpha, nt, (stream + 1) % HELD_SOURCES if flicker_stream is None else flicker_stream,
+            t_end=t_end)
     else:
         raise ValueError(f"unknown flicker source {flicker!r}; expected one of {FLICKER_SOURCES}")
     if source == "trnoise":
         white = f"Ind d 0 TRNOISE({na!r} {nt!r} 0 0)"
     elif source == "held":
-        white = f"Bnd d 0 I = {white_noise(na, nt, source, stream)}"
+        white = f"Bnd d 0 I = {white_noise(na, nt, source, stream, t_end=t_end)}"
     else:
         raise ValueError(f"unknown noise source {source!r}; expected one of {SOURCES}")
     return "\n".join([
@@ -2223,6 +2275,14 @@ class Injection:
         if self.level != 1.0:
             hold_steps(self.nt, tmax)
 
+    def check_reach(self, t_end: float) -> None:
+        """Refuse a deck whose transient stops at ``t_end`` past the engine's
+        turn count on the dense stream of any source
+        (:func:`check_held_reach`). The sources were rendered before the deck
+        set its length, so this is where a long record is caught."""
+        for source in self.sources:
+            check_held_reach(self.nt, source["stream"], source["shift"], t_end)
+
 
 def deck_sources(deck: str) -> tuple[str, ...]:
     """The noise sources a generated deck declares in its header
@@ -2374,14 +2434,15 @@ def resistor_current_psd(resistance: float, temp_c: float) -> float:
 
 
 def resistor_noise_lines(resistor: dict, resistance: float, temp_c: float, nt: float,
-                         stream: int, shift: int) -> list[str]:
+                         stream: int, shift: int, t_end: float = 0.0) -> list[str]:
     """Keep both pin-to-bulk capacitors on their pins and put a Norton
     current source of one-sided PSD ``4 k T / R`` across the resistive path.
-    Positive current raises the plus-terminal voltage at open circuit."""
+    Positive current raises the plus-terminal voltage at open circuit.
+    ``t_end`` is the stop time of the deck (:func:`held_noise_expression`)."""
     na = trnoise_na(resistor_current_psd(resistance, temp_c), nt)
     return [
         resistor["line"],
-        f"Bn{resistor['name'][1:]} {resistor['m']} {resistor['p']} I = {white_noise(na, nt, 'held', stream, shift)}",
+        f"Bn{resistor['name'][1:]} {resistor['m']} {resistor['p']} I = {white_noise(na, nt, 'held', stream, shift, t_end)}",
     ]
 
 
@@ -2404,22 +2465,26 @@ def device_streams(devices: list[dict]) -> list[tuple[int, int]]:
 
 def device_noise_lines(device: dict, white: dict, flicker: dict | None, nt: float,
                        modulators: tuple[str | None, str | None] = (None, None),
-                       summer: str = "behavioural", level: float = 1.0, **band: float) -> list[str]:
+                       summer: str = "behavioural", level: float = 1.0, t_end: float = 0.0,
+                       **band: float) -> list[str]:
     """The transient noise sources of one MOS instance on its top-level
     drain and source nodes: the held white current source of the record
     ``white``, and the held 1/f network of the record ``flicker`` between the
     same nodes. ``modulators`` name the nodes whose voltage scales each
     source (:func:`profile_modulator`): a stationary source without one.
-    ``summer``, ``level`` and ``band`` are those of :func:`flicker_network_lines`."""
+    ``summer``, ``level`` and ``band`` are those of :func:`flicker_network_lines`.
+    ``t_end`` is the stop time of the deck, for the reach of the held
+    sequences (:func:`held_noise_expression`); without it a source is
+    checked at its first sample alone."""
     suffix = device["name"][1:]
     na = trnoise_na(white["psd"], nt)
     white_mod, flicker_mod = modulators
-    lines = [f"Bw{suffix} {device['d']} {device['s']} I = {white_noise(na, nt, 'held', white['stream'], white['shift'])}"
+    lines = [f"Bw{suffix} {device['d']} {device['s']} I = {white_noise(na, nt, 'held', white['stream'], white['shift'], t_end)}"
              + (f"*v({white_mod})" if white_mod else "")]
     if flicker is not None:
         lines += flicker_network_lines(f"f{suffix}", device["d"], flicker["a"], flicker["alpha"], nt,
                                        flicker["stream"], device["s"], flicker["shift"], flicker_mod,
-                                       summer, level, **band)
+                                       summer, level, t_end=t_end, **band)
     return lines
 
 
@@ -2447,7 +2512,10 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     advances every source by that many samples: decks at shifts further apart
     than their sources and records reach (:data:`REALIZATION_STRIDE`) read
     disjoint spans of the sequences. ``dense`` moves every source to the dense
-    stream of its number (:data:`DENSE_STREAMS`)."""
+    stream of its number (:data:`DENSE_STREAMS`), which ends at the engine's
+    turn count: a dense source past it at its first sample is refused here,
+    and one a deck's record reaches past is refused by the deck
+    (:meth:`Injection.check_reach`)."""
     _check_summer(summer)
     devices = dut_devices("\n".join([*dut_lines, X1_CARD]))
     by_name = {entry["name"]: entry for entry in summary}
@@ -2596,7 +2664,9 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
     section level other than 1 V the hold must be a whole number of maximum
     steps (:func:`hold_steps`), since nothing in the deck then refines the
     step at a sample change. ``solver`` and ``save_exports`` are those of
-    :func:`dut_settling_deck`. ``export_nodes`` are written over the last
+    :func:`dut_settling_deck`. A held source is refused when the transient
+    takes it past the engine's turn count (:func:`check_held_reach`).
+    ``export_nodes`` are written over the last
     period to ``nodes.txt``, both ends included. ``drive_table`` drives the
     chain without breakpoints (:func:`drive_lines`): the 40 of the PWL source
     take a fifth of the solver's steps at ``T/200`` and ``trtol`` 0.25."""
@@ -2640,7 +2710,7 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
             if flicker is not None:
                 lines += profile_modulator(f"mf{name[1:]}", profiles[name]["flicker"], period)
                 modulators = (modulators[0], f"mf{name[1:]}")
-        lines += device_noise_lines(dev, white, flicker, nt, modulators, summer=summer, level=level,
+        lines += device_noise_lines(dev, white, flicker, nt, modulators, summer=summer, level=level, t_end=t_end,
                                     per_octave=poles_per_octave)
     node_exports = []
     if export_nodes:

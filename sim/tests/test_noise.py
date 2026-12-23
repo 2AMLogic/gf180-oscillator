@@ -1167,6 +1167,103 @@ class HeldNoiseSource(unittest.TestCase):
             self.assertIsInstance(m, int)
             self.assertLess(last * c / math.tau, 2 ** 31)
 
+    # The first index the reference refuses on each dense stream: the largest
+    # constant is 9 on streams 4 and 6 and 10 on streams 5 and 7.
+    DENSE_LIMITS = {4: 1_499_226_412, 5: 1_349_303_771, 6: 1_499_226_412, 7: 1_349_303_771}
+    # Stop time of the phase decks of the noise record's sections 26 and 27.
+    PHASE_T_END = 1.85002e-3
+
+    def _refused(self, realization: int, hold: float, strides: int, t_end: float) -> set[int]:
+        """The dense streams the composer refuses for one source of a realization."""
+        shift = realization * noise.REALIZATION_STRIDE + strides * noise.SOURCE_SHIFT_STRIDE
+        refused = set()
+        for stream in self.DENSE_LIMITS:
+            try:
+                noise.held_noise_expression(hold, stream, shift, t_end)
+            except ValueError as error:
+                self.assertIn("turn count", str(error))
+                refused.add(stream)
+        return refused
+
+    def test_dense_streams_end_at_the_turn_count_of_the_engine(self):
+        nt = 1.25e-9
+        self.assertEqual(set(self.DENSE_LIMITS), set(range(noise.DENSE_STREAMS, noise.HELD_STREAMS)))
+        for stream, limit in self.DENSE_LIMITS.items():
+            # The composer stops where the reference does.
+            noise.held_sample(limit - 1, stream)
+            with self.assertRaisesRegex(ValueError, "turn count"):
+                noise.held_sample(limit, stream)
+            noise.held_noise_expression(nt, stream, limit - 1)
+            with self.assertRaisesRegex(ValueError, "turn count"):
+                noise.held_noise_expression(nt, stream, limit)
+            # The last index of a record is the holds to its stop time past the shift.
+            noise.held_noise_expression(nt, stream, limit - 801, 800.5 * nt)
+            with self.assertRaisesRegex(ValueError, "turn count"):
+                noise.held_noise_expression(nt, stream, limit - 800, 800.5 * nt)
+            with self.assertRaisesRegex(ValueError, "turn count"):
+                noise.white_noise(1e-3, nt, "held", stream, limit - 800, 800.5 * nt)
+        # The last source of a realization over the phase decks' 1,480,016 holds.
+        self.assertEqual([self._refused(r, nt, 47, self.PHASE_T_END) for r in (24, 26, 27, 40)],
+                         [set(), set(), {5, 7}, set(self.DENSE_LIMITS)])
+        # At a quarter of the hold, realization 26 starts inside the count and ends past it.
+        self.assertEqual(self._refused(26, nt / 4, 46, 0.0), set())
+        self.assertEqual(self._refused(26, nt / 4, 46, self.PHASE_T_END), {5, 7})
+        shift = 26 * noise.REALIZATION_STRIDE + 46 * noise.SOURCE_SHIFT_STRIDE
+        holds = math.floor(self.PHASE_T_END / (nt / 4))
+        self.assertEqual((shift, shift + holds), (1_346_003_804, 1_351_923_868))
+        noise.held_sample(0, 5, shift)
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            noise.held_sample(holds, 5, shift)
+        # The stop time selects no other sequence, and the first four streams have no such limit.
+        accepted = 24 * noise.REALIZATION_STRIDE + 47 * noise.SOURCE_SHIFT_STRIDE
+        for stream in range(noise.HELD_STREAMS):
+            self.assertEqual(noise.held_noise_expression(nt, stream, accepted, self.PHASE_T_END),
+                             noise.held_noise_expression(nt, stream, accepted))
+        for stream in range(noise.DENSE_STREAMS):
+            noise.held_noise_expression(nt, stream, 40 * noise.REALIZATION_STRIDE, self.PHASE_T_END)
+        self.assertEqual(noise.white_noise(1e-3, 4e-9, t_end=4.0), "TRNOISE(0.001 4e-09 0 0)")
+        for bad in (-1e-9, math.inf, math.nan):
+            with self.assertRaisesRegex(ValueError, "stop time"):
+                noise.held_noise_expression(nt, 0, 0, bad)
+
+    def test_every_deck_hands_its_stop_time_to_the_held_sources(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        limit = self.DENSE_LIMITS[5]
+        # 400,016 holds to the stop time, which follows the fall of EN.
+        def settling(t_end, **source):
+            return noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 5e-4, t_end, [(1e-4, 2e-4)], nt=1.25e-9,
+                                           source="held", **source)
+        self.assertIn(f"+{limit - 400_100})*10)", settling(5.0002e-4, stream=5, shift=limit - 400_100))
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            settling(5.1e-4, stream=5, shift=limit - 400_100)
+        settling(5.1e-4, stream=1, shift=limit - 400_100)
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            settling(4.0, stream=5, dangling=True)
+        # The decks below have no shift, or a short record: 1.6e9 holds of 2.5 ns in 4 s.
+        composers = {
+            "noise": lambda t_end, **source: noise.dut_noise_deck(dut.NOMINAL, fixture, lines, 2.5e-9, t_end,
+                                                                  source="held", **source),
+            "johnson": lambda t_end, **source: noise.johnson_deck(1e6, 1e-12, 2.5e-9, t_end, 25.0, source="held", **source),
+            "planted": lambda t_end, **source: noise.planted_phase_deck(2e-12, 24e6, 3.3, 2.5e-9, t_end, source="held",
+                                                                        **source),
+            "probe": lambda t_end, **source: noise.flicker_network_probe_deck(4.587e-16, 0.95, 2.5e-9, t_end, 20e-9,
+                                                                              **source),
+            "device": lambda t_end, **source: noise.device_source_deck(
+                "nfet_03v3", 80e-6, 0.5e-6, 1.0, 1.5, 25.0, 2.5e-9, 1.43e-7, 0.95, None, 40e-9, t_end, source="held",
+                flicker="held", flicker_a=4.587e-16, **source),
+        }
+        for name, compose in composers.items():
+            with self.subTest(deck=name):
+                self.assertIn("*10)*67867967", compose(4e-3, stream=5))
+                with self.assertRaisesRegex(ValueError, "turn count"):
+                    compose(4.0, stream=5)
+                compose(4.0, stream=1)
+        # The device deck's 1/f network is on a stream of its own.
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            composers["device"](4.0, stream=1, flicker_stream=5)
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            noise.planted_phase_deck(2e-12, 24e6, 3.3, 2.5e-9, 4e-3, source="held", stream=5, shift=limit - 1000)
+
     def test_held_decks_carry_the_trnoise_amplitude(self):
         fixture = dut.FIXTURES["N"]
         na = noise.trnoise_na(noise.thermal_psd(fixture.r_m, 25.0), 2.5e-9)
@@ -1578,6 +1675,42 @@ class DutSourceInjection(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "resistance"):
             noise.dut_injection(self.summary(), dut.load_dut(), {"xrbias": 1.0}, 25.0, self.NT)
 
+    def test_dense_injection_is_refused_past_the_turn_count_of_the_engine(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        resistances = {"xrbias": 87768.778854, "xrf": 1030678.919}
+        def dense(shift, nt, dense=True):
+            return noise.dut_injection(self.summary(), lines, resistances, 25.0, nt, dense=dense, shift=shift)
+        # Streams 5 and 7 end first, at this index.
+        limit = 1_349_303_771
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            dense(limit, 1.25e-9)
+        self.assertEqual(len(dense(limit, 1.25e-9, dense=False).sources), 51)
+        # The last of the 51 sources on those streams then starts 3 million
+        # samples before it: inside it over 1.85 ms at a 1.25 ns hold (1.48
+        # million holds), and at a quarter of that hold only over a shorter record.
+        shift = limit - 52 * noise.SOURCE_SHIFT_STRIDE - 1_000_000
+        coarse, fine = dense(shift, 1.25e-9), dense(shift, 0.3125e-9)
+        ends = max(s["shift"] for s in fine.sources if s["stream"] in (5, 7))
+        self.assertEqual(limit - ends, 3_000_006)
+        coarse.check_reach(1.85002e-3)
+        fine.check_reach(0.55002e-3)
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            fine.check_reach(1.85002e-3)
+        dense(shift, 0.3125e-9, dense=False).check_reach(1.85002e-3)
+        def settling(injection, t_en):
+            return noise.dut_settling_deck(dut.NOMINAL, fixture, lines, t_en, t_en + 2e-8, [], nt=injection.nt,
+                                           source="held", stream=noise.DENSE_STREAMS, injection=injection, shift=shift)
+        self.assertIn(" held_streams=dense ", settling(coarse, 1.85e-3))
+        self.assertIn(" held_streams=dense ", settling(fine, 0.55e-3))
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            settling(fine, 1.85e-3)
+        # A deck without a shift reaches it by its length alone.
+        still = dense(0, self.NT)
+        self.assertIn(" held_streams=dense ", noise.dut_noise_deck(dut.NOMINAL, fixture, lines, self.NT, 6e-3,
+                                                                   source="held", injection=still))
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            noise.dut_noise_deck(dut.NOMINAL, fixture, lines, self.NT, 4.0, source="held", injection=still)
+
     def test_decks_carry_the_injection_and_stay_ineligible(self):
         fixture = dut.FIXTURES["N"]
         injection = self.injection()
@@ -1935,6 +2068,23 @@ class OutputChainDeck(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "white record"):
             noise.buffer_deck(dut.NOMINAL, fixture, dut.load_dut(), self.T[-40:], self.Y[-40:],
                               self.records()[:1], 100, 2.5e-9, 10050)
+
+    def test_chain_deck_refuses_a_record_past_the_turn_count_of_the_engine(self):
+        # The white source of MOUTN on dense stream 5, 100,000 samples before
+        # the stream's last index, and its 1/f network on stream 7.
+        limit = 1_349_303_771
+        def deck(cycles, white=limit - 100_000, flicker=0):
+            first, second, third = self.records()
+            records = [dict(first, stream=7, shift=flicker), dict(second, stream=5, shift=white), third]
+            return noise.buffer_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), self.T[-40:], self.Y[-40:],
+                                     records, 100, 2.5e-9, cycles)
+        # 1,100 periods are 18,333 holds of 2.5 ns, and 11,055 are 184,250.
+        self.assertIn(f"+{limit - 100_000})*10)*67867967", deck(1000))
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            deck(10050)
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            deck(10050, white=0, flicker=limit - 100_000)
+        self.assertIn("sources=chain", deck(10050, white=limit - 200_000, flicker=limit - 200_000))
 
     def test_chain_deck_takes_the_quiet_form(self):
         # The cheaper form of the 1/f networks in the chain deck: the same
@@ -2366,6 +2516,36 @@ class EdgeSteps(unittest.TestCase):
         units = [name for job in self.edges.JOBS.values() for name in job if name not in chain]
         self.assertEqual(sorted(units), sorted(self.edges.unit_options()))
         self.assertGreaterEqual(sum(map(len, self.edges.PHASES.values())), noise.MIN_SPECTRA)
+
+    def test_phase_and_chain_decks_end_with_the_turn_count_of_the_engine(self):
+        base, chain = self.edges.base, self.edges.chain_noise
+        phase = self.edges.unit_options()[self.edges.phase_unit(24)]
+        def deck(realization, **options):
+            return base.seeded_pair.deck(**dict(phase, shift=realization * noise.REALIZATION_STRIDE, **options))
+        # The recorded decks stop at realization 24. At their 1.25 ns hold 26
+        # is the last whose 1.85 ms record the reference describes.
+        self.assertEqual(hashlib.sha256(deck(24).encode()).hexdigest()[:16],
+                         base.recorded(self.edges.RECORD)[self.edges.phase_unit(24)]["deck_sha256"])
+        self.assertIn(f" source_shift={26 * noise.REALIZATION_STRIDE} ", deck(26))
+        for realization in (27, 40):
+            with self.assertRaisesRegex(ValueError, "turn count"):
+                deck(realization)
+        # At a quarter of the hold realization 26 starts inside the count and
+        # ends past it: only its length refuses the deck.
+        fine = dict(steps=800, hold=base.HOLD_S[800])
+        self.assertEqual(base.HOLD_S[800], base.HOLD_S[200] / 4)
+        base.seeded_pair.device_injection(base.dut.load_dut(), fine["hold"], 26 * noise.REALIZATION_STRIDE, dense=True)
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            deck(26, **fine)
+        short = dict(fine, t_en=base.T_SERIES_S, jit_cycles=noise.JIT_CYCLES)
+        self.assertIn(f" source_shift={26 * noise.REALIZATION_STRIDE} ", deck(26, **short))
+        self.assertIn(f" source_shift={25 * noise.REALIZATION_STRIDE} ", deck(25, **fine))
+        # Section 26's streams have no such limit in the reference.
+        self.assertIn(f" source_shift={40 * noise.REALIZATION_STRIDE} ", deck(40, dense=False))
+        # The chain reads the same sequences over 1.92 ms.
+        self.assertIn("sources=chain", chain.chain_deck("stationary", 26))
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            chain.chain_deck("stationary", 27)
 
     def test_levels_cover_the_measured_segment_of_every_source(self):
         base, sources = self.edges.base, self.edges.phase_sources()
