@@ -740,20 +740,22 @@ def check_export_grid(tstep: float, tmax: float) -> None:
 
 
 def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float, source: str = "trnoise",
-                        stream: int = 0) -> list[str]:
+                        stream: int = 0, seed_a: float = dut.I_SEED) -> list[str]:
     """The harness crystal with the motional resistor's thermal noise: a white
     source of one-sided PSD ``4 k T R_m`` and RMS :func:`trnoise_na` in series
-    with ``Rm``, as a ``TRNOISE`` voltage source or a held B-source."""
+    with ``Rm``, as a ``TRNOISE`` voltage source or a held B-source. ``seed_a``
+    is the seed current of :func:`harness.dut.crystal_lines`."""
     na = trnoise_na(thermal_psd(fixture.r_m, temp_c), nt)
     noise = white_noise(na, nt, source, stream)
     card = f"Vnrm n2 nrm DC 0 {noise}" if source == "trnoise" else f"Bnrm n2 nrm V = {noise}"
+    seeded = seed_a != dut.I_SEED
     return [
-        f"Lm xin n1 {fixture.l_m!r} ic=0",
+        f"Lm xin n1 {fixture.l_m!r} ic={seed_a if seeded else 0!r}",
         f"Cm n1 n2 {fixture.c_m!r}",
         card,
         f"Rm nrm xout {fixture.r_m!r}",
         f"C0 xin xout {fixture.c_0!r}",
-        f"Iseed n1 xin PWL(0 {dut.I_SEED!r} {dut.T_RELEASE!r} 0)",
+        *([] if seeded else [f"Iseed n1 xin PWL(0 {dut.I_SEED!r} {dut.T_RELEASE!r} 0)"]),
     ]
 
 
@@ -910,13 +912,38 @@ def _check_filter(jitter_filter: str) -> None:
         raise ValueError(f"unknown measurement filter {jitter_filter!r}; expected one of {FILTERS}")
 
 
+# The seed that puts the candidate on its settled limit cycle at once. The
+# harness seed (``dut.I_SEED``, 0.5 nA) starts the ring at the noise floor,
+# and the envelope then grows at the deterministic rate of about 5,500 /s:
+# the swing passes 0.7 V at 1 ms, 3.6 V at 2 ms and is within 0.1 % of its
+# final 4.631 V at 5 ms (noise qualification record, sections 11 and 20). A
+# seed of the settled peak motional current starts it at the amplitude it
+# would have reached: a series RLC at resonance carries its whole energy in
+# the inductor when its current peaks and the capacitor voltages cross zero.
+# ``SETTLED_IRMS_A`` is the mean motional RMS current of the last two windows
+# of the settled deterministic ``T/100`` deck at nominal N, 2.737075 and
+# 2.737086 mA (section 21); the seed is its peak, sqrt(2) times the RMS. It
+# is the inductor's ``ic`` under ``uic``, so the deck starts from the
+# inductor's state and no operating point: with the harness seed source at
+# this current the operating point would drive it through the 1 MOhm feedback
+# resistor, and a deck that starts from kilovolts on XIN rings numerically.
+SETTLED_IRMS_A = 2.7370805e-3
+SETTLED_SEED_A = math.sqrt(2.0) * SETTLED_IRMS_A
+
+
+def settled_seed() -> float:
+    """The seed current that starts the candidate at its settled amplitude
+    (:data:`SETTLED_SEED_A`)."""
+    return SETTLED_SEED_A
+
+
 def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str],
                       t_en_fall: float, t_end: float, windows: list[tuple[float, float]],
                       nt: float | None = None, tmax_per_cycle: int = 40, jit_cycles: int = 0,
                       seed: int = SEED, source: str = "trnoise", stream: int = 0,
                       dangling: bool = False, node_vectors: tuple[str, ...] = (),
                       jitter_filter: str = "deck", injection: Injection | None = None,
-                      jit_per_cycle: int | None = None) -> str:
+                      jit_per_cycle: int | None = None, seed_a: float = dut.I_SEED) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -944,8 +971,15 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     ``ss.txt`` interval exported to ``nodes.txt`` (the settled trajectory the
     switching biases of :func:`switching_noise` are sampled from).
     ``injection`` (:func:`dut_injection`) adds the transient noise sources of
-    the candidate's own MOS instances and resistors."""
+    the candidate's own MOS instances and resistors. ``seed_a`` is the seed
+    current of the motional inductor: the harness default leaves the deck as
+    it was, and any other value (:func:`settled_seed` is one that starts the
+    ring at its settled amplitude) is the inductor's ``ic`` for a transient
+    run with ``uic`` (:func:`harness.dut.crystal_lines`); the deck's metadata
+    line records such a seed."""
     _check_filter(jitter_filter)
+    if not math.isfinite(seed_a) or seed_a <= 0.0:
+        raise ValueError(f"the seed current {seed_a!r} A must be positive and finite")
     if jit_per_cycle is not None and jit_cycles <= 0:
         raise ValueError("an export grid of its own needs a positive jit_cycles")
     per_cycle = dut.SAMPLES_PER_CYCLE if jit_per_cycle is None else jit_per_cycle
@@ -957,13 +991,13 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     n_en = round(t_en_fall / tstep)
     first = n_en - dut.SS_CYCLES * per_cycle
     if nt is None:
-        crystal = dut.crystal_lines(fixture)
+        crystal = dut.crystal_lines(fixture, seed_a)
         extra: list[str] = []
     elif dangling:
-        crystal = dut.crystal_lines(fixture)
+        crystal = dut.crystal_lines(fixture, seed_a)
         extra = dangling_noise_lines(RING_DANGLING_NA, nt, source, stream)
     else:
-        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream)
+        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a)
         extra = []
     if nt is not None and source == "trnoise":
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_en_fall, t_en_fall + dut.T_RAMP, t_end])
@@ -998,6 +1032,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         f"passives={','.join(dut.PASSIVE_SECTIONS)} nt={nt!r}"
         + ("" if source == "trnoise" else f" source={source}{' dangling' if dangling else ''}")
         + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}")
+        + ("" if seed_a == dut.I_SEED else f" seed={seed_a!r} uic")
         + ("" if jit_per_cycle is None else f" jit_per_cycle={per_cycle}") + sources,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
@@ -1014,7 +1049,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         *(filter_lines() if jit_cycles and jitter_filter == "deck" else []),
         ".options method=trap interp",
         *_control(["op", "print v(vdd)"],
-                  f"{tstep!r} {t_end!r} 0 {tmax!r}",
+                  f"{tstep!r} {t_end!r} 0 {tmax!r}" + ("" if seed_a == dut.I_SEED else " uic"),
                   ["let vd = v(xin,xout)", "let im = i(lm)", *measures,
                    *dut.fine_window_lines(first, n_en), *jit, *nodes],
                   seed),
@@ -1081,6 +1116,27 @@ def settling_result(log: str, directory: Path, deck: str, condition: dut.Conditi
         result["jitter"]["wander"] = period_wander(edges)
         result["jitter"]["unfiltered_wander"] = period_wander(raw_edges)
     return result
+
+
+STEP_TOLERANCE = 0.05
+
+
+def step_convergence(coarse: dict, fine: dict, tolerance: float = STEP_TOLERANCE) -> dict:
+    """The draft's halved-timestep, doubled-bandwidth comparison of two
+    :func:`settling_result` records of one deck: ``fine`` is ``coarse`` at
+    half the maximum step with the held sources held half as long. The
+    filtered PERIOD-JITTER RMS of the two is compared as a fraction of the
+    larger (:func:`relative_change`), and the pair is within ``tolerance``
+    when that fraction is. The result is a reading of convergence only: it
+    carries each record's own ``settled`` and row ``status``, and claims
+    nothing for a record that is not settled."""
+    a, b = coarse["jitter"], fine["jitter"]
+    if not 0.0 < tolerance < 1.0:
+        raise ValueError(f"the tolerance {tolerance!r} is not a fraction")
+    change = relative_change(a["rms_ps"], b["rms_ps"])
+    return {"coarse_rms_ps": a["rms_ps"], "fine_rms_ps": b["rms_ps"], "relative_change": change,
+            "tolerance": tolerance, "within_tolerance": change <= tolerance,
+            "settled": [coarse["settled"], fine["settled"]], "status": [a["status"], b["status"]]}
 
 
 def growth_rate(trajectory: list[dict], windows: list[tuple[float, float]]) -> float:

@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Compose the seeded halved-step decks of README section 23 for the batch fleet.
+
+Every deck is the candidate at nominal N with the measurement filter out of the
+deck (``jitter_filter="digital"``), EN held for two milliseconds and the last
+10,050 CLK_OUT periods exported at the step's own grid, started by the seed
+that puts the ring on its settled amplitude (``noise.settled_seed``) instead
+of the harness seed it grows from for five milliseconds: the seed is the
+inductor's ``ic`` and the transient runs with ``uic``. ``seed_t<n>_det`` has
+no source, ``seed_t<n>_mot`` the crystal's, ``seed_t<n>_all`` every source in
+the cheaper form of the networks; ``T/200`` halves the step and the hold of
+``T/100`` and doubles the export. The decks are checked against the recorded
+SHA-256 prefixes and packed under the ``simlong`` job ceiling as the twins'
+one request and one request per every-source deck, written as ``batch.json``
+under ``_build/fleet/seeded/<job>/decks``. Each request is dry-run and must
+come back ``valid``, or the script exits non-zero; nothing is submitted. Run
+from anywhere with ``klt`` on ``PATH``:
+
+    PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/seeded_pair.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from harness import dut, noise  # noqa: E402
+
+T_EN_S = 2.0e-3
+WINDOW_S = 2.5e-4
+# The hold of the held sources at each step: six maximum steps, as in the
+# natural-start decks of README sections 20 and 21.
+HOLD_S = {100: 2.5e-9, 200: 1.25e-9}
+QUIET = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+# The two resistors' operating points of README section 18.
+RESISTANCES = {"xrbias": 87768.778854, "xrf": 1030678.919}
+# (unit id, steps per cycle, sources, timeout in s, deck SHA-256 prefix)
+DECKS = (
+    ("seed_t100_det", 100, None, 1500.0, "169a4bad93fdb1aa"),
+    ("seed_t200_det", 200, None, 2000.0, "c2f81f308dafe512"),
+    ("seed_t100_mot", 100, "crystal", 1500.0, "4b61d7052ae9426b"),
+    ("seed_t200_mot", 200, "crystal", 2000.0, "17a01243cea27474"),
+    ("seed_t100_all", 100, "all", 6900.0, "b3f2b4856d5b6758"),
+    ("seed_t200_all", 200, "all", 6900.0, "331a38171d3cf60b"),
+)
+# (directory, unit ids, workers)
+JOBS = (("twins", ("seed_t100_det", "seed_t200_det", "seed_t100_mot", "seed_t200_mot"), 4),
+        ("all-t100", ("seed_t100_all",), 1),
+        ("all-t200", ("seed_t200_all",), 1))
+
+
+def deck(steps: int, sources: str | None) -> str:
+    """The seeded deck at ``steps`` per cycle with ``sources`` (None for the
+    deterministic deck, ``"crystal"`` for the crystal's source alone,
+    ``"all"`` for every source)."""
+    if sources not in (None, "crystal", "all"):
+        raise ValueError(f"unknown source set {sources!r}")
+    fx, lines = dut.FIXTURES["N"], dut.load_dut()
+    hold = HOLD_S[steps]
+    common = dict(tmax_per_cycle=steps, jit_cycles=noise.JIT_CYCLES, jitter_filter="digital",
+                  jit_per_cycle=steps, seed_a=noise.settled_seed())
+    if sources is None:
+        return noise.dut_settling_deck(dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3,
+                                       noise.settling_windows(T_EN_S, WINDOW_S, fx), **common)
+    if sources == "crystal":
+        return noise.dut_settling_deck(dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3,
+                                       noise.settling_windows(T_EN_S, WINDOW_S, fx), nt=hold,
+                                       source="held", **common)
+    table = json.loads((HERE / "switching-sources.json").read_text())
+    return noise.dut_settling_deck(
+        dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3, noise.settling_windows(T_EN_S, WINDOW_S, fx),
+        nt=hold, source="held", **common,
+        injection=noise.dut_injection(table["devices"], lines, RESISTANCES, dut.NOMINAL.temp_c, hold, **QUIET))
+
+
+def decks() -> dict[str, tuple[str, float]]:
+    """Every deck of ``DECKS`` by unit id: ``(deck, timeout)``, refused when a
+    deck's SHA-256 prefix is recorded and differs."""
+    built = {}
+    for unit_id, steps, sources, timeout_s, recorded in DECKS:
+        text = deck(steps, sources)
+        digest = noise.hashlib.sha256(text.encode()).hexdigest()
+        if recorded and digest[:16] != recorded:
+            raise SystemExit(f"{unit_id}: deck SHA-256 {digest[:16]} differs from the recorded {recorded}")
+        built[unit_id] = (text, timeout_s)
+    return built
+
+
+def main() -> int:
+    built = decks()
+    for directory, members, workers in JOBS:
+        out = HERE / "_build" / "fleet" / "seeded" / directory
+        units = noise.compose(out / "decks", {name: built[name] for name in members})
+        (request,) = noise.klt_requests(units, max_workers=workers)
+        path = out / "decks" / "batch.json"
+        path.write_text(json.dumps(request, indent=1) + "\n")
+        plan = noise.klt_sim(path, out / "dry", "--backend", "batch", "--dry-run")
+        print(path.relative_to(HERE), plan.get("status"), [u["id"] for u in plan.get("units", [])])
+        if not plan.get("dry_run") or plan.get("status") != "valid":
+            raise SystemExit(f"{path.name}: the dry run is not valid: {plan}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
