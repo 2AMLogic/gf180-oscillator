@@ -10,6 +10,7 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tracemalloc
 import unittest
@@ -2164,6 +2165,103 @@ class SeededStart(unittest.TestCase):
             self.assertAlmostEqual(gain_db + float(row["fit_level_db"]), 0.0, delta=1e-5)
             self.assertAlmostEqual(gain_db + float(row["holdout_level_db"]),
                                    float(row["corrected_holdout_db"]), delta=2e-5)
+
+
+class SettledRecords(unittest.TestCase):
+    """The settled records of the noise record's section 26: realizations of
+    the held sources, the saved-vector list, the pooled fleet request and the
+    pooled phase-noise estimate."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("settled_records", directory / "settled_records.py")
+            cls.records = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.records)
+
+    def test_a_realization_shifts_every_source_of_the_deck(self):
+        options = self.records.unit_options()
+        first, second = (self.records.seeded_pair.deck(**options[self.records.phase_unit(r)]) for r in (1, 2))
+        def shifts(deck):
+            # Each source writes its shift eight times: two readings of four hash terms.
+            found = re.findall(r"sin\(\(floor\(time/1\.25e-09\)\+(\d+)\)", deck)
+            self.assertEqual(found, [s for s in found[::8] for _ in range(8)])
+            return [int(s) for s in found[::8]]
+        a, b = shifts(first), shifts(second)
+        self.assertEqual(len(a), 48)
+        self.assertEqual({y - x for x, y in zip(a, b)}, {noise.REALIZATION_STRIDE})
+        self.assertEqual(min(a), noise.REALIZATION_STRIDE)
+        # No two sources, in one realization or the next, read one span of a stream.
+        samples = round(self.records.T_PHASE_S / 1.25e-9)
+        self.assertLess(max(a) + samples, min(b))
+        self.assertIn(f" source_shift={noise.REALIZATION_STRIDE} ", first)
+        strip = re.compile(r"\+\d+\)|source_shift=\d+")
+        self.assertEqual(strip.sub("", first), strip.sub("", second))
+
+    def test_injection_and_crystal_share_the_realization(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        injection = self.records.seeded_pair.device_injection(lines, 2.5e-9, 7)
+        with self.assertRaisesRegex(ValueError, "realization differs"):
+            noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 5e-5, 5.1e-5, [], nt=2.5e-9, source="held",
+                                    tmax_per_cycle=100, injection=injection)
+        with self.assertRaisesRegex(ValueError, "only a held source"):
+            noise.crystal_noise_lines(fixture, 25.0, 2.5e-9, "trnoise", shift=7)
+
+    def test_saved_vectors_are_the_ones_the_exports_read(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        def deck(**options):
+            return noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 5e-4, 5.1e-4, [(1e-4, 2e-4)],
+                                           jit_cycles=600, node_vectors=("x1.ndl",), **options).splitlines()
+        plain, saved = deck(), deck(save_exports=True)
+        line = "save v(xin) v(xout) v(clk) i(lm) i(vdd) v(clkf) v(x1.ndl)"
+        self.assertEqual([x for x in saved if x != line], plain)
+        self.assertLess(saved.index("print v(vdd)"), saved.index(line))
+        self.assertTrue(saved[saved.index(line) + 1].startswith("tran "))
+
+    def test_pool_request_states_its_wall_bound(self):
+        units = [{"id": f"u{k}", "deck": f"u{k}.spice", "outputs": ["a.txt"], "timeout_s": 3000.0} for k in range(4)]
+        request = noise.klt_request(units, max_workers=4, image_profile="sim", job_timeout_s=3500.0)
+        self.assertEqual(request["batch"]["job_timeout_s"], 3500.0)
+        self.assertEqual(request["options"]["max_workers"], 4)
+        self.assertNotIn("job_timeout_s", noise.klt_request(units, max_workers=4)["batch"])
+        for options in (dict(max_workers=3, job_timeout_s=3500.0), dict(max_workers=4, job_timeout_s=3601.0),
+                        dict(max_workers=4, job_timeout_s=3100.0),
+                        dict(max_workers=4, job_timeout_s=3500.0, backend="local")):
+            with self.assertRaises(ValueError):
+                noise.klt_request(units, **{"image_profile": "sim", **options})
+
+    def test_jobs_hold_every_unit_once_in_full_pools(self):
+        members = [name for job in self.records.JOBS.values() for name in job]
+        self.assertEqual(members, list(self.records.unit_options()))
+        self.assertEqual({len(job) for job in self.records.JOBS.values()}, {self.records.POOL})
+        self.assertGreaterEqual(self.records.REALIZATIONS, noise.MIN_SPECTRA)
+
+    def test_ensemble_weighs_records_by_their_spectra(self):
+        def record(s_phi, spectra=1, **changes):
+            return {"s_phi": s_phi, "spectra": spectra, "offset_hz": 1e4, "segment_s": 1.51e-3,
+                    "enbw_hz": 993.4, "carrier_hz": 24e6, **changes}
+        pooled = noise.phase_ensemble([record(1e-13), record(4e-13, 2)])
+        self.assertAlmostEqual(pooled["s_phi"], 3e-13)
+        self.assertAlmostEqual(pooled["l_dbc_hz"], 10 * math.log10(1.5e-13))
+        self.assertEqual((pooled["records"], pooled["spectra"], pooled["qualified"]), (2, 3, False))
+        self.assertTrue(noise.phase_ensemble([record(1e-13)] * 20)["qualified"])
+        self.assertFalse(noise.phase_ensemble([record(1e-13)] * 19)["qualified"])
+        self.assertFalse(noise.phase_ensemble([record(1e-13)] * 19 + [record(1e-13, enbw_hz=1100.0)])["qualified"])
+        # Two values one apart: the standard error of the mean is half of it.
+        spread = noise.phase_ensemble([record(1e-13), record(3e-13)])
+        self.assertAlmostEqual(spread["standard_error_db"], 10 * math.log10(1.5))
+        for bad in ([record(1e-13)], [record(1e-13), record(1e-13, spectra=0)],
+                    [record(1e-13), record(1e-13, offset_hz=2e4)], [record(1e-13), record(1e-13, segment_s=3e-3)]):
+            with self.assertRaises(ValueError):
+                noise.phase_ensemble(bad)
+
+    def test_edge_phase_reads_a_planted_modulation(self):
+        f0, depth, count = 24e6, 1e-5, 36_000
+        edges = [k / f0 - depth * math.sin(2 * math.pi * noise.OFFSET * k / f0) / (2 * math.pi * f0) for k in range(count)]
+        c = self.records.edge_phase(edges, 0.0, 1.0)
+        # A tone of peak ``depth`` reads depth^2 / 2 over the 1.5 / T bandwidth.
+        self.assertAlmostEqual(2 * abs(c) ** 2 / f0 * 1.5 * f0 / count / (depth**2 / 2), 1.0, delta=0.01)
 
 
 class NoiseRecord(unittest.TestCase):

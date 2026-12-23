@@ -53,33 +53,34 @@ JOBS = (("twins", ("seed_t100_det", "seed_t200_det", "seed_t100_mot", "seed_t200
         ("all-t200", ("seed_t200_all",), 1))
 
 
-def device_injection(lines: list[str], hold: float) -> noise.Injection:
-    """MOS and resistor sources for the seeded nominal deck. The fixture adds Rm."""
+def device_injection(lines: list[str], hold: float, shift: int = 0) -> noise.Injection:
+    """MOS and resistor sources for the seeded nominal deck, at realization
+    ``shift``. The fixture adds Rm."""
     table = json.loads((HERE / "switching-sources.json").read_text())
-    return noise.dut_injection(table["devices"], lines, RESISTANCES, dut.NOMINAL.temp_c, hold, **QUIET)
+    return noise.dut_injection(table["devices"], lines, RESISTANCES, dut.NOMINAL.temp_c, hold, shift=shift, **QUIET)
 
 
-def deck(steps: int, sources: str | None) -> str:
+def deck(steps: int, sources: str | None, **overrides) -> str:
     """The seeded deck at ``steps`` per cycle with ``sources`` (None for the
     deterministic deck, ``"crystal"`` for the crystal's source alone,
-    ``"all"`` for every source)."""
+    ``"all"`` for every source). ``overrides`` replace the settings of the
+    section 23 decks below and pass any other ``dut_settling_deck`` option:
+    ``settled_records.py`` composes the decks of section 26 with them."""
     if sources not in (None, "crystal", "all"):
         raise ValueError(f"unknown source set {sources!r}")
     fx, lines = dut.FIXTURES["N"], dut.load_dut()
-    hold = HOLD_S[steps]
-    common = dict(tmax_per_cycle=steps, jit_cycles=noise.JIT_CYCLES, jitter_filter="digital",
-                  jit_per_cycle=steps, seed_a=noise.settled_seed())
-    if sources is None:
-        return noise.dut_settling_deck(dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3,
-                                       noise.settling_windows(T_EN_S, WINDOW_S, fx), **common)
-    if sources == "crystal":
-        return noise.dut_settling_deck(dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3,
-                                       noise.settling_windows(T_EN_S, WINDOW_S, fx), nt=hold,
-                                       source="held", **common)
-    return noise.dut_settling_deck(
-        dut.NOMINAL, fx, lines, T_EN_S, T_EN_S + 0.12e-3, noise.settling_windows(T_EN_S, WINDOW_S, fx),
-        nt=hold, source="held", **common,
-        injection=device_injection(lines, hold))
+    hold = overrides.pop("hold", None) or HOLD_S[steps]
+    t_en, tail, window = (overrides.pop(key, default) for key, default in
+                          (("t_en", T_EN_S), ("tail", 0.12e-3), ("window", WINDOW_S)))
+    shift = overrides.pop("shift", 0)
+    options = dict(tmax_per_cycle=steps, jit_cycles=noise.JIT_CYCLES, jitter_filter="digital",
+                   jit_per_cycle=steps, seed_a=noise.settled_seed()) | overrides
+    if sources is not None:
+        options.update(nt=hold, source="held", shift=shift)
+    if sources == "all":
+        options["injection"] = device_injection(lines, hold, shift)
+    return noise.dut_settling_deck(dut.NOMINAL, fx, lines, t_en, t_en + tail,
+                                   noise.settling_windows(t_en, window, fx), **options)
 
 
 def decks() -> dict[str, tuple[str, float]]:
