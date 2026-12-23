@@ -395,6 +395,19 @@ holds every table column headed `(first N)` to N lowercase hex digits, so a
 prefix that loses a character on its way into the record fails the hermetic
 tests ([section 24](noise-qualification/README.md#24-the-corrected-sstxt-prefix-of-seed_t200_mot-in-the-section-23-twins-table--2026-12-23)).
 
+Section 25 measures each of the 48 held sources of the nominal deck at
+its own stream and integer shift at +10 kHz, in two disjoint 33 ms windows,
+with `noise.held_spectrum(..., shift=)`: a gain fitted in the first window
+keeps 42 of 48 sources at the 2.5 ns hold and 39 of 48 at 1.25 ns within
+the ±1.5 dB calibration tolerance in the second; the largest residual is
+2.73 dB. The `mdp2` flicker input planted on an ideal 24 MHz clock
+(`noise.planted_phase_deck(..., shift=)`) reads −118.46 and −118.59 dBc/Hz in
+the second windows against −118.45 and −118.68 predicted from the fitted
+gains, and all four controls fail the −130 dBc/Hz row. The levels are
+measured at the source and at one offset; their transfer to the buffered
+output is not yet shown. Both DUT noise rows remain `incomplete`
+([section 25](noise-qualification/README.md#25-held-source-levels-at-10-khz-for-the-nominal-deck--2026-12-23)).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request

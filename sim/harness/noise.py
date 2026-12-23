@@ -801,15 +801,18 @@ def johnson_deck(r: float, c: float, nt: float, t_end: float, temp_c: float, see
 
 def planted_phase_deck(s_phi: float, f0: float, vdd: float, nt: float, t_end: float, seed: int = SEED,
                        source: str = "trnoise", stream: int = 0,
-                       extra_vectors: tuple[str, ...] = ()) -> str:
+                       extra_vectors: tuple[str, ...] = (), *, shift: int = 0) -> str:
     """The specification's planted PHASE-NOISE control: an ideal clock whose
     phase has one-sided PSD ``s_phi`` well below the carrier. As in the hermetic
     control, four poles at f0/4 band-limit the phase modulation before mixing,
     so noise around twice the carrier cannot masquerade as baseband phase noise.
     ``extra_vectors`` are exported beside the clock (the noise source ``nk``
-    and the phase modulation ``np4`` diagnose the injected noise itself)."""
+    and the phase modulation ``np4`` diagnose the injected noise itself).
+    For a held source, ``shift`` selects its starting index as in the DUT."""
     na = math.sqrt(s_phi / (2.0 * nt))
-    noise = white_noise(na, nt, source, stream)
+    if shift and source != "held":
+        raise ValueError("an index shift requires a held source")
+    noise = white_noise(na, nt, source, stream, shift)
     card = f"Vwn nk 0 DC 0 {noise}" if source == "trnoise" else f"Bwn nk 0 V = {noise}"
     # Buffered unity-gain RC sections keep the planted phase PSD flat around
     # the measurement offset without injecting wideband phase modulation.
@@ -2555,15 +2558,16 @@ def hold_power_db(frequency: float, nt: float) -> float:
 
 
 def held_spectrum(stream: int, nt: float, start_s: float, duration_s: float, freqs: list[float],
-                  bin_target: int = HELD_BIN) -> dict[float, float]:
+                  bin_target: float = HELD_BIN, *, shift: int = 0) -> dict[float, float]:
     """One-sided PSD of the held sequence of ``stream``, over ``duration_s``
     from ``start_s`` of its native grid, relative to the nominal ``2 NT`` of
     :func:`trnoise_psd` at ``NA`` of 1: the level a deck injects, before the
-    hold (:func:`hold_power_db``). Each frequency is the mean Hann periodogram
+    hold (:func:`hold_power_db`). ``shift`` is the source's deck index shift.
+    Each frequency is the mean Hann periodogram
     of detrended segments that place it at bin ``bin_target``; a record too
     short for ``HELD_MIN_SEGMENTS`` such segments leaves the frequency out."""
     first, count = round(start_s / nt), round(duration_s / nt)
-    samples = array("d", (held_sample(k, stream) for k in range(first, first + count)))
+    samples = array("d", (held_sample(k, stream, shift) for k in range(first, first + count)))
     out: dict[float, float] = {}
     for frequency in freqs:
         n_seg = max(16, round(bin_target / (frequency * nt)))
