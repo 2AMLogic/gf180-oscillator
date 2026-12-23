@@ -3799,6 +3799,40 @@ class SustainingNoise(unittest.TestCase):
         self.assertAlmostEqual(scatter(-136.30, 1e4, cycle / 400) / scatter(-142.30, 1e4, cycle / 400), 2.0, delta=0.01)
         self.assertAlmostEqual(scatter(-142.30, 1e4, 2 * cycle / 400) / scatter(-142.30, 1e4, cycle / 400), 1 / math.sqrt(2.0), places=9)
 
+    def test_the_table_of_section_31_prints_the_record(self):
+        sustaining = self.sustaining
+        text = (sustaining.base.HERE / "README.md").read_text().split("\n## 31. ", 1)[1].split("\n## ", 1)[0]
+        # The table of the records follows its header line; the other tables of
+        # the section have other columns.
+        lines = text.splitlines()
+        start = lines.index(next(line for line in lines if line.startswith("| Group"))) + 2
+        cells = {}
+        for line in lines[start:]:
+            if not line.startswith("|"):
+                break
+            group, offset, *values = [cell.strip().replace("\u2212", "-") for cell in line.strip("|").split("|")]
+            cells[(group, float(offset.removesuffix(" kHz")) * 1e3)] = values
+        table = {(f"T/{row['steps']} {row['kind']}", row["offset_hz"]): row for row in sustaining.table()}
+        self.assertEqual(len(table), 12)
+        self.assertEqual(set(cells), set(table))
+
+        def printed(cell, value):
+            mantissa, _, exponent = cell.partition("e")
+            places = len(mantissa.partition(".")[2])
+            self.assertAlmostEqual(float(cell), value, delta=1.001 * 0.5 * 10.0 ** (int(exponent or 0) - places))
+
+        for key, values in cells.items():
+            row = table[key]
+            self.assertEqual(values[0], "8")
+            printed(values[1], row["floor_db"])
+            printed(values[2], row["read_dbc_hz"])
+            printed(values[3], row["read_error_db"])
+            if values[4] != "under the floor":
+                printed(values[4], row["above_dbc_hz"])
+            else:
+                self.assertTrue(math.isinf(row["above_dbc_hz"]))
+            printed(values[5], row["ac_dbc_hz"])
+
 
 if __name__ == "__main__":
     unittest.main()
