@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-23T05:04:42Z (snapshot; compare against live labels)_
+_Generated: 2026-12-23T13:19:44Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -44,9 +44,6 @@ Issues currently being built (`loom:building`).
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001)
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow
-- **#64**: Collect rising and falling clock edges in one waveform scan
-- **#67**: Remove the unreachable ENV-log path from the DUT analyzer and test the live ESR control
-- **#69**: Update the sealed-rerun bench for klt reports that record include and output digests
 
 ## PRs Awaiting Review
 
@@ -66,11 +63,11 @@ Issues carrying `loom:curated`.
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001) *(curated)*
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow *(curated)*
-- **#69**: Update the sealed-rerun bench for klt reports that record include and output digests *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#20**: Remove the unused tb.json testbench/CLI flow from sim/harness *(hermit)* *(held)*
+- **#74**: Thin the per-cycle clock tables that make up most of the repository's size *(hermit)* *(held)*
 
 ## Epics
 
@@ -84,11 +81,11 @@ _None._
 | Very important | 1 |
 | Important | 1 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 5 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 3 |
-| Architect / Hermit proposals | 1 |
+| Curated | 2 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

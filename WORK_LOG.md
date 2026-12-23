@@ -12,6 +12,16 @@ _None yet._
 
 ### 2026-12-23
 
+- **PR #78**: fix(noise): refuse held dense streams past the engine's turn count
+- **PR #76**: feat(noise): find why the clock edges alternate and repeat the jitter pair over eight noise sequences
+- **PR #75**: feat(noise): settled jitter pair, phase-noise realizations and an AC check of the sources
+- **PR #73**: refactor(measure): read both clock edge lists in one crossing scan
+- **PR #72**: refactor: read DUT transients only from the exported waveform
+- **PR #70**: test: expect klt digests to follow a changed include in sealed rerun
+- **Issue #77** (closed): Dense held noise streams overflow ngspice's turn count from realization 27 without an error
+- **Issue #64** (closed): Collect rising and falling clock edges in one waveform scan
+- **Issue #67** (closed): Remove the unreachable ENV-log path from the DUT analyzer and test the live ESR control
+- **Issue #69** (closed): Update the sealed-rerun bench for klt reports that record include and output digests
 - **PR #68**: feat(noise): measure shifted source levels at the phase-noise offset
 - **PR #66**: test(noise): report a deleted checksum on a named deck row
 - **Issue #63** (closed): Noise record test accepts a missing checksum on a named deck row
