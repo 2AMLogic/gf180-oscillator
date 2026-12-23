@@ -10,6 +10,13 @@ _None yet._
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #59**: feat(noise): start the settling decks at the settled amplitude and read the halved-step pair
+- **PR #58**: feat(layout): publish extracted netlist, measure AREA and AREA-EFF
+- **Issue #7** (closed): Extract the oscillator layout and measure AREA and AREA-EFF on the verified top cell
+- **Issue #42** (closed): Publish the extracted pierce_osc_v3 netlist and record AREA and AREA-EFF on the verified top cell
+
 ### 2026-12-22
 
 - **PR #55**: perf(noise): hash verified outputs in 256 KiB blocks
