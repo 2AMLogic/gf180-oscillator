@@ -12,6 +12,8 @@ _None yet._
 
 ### 2026-12-23
 
+- **PR #62**: docs(noise): record the verified seed_t200_mot ss.txt prefix
+- **Issue #60** (closed): Noise record section 23: ss.txt hash prefix for seed_t200_mot is one character short
 - **PR #59**: feat(noise): start the settling decks at the settled amplitude and read the halved-step pair
 - **PR #58**: feat(layout): publish extracted netlist, measure AREA and AREA-EFF
 - **Issue #7** (closed): Extract the oscillator layout and measure AREA and AREA-EFF on the verified top cell
