@@ -2683,3 +2683,130 @@ python3 "$record/dense_steps.py" states split-400 dense-a             # dense-st
 python3 "$record/dense_steps.py" offsets 2                            # dense-step-offsets-20261223.csv
 cd sim/tests && python3 -m unittest test_noise.DenseSteps
 ```
+
+## 29. The fourth corner of the square at `T/800`, and the two phase jobs the unit bound killed — 2026-12-23
+
+**Most of the 8 dB is the sparse streams'.** `split-800` came back (`klt-sim-ba6019dc9ad3`): eight records at `T/800` on the dense streams, every one settled. At +10 kHz they read −144.5 dBc/Hz against −141.7 at `T/400`, a fall of 2.75 ± 1.85 dB, where the sparse streams fall by 8.36 ± 3.26 dB. The standard error of a difference here is the scatter of its records, eight per corner, carried in quadrature. The sparse streams read 1.18 dB above the dense ones at `T/400` and 4.43 dB below them at `T/800`, so 5.6 dB of the 8.4 dB is their own change of level between the 0.625 ns and the 0.3125 ns hold, which section 28 could not rule out. The 2.75 dB that is left is not resolved from zero. On the dense streams, whose level at +10 kHz averages out over realizations (section 27), the step from `T/400` to `T/800` moves that reading by no more than the scatter of eight records.
+
+**PERIOD-JITTER** on the dense streams: 1.820 ± 0.006 ps RMS at `T/400` and 1.889 ± 0.006 ps at `T/800`, eight sequences at each step and all sixteen settled. The change is 3.62 %, inside the draft's 5 % rule, as the sparse streams' 3.6 % was (section 27).
+
+**PHASE-NOISE** has no new estimate. Section 28's eight `T/400` phase records stand at −140.78 ± 1.41 dBc/Hz. The other sixteen did not run: `dense-b` and `dense-c` were killed at the `simlong` unit bound on an m6i.4xlarge, at 83 to 93 % of the record, and four resubmissions of `dense-b` were refused for fleet capacity. Both DUT rows remain `incomplete` against the draft at `e51a57f`.
+
+Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, with every source on the dense streams 4 to 7 and at `trtol` 1/16.
+
+### The square, four corners
+
+| Streams, maximum step, `trtol`, hold | Carrier (Hz) | Phase at 10 / 30 / 100 / 1000 kHz (dBc/Hz) | Duty at 10 / 30 / 100 / 1000 kHz (dBc/Hz) |
+|---|---:|---|---|
+| Sparse, `T/400`, 1/16, 0.625 ns (section 27, `fine`) | 23999568.2 to 23999569.3 | −140.6 / −145.7 / −149.3 / −147.9 | −132.2 / −134.4 / −136.7 / −143.5 |
+| Dense, `T/400`, 1/16, 0.625 ns | 23999568.2 to 23999569.5 | −141.7 / −148.1 / −146.0 / −152.4 | −130.6 / −133.8 / −137.8 / −145.9 |
+| Sparse, `T/800`, 1/16, 0.3125 ns (section 27, `half`) | 23999914.9 to 23999915.5 | −148.9 / −151.1 / −150.0 / −149.3 | −133.3 / −141.9 / −141.6 / −147.2 |
+| Dense, `T/800`, 1/16, 0.3125 ns | 23999914.9 to 23999915.6 | −144.5 / −145.7 / −150.2 / −149.9 | −131.8 / −135.1 / −138.2 / −141.8 |
+
+Eight records of 10,000 periods stand behind every cell, at 3.6 kHz of noise bandwidth. The new row is in [dense-step-offsets-20261223.csv](dense-step-offsets-20261223.csv).
+
+| Change | Phase at 10 / 30 / 100 / 1000 kHz (dB) | Standard error | Duty at 10 / 30 / 100 / 1000 kHz (dB) | Standard error |
+|---|---|---|---|---|
+| Sparse to dense at `T/400` | −1.18 / −2.44 / +3.32 / −4.48 | 2.67 / 2.71 / 3.44 / 1.53 | +1.59 / +0.66 / −1.13 / −2.40 | 2.58 / 2.28 / 1.94 / 2.11 |
+| `T/400` to `T/800`, sparse streams | −8.36 / −5.48 / −0.66 / −1.45 | 3.26 / 2.24 / 3.27 / 1.45 | −1.04 / −7.45 / −4.85 / −3.70 | 2.78 / 2.17 / 4.05 / 2.52 |
+| `T/400` to `T/800`, dense streams | −2.75 / +2.45 / −4.23 / +2.46 | 1.85 / 2.42 / 2.78 / 3.93 | −1.16 / −1.34 / −0.41 / +4.16 | 2.57 / 2.21 / 2.78 / 2.11 |
+| Sparse to dense at `T/800` | +4.43 / +5.49 / −0.24 / −0.57 | 2.63 / 1.87 / 2.57 / 3.90 | +1.47 / +6.76 / +3.31 / +5.45 | 2.77 / 2.10 / 4.51 / 2.51 |
+
+1. At +10 kHz the dense streams fall by 2.75 ± 1.85 dB from `T/400` to `T/800` and the sparse ones by 8.36 ± 3.26 dB. The two differ by 5.6 ± 3.7 dB. Section 27's 8 dB is therefore not shown to be the solver's: with the streams held fixed it is inside two standard errors of no change.
+2. Away from the carrier no difference is resolved on the dense streams: the changes at 30 kHz, 100 kHz and 1 MHz are +2.45, −4.23 and +2.46 dB, of both signs and with standard errors of 2.4 to 3.9 dB. Of the two changes beyond the scatter in section 28, the sparse streams' 4.48 dB at 1 MHz does not recur at `T/800` (−0.57 ± 3.90 dB) and its 3.32 dB at 100 kHz is −0.24 ± 2.57 dB there.
+3. Duty at +10 kHz changes by −1.16 ± 2.57 dB on the dense streams and −1.04 ± 2.78 dB on the sparse ones: by nothing at either, as section 28 found. At 30 kHz the sparse duty falls by 7.45 ± 2.17 dB where the dense duty changes by −1.34 ± 2.21 dB. That fall is the sparse streams' too.
+4. The carrier is 23999914.9 to 23999915.6 Hz at `T/800` and 23999568.2 to 23999569.5 Hz at `T/400`, the same range on both kinds of stream: the period the solver returns depends on its step, by 14.4 ppm between these two, and not on the streams.
+
+### The eight `T/800` records
+
+`split-800` is realizations 1 to 8 of the every-source deck at `T/800` with `trtol` 1/16, on the dense streams, over the length of a jitter record: the last 10,001 CLK_OUT edges of 0.55 ms, through the 200 MHz digital filter. The decks hash as section 28 recorded before the job was launched.
+
+| Realization | Filtered RMS (ps), `T/400` | `T/800` | Phase at +10 kHz, `T/800` (dBc/Hz) | Carrier (Hz) | Settled | Run (s) |
+|---:|---:|---:|---:|---:|---|---:|
+| 1 | 1.799 | 1.887 | -149.83 | 23999915.3 | yes | 3792 |
+| 2 | 1.797 | 1.888 | -144.01 | 23999915.2 | yes | 3808 |
+| 3 | 1.824 | 1.926 | -145.67 | 23999915.3 | yes | 3670 |
+| 4 | 1.828 | 1.888 | -146.25 | 23999915.1 | yes | 3617 |
+| 5 | 1.839 | 1.877 | -144.35 | 23999915.1 | yes | 3596 |
+| 6 | 1.823 | 1.869 | -143.27 | 23999915.3 | yes | 3775 |
+| 7 | 1.847 | 1.887 | -141.19 | 23999915.6 | yes | 3813 |
+| 8 | 1.806 | 1.889 | -146.23 | 23999914.9 | yes | 3687 |
+| **pooled** | **1.820 ± 0.006** | **1.889 ± 0.006** | **−144.5** | | 8 | |
+| raw, pooled | 1.863 | 1.892 | | | | |
+
+| Unit | Deck SHA-256 (first 16) | `jit.txt` (first 16) |
+|---|---|---|
+| `dsplit_t800_r01` | `f049327201f42f75` | `76b742de0aad903f` |
+| `dsplit_t800_r02` | `cf3b2ba1abbd5271` | `e1732380b2542d35` |
+| `dsplit_t800_r03` | `ea19a24a507acdfe` | `a0cdd2497205c338` |
+| `dsplit_t800_r04` | `30d2d5d74faac1d5` | `2cbf791568aa9142` |
+| `dsplit_t800_r05` | `7e812ddf19dc9085` | `a0e2f641fa8965c6` |
+| `dsplit_t800_r06` | `1fad78ac847eb444` | `3e63b55a3372fa67` |
+| `dsplit_t800_r07` | `372d5abdbf899dd7` | `60805f3dd99637ef` |
+| `dsplit_t800_r08` | `3ce2d68593af467e` | `298a351cb9aae9d0` |
+
+The readings are in [dense-steps-20261223.csv](dense-steps-20261223.csv), the raw periods in blocks of 1000 in [dense-step-states-20261223.csv](dense-step-states-20261223.csv) and the edge spectra in [dense-step-offsets-20261223.csv](dense-step-offsets-20261223.csv), each appended to the rows of its jobs.
+
+1. All eight records are steady: ten blocks of 1000 raw periods each, 1.80 to 2.06 ps, none alternating, lag-1 correlations −0.39 to −0.49. Swing 4.6320 to 4.6323 V, motional current 2.7385 to 2.7387 mA, period change between adjacent windows −0.48 to +0.88 ppm.
+2. Each record accepted 12.76 to 12.89 M steps, 966 to 976 per cycle over 13,200 cycles, and rejected 0.77 to 0.83 M. On an m6i.4xlarge it ran 3595 to 3813 s.
+3. The same eight noise sequences read 1.820 ps at `T/400`. The reading rises by 3.62 % at the halved step, as the sparse streams' rose by 3.6 % (section 27).
+
+### The two phase jobs at the unit bound
+
+Section 28 did not read the units of the two jobs that were killed. `dense_steps.py failed` attaches to such a job and reads the runner's own `unit.json` of each unit. `klt` refuses the report of a job whose engine printed no version (`engine_version_unmet`, on stderr) after it has collected the units, and those records are what is left. Each names the composed deck by its SHA-256.
+
+| Job | Id | Instance | Units | Killed at (s) | Last time printed (ms of 1.850) | Share of the record | Record there (s), at face value |
+|---|---|---|---:|---|---|---|---|
+| `dense-c` | `klt-sim-ecd753879930` | m6i.4xlarge | 8 | 7000.13 to 7000.15 | 1.537 to 1.653 | 0.831 to 0.894 | 7830 to 8420 |
+| `dense-b` | `klt-sim-25164dcde67a` | m6i.4xlarge | 8 | 7000.15 to 7000.17 | 1.621 to 1.713 | 0.876 to 0.926 | 7560 to 7990 |
+
+The sixteen rows are in [dense-failed-units-20261223.csv](dense-failed-units-20261223.csv): every unit `timeout`, every one of the composed deck.
+
+1. All sixteen were still running at the unit bound, at 83 to 93 % of the record. Taken at face value the record needs 7560 to 8420 s on an m6i.4xlarge, 5 to 17 % above the `simlong` ceiling of 7200 s. On an m7i.4xlarge the eight `dense-a` decks took 5770 to 6224 s (section 28).
+2. The last time the engine printed is a lower bound on what it had simulated, since a stream can lose its tail to buffering: by under one percent of the record for an 8 kB stream buffer, by at most seven for a full 64 kB pipe. The shares are therefore lower bounds and the times in the last column upper ones. They are not a measurement of the record.
+3. `simlong` is admitted to m7i.4xlarge, m6i.4xlarge and c7i.8xlarge, and the fleet assigns the instance. Of the three phase jobs that ran, `dense-a` drew an m7i.4xlarge and finished, and `dense-b` and `dense-c` drew the m6i.4xlarge and were killed. A resubmission is a draw among three types of which one is known to be too slow.
+
+### Fleet
+
+| Job | Id | Profile | Instance | Decks | Wall (s) | Outcome |
+|---|---|---|---|---:|---:|---|
+| `split-800` | `klt-sim-ba6019dc9ad3` | `simlong` | m6i.4xlarge | 8 | 3838 | collected |
+| `dense-b` | `klt-sim-25164dcde67a` | `simlong` | m6i.4xlarge | 8 | 7011 | exit 4: every unit `timeout` at the unit bound |
+| `dense-c` | `klt-sim-ecd753879930` | `simlong` | m6i.4xlarge | 8 | 7029 | exit 4 (section 28); units read here |
+
+Four resubmissions of `dense-b` were refused before any launch:
+
+| Submitted (UTC) | Id | Refusal |
+|---|---|---|
+| 18:39:07 | `klt-sim-24176093259c` | `batch_no_capacity` after 6 launch attempts and 600 s: 32 vCPU running and 288 vCPU in flight against the 224 vCPU budget |
+| 18:49:59 | `klt-sim-9483b8dce7c6` | the same after 6 attempts: 0 vCPU running and 288 vCPU in flight |
+| 19:13 | `klt-sim-451cd793f5e9` | the same after 6 attempts: 16 vCPU running and 224 vCPU in flight, 16 vCPU over the budget |
+| 19:29:12 | `klt-sim-f83b6d8550cf` | the same after 6 attempts: 32 vCPU running and 320 vCPU in flight, 128 vCPU over the budget |
+
+`klt sim --list-jobs` showed 16 of 224 vCPU in use at 18:49 and none of this record's, so the in-flight figure is launches admitted and not yet in the inventory (2am#9936). It held through the hour of the four waits, 288 vCPU in the first two, 224 in the third and 320 in the fourth, while at most 32 vCPU ran. A `simlong` job asks for up to 32 vCPU. Nothing was cancelled: a cancelled job keeps its capacity (section 23). Nothing of this record is in flight or queued.
+
+The third launch also printed that the fleet's `simlong` image (`ami-001472b34c8e75632`, created 2026-12-15) is behind the image pin of this worker's checkout of `infra/aws`. That is a warning and was not the refusal; it is recorded here and was not acted on.
+
+### What remains
+
+This list replaces that of section 28.
+
+1. The other sixteen `T/400` phase records, `dense-b` and `dense-c`, for the draft's 20 spectra. `dense-b` was submitted four times between 18:39 and 19:40 UTC and refused for capacity each time. It needs a launch when the budget has room and a draw that is not the m6i.4xlarge, or a deck that finishes inside the ceiling on any instance.
+2. The PHASE-NOISE row needs two steps that agree at the row's length. The square puts the change from `T/400` to `T/800` at +10 kHz within the scatter of eight records, but at 3.6 kHz of noise bandwidth and in the jitter record's length. At the row's length a `T/800` record takes 8200 to 8600 s as one unit on a c7i.4xlarge (section 28), above the `simlong` ceiling, and a `T/400` one 7560 to 8420 s on an m6i.4xlarge. It needs a continuation of one transient across jobs, a longer ceiling, or a deck that costs less.
+3. Noise that follows the switching in the other 15 MOS instances, the crystal's driver among them (criterion 3). These records still use the period averages.
+4. Corners, supply and load for both rows.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/dense_steps.py" compose split-800 dense-b dense-c   # the decks, checked against the CSVs by the tests
+python3 "$record/dense_steps.py" read split-800 klt-sim-ba6019dc9ad3   # dense-steps-20261223.csv
+python3 "$record/dense_steps.py" states split-800                     # dense-step-states-20261223.csv
+python3 "$record/dense_steps.py" offsets 2                            # dense-step-offsets-20261223.csv
+python3 "$record/dense_steps.py" failed dense-b klt-sim-25164dcde67a  # dense-failed-units-20261223.csv
+python3 "$record/dense_steps.py" failed dense-c klt-sim-ecd753879930
+python3 "$record/dense_steps.py" summary                              # every pooled number above, with its standard error
+cd sim/tests && python3 -m unittest test_noise.DenseSteps
+```

@@ -455,6 +455,17 @@ profile's 3460 s and a `T/400` phase record at `simlong`'s 7000 s, so every job
 of that script is composed on `simlong`. Both DUT noise rows remain `incomplete`
  ([section 28](noise-qualification/README.md#28-the-dense-streams-at-t400-eight-phase-records-and-three-corners-of-the-solver-or-streams-square--2026-12-23)).
 
+Section 29 collects the fourth corner of that square: on the dense streams
+`T/800` reads −144.5 dBc/Hz at +10 kHz against −141.7 at `T/400`, 2.75 ± 1.85 dB
+where the sparse streams fall by 8.36 ± 3.26 dB, so most of section 27's 8 dB
+is the sparse streams' own change of level between holds. The dense jitter
+pair is 1.820 to 1.889 ps, 3.62 %, inside the 5 % rule. `dense_steps.py failed`
+reads the units of a job the unit bound killed from the runner's `unit.json`:
+the sixteen remaining phase records were at 83 to 93 % of the record in 7000 s
+on an m6i.4xlarge, and four resubmissions were refused for capacity. Both DUT
+noise rows remain `incomplete`
+([section 29](noise-qualification/README.md#29-the-fourth-corner-of-the-square-at-t800-and-the-two-phase-jobs-the-unit-bound-killed--2026-12-23)).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
