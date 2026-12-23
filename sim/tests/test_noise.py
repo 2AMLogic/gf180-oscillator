@@ -1129,7 +1129,7 @@ class HeldNoiseSource(unittest.TestCase):
         with self.assertRaises(ValueError):
             noise.held_noise_expression(0.0)
         with self.assertRaises(ValueError):
-            noise.held_noise_expression(1e-9, noise.HELD_SOURCES)
+            noise.held_noise_expression(1e-9, noise.HELD_STREAMS)
         with self.assertRaises(ValueError):
             noise.white_noise(1e-3, 1e-9, "pwl")
         self.assertEqual(noise.white_noise(1e-3, 4e-9), "TRNOISE(0.001 4e-09 0 0)")
@@ -1137,7 +1137,7 @@ class HeldNoiseSource(unittest.TestCase):
 
     def test_reference_sequence_variance_and_short_lag_correlations(self):
         n = 200_000
-        streams = [[noise.held_sample(k, s) for k in range(n)] for s in range(noise.HELD_SOURCES)]
+        streams = [[noise.held_sample(k, s) for k in range(n)] for s in range(noise.HELD_STREAMS)]
         for values in streams:
             mean = sum(values) / n
             var = sum((v - mean) ** 2 for v in values) / n
@@ -1146,9 +1146,22 @@ class HeldNoiseSource(unittest.TestCase):
             self.assertLessEqual(max(abs(v) for v in values), noise.HELD_SCALE * noise.HELD_TERMS / 2.0)
             for lag in (1, 2, 3, 5, 10, 50):
                 self.assertLess(abs(self._correlation(values[:-lag], values[lag:])), 0.02, lag)
-        for a in range(noise.HELD_SOURCES):
-            for b in range(a + 1, noise.HELD_SOURCES):
+        for a in range(noise.HELD_STREAMS):
+            for b in range(a + 1, noise.HELD_STREAMS):
                 self.assertLess(abs(self._correlation(streams[a], streams[b])), 0.02)
+
+    def test_dense_streams_follow_the_sine_of_the_engine(self):
+        # ngspice-47 (build 2026-12-07) prints 0.87722416655856927 for sin(3741010575).
+        self.assertEqual(noise.engine_sine(3741010575.0), 0.87722416655856927)
+        self.assertNotEqual(math.sin(3741010575.0), 0.87722416655856927)
+        with self.assertRaisesRegex(ValueError, "turn count"):
+            noise.engine_sine(2.0 ** 31 * math.tau * 1.001)
+        dense = noise.HELD_HASH[noise.DENSE_STREAMS * noise.HELD_TERMS:]
+        last = 25 * noise.REALIZATION_STRIDE
+        for c, m in dense:
+            self.assertIsInstance(c, int)
+            self.assertIsInstance(m, int)
+            self.assertLess(last * c / math.tau, 2 ** 31)
 
     def test_held_decks_carry_the_trnoise_amplitude(self):
         fixture = dut.FIXTURES["N"]
@@ -2290,6 +2303,166 @@ class SettledRecords(unittest.TestCase):
                     [record(1e-13), record(1e-13, offset_hz=2e4)], [record(1e-13), record(1e-13, segment_s=3e-3)]):
             with self.assertRaises(ValueError):
                 noise.phase_ensemble(bad)
+
+
+class EdgeSteps(unittest.TestCase):
+    """The records of the noise record's section 27: the solver tolerances of
+    a settling deck and the pair that halves every step."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("edge_steps", directory / "edge_steps.py")
+            cls.edges = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.edges)
+
+    def test_solver_options_change_the_tolerances_and_nothing_else(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        def deck(**options):
+            return noise.dut_settling_deck(dut.NOMINAL, fixture, lines, 5e-4, 5.1e-4, [(1e-4, 2e-4)], **options)
+        plain, tight = deck().splitlines(), deck(solver={"trtol": 0.25, "chgtol": 1e-16}).splitlines()
+        self.assertEqual(deck(solver={}), deck())
+        k = plain.index(".options method=trap interp")
+        self.assertEqual(tight[k], ".options method=trap interp trtol=0.25 chgtol=1e-16")
+        account = tight.index("rusage all")
+        self.assertTrue(tight[account - 1].startswith("tran "))
+        self.assertEqual(tight[:k] + plain[k:k + 1] + tight[k + 1:account] + tight[account + 1:], plain)
+        with self.assertRaisesRegex(ValueError, "unknown solver options"):
+            deck(solver={"method": 1.0})
+
+    def test_the_pair_halves_every_step_and_doubles_the_bandwidth(self):
+        coarse, fine = (self.edges.unit_options()[self.edges.pair_unit(steps, 3)] for steps in (200, 400))
+        self.assertEqual((fine["steps"], fine["hold"]), (2 * coarse["steps"], coarse["hold"] / 2))
+        # A trapezoidal step goes with the square root of trtol.
+        self.assertEqual(math.sqrt(fine["solver"]["trtol"] / coarse["solver"]["trtol"]), 0.5)
+        phase, finer = (self.edges.unit_options()[unit] for unit in (self.edges.phase_unit(3), self.edges.fine_unit(3)))
+        self.assertEqual((finer["steps"], finer["hold"]), (2 * phase["steps"], phase["hold"] / 2))
+        self.assertEqual(math.sqrt(finer["solver"]["trtol"] / phase["solver"]["trtol"]), 0.5)
+        same = {"steps", "hold", "solver"}
+        self.assertEqual({k: v for k, v in coarse.items() if k not in same},
+                         {k: v for k, v in fine.items() if k not in same})
+
+    def test_phase_decks_are_those_of_section_26_on_dense_streams(self):
+        base = self.edges.base
+        def neutral(stream):
+            # The four constant pairs of a stream, as one source writes them.
+            pairs = noise.HELD_HASH[stream * noise.HELD_TERMS:(stream + 1) * noise.HELD_TERMS]
+            return [(f"*{c!r})*{m!r}", f"*c{stream % 4}.{k})*m") for k, (c, m) in enumerate(pairs)]
+        for r in (1, 24):
+            new = self.edges.deck(self.edges.phase_unit(r))
+            old = base.deck(base.phase_unit(r))
+            for stream in range(noise.HELD_STREAMS):
+                for constants, name in neutral(stream):
+                    self.assertNotIn(constants, new if stream < noise.DENSE_STREAMS else old)
+                    new, old = new.replace(constants, name), old.replace(constants, name)
+            new = new.replace("rusage all\n", "").replace(" trtol=0.25", "").replace(" held_streams=dense", "")
+            self.assertEqual(new, old)
+        chain = {name for job in (*self.edges.CHAINS, "chain-fine") for name in self.edges.JOBS[job]}
+        units = [name for job in self.edges.JOBS.values() for name in job if name not in chain]
+        self.assertEqual(sorted(units), sorted(self.edges.unit_options()))
+        self.assertGreaterEqual(sum(map(len, self.edges.PHASES.values())), noise.MIN_SPECTRA)
+
+    def test_levels_cover_the_measured_segment_of_every_source(self):
+        base, sources = self.edges.base, self.edges.phase_sources()
+        self.assertEqual(len(sources), 48)
+        # The segment ends with the record: nothing of it precedes the export
+        # and the 0.21 ms the demodulator discards.
+        start = base.T_PHASE_S - base.SEGMENT_S
+        self.assertGreater(start, base.T_PHASE_S - base.PHASE_CYCLES * dut.FIXTURES["N"].t_cycle + 0.212e-3)
+        deck = self.edges.deck(self.edges.phase_unit(5))
+        for source in sources:
+            index = source["shift"] + 5 * noise.REALIZATION_STRIDE
+            self.assertIn(f"+{index})*{noise.HELD_HASH[4 * source['stream']][0]!r})", deck)
+
+    def test_chain_decks_differ_only_in_the_modulation(self):
+        cyclo, stationary = (self.edges.chain_noise.chain_deck(mode, 2).splitlines() for mode in self.edges.MODES)
+        tables = [line for line in cyclo if re.match(r"Bm[wf]\w+ m[wf]\w+ 0 V = pwl\(", line)]
+        self.assertEqual(len(tables), 19)  # Ten thermal, and nine 1/f: mnda has none.
+        # A modulated 1/f network sums its sections on a node of its own,
+        # which one source multiplies by the table.
+        sums = [line for line in cyclo if re.search(r"\bf\w+s\b", line) and not line.startswith("G")]
+        self.assertEqual(sum("I = v(mf" in line for line in sums), 9)
+        def bare(lines):
+            kept = [line for line in lines if line not in tables and line not in sums]
+            kept = [re.sub(r"^(Gf\S+) \S+ \S+ ", r"\1 ", re.sub(r"\*v\(mw\w+\)", "", line)) for line in kept]
+            return [line.replace(" modulated", "") for line in kept]
+        self.assertEqual(bare(cyclo), bare(stationary))
+        # Nothing in either deck repeats breakpoints.
+        self.assertNotIn("r=0", "\n".join([*stationary, *cyclo]))
+        # The chain reads the sequences of the candidate's phase deck.
+        shifts = set(re.findall(r"\+(\d+)\)", "\n".join(cyclo)))
+        self.assertLess(shifts, set(re.findall(r"\+(\d+)\)", self.edges.deck(self.edges.phase_unit(2)))))
+
+    def test_profiles_resolve_the_clock_edges(self):
+        recorded = json.loads(self.edges.chain_noise.PROFILES.read_text())
+        record, _ = self.edges.chain_noise.profile_decks()
+        self.assertEqual(hashlib.sha256(record.encode()).hexdigest()[:16], recorded["record_deck_sha256"])
+        self.assertEqual(recorded["phase"], [k / self.edges.chain_noise.PROFILE_GRID for k in self.edges.chain_noise.PROFILE_SAMPLES])
+        self.assertEqual(set(recorded["devices"]), set(noise.BUFFER_DEVICES))
+        used = self.edges.chain_noise.period_averages()
+        for name, entry in recorded["devices"].items():
+            means = {kind: self.edges.chain_noise.period_average(recorded["phase"], entry[kind]) for kind in entry}
+            half = {kind: self.edges.chain_noise.period_average(recorded["phase"][::2], entry[kind][::2]) for kind in entry}
+            for kind in entry:
+                self.assertLess(abs(half[kind] / means[kind] - 1.0), 0.11, (name, kind))
+            if name != "mnda":  # Off for the whole period.
+                self.assertLess(abs(used[name]["thermal_psd"] / means["thermal"] - 1.0), 0.05, name)
+
+    def test_phase_tables_reject_bad_profiles(self):
+        good = dict(phases=[0.0, 0.5, 1.0], values=[1.0, 2.0, 1.0], psd=1.0, period=1e-8)
+        self.assertEqual(noise.phase_modulator("m", **good),
+                         ["Bm m 0 V = pwl(time/1e-08 - floor(time/1e-08), 0, 1, 0.5, 1.41421356, 1, 1)"])
+        for bad in (dict(phases=[0.0, 0.5, 0.9]), dict(phases=[0.0, 1.0]), dict(values=[1.0, -1.0, 1.0]), dict(psd=0.0)):
+            with self.assertRaises(ValueError):
+                noise.phase_modulator("m", **{**good, **bad})
+
+    def test_recorded_rows_are_of_the_composed_decks(self):
+        rows, states = self.edges.base.recorded(self.edges.RECORD), self.edges.base.recorded(self.edges.STATES)
+        self.assertLessEqual({name for name in rows if not name.startswith("chain_")}, set(states))
+        self.assertLessEqual(set(self.edges.JOBS["pair"]), set(rows))
+        for name, row in rows.items():
+            if row["status"] == "pass":
+                digest = hashlib.sha256(self.edges.deck(name).encode()).hexdigest()
+                self.assertEqual(row["deck_sha256"], digest[:16], name)
+
+    def test_the_record_names_the_local_decks(self):
+        text = (self.edges.base.HERE / "README.md").read_text()
+        decks = [self.edges.chain_noise.sensitivity_deck()[0], self.edges.chain_noise.pulse_deck()[0],
+                 *map(self.edges.probe_deck, [*self.edges.PROBES, *self.edges.CHAIN_PROBES])]
+        for deck in decks:
+            self.assertTrue(hashlib.sha256(deck.encode()).hexdigest()[:16] in text, deck[:80])
+
+    def test_white_variance_of_ideal_and_held_sources(self):
+        samples, grid = self.edges.chain_noise.PROFILE_SAMPLES, self.edges.chain_noise.PROFILE_GRID
+        period = dut.FIXTURES["N"].t_cycle
+        flat = [1.0] * len(samples)
+        for hold in (0.0, 1.25e-9):
+            self.assertAlmostEqual(self.edges.chain_noise.white_variance(flat, hold) / (period / 2.0), 1.0, places=3)
+        # A box shorter than the hold: the held value is nearly constant over
+        # it, w^2 / h - w^3 / (3 h^2) of the ideal source's w.
+        first, last = samples.index(100), samples.index(120)
+        box = [1.0 if first <= k <= last else 0.0 for k in range(len(samples))]
+        # The table falls to zero over 2 samples on either side.
+        width, hold = 22 * period / grid, 1.25e-9
+        self.assertAlmostEqual(self.edges.chain_noise.white_variance(box, 0.0) / (width / 2.0), 1.0, delta=0.04)
+        held = width ** 2 / hold - width ** 3 / (3.0 * hold ** 2)
+        self.assertAlmostEqual(self.edges.chain_noise.white_variance(box, hold) / (held / 2.0), 1.0, delta=0.02)
+
+    def test_phase_jobs_take_the_long_profile(self):
+        self.assertEqual(set(self.edges.CAMPAIGN.long), set(self.edges.PHASES))
+        self.assertEqual(self.edges.base.CAMPAIGN.long, ())
+        base = self.edges.base
+        self.assertLessEqual(base.LONG_JOB_S, noise.KLT_PROFILE_JOB_S["simlong"])
+        self.assertGreaterEqual(base.LONG_JOB_S, base.LONG_UNIT_S + noise.KLT_RESERVE_S)
+
+    def test_pooled_jitter_is_the_root_mean_variance(self):
+        rows = {u: {"filtered_rms_ps": str(rms), "settled": "True"} for u, rms in (("a", 1.0), ("b", 7.0))}
+        pool = self.edges.pooled_jitter(rows, ["a", "b"])
+        self.assertAlmostEqual(pool["rms_ps"], 5.0)
+        # Variances 1 and 49: standard error of the mean 24, over 2 x 5 ps.
+        self.assertAlmostEqual(pool["standard_error_ps"], 2.4)
+        self.assertEqual((pool["range_ps"], pool["settled"]), ([1.0, 7.0], True))
 
 
 class NoiseRecord(unittest.TestCase):

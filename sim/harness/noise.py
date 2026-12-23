@@ -105,6 +105,7 @@ import re
 import subprocess
 from array import array
 from bisect import bisect_right
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -147,8 +148,25 @@ HELD_HASH = (
     (9.431, 21713.771), (2.179, 31971.437), (6.023, 27109.313), (4.577, 35217.953),
     (1.9453, 14547.8992), (5.743, 14391.5373), (7.6119, 30120.3712), (8.8118, 34170.2136),
     (10.3171, 26244.6609), (4.2067, 39125.7403), (6.7442, 16833.5027), (9.8504, 22718.9365),
+    # The dense streams (``DENSE_STREAMS``).
+    (3, 99990001), (5, 104395301), (7, 122949823), (9, 141650939),
+    (4, 160481183), (6, 179424673), (8, 86028121), (10, 67867967),
+    (3, 49979687), (5, 73939133), (7, 94418953), (9, 198491317),
+    (4, 217645177), (6, 236887691), (8, 256203161), (10, 122949829),
 )
-HELD_SOURCES = len(HELD_HASH) // HELD_TERMS
+# ``frac(m sin(n c))`` is a sum of some ``2 pi m`` spectral lines, because
+# ``n c`` modulo a turn is quasi-periodic, and a shift of ``n`` turns only
+# their phases. The multipliers of the first four streams put the lines about
+# as far apart as the 1 kHz bin of the PHASE-NOISE row, so the level of such a
+# stream at +10 kHz is a constant of the stream and the hold, up to 7 dB off,
+# that no average over shifts removes (noise qualification record, section
+# 27). Streams 4 to 7 have multipliers near 1e8, which resolves how the engine
+# folds a sine's argument (:func:`engine_sine`): their constants are integers,
+# so that ``n c`` is exact, and at most 10, so that indices to 1.3e9 stay
+# within its turn count.
+HELD_SOURCES = 4
+DENSE_STREAMS = HELD_SOURCES
+HELD_STREAMS = len(HELD_HASH) // HELD_TERMS
 HELD_SCALE = math.sqrt(3.0)
 SOURCES = ("trnoise", "held")
 HELD_SOURCE_RE = re.compile(
@@ -178,14 +196,28 @@ def trnoise_na(psd: float, nt: float) -> float:
     return math.sqrt(psd / (2.0 * nt))
 
 
+def engine_sine(x: float) -> float:
+    """ngspice-47's ``sin(x)`` in a B-source: the argument less a 32-bit count
+    of turns times the double nearest one turn. Far from zero it differs from
+    the sine by some 1e-7, and beyond ``2^31`` turns the count overflows."""
+    turns = int(x / math.tau)
+    if abs(turns) >= 2 ** 31:
+        raise ValueError(f"sin({x!r}) is beyond the engine's turn count")
+    return math.sin(x - turns * math.tau)
+
+
 def held_sample(n: int, stream: int = 0, shift: int = 0) -> float:
-    """Python reference of sample ``n`` of :func:`held_noise_expression`."""
-    if not 0 <= stream < HELD_SOURCES:
-        raise ValueError(f"stream {stream!r} is outside 0..{HELD_SOURCES - 1}")
+    """Python reference of sample ``n`` of :func:`held_noise_expression`. The
+    dense streams are the engine's own sequences (:func:`engine_sine`). The
+    first four keep the exact sine their recorded levels were computed with:
+    their multipliers turn the engine's error into some 1e-2 of a sample."""
+    if not 0 <= stream < HELD_STREAMS:
+        raise ValueError(f"stream {stream!r} is outside 0..{HELD_STREAMS - 1}")
     n += shift
     total = 0.0
+    sine = math.sin if stream < DENSE_STREAMS else engine_sine
     for c, m in HELD_HASH[stream * HELD_TERMS:(stream + 1) * HELD_TERMS]:
-        x = math.sin(n * c) * m
+        x = sine(n * c) * m
         total += x - math.floor(x)
     return HELD_SCALE * (total - HELD_TERMS / 2.0)
 
@@ -204,8 +236,8 @@ def held_noise_expression(nt: float, stream: int = 0, shift: int = 0) -> str:
     realization, with the stream's spectral structure (:func:`stream_correlation`)."""
     if not nt > 0.0 or not math.isfinite(nt):
         raise ValueError("the hold interval must be positive and finite")
-    if not 0 <= stream < HELD_SOURCES:
-        raise ValueError(f"stream {stream!r} is outside 0..{HELD_SOURCES - 1}")
+    if not 0 <= stream < HELD_STREAMS:
+        raise ValueError(f"stream {stream!r} is outside 0..{HELD_STREAMS - 1}")
     if not isinstance(shift, int) or isinstance(shift, bool) or shift < 0:
         raise ValueError("the sequence shift must be a non-negative integer number of samples")
     index = "floor(time/" f"{nt!r})" if not shift else f"(floor(time/{nt!r}){shift:+d})"
@@ -970,6 +1002,21 @@ def settled_seed() -> float:
     return SETTLED_SEED_A
 
 
+# The tolerances the ``solver`` of a DUT deck can set: ``trtol``, the factor
+# (7 by default) by which ngspice lets a step exceed its truncation-error
+# estimate, and ``chgtol``, the charge under which that estimate stops being
+# relative to the charge (1e-14 C by default, 3 fF at 3.3 V).
+SOLVER_OPTIONS = ("chgtol", "trtol")
+
+
+def solver_line(solver: dict[str, float] | None) -> str:
+    """The ``.options`` line of a DUT deck: the trapezoidal rule, exports
+    interpolated onto the output grid, and the tolerances of ``solver``."""
+    if unknown := set(solver or {}) - set(SOLVER_OPTIONS):
+        raise ValueError(f"unknown solver options {sorted(unknown)}; expected {SOLVER_OPTIONS}")
+    return ".options method=trap interp" + "".join(f" {name}={value!r}" for name, value in (solver or {}).items())
+
+
 # What the exports and measurements of a settling deck read.
 SETTLING_VECTORS = ("v(xin)", "v(xout)", "v(clk)", "i(lm)", "i(vdd)")
 
@@ -981,7 +1028,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                       dangling: bool = False, node_vectors: tuple[str, ...] = (),
                       jitter_filter: str = "deck", injection: Injection | None = None,
                       jit_per_cycle: int | None = None, seed_a: float = dut.I_SEED,
-                      shift: int = 0, save_exports: bool = False) -> str:
+                      shift: int = 0, save_exports: bool = False,
+                      solver: dict[str, float] | None = None) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -1018,7 +1066,10 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     the index shift of the crystal's, and the one ``injection`` was built at.
     ``save_exports`` keeps only the vectors the exports read. Without it the
     engine holds every node of the deck at every output point: some 500
-    vectors with every source, 40 GB for two milliseconds at ``T/200``."""
+    vectors with every source, 40 GB for two milliseconds at ``T/200``.
+    ``solver`` sets simulator tolerances (:data:`SOLVER_OPTIONS`) beside the
+    integration method and prints the accepted and rejected step counts after
+    the run; without it the engine's defaults hold."""
     _check_filter(jitter_filter)
     if not math.isfinite(seed_a) or seed_a <= 0.0:
         raise ValueError(f"the seed current {seed_a!r} A must be positive and finite")
@@ -1095,10 +1146,10 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         *dut.load_lines(fixture),
         "Rload clk 0 1e9",
         *(filter_lines() if jit_cycles and jitter_filter == "deck" else []),
-        ".options method=trap interp",
+        solver_line(solver),
         *_control(["op", "print v(vdd)", *saved],
                   f"{tstep!r} {t_end!r} 0 {tmax!r}" + ("" if seed_a == dut.I_SEED else " uic"),
-                  ["let vd = v(xin,xout)", "let im = i(lm)", *measures,
+                  [*(["rusage all"] if solver else []), "let vd = v(xin,xout)", "let im = i(lm)", *measures,
                    *dut.fine_window_lines(first, n_en), *jit, *nodes],
                   seed),
     ])
@@ -2131,6 +2182,7 @@ class Injection:
     poles_per_octave: int = FLICKER_POLES_PER_OCTAVE
     level: float = 1.0
     shift: int = 0
+    dense: bool = False
 
     def deck_metadata(self, dut_lines: list[str], temp_c: float, nt: float | None, *, crystal: bool,
                       shift: int = 0) -> str:
@@ -2152,6 +2204,8 @@ class Injection:
         if (self.summer, self.poles_per_octave, self.level) != ("behavioural", FLICKER_POLES_PER_OCTAVE, 1.0):
             network = (f" flicker_summer={self.summer} flicker_poles_per_octave={self.poles_per_octave}"
                        f" flicker_level={self.level!r}")
+        if self.dense:
+            network += " held_streams=dense"
         return f" injection_source=held injection_nt={self.nt!r}{network} sources={','.join(groups)}"
 
     def check_step(self, tmax: float) -> None:
@@ -2366,7 +2420,7 @@ def device_noise_lines(device: dict, white: dict, flicker: dict | None, nt: floa
 def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[str, float],
                   temp_c: float, nt: float, summer: str = "behavioural",
                   poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0,
-                  shift: int = 0) -> Injection:
+                  shift: int = 0, dense: bool = False) -> Injection:
     """The transient noise sources of the candidate for the DUT decks.
     ``summary`` is the ``devices`` list of :func:`switching_noise` (the AC
     noise of every instance at the biases of its settled trajectory, one
@@ -2386,7 +2440,8 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     within ``FLICKER_RIPPLE_DB`` (:func:`flicker_ripple_db`). ``shift``
     advances every source by that many samples: decks at shifts further apart
     than their sources and records reach (:data:`REALIZATION_STRIDE`) read
-    disjoint spans of the sequences."""
+    disjoint spans of the sequences. ``dense`` moves every source to the dense
+    stream of its number (:data:`DENSE_STREAMS`)."""
     _check_summer(summer)
     devices = dut_devices("\n".join([*dut_lines, X1_CARD]))
     by_name = {entry["name"]: entry for entry in summary}
@@ -2396,17 +2451,18 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     if set(resistances) != {r["name"] for r in resistors}:
         raise ValueError("every resistor instance of the candidate needs its measured resistance")
     shifts = itertools.count(1)
+    offset = DENSE_STREAMS if dense else 0
     sources: list[dict] = []
     lines: list[str] = []
     for dev, (white_stream, flicker_stream) in zip(devices, device_streams(devices)):
         entry = by_name[dev["name"]]
-        white = {"kind": "white", "device": dev["name"], "psd": entry["thermal_psd"], "stream": white_stream,
+        white = {"kind": "white", "device": dev["name"], "psd": entry["thermal_psd"], "stream": offset + white_stream,
                  "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
         fit = entry["flicker_fit"]
         flicker = None
         if fit["a"] > 0.0 and entry["flicker_at_offset"] >= FLICKER_SHARE_MIN * entry["thermal_psd"]:
             flicker = {"kind": "flicker", "device": dev["name"], "a": fit["a"], "alpha": fit["alpha"],
-                       "psd": entry["flicker_at_offset"], "stream": flicker_stream,
+                       "psd": entry["flicker_at_offset"], "stream": offset + flicker_stream,
                        "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
             sources.append(flicker)
         sources.append(white)
@@ -2418,12 +2474,12 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
         if found is None:
             body.append(raw)
             continue
-        stream, index = len(sources) % HELD_SOURCES, shift + SOURCE_SHIFT_STRIDE * next(shifts)
+        stream, index = offset + len(sources) % HELD_SOURCES, shift + SOURCE_SHIFT_STRIDE * next(shifts)
         sources.append({"kind": "resistor", "device": found["name"], "resistance": resistances[found["name"]],
                         "psd": resistor_current_psd(resistances[found["name"]], temp_c), "stream": stream, "shift": index})
         body += resistor_noise_lines(found, resistances[found["name"]], temp_c, nt, stream, index)
     return Injection(tuple(lines), tuple(body), tuple(sources), tuple(dut_lines), temp_c, nt, summer,
-                     poles_per_octave, level, shift)
+                     poles_per_octave, level, shift, dense)
 
 
 # The output chain of the candidate behind the first buffer: B1, B2, the
@@ -2453,13 +2509,24 @@ def drive_period(t: list[float], y: list[float]) -> float:
     return (t[-1] - t[0]) / (len(t) - 1) * len(y)
 
 
-def drive_lines(t: list[float], y: list[float]) -> list[str]:
+def phase_table(period: float, points: Iterable[tuple[float, float]]) -> str:
+    """A behavioural expression that is piecewise linear in the phase of
+    ``period``, through ``points`` of phase (0 to 1) and value. Unlike a PWL
+    source it gives the deck no breakpoints."""
+    turns = f"time/{period!r}"
+    return f"pwl({turns} - floor({turns}), " + ", ".join(f"{at:.6g}, {value:.9g}" for at, value in points) + ")"
+
+
+def drive_lines(t: list[float], y: list[float], table: bool = False) -> list[str]:
     """One recorded period of the crystal node as ``Vdrive``, a repeating
     ideal voltage source on ``xout``: the ``len(y)`` samples of the record
     from ``t`` and ``y``, closed by the first sample one spacing later, so
-    the drive repeats every :func:`drive_period`."""
+    the drive repeats every :func:`drive_period`. With ``table`` the same
+    waveform is a :func:`phase_table`."""
     spacing = drive_period(t, y) / len(y)
     points = [(k * spacing, value) for k, value in enumerate(y)] + [(len(y) * spacing, y[0])]
+    if table:
+        return ["Bdrive xout 0 V = " + phase_table(drive_period(t, y), ((k / len(y), v) for k, v in enumerate([*y, y[0]])))]
     return ["Vdrive xout 0 PWL(" + " ".join(f"{at!r} {value!r}" for at, value in points) + ") r=0"]
 
 
@@ -2477,11 +2544,28 @@ def profile_modulator(name: str, profile: list[float], period: float) -> list[st
     return [f"V{name} {name} 0 PWL(" + " ".join(f"{at!r} {value!r}" for at, value in points) + ") r=0"]
 
 
+def phase_modulator(name: str, phases: list[float], values: list[float], psd: float, period: float) -> list[str]:
+    """A voltage over the phase of the period, between ``values`` of a PSD
+    measured at ``phases`` (fractions of the period from 0 to 1, denser where
+    the instance switches): the square root of the PSD over ``psd``, the level
+    of the source it scales. The scaled source has the measured PSD at every
+    phase, whatever the average it was given."""
+    if (len(phases) != len(values) or len(phases) < 2 or phases[0] != 0.0 or phases[-1] != 1.0
+            or any(b <= a for a, b in itertools.pairwise(phases))):
+        raise ValueError("the modulator needs one value per phase, increasing from 0 to 1")
+    if min(values) < 0.0 or psd <= 0.0 or period <= 0.0:
+        raise ValueError("the modulator needs PSDs, the level of its source and a period")
+    table = phase_table(period, ((phase, math.sqrt(value / psd)) for phase, value in zip(phases, values)))
+    return [f"B{name} {name} 0 V = {table}"]
+
+
 def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[str], drive_t: list[float],
                 drive_y: list[float], records: list[dict], tmax_per_cycle: int, nt: float, cycles: int,
                 seed: int = SEED, profiles: dict[str, dict] | None = None,
                 export_per_cycle: int = EXPORT_PER_CYCLE, summer: str = "behavioural",
-                poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0) -> str:
+                poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0,
+                solver: dict[str, float] | None = None, save_exports: bool = False,
+                export_nodes: tuple[str, ...] = (), drive_table: bool = False) -> str:
     """Noise-enabled transient of the output chain (:func:`buffer_devices`)
     with EN at VDD, CLK_OUT on the 50 fF load behind the 200 MHz measurement
     filter, and one recorded period of the crystal node (``drive_t``,
@@ -2492,7 +2576,9 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
     every source is scaled by the square root of its profile
     (:func:`profile_modulator`), the cyclostationary source of an instance
     whose bias is periodic with the drive; the 1/f profile is the one read
-    at the PHASE-NOISE offset, applied at every frequency. An empty ``records`` is the
+    at the PHASE-NOISE offset, applied at every frequency. An instance whose
+    profile also has a ``phase`` list gets the PSDs measured at those phases
+    instead (:func:`phase_modulator`), and not only their shape. An empty ``records`` is the
     deterministic deck. The transient runs ten ``cycles`` longer (the 1/f
     sources' poles above the record's lowest frequency settle there); the
     last ``cycles`` nominal periods of CLK_OUT and the filtered clock are
@@ -2502,8 +2588,14 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
     the defaults are the networks of the recorded chain cells, and at a
     section level other than 1 V the hold must be a whole number of maximum
     steps (:func:`hold_steps`), since nothing in the deck then refines the
-    step at a sample change."""
+    step at a sample change. ``solver`` and ``save_exports`` are those of
+    :func:`dut_settling_deck`. ``export_nodes`` are written over the last
+    period to ``nodes.txt``, both ends included. ``drive_table`` drives the
+    chain without breakpoints (:func:`drive_lines`): the 40 of the PWL source
+    take more than half of the solver's steps at ``trtol`` 0.25."""
     _check_summer(summer)
+    if export_nodes and save_exports:
+        raise ValueError("a deck that saves only its exports has no other nodes")
     tstep = fixture.t_cycle / export_per_cycle
     tmax = fixture.t_cycle / tmax_per_cycle
     check_export_grid(tstep, tmax)
@@ -2526,7 +2618,14 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
         if white is None:
             continue
         modulators = (None, None)
-        if profiles is not None:
+        if profiles is not None and "phase" in profiles[name]:
+            period, phases = drive_period(drive_t, drive_y), profiles[name]["phase"]
+            lines += phase_modulator(f"mw{name[1:]}", phases, profiles[name]["thermal"], white["psd"], period)
+            modulators = (f"mw{name[1:]}", None)
+            if flicker is not None:
+                lines += phase_modulator(f"mf{name[1:]}", phases, profiles[name]["flicker"], flicker["psd"], period)
+                modulators = (modulators[0], f"mf{name[1:]}")
+        elif profiles is not None:
             period = drive_period(drive_t, drive_y)
             thermal = profiles[name]["thermal"]
             lines += profile_modulator(f"mw{name[1:]}", thermal, period)
@@ -2536,6 +2635,12 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
                 modulators = (modulators[0], f"mf{name[1:]}")
         lines += device_noise_lines(dev, white, flicker, nt, modulators, summer=summer, level=level,
                                     per_octave=poles_per_octave)
+    node_exports = []
+    if export_nodes:
+        last = f"[{n_end - export_per_cycle},{n_end}]"
+        node_exports = [*(f"let node{i} = v({node}){last}" for i, node in enumerate(export_nodes)),
+                        f"let tnode = time{last}", "setscale tnode",
+                        "wrdata nodes.txt " + " ".join(f"node{i}" for i in range(len(export_nodes)))]
     network = ""
     if (summer, poles_per_octave, level) != ("behavioural", FLICKER_POLES_PER_OCTAVE, 1.0):
         network = f" flicker_summer={summer} flicker_poles_per_octave={poles_per_octave} flicker_level={level!r}"
@@ -2549,16 +2654,17 @@ def buffer_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: list[
         *body,
         "VDD vdd 0 {vdd_val}",
         "VEN en 0 {vdd_val}",
-        *drive_lines(drive_t, drive_y),
+        *drive_lines(drive_t, drive_y, drive_table),
         *dut.load_lines(fixture)[-1:],
         "Rload clk 0 1e9",
         *filter_lines(),
         *lines,
-        ".options method=trap interp",
-        *_control(["op", "print v(vdd)"],
+        solver_line(solver),
+        *_control(["op", "print v(vdd)", *(["save v(clk) v(clkf)"] if save_exports else [])],
                   f"{tstep!r} {t_end!r} 0 {tmax!r}",
-                  [f"let clkj = v(clk)[{first},{n_end}]", f"let clkfj = v(clkf)[{first},{n_end}]",
-                   f"let tj = time[{first},{n_end}]", "setscale tj", "wrdata jit.txt clkj clkfj"],
+                  [*(["rusage all"] if solver else []), f"let clkj = v(clk)[{first},{n_end}]", f"let clkfj = v(clkf)[{first},{n_end}]",
+                   f"let tj = time[{first},{n_end}]", "setscale tj", "wrdata jit.txt clkj clkfj",
+                   *node_exports],
                   seed),
     ])
 

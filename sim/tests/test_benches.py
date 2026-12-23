@@ -25,11 +25,13 @@ turns that skip into a failure, which is how CI runs them.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import math
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -315,6 +317,76 @@ class NoiseControlBenches(BenchCase):
         self.assertEqual(current[0], 0.0)
         full = sum(gain for _, gain, _, _ in sections)
         self.assertAlmostEqual(-current[1] / full, 1.0)
+
+    def test_dense_streams_are_the_reference_sequence(self):
+        # Their multipliers near 1e8 show any difference in how the engine
+        # reads a constant or folds a sine. Sampled in the middle of each hold
+        # at the last indices of the 24th phase-noise realization.
+        nt, shift = 1.25e-9, 24 * noise.REALIZATION_STRIDE + 47 * noise.SOURCE_SHIFT_STRIDE
+        streams = range(noise.DENSE_STREAMS, noise.HELD_STREAMS)
+        deck = "\n".join([
+            "* Dense held streams",
+            *(f"B{s} n{s} 0 V = {noise.held_noise_expression(nt, s, shift)}\nR{s} n{s} 0 1" for s in streams),
+            ".options interp", ".control", "set numdgt=12", "set noaskquit", "set wr_singlescale",
+            f"tran {nt / 2!r} 1e-6 0 {nt / 2!r}", "wrdata held.txt " + " ".join(f"v(n{s})" for s in streams),
+            ".endc", ".end", "",
+        ])
+        directory = Path(self.work.name) / "dense"
+        noise.run_deck(deck, directory, "held")
+        _, columns = noise.parse_wrdata(directory / "held.txt")
+        for stream, values in zip(streams, columns, strict=True):
+            middle = values[1::2]
+            self.assertGreater(len(middle), 700)
+            for k, value in enumerate(middle):
+                self.assertAlmostEqual(value, noise.held_sample(k, stream, shift), delta=1e-9)
+
+    def test_phase_tables_follow_the_drive_and_the_profile(self):
+        # The recorded drive and an edge 0.4 % of the period wide, read in the
+        # third period, where the phase has been folded twice.
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        drive = json.loads((directory / "chain-drive.json").read_text())
+        period = noise.drive_period(drive["t"], drive["xout"])
+        phases, values = [0.0, 0.498, 0.5, 0.502, 1.0], [1.0, 1.0, 400.0, 4.0, 1.0]
+        step = period / 2000
+        deck = "\n".join([
+            "* Phase tables", *noise.drive_lines(drive["t"], drive["xout"], table=True),
+            *noise.phase_modulator("mw", phases, values, 4.0, period), "R1 xout 0 1", "R2 mw 0 1",
+            ".options interp", ".control", "set numdgt=12", "set noaskquit", "set wr_singlescale",
+            f"tran {step!r} {3 * period!r} {2 * period!r} {step!r}", "wrdata table.txt v(xout) v(mw)", ".endc", ".end", ""])
+        noise.run_deck(deck, Path(self.work.name) / "table", "table")
+        t, (xout, mw) = noise.parse_wrdata(Path(self.work.name) / "table" / "table.txt")
+        self.assertGreater(len(t), 1990)
+        roots = [math.sqrt(v / 4.0) for v in values]
+        def line(at, xs, ys):
+            k = max(i for i, x in enumerate(xs[:-1]) if x <= at)
+            return ys[k] + (ys[k + 1] - ys[k]) * (at - xs[k]) / (xs[k + 1] - xs[k])
+        grid, closed = [k / 40 for k in range(41)], [*drive["xout"], drive["xout"][0]]
+        for at, x, m in zip(t[:-1], xout, mw):
+            phase = at / period % 1.0
+            self.assertAlmostEqual(x, line(phase, grid, closed), delta=1e-3)
+            # The engine rounds the corners of a table over a twentieth of a segment.
+            corner = min(abs(phase - x) for x in phases[1:-1]) < 3e-4
+            self.assertAlmostEqual(m, line(phase, phases, roots), delta=1.0 if corner else 1e-4)
+        self.assertGreater(max(mw), 9.0)
+
+    def test_edge_sensitivity_of_the_output_chain(self):
+        # README section 27: the 1/f phase noise of the chain at +10 kHz from
+        # deterministic edge shifts, with period averages and with the
+        # measured profiles.
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("chain_noise", directory / "chain_noise.py")
+            chain = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(chain)
+        found = chain.edge_shifts(Path(self.work.name) / "sensitivity")
+        self.assertEqual(len(found), 18)
+        self.assertLess(max(even for _, _, even, _ in found.values()), 0.03)
+        for mode, expected in (("cyclo", -152.69), ("stationary", -173.23)):
+            total = sum(s_phi for (kind, _), (*_, s_phi) in found.items() if kind == mode)
+            self.assertAlmostEqual(10 * math.log10(total / 2.0), expected, delta=0.2)
+        # Two sources between the same nodes shift the edges alike when constant.
+        for n, p in zip(found["stationary", "mb1n"][:2], found["stationary", "mb1p"][:2]):
+            self.assertAlmostEqual(n / p, 1.0, places=5)
 
     def test_native_summer_and_quiet_level_give_the_behavioural_current(self):
         # Three forms of one network on one sequence in one deck, each into
