@@ -1,0 +1,918 @@
+{
+  "kind": "dut",
+  "gds_sha256": "988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859",
+  "spec_revision": "e51a57f9da62018831ea4e4aaf22edb74a09bea8",
+  "top": "pierce_osc_v3",
+  "dbu_um": 0.001,
+  "boundary": {
+    "layer": [
+      0,
+      0
+    ],
+    "bbox_dbu": [
+      -1200,
+      -2620,
+      216700,
+      120770
+    ],
+    "width_um": 217.9,
+    "height_um": 123.39
+  },
+  "area": {
+    "dbu2": 26886681000.0,
+    "mm2": 0.026886681,
+    "limit_mm2": 0.03,
+    "verdict": "pass",
+    "stretch_limit_mm2": 0.015,
+    "meets_stretch": false
+  },
+  "instances": [
+    {
+      "path": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MENP_g1__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        6000,
+        -1230,
+        9940,
+        6650
+      ],
+      "included": true,
+      "lvs_device": "MENP"
+    },
+    {
+      "path": [
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MENN_g2__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        11140,
+        -1230,
+        14680,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MENN"
+    },
+    {
+      "path": [
+        [
+          2,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MP1_g3__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        15880,
+        -1230,
+        20320,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MP1"
+    },
+    {
+      "path": [
+        [
+          3,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MP2_g4__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        21520,
+        -1230,
+        25960,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MP2"
+    },
+    {
+      "path": [
+        [
+          27,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MN1_g28__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        0,
+        79670,
+        3960,
+        107550
+      ],
+      "included": true,
+      "lvs_device": "MN1"
+    },
+    {
+      "path": [
+        [
+          28,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MN2_g29__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        5160,
+        79670,
+        12360,
+        108590
+      ],
+      "included": true,
+      "lvs_device": "MN2"
+    },
+    {
+      "path": [
+        [
+          39,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MSTART_g40__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        113720,
+        79670,
+        157160,
+        84050
+      ],
+      "included": true,
+      "lvs_device": "MSTART"
+    },
+    {
+      "path": [
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MRESET_g5__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        27160,
+        -1230,
+        31100,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MRESET"
+    },
+    {
+      "path": [
+        [
+          37,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MDET_g38__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        103840,
+        79670,
+        107380,
+        95550
+      ],
+      "included": true,
+      "lvs_device": "MDET"
+    },
+    {
+      "path": [
+        [
+          5,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MPF_g6__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        32300,
+        -1230,
+        36740,
+        5650
+      ],
+      "included": true,
+      "lvs_device": "MPF"
+    },
+    {
+      "path": [
+        [
+          30,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MN4_g31__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        60840,
+        79670,
+        64800,
+        107550
+      ],
+      "included": true,
+      "lvs_device": "MN4"
+    },
+    {
+      "path": [
+        [
+          31,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MN5_g32__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        66000,
+        79670,
+        69960,
+        107550
+      ],
+      "included": true,
+      "lvs_device": "MN5"
+    },
+    {
+      "path": [
+        [
+          6,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MPG_g7__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        37940,
+        -1230,
+        42380,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MPG"
+    },
+    {
+      "path": [
+        [
+          7,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MRESETG_g8__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        43580,
+        -1230,
+        47520,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MRESETG"
+    },
+    {
+      "path": [
+        [
+          29,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MGAINN_g30__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        13560,
+        79670,
+        59640,
+        108590
+      ],
+      "included": true,
+      "lvs_device": "MGAINN"
+    },
+    {
+      "path": [
+        [
+          34,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MGAINP_g35__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        81840,
+        79670,
+        91040,
+        104590
+      ],
+      "included": true,
+      "lvs_device": "MGAINP"
+    },
+    {
+      "path": [
+        [
+          35,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MLIM1_g36__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        92240,
+        79670,
+        96840,
+        104590
+      ],
+      "included": true,
+      "lvs_device": "MLIM1"
+    },
+    {
+      "path": [
+        [
+          36,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MLIM2_g37__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        98040,
+        79670,
+        102640,
+        104590
+      ],
+      "included": true,
+      "lvs_device": "MLIM2"
+    },
+    {
+      "path": [
+        [
+          32,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MCLIN_g33__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        71160,
+        79670,
+        74900,
+        107550
+      ],
+      "included": true,
+      "lvs_device": "MCLIN"
+    },
+    {
+      "path": [
+        [
+          33,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MCLOUT_g34__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        76100,
+        79670,
+        79840,
+        107550
+      ],
+      "included": true,
+      "lvs_device": "MCLOUT"
+    },
+    {
+      "path": [
+        [
+          8,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MPB3_g9__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        48720,
+        -1230,
+        53160,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MPB3"
+    },
+    {
+      "path": [
+        [
+          9,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MNB_g10__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        54360,
+        -1230,
+        57900,
+        3650
+      ],
+      "included": true,
+      "lvs_device": "MNB"
+    },
+    {
+      "path": [
+        [
+          10,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MSENSN_g11__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        59100,
+        -1230,
+        62640,
+        5650
+      ],
+      "included": true,
+      "lvs_device": "MSENSN"
+    },
+    {
+      "path": [
+        [
+          11,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MSENSP_g12__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        63840,
+        -1230,
+        67780,
+        5650
+      ],
+      "included": true,
+      "lvs_device": "MSENSP"
+    },
+    {
+      "path": [
+        [
+          38,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MOUTP_g39__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        108580,
+        79670,
+        112520,
+        95550
+      ],
+      "included": true,
+      "lvs_device": "MOUTP"
+    },
+    {
+      "path": [
+        [
+          12,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MOUTN_g13__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        68980,
+        -1230,
+        72520,
+        7650
+      ],
+      "included": true,
+      "lvs_device": "MOUTN"
+    },
+    {
+      "path": [
+        [
+          13,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "MSRESET_g14__core",
+      "device_class": "mos",
+      "bbox_dbu": [
+        73720,
+        -1230,
+        77660,
+        4650
+      ],
+      "included": true,
+      "lvs_device": "MSRESET"
+    },
+    {
+      "path": [
+        [
+          26,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XRS_g27__core",
+      "device_class": "resistor",
+      "bbox_dbu": [
+        172080,
+        33780,
+        185120,
+        36220
+      ],
+      "included": true,
+      "lvs_device": "XRS"
+    },
+    {
+      "path": [
+        [
+          16,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XRD_g17__core",
+      "device_class": "resistor",
+      "bbox_dbu": [
+        65400,
+        44620,
+        116440,
+        50260
+      ],
+      "included": true,
+      "lvs_device": "XRD"
+    },
+    {
+      "path": [
+        [
+          15,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XRQ_g16__core",
+      "device_class": "resistor",
+      "bbox_dbu": [
+        64000,
+        37780,
+        115040,
+        43420
+      ],
+      "included": true,
+      "lvs_device": "XRQ"
+    },
+    {
+      "path": [
+        [
+          14,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XRF_g15__core",
+      "device_class": "resistor",
+      "bbox_dbu": [
+        8500,
+        37780,
+        59540,
+        65820
+      ],
+      "included": true,
+      "lvs_device": "XRF"
+    },
+    {
+      "path": [
+        [
+          17,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XRSN_g18__core",
+      "device_class": "resistor",
+      "bbox_dbu": [
+        66800,
+        51460,
+        117840,
+        57100
+      ],
+      "included": true,
+      "lvs_device": "XRSN"
+    },
+    {
+      "path": [
+        [
+          18,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XRSP_g19__core",
+      "device_class": "resistor",
+      "bbox_dbu": [
+        68200,
+        58300,
+        119240,
+        63940
+      ],
+      "included": true,
+      "lvs_device": "XRSP"
+    },
+    {
+      "path": [
+        [
+          24,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XCA_g25__core",
+      "device_class": "capacitor",
+      "bbox_dbu": [
+        135840,
+        28000,
+        148960,
+        42080
+      ],
+      "included": true,
+      "lvs_device": "XCA"
+    },
+    {
+      "path": [
+        [
+          25,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XCD_g26__core",
+      "device_class": "capacitor",
+      "bbox_dbu": [
+        151460,
+        28000,
+        169580,
+        47080
+      ],
+      "included": true,
+      "lvs_device": "XCD"
+    },
+    {
+      "path": [
+        [
+          23,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XCQ_g24__core",
+      "device_class": "capacitor",
+      "bbox_dbu": [
+        177080,
+        0,
+        201200,
+        25080
+      ],
+      "included": true,
+      "lvs_device": "XCQ"
+    },
+    {
+      "path": [
+        [
+          19,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XC1_g20__core",
+      "device_class": "capacitor",
+      "bbox_dbu": [
+        0,
+        0,
+        65420,
+        66380
+      ],
+      "included": true,
+      "lvs_device": "XC1"
+    },
+    {
+      "path": [
+        [
+          20,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XC2_g21__core",
+      "device_class": "capacitor",
+      "bbox_dbu": [
+        67920,
+        0,
+        133340,
+        66380
+      ],
+      "included": true,
+      "lvs_device": "XC2"
+    },
+    {
+      "path": [
+        [
+          21,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XCSN_g22__core",
+      "device_class": "capacitor",
+      "bbox_dbu": [
+        135840,
+        0,
+        153960,
+        19080
+      ],
+      "included": true,
+      "lvs_device": "XCSN"
+    },
+    {
+      "path": [
+        [
+          22,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "master": "XCSP_g23__core",
+      "device_class": "capacitor",
+      "bbox_dbu": [
+        156460,
+        0,
+        174580,
+        19080
+      ],
+      "included": true,
+      "lvs_device": "XCSP"
+    }
+  ],
+  "area_eff": {
+    "union_dbu2": 13508821400,
+    "union_mm2": 0.0135088214,
+    "utilization_pct": 50.24354400604523,
+    "min_pct": 40,
+    "verdict": "pass"
+  }
+}

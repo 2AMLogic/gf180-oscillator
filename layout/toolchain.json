@@ -89,7 +89,21 @@
     "",
     "PDK IDENTITY (2026-12-22, issue #41). The runner uses `klt pdk find`",
     "to record the gf180mcuD revision. Include `pdk` in the capability check",
-    "so a missing command is reported before rebuilding the layout."
+    "so a missing command is reported before rebuilding the layout.",
+    "",
+    "EXTRACTION AND KEEP-OUT RULES (recorded 2026-12-23, issue #42). `extract`",
+    "and `deck` joined klt_required_commands. layout/run_checks.py writes the",
+    "parasitic-extracted netlist of the pierce_osc_v3 top cell with `klt",
+    "extract --parasitics` and binds its devices to the netlist cards through",
+    "the `klt lvs` report (layout/extraction.py); CI re-hashes the committed",
+    "extraction report against the committed GDS with `klt extract --check`.",
+    "The runner reads the curated DRC deck's rule values with `klt deck rules`",
+    "and holds the placement boundary's keep-out table",
+    "(layout/layout_compose.py) against them. Both commands are exposed by the",
+    "pinned build c3e630d28f19, so the pin did not move; klt_last_verified_commit",
+    "and klayout_package_min are unchanged. The field reference above says",
+    "klt_required_commands grows as extract and lvs runners are added: with",
+    "this paragraph both have been."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klt_required_commands": [
@@ -100,7 +114,9 @@
     "cell-hash",
     "signoff",
     "version",
-    "pdk"
+    "pdk",
+    "extract",
+    "deck"
   ],
   "klt_last_verified_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klayout_package_min": "klayout>=0.30"

@@ -1,0 +1,979 @@
+{
+  "schema_version": 3,
+  "engine": "klayout",
+  "layout": {
+    "path": null,
+    "scope": "external"
+  },
+  "declared_pins": [
+    "CLKOUT",
+    "EN",
+    "VDD",
+    "VSS",
+    "XIN",
+    "XOUT"
+  ],
+  "reference": {
+    "path": "design/netlist/pierce_osc_v3.spice",
+    "scope": "repo"
+  },
+  "top": "pierce_osc_v3",
+  "reference_top": "PIERCE_OSC_V3",
+  "reference_conversion": {
+    "form": "subckt-call",
+    "deck": "gf180mcu",
+    "device_map": null
+  },
+  "parameter_tolerance": null,
+  "options": {
+    "combine_devices": true,
+    "combine_devices_per_circuit": null,
+    "combine_devices_max_attempts": 25,
+    "flatten_layout": false,
+    "flatten_reference": false,
+    "netgen_setup": null,
+    "parameter_tolerance": null,
+    "compare_parameters": {
+      "ppolyf_u_1k": [
+        "L",
+        "W"
+      ],
+      "cap_mim_2f0_m4m5_noshield": [
+        "A",
+        "P"
+      ]
+    },
+    "power_connectivity": null,
+    "anchor_top_level_pins": true,
+    "strict_top_level_pin_count": true,
+    "compare_mos_flavour": true,
+    "ignore_mos_bulk": false,
+    "supply_nets": [
+      "GND",
+      "VCC",
+      "VDD",
+      "VGND",
+      "VPWR",
+      "VSS"
+    ],
+    "finfet_bulk": null,
+    "normalize_stacks": false
+  },
+  "hints_applied": null,
+  "constant_nets_applied": null,
+  "status": "mismatch",
+  "power_connectivity": {
+    "status": "unchecked",
+    "reason": "reference.form is 'subckt-call', whose reference netlist carries its own power/ground pins and nets -- they take part in the ordinary compare, so this check (which exists to cover the signal-only 'gate-level-verilog' form) does not apply",
+    "power_pins": [],
+    "power_pins_derivation": null,
+    "instance_count": 0,
+    "expected_nets": null,
+    "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
+    "findings": [],
+    "finding_count": 0
+  },
+  "body_verification": {
+    "status": "verified",
+    "reason": null,
+    "device_classes": [],
+    "device_count": 0,
+    "inspected_count": 27,
+    "findings": [],
+    "finding_count": 0
+  },
+  "top_level_pin_anchoring": {
+    "enabled": true,
+    "anchored_pin_count": 5
+  },
+  "device_parameter_coverage": [
+    {
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "device_kind": "capacitor",
+      "layout_devices": 7,
+      "reference_devices": 7,
+      "compared": [
+        "A",
+        "P"
+      ],
+      "not_compared": [
+        {
+          "parameter": "C",
+          "reason": "placeholder_value"
+        }
+      ]
+    },
+    {
+      "class": "nfet",
+      "device_kind": "mos",
+      "layout_devices": 14,
+      "reference_devices": 14,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
+    {
+      "class": "pfet",
+      "device_kind": "mos",
+      "layout_devices": 13,
+      "reference_devices": 13,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
+    {
+      "class": "ppolyf_u_1k",
+      "device_kind": "resistor",
+      "layout_devices": 6,
+      "reference_devices": 6,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "R",
+          "reason": "placeholder_value"
+        },
+        {
+          "parameter": "A",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "P",
+          "reason": "secondary"
+        }
+      ]
+    }
+  ],
+  "mismatches_omitted": false,
+  "mismatch_count": 12,
+  "error_count": 5,
+  "category_counts": {
+    "device.geometry_not_compared": 1,
+    "device.parameter_excluded": 2,
+    "device.placeholder_value": 2,
+    "device.unmatched": 4,
+    "net.merged": 1,
+    "topology": 1,
+    "topology.top_level_pins_anchored": 1
+  },
+  "category_error_counts": {
+    "device.unmatched": 4,
+    "net.merged": 1
+  },
+  "counts": {
+    "nets": {
+      "layout": 17,
+      "reference": 18,
+      "matched": 13
+    },
+    "devices": {
+      "layout": 40,
+      "reference": 40,
+      "matched": 36
+    },
+    "pins": {
+      "layout": 6,
+      "reference": 6,
+      "matched": 6
+    }
+  },
+  "pin_set_difference": {
+    "deck_synthesized_layout_pins": [],
+    "layout_only_pins": [
+      "VSS,q"
+    ],
+    "layout_only_pins_count": 1,
+    "layout_only_pins_truncated": false,
+    "reference_only_pins": [
+      "VSS"
+    ],
+    "reference_only_pins_count": 1,
+    "reference_only_pins_truncated": false
+  },
+  "ignored_layers": [
+    {
+      "layer": 0,
+      "datatype": 0,
+      "shapes": 1
+    }
+  ],
+  "warnings": [],
+  "device_classes": [
+    "nfet",
+    "pfet",
+    "bjt",
+    "cap_mim_2f0_m4m5_noshield",
+    "cap_nmos_03v3",
+    "cap_nmos_03v3_dn",
+    "cap_pmos_03v3",
+    "cap_pmos_03v3_dn",
+    "cap_nmos_06v0",
+    "cap_nmos_06v0_dn",
+    "cap_pmos_06v0",
+    "cap_pmos_06v0_dn",
+    "cap_nmos_03v3_b",
+    "cap_pmos_03v3_b",
+    "cap_nmos_06v0_b",
+    "cap_pmos_06v0_b",
+    "resistor",
+    "diode_nd2ps_06v0",
+    "diode_pd2nw_06v0",
+    "diode_nd2ps_03v3",
+    "diode_pd2nw_03v3",
+    "sc_diode"
+  ],
+  "environment": {
+    "engine": "klayout",
+    "engine_version": "0.30.14",
+    "netgen_binary": null,
+    "layout_sha256": "57db4b5d0c2bfdf6092054fd9d9b82b348804a751fbbd3af1b60460b47d5da6b",
+    "reference_sha256": "e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f",
+    "reference_netlist_closure": [
+      {
+        "path": "design/netlist/pierce_osc_v3.spice",
+        "scope": "repo",
+        "sha256": "e50d8ff15d6ff3822f883fa9b4b035c38cbbdd8f39db8f974ea8fc4f95d23d1f"
+      }
+    ],
+    "extracted_netlist": null
+  },
+  "provenance": {
+    "klt_version": "0.10.8.dev201+gc3e630d28f19",
+    "klt_git_commit": "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": {
+      "name": "gf180mcu",
+      "content_hash": "sha256:7c0dac6079468624089ff27ed55de0b45b9718653d7798c26fff1833df1f848c",
+      "released": false,
+      "options": {
+        "metal_top": "9K",
+        "mim_cap": "cap_mim_2f0_m4m5_noshield",
+        "poly_res": "1k"
+      },
+      "options_explicit": {
+        "metal_top": false,
+        "mim_cap": true,
+        "poly_res": true
+      },
+      "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
+    },
+    "input": {
+      "content_hash": "sha256:57db4b5d0c2bfdf6092054fd9d9b82b348804a751fbbd3af1b60460b47d5da6b",
+      "role": "layout"
+    },
+    "klayout_version_mismatch": false
+  },
+  "mismatches": [
+    {
+      "category": "device.geometry_not_compared",
+      "severity": "warning",
+      "description": "device class 'ppolyf_u_1k' is a resistor class, whose ['A', 'P'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['L', 'W']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": null,
+        "class": "ppolyf_u_1k"
+      },
+      "property": null,
+      "details": {
+        "device_kind": "resistor",
+        "compared_parameters": [
+          "L",
+          "W"
+        ],
+        "not_compared_parameters": [
+          "A",
+          "P"
+        ],
+        "layout_devices": 6,
+        "reference_devices": 6
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.parameter_excluded",
+      "severity": "warning",
+      "description": "options.compare_parameters scoped device class 'ppolyf_u_1k' to compare only ['L', 'W'] -- 'R' was excluded from this compare and is NOT verified; a 'match' does not confirm the two sides agree on it (see docs/cli/lvs.md, 'device.parameter_excluded')",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": null,
+        "class": "ppolyf_u_1k"
+      },
+      "property": null,
+      "details": {
+        "parameter": "R",
+        "compared_parameters": [
+          "L",
+          "W"
+        ]
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.parameter_excluded",
+      "severity": "warning",
+      "description": "options.compare_parameters scoped device class 'cap_mim_2f0_m4m5_noshield' to compare only ['A', 'P'] -- 'C' was excluded from this compare and is NOT verified; a 'match' does not confirm the two sides agree on it (see docs/cli/lvs.md, 'device.parameter_excluded')",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": null,
+        "class": "cap_mim_2f0_m4m5_noshield"
+      },
+      "property": null,
+      "details": {
+        "parameter": "C",
+        "compared_parameters": [
+          "A",
+          "P"
+        ]
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.placeholder_value",
+      "severity": "warning",
+      "description": "reference device class 'CAP_MIM_2F0_M4M5_NOSHIELD' was converted from a subcircuit call (request.reference.form: \"subckt-call\"), so its 'C' value is the literal 0 placeholder on all 7 reference instance(s) -- klt lvs has no PDK sheet-resistance/capacitance-per-area data to compute a real one. 'C' was therefore excluded from this compare on both sides (layout: 7 instance(s), C 2.5127519999999997e-13..8.03404866e-12) and the two sides were paired on topology alone -- that dimension of the compare is not independently verified. Supply a reference in the plain-element form carrying real 'C' values to compare it (see docs/cli/lvs.md, 'device.placeholder_value')",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": null,
+        "class": "CAP_MIM_2F0_M4M5_NOSHIELD"
+      },
+      "property": null,
+      "details": {
+        "parameter": "C",
+        "device_kind": "capacitor",
+        "reference_devices": 7,
+        "layout_devices": 7,
+        "layout_values": [
+          2.5127519999999997e-13,
+          5.246912e-13,
+          9.841304e-13,
+          8.03404866e-12
+        ]
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.placeholder_value",
+      "severity": "warning",
+      "description": "reference device class 'PPOLYF_U_1K' was converted from a subcircuit call (request.reference.form: \"subckt-call\"), so its 'R' value is the literal 0 placeholder on all 6 reference instance(s) -- klt lvs has no PDK sheet-resistance/capacitance-per-area data to compute a real one. 'R' was therefore excluded from this compare on both sides (layout: 6 instance(s), R 6000..1000000) and the two sides were paired on topology alone -- that dimension of the compare is not independently verified. Supply a reference in the plain-element form carrying real 'R' values to compare it (see docs/cli/lvs.md, 'device.placeholder_value')",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": null,
+        "class": "PPOLYF_U_1K"
+      },
+      "property": null,
+      "details": {
+        "parameter": "R",
+        "device_kind": "resistor",
+        "reference_devices": 6,
+        "layout_devices": 6,
+        "layout_values": [
+          6000.0,
+          200000.0,
+          1000000.0
+        ]
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": "\\$10",
+        "reference": "DET",
+        "class": "nfet"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": "\\$6",
+        "reference": "N4",
+        "class": "nfet"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": "\\$66",
+        "reference": "PF",
+        "class": "pfet"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": "\\$88",
+        "reference": "Q",
+        "class": "ppolyf_u_1k"
+      },
+      "property": null,
+      "details": {
+        "constituents": {
+          "layout": [
+            {
+              "circuit": "pierce_osc_v3",
+              "class": "ppolyf_u_1k",
+              "device": "\\$88"
+            },
+            {
+              "circuit": "pierce_osc_v3",
+              "class": "ppolyf_u_1k",
+              "device": "\\$84"
+            },
+            {
+              "circuit": "pierce_osc_v3",
+              "class": "ppolyf_u_1k",
+              "device": "\\$85"
+            },
+            {
+              "circuit": "pierce_osc_v3",
+              "class": "ppolyf_u_1k",
+              "device": "\\$90"
+            }
+          ],
+          "reference": [
+            {
+              "circuit": "PIERCE_OSC_V3",
+              "class": "PPOLYF_U_1K",
+              "device": "Q"
+            }
+          ]
+        },
+        "combined_parameters": {
+          "layout": {
+            "r": 200000.0,
+            "l_um": 200.0,
+            "w_um": 1.0,
+            "a": 200.0,
+            "p": 408.0
+          },
+          "reference": {
+            "r": 0.0,
+            "l_um": 200.0,
+            "w_um": 1.0,
+            "a": 0.0,
+            "p": 0.0
+          }
+        }
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.merged",
+      "severity": "error",
+      "description": "multiple reference nets were collapsed into one layout net",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "layout_id": null,
+        "layout_structural_id": null,
+        "layout_circuit": null,
+        "layout_anchor": null,
+        "reference": "Q",
+        "reference_id": 11,
+        "reference_structural_id": "DET.d,N4.d,N4.g,PF.d,Q.a",
+        "reference_circuit": "PIERCE_OSC_V3",
+        "reference_anchor": null
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null,
+      "layout_locations": [
+        {
+          "net": "VSS|q",
+          "cell": "pierce_osc_v3",
+          "layer": 30,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 62.57,
+            "bottom": 80.65,
+            "right": 63.07,
+            "top": 106.07
+          }
+        },
+        {
+          "net": "pg",
+          "cell": "pierce_osc_v3",
+          "layer": 30,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 17.6,
+            "bottom": -0.25,
+            "right": 18.6,
+            "top": 3.17
+          }
+        },
+        {
+          "net": "gd",
+          "cell": "pierce_osc_v3",
+          "layer": 30,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 65.4,
+            "bottom": 49.04,
+            "right": 65.92,
+            "top": 50.04
+          }
+        },
+        {
+          "net": "gq",
+          "cell": "pierce_osc_v3",
+          "layer": 30,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 64.0,
+            "bottom": 42.2,
+            "right": 64.52,
+            "top": 43.2
+          }
+        }
+      ]
+    },
+    {
+      "category": "topology",
+      "severity": "warning",
+      "description": "device class has no counterpart on the other side, but no devices of this class were extracted either -- not a real topology mismatch: 'bjt'",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": null,
+        "class": "bjt"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "topology.top_level_pins_anchored",
+      "severity": "warning",
+      "description": "5 top-level pin name(s) declared on both sides were anchored by name before comparing (options.anchor_top_level_pins): each one's layout net is asserted to match the reference net of the same-named pin, which the comparer's own topology-only net pairing does not otherwise require. Without it, two boundary nets with identical topology (e.g. two bits of a black-box macro's bus) are interchangeable and a swap between them compares clean -- see docs/cli/lvs.md, \"Top-level pin anchoring\"",
+      "side": "both",
+      "net": null,
+      "device": null,
+      "property": null,
+      "details": {
+        "pins": [
+          "CLKOUT",
+          "EN",
+          "VDD",
+          "XIN",
+          "XOUT"
+        ],
+        "pin_count": 5,
+        "pins_truncated": false,
+        "layout_only_pins": [
+          "VSS,Q"
+        ],
+        "layout_only_pin_count": 1,
+        "layout_only_pins_truncated": false
+      },
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    }
+  ],
+  "net_correspondence": [
+    {
+      "layout": "CLKOUT",
+      "layout_id": 6,
+      "layout_structural_id": "$4.d,$70.d",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 71.18,
+          "bottom": 2.39,
+          "right": 71.4,
+          "top": 2.61
+        }
+      },
+      "reference": "CLKOUT",
+      "reference_id": 5,
+      "reference_structural_id": "OUTN.d,OUTP.d",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "EN",
+      "layout_id": 1,
+      "layout_structural_id": "$1.g,$61.g,$63.g,$65.g,$68.g",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 7.72,
+          "bottom": -0.25,
+          "right": 8.22,
+          "top": 5.17
+        }
+      },
+      "reference": "EN",
+      "reference_id": 4,
+      "reference_structural_id": "ENN.g,ENP.g,RESET.g,RESETG.g,SRESET.g",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "enb",
+      "layout_id": 15,
+      "layout_structural_id": "$1.d,$68.d,$69.g,$8.g,$9.g",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 72.82,
+          "bottom": 80.65,
+          "right": 73.24,
+          "top": 106.07
+        }
+      },
+      "reference": "ENB",
+      "reference_id": 6,
+      "reference_structural_id": "CLIN.g,CLOUT.g,ENN.d,ENP.d,START.g",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "n1",
+      "layout_id": 12,
+      "layout_structural_id": "$11.g,$5.d,$5.g,$59.d,$69.d,$99.b",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 1.73,
+          "bottom": 80.65,
+          "right": 2.23,
+          "top": 106.07
+        }
+      },
+      "reference": "N1",
+      "reference_id": 7,
+      "reference_structural_id": "D.a,N1.d,N1.g,N2.g,P1.d,START.d",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "nb",
+      "layout_id": 4,
+      "layout_structural_id": "$108.a,$2.d,$2.g,$64.d",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 55.88,
+          "bottom": -0.25,
+          "right": 56.38,
+          "top": 2.17
+        }
+      },
+      "reference": "NB",
+      "reference_id": 14,
+      "reference_structural_id": "NB.d,NB.g,PB3.d,SN.b",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "ns",
+      "layout_id": 11,
+      "layout_structural_id": "$11.s,$86.a",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.08,
+          "bottom": 34.0,
+          "right": 172.6,
+          "top": 36.0
+        }
+      },
+      "reference": "NS",
+      "reference_id": 9,
+      "reference_structural_id": "N2.s,S.a",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "pgg",
+      "layout_id": 3,
+      "layout_structural_id": "$62.d,$62.g,$63.d,$7.d,$71.g",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 39.66,
+          "bottom": -0.25,
+          "right": 40.66,
+          "top": 3.17
+        }
+      },
+      "reference": "PGG",
+      "reference_id": 13,
+      "reference_structural_id": "GAINP.g,N5.d,PG.d,PG.g,RESETG.d",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "sense",
+      "layout_id": 5,
+      "layout_structural_id": "$3.d,$4.g,$65.d,$67.d,$70.g",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 70.5,
+          "bottom": -0.25,
+          "right": 71.0,
+          "top": 6.17
+        }
+      },
+      "reference": "SENSE",
+      "reference_id": 16,
+      "reference_structural_id": "OUTN.g,OUTP.g,SENSN.d,SENSP.d,SRESET.d",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "sn",
+      "layout_id": 7,
+      "layout_structural_id": "$108.b,$3.g,$75.b",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 60.62,
+          "bottom": -0.25,
+          "right": 61.12,
+          "top": 4.17
+        }
+      },
+      "reference": "SN",
+      "reference_id": 15,
+      "reference_structural_id": "SENSN.g,SN.a,SN.b",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "sp",
+      "layout_id": 8,
+      "layout_structural_id": "$116.b,$67.g,$76.b",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 65.56,
+          "bottom": -0.25,
+          "right": 66.06,
+          "top": 4.17
+        }
+      },
+      "reference": "SP",
+      "reference_id": 17,
+      "reference_structural_id": "SENSP.g,SP.a,SP.b",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": false
+    },
+    {
+      "layout": "VDD",
+      "layout_id": 0,
+      "layout_structural_id": "$59.b,$59.s,$60.b,$60.s,$61.b,$61.s,$62.b,$62.s,$63.b,$63.s,$64.b,$64.s,$65.b,$65.s,$66.b,$66.s,$67.b,$67.s,$68.b,$68.s,$69.b,$69.s,$70.b,$70.s,$71.b,$71.s",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 33,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 6.46,
+          "bottom": -0.97,
+          "right": 6.68,
+          "top": -0.75
+        }
+      },
+      "reference": "VDD",
+      "reference_id": 0,
+      "reference_structural_id": "ENP.b,ENP.s,GAINP.b,GAINP.s,OUTP.b,OUTP.s,P1.b,P1.s,P2.b,P2.s,PB3.b,PB3.s,PF.b,PF.s,PG.b,PG.s,RESET.b,RESET.s,RESETG.b,RESETG.s,SENSP.b,SENSP.s,SRESET.b,SRESET.s,START.b,START.s",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "XIN",
+      "layout_id": 13,
+      "layout_structural_id": "$118.b,$15.g,$55.d,$55.g,$57.s,$75.a,$76.a,$78.a,$8.d,$80.a",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.5,
+          "bottom": 38.0,
+          "right": 9.02,
+          "top": 39.0
+        }
+      },
+      "reference": "XIN",
+      "reference_id": 2,
+      "reference_structural_id": "1.a,A.a,CLIN.d,F.a,GAINN.g,LIM1.d,LIM1.g,LIM2.s,SN.a,SP.a",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "XOUT",
+      "layout_id": 14,
+      "layout_structural_id": "$118.a,$15.d,$55.s,$57.d,$57.g,$71.d,$81.a,$9.d",
+      "layout_circuit": "pierce_osc_v3",
+      "layout_anchor": {
+        "cell": "pierce_osc_v3",
+        "layer": 30,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 8.5,
+          "bottom": 64.6,
+          "right": 9.02,
+          "top": 65.6
+        }
+      },
+      "reference": "XOUT",
+      "reference_id": 3,
+      "reference_structural_id": "2.a,CLOUT.d,F.b,GAINN.d,GAINP.d,LIM1.s,LIM2.d,LIM2.g",
+      "reference_circuit": "PIERCE_OSC_V3",
+      "reference_anchor": null,
+      "pin": true
+    }
+  ]
+}

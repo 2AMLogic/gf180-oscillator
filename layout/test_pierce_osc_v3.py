@@ -18,13 +18,17 @@ from pathlib import Path
 from unittest import mock
 
 import build_pierce_osc_v3 as build
+import extraction
 import layout_compose as lc
+import measure_area
 import netlist_devices as nd
 import run_checks as rc
 from klayout import db
 from klayout_tools.cli import main as klt_main
 
 LAYOUT = Path(__file__).resolve().parent
+RECORD = LAYOUT / "reports-r2"  # the committed record
+SUPERSEDED = LAYOUT / "reports"  # the record it supersedes, kept as it was
 
 SUBCKT = nd.parse_subckt(build.NETLIST, build.TOP)
 BY_NAME = {d.name: d for d in SUBCKT.mos + SUBCKT.resistors + SUBCKT.capacitors}
@@ -32,6 +36,37 @@ BY_NAME = {d.name: d for d in SUBCKT.mos + SUBCKT.resistors + SUBCKT.capacitors}
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def load(name):
+    return json.loads((RECORD / name).read_text())
+
+
+def scratch_record(test):
+    """A copy of the committed record that a test may edit."""
+    scratch = Path(tempfile.mkdtemp(prefix="record_"))
+    test.addCleanup(shutil.rmtree, scratch)
+    shutil.copytree(RECORD, scratch / "record")
+    return scratch / "record"
+
+
+def rewrite(directory, name, edit):
+    """Edit one report of a scratch record and list its new SHA-256 in the identity
+    record, as a run that had written the edited report would. ``read_record``
+    then accepts the directory, so the test reaches the check behind it."""
+    path = directory / name
+    path.write_text(edit(path.read_text()))
+    identity = json.loads((directory / rc.IDENTITY).read_text())
+    identity["reports"][name] = sha256(path)
+    rc.write_json(directory / rc.IDENTITY, identity)
+
+
+def klt_json(*args):
+    """The pinned ``klt`` in process; these commands need no PDK."""
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        status = klt_main([*args, "--format", "json"])
+    return status, json.loads(output.getvalue())
 
 
 class Netlist(unittest.TestCase):
@@ -347,20 +382,423 @@ class Controls(unittest.TestCase):
         )
 
 
+class Boundary(unittest.TestCase):
+    """The placement boundary and the keep-outs it carries."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.layout = db.Layout()
+        cls.layout.read(str(build.GDS))
+        cls.top = cls.layout.cell(build.TOP)
+        cls.record = load(rc.IDENTITY)["boundary"]
+
+    def cell(self, shapes):
+        composer = lc.Composer("t")
+        for layer, box in shapes:
+            composer.top.shapes(composer.layout.layer(*layer)).insert(db.Box(*box))
+        return composer
+
+    def test_one_rectangle_directly_in_the_top_cell_encloses_everything(self):
+        layer = self.layout.layer(*lc.PR_BOUNDARY)
+        shapes = list(self.top.shapes(layer).each())
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(shapes[0].is_box())
+        box = shapes[0].bbox()
+        self.assertEqual(
+            [box.left, box.bottom, box.right, box.top], [-1200, -2620, 216700, 120770]
+        )
+        self.assertEqual(self.top.bbox(), box)
+        for cell in self.layout.each_cell():
+            if cell.cell_index() != self.top.cell_index():
+                self.assertTrue(cell.shapes(layer).is_empty(), cell.name)
+        self.assertEqual(
+            measure_area.placement_boundary(
+                self.layout, self.top, list(lc.PR_BOUNDARY)
+            ),
+            box,
+        )
+
+    def test_each_side_carries_the_keepout_of_its_binding_rule(self):
+        geometry, keepouts = lc.placement_keepouts(self.layout, self.top)
+        self.assertEqual(
+            [geometry.left, geometry.bottom, geometry.right, geometry.top],
+            [0, -1230, 216420, 120490],
+        )
+        self.assertEqual(
+            {side: (k[0], k[1].rule, k[2]) for side, k in keepouts.items()},
+            {
+                "left": (1200, "MIMTM.1", 0),
+                "bottom": (1390, "NW.2b_LV", 10),
+                "right": (280, "M2.2a", 0),
+                "top": (280, "M3.2a", 0),
+            },
+        )
+        self.assertEqual(
+            {side: entry["keepout_um"] for side, entry in self.record["keepouts"].items()},
+            {"left": 1.2, "bottom": 1.39, "right": 0.28, "top": 0.28},
+        )
+        for side, entry in self.record["keepouts"].items():
+            with self.subTest(side=side):
+                self.assertEqual(entry["rule"], keepouts[side][1].rule)
+                self.assertIn(keepouts[side][1].cite, entry["source"])
+        self.assertEqual((self.record["width_um"], self.record["height_um"]), (217.9, 123.39))
+
+    def test_the_runner_derives_the_recorded_boundary_from_the_committed_gds(self):
+        self.assertEqual(
+            rc.check_boundary(self.record["pdk_rule_decks_sha256"]), self.record
+        )
+
+    def test_a_boundary_other_than_the_derived_one_is_refused(self):
+        layer = self.layout.layer(*lc.PR_BOUNDARY)
+        with tempfile.TemporaryDirectory() as scratch:
+            gds = Path(scratch) / "edited.gds"
+            for name, edit, message in (
+                # One grid step short of the Nwell keep-out on the bottom side.
+                ("short", lambda b: db.Box(b.left, b.bottom + 5, b.right, b.top), "is not the"),
+                ("wide", lambda b: b.enlarged(1000, 1000), "is not the"),
+                ("absent", None, "placement boundary: boundary_layer must contain"),
+            ):
+                with self.subTest(name=name):
+                    layout = db.Layout()
+                    layout.read(str(build.GDS))
+                    shapes = layout.cell(build.TOP).shapes(layer)
+                    box = next(shapes.each()).bbox()
+                    shapes.clear()
+                    if edit is not None:
+                        shapes.insert(edit(box))
+                    rc.write_gds(layout, gds)
+                    with (
+                        mock.patch.object(rc, "GDS", gds),
+                        self.assertRaisesRegex(rc.CheckError, message),
+                    ):
+                        rc.check_boundary({})
+
+    def test_the_boundary_is_drawn_once_and_last(self):
+        composer = self.cell([(lc.METAL1, (0, 0, 1000, 1000))])
+        box = composer.draw_placement_boundary()
+        self.assertEqual(
+            [box.left, box.bottom, box.right, box.top], [-230, -230, 1230, 1230]
+        )
+        with self.assertRaisesRegex(lc.LayoutError, "already has a placement boundary"):
+            composer.draw_placement_boundary()
+        with self.assertRaisesRegex(lc.LayoutError, "no geometry"):
+            lc.Composer("empty").draw_placement_boundary()
+
+    def test_a_keepout_is_the_rule_less_the_layers_inset(self):
+        # Metal2 reaches the edge; the Nwell stops 1.0 µm short of it on the left
+        # and 1.3 µm short on the right, where Metal2's own 0.28 µm is larger.
+        composer = self.cell(
+            [(lc.METAL2, (0, 0, 20000, 1000)), ((21, 0), (1000, 0, 18700, 1000))]
+        )
+        _, keepouts = lc.placement_keepouts(composer.layout, composer.top)
+        self.assertEqual(
+            {side: (k[0], k[1].rule, k[2]) for side, k in keepouts.items()},
+            {
+                "left": (400, "NW.2b_LV", 1000),
+                "bottom": (1400, "NW.2b_LV", 0),
+                "right": (280, "M2.2a", 0),
+                "top": (1400, "NW.2b_LV", 0),
+            },
+        )
+
+    def test_the_table_covers_the_drawn_layers_and_agrees_with_the_curated_deck(self):
+        status, deck = klt_json("deck", "rules", "--deck", rc.DECK)
+        self.assertEqual(status, 0)
+        curated = {rule["id"]: rule for rule in deck["rules"]}
+        checked = 0
+        for rule in lc.KEEPOUT_RULES:
+            if rule.curated is not None:
+                with self.subTest(rule=rule.rule):
+                    self.assertEqual(curated[rule.curated]["value_um"], rule.value_um)
+                    checked += 1
+        self.assertEqual(checked, 7)
+        self.assertEqual(
+            len({rule.layer for rule in lc.KEEPOUT_RULES}), len(lc.KEEPOUT_RULES)
+        )
+        # Every drawn layer has a rule, or is a mark that draws no mask shape of
+        # its own: labels, the resistor and capacitor marks, and the boundary.
+        marks = {(36, 10), (42, 10), (62, 0), (110, 5), (117, 5), (117, 10)}
+        drawn = set()
+        for index in self.layout.layer_indexes():
+            if not self.top.bbox_per_layer(index).empty():
+                info = self.layout.get_info(index)
+                drawn.add((info.layer, info.datatype))
+        self.assertEqual(
+            drawn - {rule.layer for rule in lc.KEEPOUT_RULES} - {lc.PR_BOUNDARY}, marks
+        )
+        self.assertEqual(
+            {entry["layer"] for entry in self.record["rules"] if not entry["drawn"]},
+            set(),
+        )
+
+    def test_the_neighbour_controls_stand_at_the_boundary_and_one_step_inside(self):
+        _, keepouts = lc.placement_keepouts(self.layout, self.top)
+        binding = {side: keepouts[side][1] for side in lc.SIDES}
+        boundary = next(
+            self.top.shapes(self.layout.layer(*lc.PR_BOUNDARY)).each()
+        ).bbox()
+        with tempfile.TemporaryDirectory() as scratch:
+            gds = Path(scratch) / "neighbour.gds"
+            rc.plant_neighbours(build.GDS, gds, binding, 0)
+            layout = db.Layout()
+            layout.read(str(gds))
+            top = layout.cell(build.TOP)
+            for name, layer in rc.NEIGHBOUR_LAYERS.items():
+                with self.subTest(at="boundary", layer=name):
+                    index = layout.layer(*layer)
+                    added = db.Region(top.shapes(index)) - db.Region(
+                        self.top.shapes(self.layout.layer(*layer))
+                    )
+                    self.assertEqual(added.bbox(), boundary.enlarged(2000, 2000))
+                    self.assertTrue((added & db.Region(boundary)).is_empty())
+                    self.assertEqual(added.area(), boundary.enlarged(2000, 2000).area() - boundary.area())
+            rc.plant_neighbours(build.GDS, gds, binding, rc.NEIGHBOUR_STEP_DBU)
+            layout = db.Layout()
+            layout.read(str(gds))
+            top = layout.cell(build.TOP)
+            for side, rule in binding.items():
+                with self.subTest(at="inside", side=side):
+                    added = db.Region(top.shapes(layout.layer(*rule.layer))) - db.Region(
+                        self.top.shapes(self.layout.layer(*rule.layer))
+                    )
+                    inside = added & db.Region(boundary)
+                    depth = (
+                        inside.bbox().width()
+                        if side in ("left", "right")
+                        else inside.bbox().height()
+                    )
+                    self.assertEqual(depth, 5)
+
+    def test_the_recorded_neighbour_controls_report_each_sides_rule(self):
+        controls = load(rc.IDENTITY)["results"]["controls"]["neighbour"]
+        self.assertEqual(controls["at_boundary"]["curated"], {"status": "clean"})
+        self.assertEqual(
+            controls["at_boundary"]["native"], {"status": "clean_outside_density_rules"}
+        )
+        at = load("control-neighbour-at-boundary.drc.json")
+        self.assertEqual(at["reports"]["curated"]["rule_counts"], {})
+        self.assertEqual(
+            set(at["reports"]["native"]["rule_counts"]) - set(rc.DENSITY_RULES), set()
+        )
+        inside = load("control-neighbour-inside-boundary.drc.json")
+        self.assertEqual(
+            sorted(set(inside["reports"]["native"]["rule_counts"]) - set(rc.DENSITY_RULES)),
+            ["M2.2a", "M3.2a", "MIMTM.1", "NW.2b_LV"],
+        )
+        self.assertEqual(
+            sorted(inside["reports"]["curated"]["rule_counts"]),
+            ["metal2.space.1", "metal3.space.1", "mim.space.1"],
+        )
+        self.assertEqual(
+            controls["inside_boundary"]["native"]["rule_counts"],
+            {"M2.2a": 2, "M3.2a": 6, "MIMTM.1": 1, "NW.2b_LV": 10},
+        )
+        self.assertEqual(controls["inside_boundary"]["curated"]["not_modeled"], ["NW.2b_LV"])
+
+
+class Binding(unittest.TestCase):
+    """Which leaf cell draws which netlist card, from the extraction and the LVS result."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.extract = load("pierce_osc_v3.extract.json")
+        cls.lvs = load("pierce_osc_v3.lvs.json")
+        cls.bound = extraction.bind(cls.extract, cls.lvs, SUBCKT)
+
+    def edited(self, edit):
+        report = json.loads(json.dumps(self.extract))
+        edit(report)
+        return report
+
+    def device(self, report, card):
+        names = next(b.devices for b in self.bound if b.card == card)
+        return [d for d in report["devices"] if d["name"] in names]
+
+    def test_every_card_is_bound_to_one_leaf_and_every_leaf_device_to_a_card(self):
+        self.assertEqual([b.card for b in self.bound], list(BY_NAME))
+        self.assertEqual(len({b.leaf for b in self.bound}), 40)
+        counts = {b.card: len(b.devices) for b in self.bound}
+        self.assertEqual(sum(counts.values()), 118)
+        self.assertEqual(len(self.extract["devices"]), 118)
+        self.assertEqual(
+            {card: n for card, n in counts.items() if n > 1},
+            {
+                "MN2": 4,
+                "MGAINN": 40,
+                "MGAINP": 4,
+                "MLIM1": 2,
+                "MLIM2": 2,
+                "XRD": 4,
+                "XRQ": 4,
+                "XRF": 20,
+                "XRSN": 4,
+                "XRSP": 4,
+            },
+        )
+        for b in self.bound:
+            with self.subTest(card=b.card):
+                # The build names each wrapper cell after the card it draws; the
+                # binding reads the nets and dimensions and never the name.
+                self.assertEqual(b.wrapper.rsplit("_g", 1)[0], b.card)
+                self.assertEqual(b.leaf, b.wrapper + "__core")
+                kind = "mos" if b.card[0] == "M" else {"R": "resistor", "C": "capacitor"}[b.card[1]]
+                self.assertEqual(b.kind, kind)
+
+    def test_the_binding_agrees_with_the_device_names_lvs_reports(self):
+        self.assertEqual(extraction.check_against_lvs(self.bound, self.lvs), 40)
+        self.assertEqual(self.lvs["counts"]["devices"]["matched"], 40)
+        swapped = list(self.bound)
+        i = next(n for n, b in enumerate(swapped) if b.card == "MP1")
+        j = next(n for n, b in enumerate(swapped) if b.card == "MP2")
+        a, b = swapped[i], swapped[j]
+        swapped[i] = extraction.Bound(b.card, a.kind, a.wrapper, a.leaf, a.devices)
+        swapped[j] = extraction.Bound(a.card, b.kind, b.wrapper, b.leaf, b.devices)
+        with self.assertRaisesRegex(extraction.BindingError, "the bound leaves give"):
+            extraction.check_against_lvs(swapped, self.lvs)
+
+    def test_an_extraction_that_is_not_the_matched_layout_is_refused(self):
+        def rewire(report):
+            self.device(report, "MN1")[0]["nets"]["g"] = "pg"
+
+        def narrower(report):
+            self.device(report, "MGAINN")[0]["params"]["w_um"] = 23.0
+
+        def lost_finger(report):
+            report["devices"].remove(self.device(report, "MGAINN")[0])
+
+        def lost_card(report):
+            for device in self.device(report, "XCQ"):
+                report["devices"].remove(device)
+
+        def open_chain(report):
+            self.device(report, "XRF")[3]["nets"]["a"] = "XOUT"
+
+        def foreign(report):
+            self.device(report, "XC1")[0]["class"] = "cap_mim_1f0_m4m5_noshield"
+
+        def deeper(report):
+            self.device(report, "MN1")[0]["instance_path"].append(
+                {"cell": "x", "array_index": None}
+            )
+
+        for edit, message in (
+            (rewire, "leaf cell MN1_g28__core: 0 netlist cards"),
+            (narrower, "leaf cell MGAINN_g30__core: 0 netlist cards"),
+            (lost_finger, "leaf cell MGAINN_g30__core: 0 netlist cards"),
+            (lost_card, r"no leaf cell draws netlist card\(s\) \['XCQ'\]"),
+            (open_chain, "series joint\\(s\\) \\['XOUT'\\] also reach another device"),
+            (foreign, "is not one the netlist uses"),
+            (deeper, "expected one wrapper and one leaf cell"),
+        ):
+            with self.subTest(edit=edit.__name__):
+                with self.assertRaisesRegex(extraction.BindingError, message):
+                    extraction.bind(self.edited(edit), self.lvs, SUBCKT)
+        mismatch = dict(self.lvs, status="mismatch")
+        with self.assertRaisesRegex(extraction.BindingError, "not a match"):
+            extraction.bind(self.extract, mismatch, SUBCKT)
+        unpaired = json.loads(json.dumps(self.lvs))
+        unpaired["net_correspondence"] = [
+            row for row in unpaired["net_correspondence"] if row["layout"] != "gq"
+        ]
+        with self.assertRaisesRegex(extraction.BindingError, "LVS paired no netlist net"):
+            extraction.bind(self.extract, unpaired, SUBCKT)
+
+    def test_the_selection_is_the_committed_one_and_leaves_no_instance_out(self):
+        selected = extraction.selection(build.GDS, build.TOP, lc.PR_BOUNDARY, self.bound)
+        self.assertEqual(selected, load("pierce_osc_v3.selection.json"))
+        self.assertEqual(selected["gds_sha256"], sha256(build.GDS))
+        self.assertEqual(selected["kind"], "dut")
+        self.assertEqual(selected["boundary_layer"], [0, 0])
+        self.assertEqual(len(selected["instances"]), 40)
+        self.assertEqual(
+            sorted(entry["lvs_device"] for entry in selected["instances"]), sorted(BY_NAME)
+        )
+        layout = db.Layout()
+        layout.read(str(build.GDS))
+        top = layout.cell(build.TOP)
+        placed = list(top.each_inst())
+        self.assertEqual(len(placed), 40)
+        self.assertEqual(
+            sorted(entry["path"][0][0] for entry in selected["instances"]), list(range(40))
+        )
+        for entry in selected["instances"]:
+            wrapper = placed[entry["path"][0][0]].cell
+            self.assertEqual(entry["path"][1], [0, 0])
+            self.assertEqual(wrapper.child_instances(), 1)
+            self.assertEqual(next(wrapper.each_inst()).cell.name, entry["master"])
+        with self.assertRaisesRegex(extraction.BindingError, "which no netlist card binds"):
+            extraction.selection(build.GDS, build.TOP, lc.PR_BOUNDARY, self.bound[1:])
+
+    def test_the_extracted_netlist_is_read_by_its_card_forms(self):
+        text = (
+            "* c\n.SUBCKT other a\nM1 a a a a nfet_03v3\n.ENDS other\n"
+            ".SUBCKT t a b\nX$1 a b a a nfet_03v3 L=1U\n+ W=2U\nM2 a b a a nfet_03v3\n"
+            "R$1 a b 1\nCc a b 1f\nX$2 a b cap_mim_2f0_m4m5_noshield c_length=1U\n.ENDS t\n"
+        )
+        self.assertEqual(
+            extraction.netlist_cards(text, "t"),
+            {
+                "subckt_line": ".SUBCKT t a b",
+                "cards": {
+                    "C": 1,
+                    "M": 1,
+                    "R": 1,
+                    "X cap_mim_2f0_m4m5_noshield": 1,
+                    "X nfet_03v3": 1,
+                },
+            },
+        )
+        with self.assertRaisesRegex(extraction.BindingError, "no .SUBCKT missing"):
+            extraction.netlist_cards(text, "missing")
+
+    def test_the_wiring_resistance_is_sheet_resistance_with_nothing_for_a_cut(self):
+        self.assertEqual(
+            extraction.resistance_levels(self.extract),
+            ["Metal1", "Metal2", "Metal3", "Metal4", "Metal5", "Poly2"],
+        )
+        ns = next(i for i, n in enumerate(self.extract["parasitics"]["nets"]) if n["net"] == "ns")
+
+        def with_a_cut(report):
+            net = report["parasitics"]["nets"][ns]
+            net["by_layer"].append({"layer": "via1", "resistance_ohm": 4.5, "capacitance_ff": 0.0})
+            net["resistance_ohm"] += 4.5
+
+        def heavier(report):
+            report["parasitics"]["nets"][ns]["resistance_ohm"] += 4.5
+
+        def heavier_leg(report):
+            report["parasitics"]["nets"][ns]["terminals"][0]["resistance_ohm"] += 4.5
+
+        for edit, message in (
+            (with_a_cut, r"net ns: resistance on \['via1'\], not a conductor level"),
+            (heavier, "net ns: .* is not the .* of its conductor levels"),
+            (heavier_leg, "net ns: its legs add up to"),
+        ):
+            with self.subTest(edit=edit.__name__):
+                with self.assertRaisesRegex(extraction.BindingError, message):
+                    extraction.resistance_levels(self.edited(edit))
+
+    def test_every_mos_unit_has_one_gate_polygon_and_the_contacts_counted_on_it(self):
+        found = extraction.gate_contacts(build.GDS, build.TOP, self.bound)
+        self.assertEqual(list(found), [d.name for d in SUBCKT.mos])
+        self.assertEqual(
+            {card: f["fingers"] for card, f in found.items() if f["fingers"] > 1},
+            {"MN2": 4, "MGAINN": 40, "MGAINP": 4, "MLIM1": 2, "MLIM2": 2},
+        )
+        for card, unit in found.items():
+            with self.subTest(card=card):
+                self.assertEqual(unit["gate_poly_polygons"], 1)
+                self.assertGreaterEqual(unit["gate_contacts"], 1)
+
+
 class Evidence(unittest.TestCase):
     """The committed record binds the committed netlist, GDS and reports."""
 
     @classmethod
     def setUpClass(cls):
-        cls.record = json.loads(
-            (LAYOUT / "reports" / "pierce_osc_v3.identity.json").read_text()
-        )
-        cls.drc = json.loads(
-            (LAYOUT / "reports" / "pierce_osc_v3.drc.json").read_text()
-        )
-        cls.lvs = json.loads(
-            (LAYOUT / "reports" / "pierce_osc_v3.lvs.json").read_text()
-        )
+        cls.record = json.loads((RECORD / "pierce_osc_v3.identity.json").read_text())
+        cls.drc = json.loads((RECORD / "pierce_osc_v3.drc.json").read_text())
+        cls.lvs = json.loads((RECORD / "pierce_osc_v3.lvs.json").read_text())
 
     def test_the_record_names_the_committed_inputs(self):
         self.assertEqual(self.record["netlist"]["sha256"], sha256(build.NETLIST))
@@ -376,7 +814,19 @@ class Evidence(unittest.TestCase):
 
     def test_record_names_how_to_rerun_each_layout_check(self):
         commands = self.record["rerun"]
-        for step in ("build", "drc", "drc_native", "lvs", "lvs_check"):
+        for step in (
+            "build",
+            "drc",
+            "drc_native",
+            "lvs",
+            "lvs_check",
+            "extract",
+            "extract_check",
+            "resistance_graph",
+            "area",
+            "observation",
+            "record_check",
+        ):
             with self.subTest(step=step):
                 self.assertTrue(commands[step].strip())
 
@@ -430,32 +880,472 @@ class Evidence(unittest.TestCase):
         self.assertEqual(controls["lvs"]["status"], "mismatch")
 
     def test_the_committed_reports_are_one_runs_complete_set(self):
-        record = rc.read_record(LAYOUT / "reports")
+        record = rc.read_record(RECORD)
         self.assertEqual(record, self.record)
         self.assertEqual(
             sorted(record["reports"]),
             [
+                "control-area-oversize.area.json",
+                "control-area-underused.area.json",
+                "control-neighbour-at-boundary.drc.json",
+                "control-neighbour-inside-boundary.drc.json",
                 "control-planted-drc-violation.drc.json",
                 "control-planted-lvs-mismatch.lvs.json",
+                "pex-ac_N_tt_25c_3.30v.ngspice.txt",
+                "pex-ac_N_tt_25c_3.30v.out.txt",
+                "pex-ac_N_tt_25c_3.30v.spice",
+                "pierce_osc_v3.area.json",
                 "pierce_osc_v3.drc-native.json",
                 "pierce_osc_v3.drc.json",
+                "pierce_osc_v3.extract.json",
                 "pierce_osc_v3.lvs.json",
+                "pierce_osc_v3.pex.spice",
+                "pierce_osc_v3.resistance-graph.json",
+                "pierce_osc_v3.selection.json",
             ],
         )
         self.assertEqual(
             record["results"]["drc_native"]["status"], "clean_outside_density_rules"
         )
 
+    def test_the_superseded_record_is_named_and_stands_as_it_was(self):
+        entry = self.record["supersedes"]
+        self.assertEqual(entry["record"], "layout/reports")
+        self.assertTrue(entry["reason"].strip())
+        # The identity record lists the SHA-256 of every other file of that
+        # record, so this one hash and read_record pin the whole directory.
+        self.assertEqual(
+            entry["identity_sha256"],
+            "6af48df9e6aab1acf5ffe0d5ef7b26bd3d85a79cba75c3af434715c5221a0da3",
+        )
+        self.assertEqual(sha256(SUPERSEDED / rc.IDENTITY), entry["identity_sha256"])
+        earlier = rc.read_record(SUPERSEDED)
+        self.assertEqual(
+            sorted(p.name for p in SUPERSEDED.iterdir()),
+            [
+                "control-planted-drc-violation.drc.json",
+                "control-planted-lvs-mismatch.lvs.json",
+                "pierce_osc_v3.drc-native.json",
+                "pierce_osc_v3.drc.json",
+                "pierce_osc_v3.identity.json",
+                "pierce_osc_v3.lvs.json",
+            ],
+        )
+        self.assertEqual(
+            earlier["gds"]["sha256"],
+            "864c557cab4aef3f4c2c2e3471b08882434736125e0408326948b8981b5fbe19",
+        )
+        self.assertEqual(entry["gds_sha256"], earlier["gds"]["sha256"])
+        self.assertNotEqual(self.record["gds"]["sha256"], earlier["gds"]["sha256"])
+        self.assertEqual(self.record["netlist"]["sha256"], earlier["netlist"]["sha256"])
+        rc.check_superseded(self.record)
+
+    def test_the_extracted_netlist_is_bound_to_the_gds_and_has_the_recorded_form(self):
+        report = load("pierce_osc_v3.extract.json")
+        found = self.record["results"]["extraction"]
+        self.assertEqual(
+            report["file"], {"path": "layout/gds/pierce_osc_v3.gds", "scope": "repo"}
+        )
+        self.assertEqual(
+            report["provenance"]["input"]["content_hash"], "sha256:" + sha256(build.GDS)
+        )
+        self.assertEqual(report["netlist_sha256"], sha256(RECORD / rc.PEX))
+        self.assertEqual(found["netlist_sha256"], sha256(RECORD / rc.PEX))
+        self.assertEqual(found["gds_sha256"], sha256(build.GDS))
+        self.assertEqual(
+            report["provenance"]["deck"]["content_hash"],
+            self.lvs["provenance"]["deck"]["content_hash"],
+        )
+        self.assertEqual(found["deck"], report["provenance"]["deck"])
+        self.assertEqual(
+            report["provenance"]["klt_git_commit"], self.record["klt"]["git_commit"]
+        )
+        self.assertEqual(
+            report["provenance"]["klayout_version"], self.record["klt"]["klayout_version"]
+        )
+        self.assertEqual(
+            report["provenance"]["pdk"]["version"], self.record["pdk"]["open_pdks"]
+        )
+        text = (RECORD / rc.PEX).read_text()
+        cards = extraction.netlist_cards(text, build.TOP)
+        self.assertEqual(
+            cards["subckt_line"], ".SUBCKT pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT"
+        )
+        self.assertEqual(found["subckt_line"], cards["subckt_line"])
+        self.assertEqual(
+            cards["cards"],
+            {
+                "C": 214,
+                "R": 422,
+                "X cap_mim_2f0_m4m5_noshield": 7,
+                "X nfet_03v3": 58,
+                "X pfet_03v3": 16,
+                "X ppolyf_u_1k": 37,
+            },
+        )
+        self.assertEqual(found["cards"], cards["cards"])
+        self.assertNotIn("M", cards["cards"])
+        self.assertNotIn(".model", text.lower())
+        self.assertEqual(
+            {pin: entry["subckt_position"] for pin, entry in found["pins"].items()},
+            {"VDD": 1, "VSS": 2, "XIN": 3, "XOUT": 4, "EN": 5, "CLKOUT": 6},
+        )
+        self.assertEqual(
+            found["pins"], extraction.pin_labels(build.GDS, build.TOP, report, rc.PINS)
+        )
+        for entry in found["pins"].values():
+            self.assertEqual([label["layer"] for label in entry["labels"]], [[42, 10]])
+        self.assertIn("--parasitics --critical-net-all --substrate-tie-ohms 0", found["command"])
+        self.assertEqual(found["substrate_dc_tie"]["mode"], "hard")
+        self.assertEqual(report["parasitics"]["lateral_coupling"], "computed")
+        self.assertFalse(report["parasitics"]["distributed_rc"])
+
+    def test_the_record_reports_the_critical_nets_and_the_two_handed_over_parasitics(self):
+        report = load("pierce_osc_v3.extract.json")
+        bound = extraction.bind(report, self.lvs, SUBCKT)
+        found = self.record["results"]["extraction"]
+        self.assertEqual(
+            found["critical_nets"], extraction.net_report(report, rc.CRITICAL_NETS, bound)
+        )
+        self.assertEqual(sorted(found["critical_nets"]), sorted(rc.CRITICAL_NETS))
+        ns = found["critical_nets"]["ns"]
+        self.assertEqual(sorted(ns["leg_resistance_ohm"]), ["MN2.channel", "XRS.end"])
+        self.assertEqual(ns["leg_resistance_ohm"]["MN2.channel"]["legs"], 4)
+        self.assertEqual(
+            found["critical_nets"]["XIN"]["leg_resistance_ohm"]["MGAINN.gate"]["legs"], 40
+        )
+        self.assertEqual(found["critical_devices"]["XRS"]["cards"], 1)
+        self.assertEqual(
+            found["critical_devices"]["mirror_fingers"], {"MN1": 1, "MN2": 4, "MGAINN": 40}
+        )
+        self.assertEqual(
+            sorted(found["critical_nets"]["gd"]["leg_resistance_ohm"]),
+            ["MDET.gate", "XCA.top", "XCD.bottom", "XRD.end"],
+        )
+        plates = found["handed_over"]["load_capacitor_plates"]
+        self.assertIs(plates["carried"], False)
+        self.assertEqual(
+            plates["beneath"],
+            extraction.beneath_plates(build.GDS, build.TOP, bound, rc.LOAD_CAPACITORS),
+        )
+        for card in rc.LOAD_CAPACITORS:
+            with self.subTest(card=card):
+                beneath = plates["beneath"][card]
+                self.assertEqual(beneath["drawn_beneath_um2"]["Metal3"], 0.0)
+                self.assertGreater(beneath["own_terminal_beneath_um2"]["Metal3"], 0)
+                self.assertGreater(beneath["drawn_beneath_um2"]["Poly2"], 100)
+                self.assertGreater(len(beneath["cards_beneath"]), 5)
+        self.assertEqual(len(found["leaves_out"]), 8)
+        self.assertIn("beneath", found["leaves_out"][0])
+        self.assertIn("contact and via resistance", found["leaves_out"][2])
+        self.assertEqual(
+            found["wiring_resistance_levels"], extraction.resistance_levels(report)
+        )
+        gates = found["critical_devices"]["gate_poly"]
+        self.assertEqual(gates, extraction.gate_contacts(build.GDS, build.TOP, bound))
+        # The 40 fingers of the gain device are reached through one contact.
+        self.assertEqual(
+            gates["MGAINN"], {"fingers": 40, "gate_poly_polygons": 1, "gate_contacts": 1}
+        )
+        heads = found["handed_over"]["segmented_resistor_heads"]
+        self.assertIs(heads["carried"], True)
+        self.assertEqual(
+            heads["cards_per_instance"],
+            {"XRS": 1, "XRD": 4, "XRQ": 4, "XRF": 20, "XRSN": 4, "XRSP": 4},
+        )
+
+    def test_the_graph_resistance_is_recorded_beside_the_star_it_differs_from(self):
+        report = load("pierce_osc_v3.extract.json")
+        graph = load("pierce_osc_v3.resistance-graph.json")
+        bound = extraction.bind(report, self.lvs, SUBCKT)
+        found = self.record["results"]["extraction"]["resistance_graph"]
+        self.assertEqual(
+            graph["provenance"]["input"]["content_hash"], "sha256:" + sha256(build.GDS)
+        )
+        self.assertIsNone(graph["netlist_sha256"])
+        self.assertEqual(
+            found["nets"],
+            extraction.graph_report(
+                graph, report, rc.GRAPH_NETS, bound, build.GDS, build.TOP
+            ),
+        )
+        self.assertIn("--no-netlist", found["command"])
+        self.assertIn("the star does neither", found["standing"])
+        star = self.record["results"]["extraction"]["critical_nets"]
+        for name in rc.GRAPH_NETS:
+            with self.subTest(net=name):
+                self.assertEqual(found["nets"][name]["status"], "ok")
+                self.assertEqual(
+                    found["nets"][name]["series_sum_ohm"], star[name]["series_resistance_ohm"]
+                )
+        ns = found["nets"]["ns"]
+        self.assertEqual(ns["ports"], {"MN2": 4, "XRS": 1})
+        pair = ns["between_cards_ohm"]["MN2 - XRS"]
+        self.assertEqual((pair["pairs"], pair["disconnected"]), (4, 0))
+        # The star joins the same two cards through one leg each: less than
+        # the drawn path, which the record says in so many words.
+        legs = star["ns"]["leg_resistance_ohm"]
+        self.assertLess(legs["XRS.end"]["max"] + legs["MN2.channel"]["max"], pair["min"])
+        self.assertEqual(found["nets"]["XIN"]["ports"]["MGAINN"], 40)
+        self.assertEqual(found["nets"]["gd"]["diagnostics"], ["terminals_disconnected"])
+
+    def test_the_area_rows_are_the_measurement_of_the_committed_gds(self):
+        selection = load("pierce_osc_v3.selection.json")
+        report = load("pierce_osc_v3.area.json")
+        self.assertEqual(report, measure_area.measure(build.GDS, selection))
+        self.assertEqual(report["spec_revision"], "e51a57f9da62018831ea4e4aaf22edb74a09bea8")
+        self.assertEqual((report["top"], report["dbu_um"]), ("pierce_osc_v3", 0.001))
+        self.assertEqual(
+            (report["boundary"]["width_um"], report["boundary"]["height_um"]),
+            (217.9, 123.39),
+        )
+        self.assertEqual(report["area"]["mm2"], 0.026886681)
+        self.assertEqual(
+            (report["area"]["verdict"], report["area"]["meets_stretch"]), ("pass", False)
+        )
+        self.assertEqual(report["area_eff"]["union_mm2"], 0.0135088214)
+        self.assertAlmostEqual(report["area_eff"]["utilization_pct"], 50.2435440, places=6)
+        self.assertEqual(report["area_eff"]["verdict"], "pass")
+        self.assertEqual(len(report["instances"]), 40)
+        self.assertTrue(all(entry["included"] for entry in report["instances"]))
+        self.assertEqual(self.record["results"]["area"], dict(
+            rc.area_summary(report), selection=self.record["results"]["area"]["selection"]
+        ))
+        self.assertEqual(
+            self.record["results"]["area"]["selection"]["by_class"],
+            {"mos": 27, "resistor": 6, "capacitor": 7},
+        )
+
+    def test_both_area_controls_fail_their_own_row_through_the_same_measurement(self):
+        controls = self.record["results"]["controls"]["area"]
+        oversize = load("control-area-oversize.area.json")
+        underused = load("control-area-underused.area.json")
+        self.assertEqual(
+            (oversize["boundary"]["width_um"], oversize["boundary"]["height_um"]),
+            (200.0, 160.0),
+        )
+        self.assertEqual(
+            (oversize["area"]["mm2"], oversize["area"]["verdict"]), (0.032, "fail")
+        )
+        self.assertEqual(oversize["area_eff"]["verdict"], "pass")
+        self.assertEqual(
+            (underused["area"]["mm2"], underused["area"]["verdict"]), (0.025, "pass")
+        )
+        self.assertEqual(
+            (
+                underused["area_eff"]["union_mm2"],
+                underused["area_eff"]["utilization_pct"],
+                underused["area_eff"]["verdict"],
+            ),
+            (0.009, 36.0, "fail"),
+        )
+        for name, report in (("oversize", oversize), ("underused", underused)):
+            self.assertEqual(report["kind"], "control")
+            self.assertEqual(
+                controls[name],
+                dict(rc.area_summary(report), control_gds_sha256=report["gds_sha256"]),
+            )
+        with tempfile.TemporaryDirectory() as scratch:
+            found = rc.area_controls(Path(scratch) / "gds", Path(scratch))
+            self.assertEqual(found, controls)
+            for name, report in (("oversize", oversize), ("underused", underused)):
+                self.assertEqual(
+                    json.loads(
+                        (Path(scratch) / f"control-area-{name}.area.json").read_text()
+                    ),
+                    report,
+                )
+
+    def test_the_observation_is_the_harness_deck_with_the_extracted_netlist(self):
+        observed = self.record["results"]["pex_observation"]
+        self.assertEqual(observed["status"], "ran")
+        self.assertIn("No specification row is claimed", observed["standing"])
+        deck = (RECORD / observed["deck"]["file"]).read_text()
+        base = (rc.REPO_ROOT / observed["deck"]["base_deck"]["path"]).read_text()
+        pex = (RECORD / rc.PEX).read_text()
+        reference = build.NETLIST.read_text()
+        self.assertIn(reference, base)
+        self.assertEqual(deck, base.replace(reference, pex))
+        self.assertIn("\nX1 vdd 0 xin xout en clk pierce_osc_v3\n", deck)
+        self.assertEqual(observed["deck"]["sha256"], sha256(RECORD / observed["deck"]["file"]))
+        self.assertEqual(observed["dut"]["sha256"], sha256(RECORD / rc.PEX))
+        self.assertEqual(observed["exit_code"], 0)
+        self.assertNotIn("verdict", observed["measured"])
+        dut = rc.harness_dut()
+        found = dut.analyze_ac(
+            (RECORD / f"pex-{rc.OBSERVATION_UNIT}.out.txt").read_text(), dut.FIXTURES["N"]
+        )
+        self.assertEqual(found["r_neg_ohm"], observed["measured"]["r_neg_ohm"])
+        self.assertEqual(found["f_root_hz"], observed["measured"]["f_root_hz"])
+        self.assertAlmostEqual(observed["measured"]["r_neg_ohm"], 592.766, places=3)
+        self.assertAlmostEqual(observed["reference_netlist"]["r_neg_ohm"], 636.614, places=3)
+
+    def test_the_readme_status_gives_the_measured_area_and_the_stage(self):
+        report = load("pierce_osc_v3.area.json")
+        lines = (rc.REPO_ROOT / "README.md").read_text().splitlines()
+        start = lines.index("## Status")
+        self.assertEqual(
+            lines[start + 2 : start + 6],
+            [
+                "```",
+                f"Area (measured, post-layout): {report['area']['mm2']:.4f} mm²",
+                "Design stage: layout-DRC-LVS-clean",
+                "```",
+            ],
+        )
+
+
+class Revision(unittest.TestCase):
+    """CI's check that the committed files and the record describe one revision."""
+
+    def setUp(self):
+        self.record = scratch_record(self)
+
+    def found(self):
+        return "\n".join(rc.check_revision(self.record))
+
+    def test_the_committed_record_describes_the_committed_files(self):
+        self.assertEqual(rc.check_revision(RECORD), [])
+        self.assertEqual(rc.check_revision(self.record), [])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(rc.main(["--check-record"]), 0)
+            self.assertEqual(rc.main(["--check-record", str(self.record)]), 0)
+        self.assertIn("record layout/reports-r2: it describes the committed", out.getvalue())
+
+    def test_a_changed_gds_is_reported_against_every_report_of_it(self):
+        layout = db.Layout()
+        layout.read(str(build.GDS))
+        layout.cell(build.TOP).shapes(layout.layer(*lc.METAL5)).insert(
+            db.Box(1000, 1000, 2000, 2000)
+        )
+        gds = self.record.parent / "edited.gds"
+        rc.write_gds(layout, gds)
+        with mock.patch.object(rc, "GDS", gds):
+            found = self.found()
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(rc.main(["--check-record", str(self.record)]), 1)
+        self.assertIn("describe different revisions", err.getvalue())
+        for what in (
+            "identity record gds.sha256",
+            "DRC report input",
+            "PDK-native DRC report input",
+            "LVS report layout",
+            "extraction report input",
+            "selection gds_sha256",
+            "area report gds_sha256",
+        ):
+            with self.subTest(what=what):
+                self.assertIn(what, found)
+
+    def test_a_changed_netlist_is_reported(self):
+        netlist = self.record.parent / "pierce_osc_v3.spice"
+        text = build.NETLIST.read_text()
+        self.assertEqual(text.count("pfet_03v3 w=4u l=0.5u"), 1)
+        netlist.write_text(text.replace("pfet_03v3 w=4u l=0.5u", "pfet_03v3 w=5u l=0.5u"))
+        with mock.patch.object(rc, "NETLIST", netlist):
+            found = self.found()
+        self.assertIn("identity record netlist.sha256", found)
+        self.assertIn("LVS report reference", found)
+        self.assertIn("selection and area: leaf cell MENP_g1__core: 0 netlist cards", found)
+
+    def test_an_extracted_netlist_other_than_the_reports_is_reported(self):
+        rewrite(self.record, rc.PEX, lambda text: text.replace("W=2U", "W=3U", 1))
+        found = self.found()
+        self.assertIn("extraction report netlist", found)
+        self.assertIn("identity record extraction netlist", found)
+        self.assertIn("observation deck: it does not contain the extracted netlist", found)
+
+    def test_an_extraction_report_of_another_gds_is_reported(self):
+        digest = sha256(build.GDS)
+        rewrite(
+            self.record,
+            "pierce_osc_v3.extract.json",
+            lambda text: text.replace(f"sha256:{digest}", "sha256:" + "0" * 64),
+        )
+        self.assertIn("extraction report input", self.found())
+        status, check = klt_json(
+            "extract",
+            str(build.GDS),
+            "--check",
+            str(self.record / "pierce_osc_v3.extract.json"),
+        )
+        self.assertNotEqual(status, 0)
+        self.assertEqual(check["status"], "drifted")
+
+    def test_an_area_record_that_is_not_the_measurement_is_reported(self):
+        rewrite(
+            self.record,
+            "pierce_osc_v3.area.json",
+            lambda text: text.replace('"mm2": 0.026886681', '"mm2": 0.016886681'),
+        )
+        found = self.found()
+        self.assertIn("identity record area", found)
+        self.assertIn("area report:", found)
+
+    def test_a_selection_that_is_not_the_lvs_matched_one_is_reported(self):
+        def drop(text):
+            selection = json.loads(text)
+            selection["instances"] = [
+                entry for entry in selection["instances"] if entry["lvs_device"] != "XC1"
+            ]
+            return json.dumps(selection)
+
+        rewrite(self.record, "pierce_osc_v3.selection.json", drop)
+        found = self.found()
+        self.assertIn("selection:", found)
+        self.assertIn("area report:", found)
+
+        def reclass(text):
+            selection = json.loads(text)
+            for entry in selection["instances"]:
+                if entry["lvs_device"] == "XC2":
+                    entry["device_class"] = "routing"
+            return json.dumps(selection)
+
+        other = scratch_record(self)
+        rewrite(other, "pierce_osc_v3.selection.json", reclass)
+        self.assertIn("selection:", "\n".join(rc.check_revision(other)))
+
+    def test_a_report_changed_after_the_record_was_written_is_refused(self):
+        path = self.record / "pierce_osc_v3.area.json"
+        path.write_text(path.read_text().replace("0.026886681", "0.016886681"))
+        with self.assertRaisesRegex(rc.CheckError, "area.json.*SHA-256"):
+            rc.check_revision(self.record)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(rc.main(["--check-record", str(self.record)]), 1)
+        self.assertIn("SHA-256", err.getvalue())
+
+    def test_a_changed_superseded_record_is_reported(self):
+        earlier = self.record.parent / "earlier"
+        shutil.copytree(SUPERSEDED, earlier)
+        identity = json.loads((self.record / rc.IDENTITY).read_text())
+        identity["supersedes"]["record"] = str(earlier)
+        rc.write_json(self.record / rc.IDENTITY, identity)
+        self.assertEqual(rc.check_revision(self.record), [])
+        kept = (earlier / rc.IDENTITY).read_bytes()
+        (earlier / rc.IDENTITY).write_bytes(kept.replace(b"216.42", b"216.43", 1))
+        self.assertIn("is not the record this one superseded", self.found())
+        (earlier / rc.IDENTITY).write_bytes(kept)
+        (earlier / "pierce_osc_v3.drc.json").unlink()
+        self.assertIn("but its identity record lists", self.found())
+
 
 class Runner(unittest.TestCase):
     """A run never writes into a record, and a record is published whole or not at all.
 
-    The steps run for real except the three that need the PDK or the ``klt``
-    executable: the pin check, the build and ``klt`` itself, which answers
-    here with the committed reports. A scratch copy of the committed record
-    lets the tests detect writes without touching the checkout."""
+    The steps run for real except those that need the PDK, the ``klt``
+    executable or ngspice: the pin check, the build, the lookup of the
+    keep-out rules in the installed PDK deck, ``klt`` itself and the one
+    ngspice run, which answer here with the committed reports. The boundary
+    check, the device binding, the selection, the area measurement with its
+    controls and the composition of the observation deck run as they do on
+    a host with the PDK. A scratch copy of the committed record lets the
+    tests detect writes without touching the checkout."""
 
-    COMMITTED = LAYOUT / "reports"
+    COMMITTED = RECORD
 
     def setUp(self):
         self.scratch = Path(tempfile.mkdtemp(prefix="runner_"))
@@ -471,6 +1361,8 @@ class Runner(unittest.TestCase):
             ("pin_check", lambda: self.calls.append("pin")),
             ("build", self.build),
             ("klt", self.klt),
+            ("rule_sources", self.rule_sources),
+            ("simulate", self.simulate),
         ):
             patcher = mock.patch.object(rc, name, fake)
             patcher.start()
@@ -480,20 +1372,57 @@ class Runner(unittest.TestCase):
         self.calls.append("build")
         gds = self.record["gds"]
         if rebuild:
-            return f"wrote {gds['path']}: sha256 {gds['sha256']}, 216.42 x 121.72 µm, 56 tap strips"
+            return (
+                f"wrote {gds['path']}: sha256 {gds['sha256']}, placement boundary "
+                "217.90 x 123.39 µm, 56 tap strips"
+            )
         return f"{gds['path']}: rebuild is byte-identical (sha256 {gds['sha256']})"
 
-    def klt(self, *args, output=None, ok=(0,)):
+    def rule_sources(self):
+        self.calls.append("rules")
+        return self.record["boundary"]["pdk_rule_decks_sha256"]
+
+    def simulate(self, deck, pdk_root):
+        self.calls.append("ngspice")
+        if self.fail_at == "ngspice":
+            raise rc.CheckError("ngspice was interrupted")
+        unit = f"pex-{rc.OBSERVATION_UNIT}"
+        return (
+            0,
+            (self.COMMITTED / f"{unit}.out.txt").read_text(),
+            (self.COMMITTED / f"{unit}.ngspice.txt").read_text(),
+            self.record["results"]["pex_observation"]["ngspice"],
+        )
+
+    CONTROL_DRC = {
+        "planted_drc_violation.gds": "control-planted-drc-violation.drc.json",
+        "planted_neighbour_at_boundary.gds": "control-neighbour-at-boundary.drc.json",
+        "planted_neighbour_inside_boundary.gds": "control-neighbour-inside-boundary.drc.json",
+    }
+
+    def klt(self, *args, output=None, ok=(0,), stdout=None):
         command = args[0]
+        curated_side = False
         if command == "drc":
-            planted = "planted" in Path(args[1]).name
             native = "--engine" in args
             command = "drc-native" if native else "drc"
-            name = (
-                "control-planted-drc-violation.drc.json"
-                if planted
-                else f"{rc.TOP}.{command}.json"
+            name = self.CONTROL_DRC.get(
+                Path(args[1]).name, f"{rc.TOP}.{command}.json"
             )
+            # The committed neighbour reports hold both decks' results.
+            curated_side = "neighbour" in name and not native
+        elif command == "extract":
+            graph = "--resistance-graph" in args
+            command = "resistance-graph" if graph else "extract"
+            self.calls.append(command)
+            if command == self.fail_at:
+                raise rc.CheckError(f"klt {command} was interrupted")
+            if not graph:
+                netlist = Path(args[args.index("-o") + 1])
+                netlist.write_bytes((self.COMMITTED / rc.PEX).read_bytes())
+            report = (self.COMMITTED / f"{rc.TOP}.{command}.json").read_bytes()
+            Path(stdout).write_bytes(report)
+            return json.loads(report)
         elif command == "lvs":
             request = json.loads(Path(args[1]).read_text())
             planted = "planted" in Path(request["layout"]["file"]).name
@@ -510,7 +1439,11 @@ class Runner(unittest.TestCase):
         if command == "cell-hash":
             return {"cell_hash": self.record["gds"]["cell_hash"]}
         if command == "pdk":
-            return {"version": self.record["pdk"]["open_pdks"]}
+            return {"version": self.record["pdk"]["open_pdks"], "root": "/no/pdk/here"}
+        if curated_side:
+            report = json.loads((self.COMMITTED / name).read_text())["reports"]["curated"]
+            Path(output).write_text(json.dumps(report))
+            return report
         Path(output).write_bytes((self.COMMITTED / name).read_bytes())
         return json.loads(Path(output).read_text())
 
@@ -564,7 +1497,15 @@ class Runner(unittest.TestCase):
         self.assertIn("gds.sha256: record", err)
 
     def test_an_interrupted_run_leaves_the_record_and_publishes_nothing(self):
-        for step in ("drc", "drc-native", "lvs", "cell-hash"):
+        for step in (
+            "drc",
+            "drc-native",
+            "lvs",
+            "extract",
+            "resistance-graph",
+            "ngspice",
+            "cell-hash",
+        ):
             with self.subTest(step=step):
                 self.fail_at = step
                 status, _, err = self.run_checks()
@@ -611,7 +1552,7 @@ class Runner(unittest.TestCase):
         status, _, err = self.run_checks("--skip-native-deck", "--record", str(target))
         self.assertEqual(status, 0, err)
         commands = rc.read_record(target)["rerun"]
-        for kind in ("lvs", "drc"):
+        for kind in ("lvs", "drc", "extract"):
             with self.subTest(kind=kind), contextlib.chdir(rc.REPO_ROOT):
                 exe, *args = shlex.split(commands[f"{kind}_check"])
                 self.assertEqual((exe, args[0]), ("klt", kind))
@@ -638,6 +1579,168 @@ class Runner(unittest.TestCase):
         shutil.copy(self.COMMITTED / "pierce_osc_v3.drc-native.json", target)
         with self.assertRaisesRegex(rc.CheckError, "but its identity record lists"):
             rc.read_record(target)
+
+    def test_a_record_names_the_one_it_supersedes_and_leaves_it(self):
+        earlier = self.scratch / "earlier"
+        shutil.copytree(SUPERSEDED, earlier)
+        before = self.files(earlier)
+        target = self.scratch / "new"
+        status, _, err = self.run_checks(
+            "--record", str(target), "--supersedes", str(earlier), "--reason", "the GDS changed"
+        )
+        self.assertEqual(status, 0, err)
+        record = rc.read_record(target)
+        self.assertEqual(
+            record["supersedes"],
+            {
+                "record": rc.record_label(earlier),
+                "identity_sha256": sha256(earlier / rc.IDENTITY),
+                "gds_sha256": "864c557cab4aef3f4c2c2e3471b08882434736125e0408326948b8981b5fbe19",
+                "netlist_sha256": sha256(build.NETLIST),
+                "reason": "the GDS changed",
+            },
+        )
+        self.assertEqual(self.files(earlier), before)
+        self.assertEqual(rc.comparable(record, True), rc.comparable(self.record, True))
+        # A record that supersedes nothing says nothing.
+        status, _, _ = self.run_checks("--record", str(self.scratch / "plain"))
+        self.assertEqual(status, 0)
+        self.assertNotIn("supersedes", rc.read_record(self.scratch / "plain"))
+
+    def test_superseding_needs_a_record_a_reason_and_an_intact_earlier_record(self):
+        for flags in (
+            ["--supersedes", str(SUPERSEDED)],
+            ["--reason", "why"],
+            ["--supersedes", str(SUPERSEDED), "--reason", "why"],  # without --record
+        ):
+            with self.subTest(flags=flags), self.assertRaises(SystemExit) as raised:
+                self.run_checks(*flags)
+            self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(self.calls, [])
+        earlier = self.scratch / "earlier"
+        shutil.copytree(SUPERSEDED, earlier)
+        (earlier / "pierce_osc_v3.lvs.json").unlink()
+        status, _, err = self.run_checks(
+            "--record", str(self.scratch / "new"), "--supersedes", str(earlier), "--reason", "why"
+        )
+        self.assertEqual(status, 1)
+        self.assertIn("but its identity record lists", err)
+        self.assertFalse((self.scratch / "new").exists())
+
+    def test_a_run_without_the_observation_says_so_and_holds_no_ngspice_file(self):
+        status, out, err = self.run_checks("--skip-observation")
+        self.assertEqual(status, 0, err)
+        self.assertIn("its ngspice observation was not rerun and not compared", out)
+        self.assertNotIn("ngspice", self.calls)
+        self.assert_record_untouched()
+        target = self.scratch / "new"
+        status, _, err = self.run_checks("--record", str(target), "--skip-observation")
+        self.assertEqual(status, 0, err)
+        record = rc.read_record(target)
+        self.assertEqual(
+            record["results"]["pex_observation"],
+            {"status": "not_run", "reason": "caller selected --skip-observation"},
+        )
+        self.assertEqual([name for name in record["reports"] if name.startswith("pex-")], [])
+        self.assertNotIn("observation", record["rerun"])
+        self.assertEqual(rc.check_revision(target), [])
+
+    def test_a_failing_row_is_recorded_as_failed_and_the_run_goes_on(self):
+        measure = rc.run_measure
+
+        def over_the_limit(gds, selection, output):
+            report = measure(gds, selection, output)
+            if report["kind"] == "dut":
+                report["area"]["verdict"] = "fail"
+                report["area_eff"]["verdict"] = "fail"
+            return report
+
+        target = self.scratch / "new"
+        with mock.patch.object(rc, "run_measure", over_the_limit):
+            status, out, err = self.run_checks("--record", str(target))
+        self.assertEqual(status, 0, err)
+        self.assertIn("mm² fail", out)
+        area = rc.read_record(target)["results"]["area"]
+        self.assertEqual((area["AREA"]["verdict"], area["AREA-EFF"]["verdict"]), ("fail", "fail"))
+        self.assertEqual((area["AREA"]["limit_mm2"], area["AREA-EFF"]["min_pct"]), (0.03, 40))
+
+    def test_an_area_control_that_does_not_fail_its_row_stops_the_run(self):
+        measure = rc.run_measure
+
+        def lenient(gds, selection, output):
+            report = measure(gds, selection, output)
+            if report["kind"] == "control":
+                report["area"]["verdict"] = "pass"
+            return report
+
+        with mock.patch.object(rc, "run_measure", lenient):
+            status, _, err = self.run_checks("--record", str(self.scratch / "new"))
+        self.assertEqual(status, 1)
+        self.assertIn("area control oversize", err)
+        self.assertFalse((self.scratch / "new").exists())
+
+    def test_a_neighbour_control_that_reports_nothing_inside_stops_the_run(self):
+        klt = self.klt
+
+        def blind(*args, **kwargs):
+            report = klt(*args, **kwargs)
+            if args[0] == "drc" and "inside_boundary" in Path(args[1]).name:
+                report = json.loads(
+                    (self.COMMITTED / "control-neighbour-at-boundary.drc.json").read_text()
+                )
+            return report
+
+        with mock.patch.object(rc, "klt", blind):
+            status, _, err = self.run_checks("--record", str(self.scratch / "new"))
+        self.assertEqual(status, 1)
+        self.assertIn("a neighbour inside the boundary", err)
+
+    def test_an_extraction_of_other_bytes_or_another_form_stops_the_run(self):
+        klt = self.klt
+
+        def edited(edit):
+            def fake(*args, **kwargs):
+                report = klt(*args, **kwargs)
+                if args[0] == "extract":
+                    edit(report, Path(args[args.index("-o") + 1]))
+                return report
+
+            return fake
+
+        def other_gds(report, netlist):
+            report["provenance"]["input"]["content_hash"] = "sha256:" + "0" * 64
+
+        def model_card(report, netlist):
+            text = netlist.read_text().replace("X$1 ", "M$1 ", 1)
+            netlist.write_text(text)
+            report["netlist_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+
+        def pin_order(report, netlist):
+            text = netlist.read_text().replace(
+                "VDD VSS XIN XOUT EN CLKOUT", "VSS VDD XIN XOUT EN CLKOUT"
+            )
+            netlist.write_text(text)
+            report["netlist_sha256"] = hashlib.sha256(text.encode()).hexdigest()
+
+        def soft_tie(report, netlist):
+            report["parasitics"]["substrate_dc_tie"]["mode"] = "soft"
+
+        def stale_netlist(report, netlist):
+            netlist.write_text(netlist.read_text() + "* edited\n")
+
+        for edit, message in (
+            (other_gds, "does not name the committed GDS"),
+            (model_card, "device cards"),
+            (pin_order, "extracted subcircuit line"),
+            (soft_tie, "substrate tie"),
+            (stale_netlist, "does not name the netlist beside it"),
+        ):
+            with self.subTest(edit=edit.__name__):
+                with mock.patch.object(rc, "klt", edited(edit)):
+                    status, _, err = self.run_checks("--record", str(self.scratch / "new"))
+                self.assertEqual(status, 1)
+                self.assertIn(message, err)
+                self.assertFalse((self.scratch / "new").exists())
 
     def test_a_record_is_never_written_over(self):
         empty = self.scratch / "empty"

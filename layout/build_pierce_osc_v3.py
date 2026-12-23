@@ -38,6 +38,14 @@ is drawn as the bottom plate, so the load capacitors' bottom plates are
 the two oscillator nodes and nothing shields it from them. The gain mirror
 and the remaining transistors form the top row. Nets that cross a channel,
 and the six pins, run on Metal3 trunks in a spine to the right of the rows.
+
+Placement boundary
+------------------
+
+One rectangle on ``PR_bndry`` (0/0), drawn directly in the top cell after
+everything else. It encloses every shape of the macro and, on each side, the
+keep-out the PDK's spacing rules ask between the macro's outermost shape of
+each layer and a neighbour's (``layout_compose.KEEPOUT_RULES``).
 """
 
 from __future__ import annotations
@@ -424,6 +432,8 @@ def build(subckt: Subckt) -> lc.Composer:
                 spine.register(net, y)
     spine.route(trunk_nets, {p: ch2.top + PIN_MARGIN for p in subckt.pins})
     b.c.taps_bridged = strips
+    # Last, so the boundary encloses everything drawn above.
+    b.c.boundary = b.c.draw_placement_boundary()
     return b.c
 
 
@@ -460,10 +470,10 @@ def main(argv=None) -> int:
         return 1
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output).write_bytes(stream)
-    box = composer.top.bbox()
+    box = composer.boundary
     print(
         f"wrote {args.output}: sha256 {digest}, "
-        f"{box.width() * lc.DBU_UM:.2f} x {box.height() * lc.DBU_UM:.2f} µm, "
+        f"placement boundary {box.width() * lc.DBU_UM:.2f} x {box.height() * lc.DBU_UM:.2f} µm, "
         f"{composer.taps_bridged} tap strips"
     )
     return 0
