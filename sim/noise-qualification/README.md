@@ -2286,3 +2286,262 @@ PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.SettledRecords test_nois
 ```
 
 The phase-noise columns were computed with a C port of `noise.phase_noise`, because the Python reader needs minutes per record on a loaded host. The committed reader gives identical rows for realizations 1 to 8, and `noise.phase_noise` the same value for realization 23.
+
+## 27. The solver's tolerance at the clock edges, the jitter pair over eight realizations, and an output chain with switching noise — 2026-12-23
+
+**Why the edges alternated.** At its default `trtol` of 7 ngspice takes no smaller steps through the clock edges, so an edge lands where the maximum step happens to put it. That is what started the alternating periods of section 26. With a lower `trtol` no block of periods alternates in any of the 56 records of the candidate below.
+
+**PERIOD-JITTER.** Eight noise sequences at each step now pool to 1.819 ± 0.006 ps RMS at `T/400` and 1.886 ± 0.004 ps at `T/800`, a change of 3.6 %. That is inside the draft's 5 % rule, against a limit of 10 ps. All sixteen records settle, and single sequences stay within 3 % of each other. Section 26 had one sequence at each step.
+
+**PHASE-NOISE.** There is still no estimate. `T/200` with `trtol` 1/4 removes the alternation and fails for another reason: a step count that varies from cycle to cycle modulates the carrier, and 24 records pool to −113.7 dBc/Hz, a property of the step and not of the oscillator. The same spectrum over eight sequences is 22 to 31 dB lower at `T/400` and falls by another 8 to 15 dB from there to `T/800`.
+
+**Sources.** Two approximations of the earlier decks were measured. The held source of section 13 has a fixed error at +10 kHz, up to −8 dB on stream 2, that no number of realizations averages out; streams 4 to 7 replace it for phase noise. In the output chain, 1/f noise that follows the switching gives 20.5 dB more phase noise at +10 kHz than the period average used so far. It is still −152.7 dBc/Hz.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23. This section adds a correction to section 26: some of its phase-noise sources ran 5 to 8 dB low at +10 kHz.
+
+### Why the edges alternate
+
+ngspice accepts a step whose truncation error is up to `trtol` times its tolerance, 7 by default. At that setting the `T/200` deck takes 202 accepted steps per cycle: it runs at its maximum step of 208 ps straight through the edges of the output chain. Where the solver's points fall on an edge then sets where the edge lands, and the next cycle's points follow from this one's.
+
+Six short decks repeat realization 8, the one that alternates for a whole record in section 26, over its first 50 µs. The clock starts at 9.1 µs (12.9 µs in the `T/100` deck). *Edge jitter* is the RMS difference of adjacent periods over √3, which equals the period RMS for white edge noise and hardly sees the ring still settling.
+
+| Probe | Maximum step | Tolerance | Accepted / rejected steps | Accepted per cycle | Edge jitter per 200 periods (ps) | Run (s) | SHA-256 deck / `jit.txt` (first 16) |
+|---|---|---|---:|---:|---|---:|---|
+| `default` | `T/200` | `trtol=7` | 242,919 / 1,640 | 202 | 20.28, 17.65, 13.01, 9.39 | 44 | `f040a1f002ce09d5` / `19b8cd1411c8f9e0` |
+| `chgtol` | `T/200` | `chgtol=1e-16` | 242,382 / 1,321 | 202 | 15.86, 6.76, 8.46, 14.26 | 47 | `42c7ff8d2a625482` / `1ecbd2938e2bc157` |
+| `trtol-1` | `T/200` | `trtol=1` | 291,506 / 19,419 | 243 | 6.79, 2.66, 2.03, 2.45 | 51 | `9f8f40ea870e9e74` / `e52440738c9787e0` |
+| `trtol-0.3` | `T/200` | `trtol=0.3` | 363,531 / 43,406 | 303 | 6.92, 2.62, 1.56, 1.87 | 65 | `518736cb784e812e` / `7c792d51da35b7a9` |
+| `trtol-0.1` | `T/200` | `trtol=0.1` | 446,889 / 71,759 | 372 | 6.88, 2.49, 1.82, 1.64 | 76 | `f1750052dcbc917d` / `edd290176e3d51a1` |
+| `t100` | `T/100` | `trtol=0.1` | 378,659 / 91,682 | 315 | 7.53, 4.68, 3.79, 3.74 | 68 | `967bde6dcd8f0c25` / `367a230fe862bec2` |
+
+1. Tightening `chgtol` alone changes nothing: ngspice's tolerance is relative to the charge on the node, so the smaller floor is never the one in force.
+2. `trtol=1` adds 41 steps per cycle and brings the last block from 9.4 to 2.5 ps. `trtol=0.3` and `trtol=0.1` reach 1.9 and 1.6 ps.
+3. At `T/100` the same tolerance leaves 3.7 ps, so the maximum step still matters.
+
+Realization 4, which locked into the alternation in section 26, was then run for 0.2 ms at two tolerances (the last 2,400 periods, `T/200`):
+
+| Tolerance | Edge jitter per 200 periods (ps) | Run (s) | SHA-256 deck / `jit.txt` (first 16) |
+|---|---|---:|---|
+| `trtol=1` | 1.92, 2.57, 2.27, 2.36, 2.39, 4.07, 3.94, 2.59, 2.91, 2.48, 2.87 | 215 | `a13a4e19fb5a4f3d` / `97e14cf4e7aa9130` |
+| `trtol=0.25` | 2.05, 2.06, 2.25, 1.92, 2.27, 1.67, 2.05, 1.78, 2.04, 2.03, 1.82 | 272 | `589f10e799ee339b` / `6239d7190cf8aab9` |
+
+At `trtol=1` it no longer locks but still rises to 4 ps for a while. At 0.25 it stays between 1.7 and 2.3 ps, so the phase-noise decks use 0.25.
+
+### Eight realizations at each step
+
+The truncation error of the trapezoidal rule lets a step grow with the square root of `trtol`. Halving every step therefore takes half the maximum step and a quarter of `trtol`. The hold is halved and the export rate doubled with it. All decks are the every-source deck of section 26 with its noise sequences 1 to 8: the last 10,001 CLK_OUT edges of 0.55 ms, through the 200 MHz digital filter. The readings are in [edge-steps-20261223.csv](edge-steps-20261223.csv) and the raw periods in blocks of 1000 in [edge-step-states-20261223.csv](edge-step-states-20261223.csv).
+
+Filtered period RMS (ps), by maximum step, `trtol` and hold:
+
+| Realization | `T/200`, 1, 1.25 ns | `T/400`, 1/4, 0.625 ns | `T/800`, 1/16, 0.3125 ns | `T/400`, 1/16, 0.625 ns |
+|---:|---:|---:|---:|---:|
+| 1 | 10.626 | 1.844 | 1.895 | 1.836 |
+| 2 | 7.378 | 1.820 | 1.898 | 1.816 |
+| 3 | 4.483 | 1.826 | 1.898 | 1.812 |
+| 4 | 6.593 | 1.833 | 1.872 | 1.824 |
+| 5 | 5.583 | 1.813 | 1.890 | 1.808 |
+| 6 | 6.391 | 1.791 | 1.879 | 1.782 |
+| 7 | 5.998 | 1.804 | 1.890 | 1.792 |
+| 8 | 4.473 | 1.819 | 1.869 | 1.806 |
+| **pooled** | **6.698 ± 0.788** | **1.819 ± 0.006** | **1.886 ± 0.004** | **1.810 ± 0.006** |
+| raw, pooled | 7.439 | 1.859 | 1.889 | 1.853 |
+| raw, per 1000 periods | 2.98 to 13.58 | 1.74 to 1.97 | 1.78 to 2.01 | 1.74 to 1.97 |
+| settled records | 4 | 8 | 8 | 8 |
+| accepted steps per cycle | 237 | 504 | 975 | 604 |
+| run (s) | 1413 to 1477 | 2061 to 2175 | 2424 to 2562 | 1509 to 1580 |
+
+1. At `T/400` with `trtol` 1/4 all eight records settle and agree within 3 %, and no block of 1000 raw periods leaves 1.74 to 1.97 ps. At the default tolerance and a 1.25 ns hold, realizations 1 to 8 spread from 1.71 to 3.26 ps in section 26. That weaker form of the alternation does not appear here. The hold differs too, and with it the noise waveform, so at `T/400` the change cannot be put down to `trtol` alone. The probes above, which change nothing else, show the effect of `trtol` at `T/200`.
+2. A quarter of that `trtol` at the same step and hold changes the pooled reading by 0.5 %.
+3. From `T/400` to `T/800` the pooled reading rises by 0.068 ps, 3.6 % of the `T/800` value and inside the 5 % rule. The rise is nine standard errors, so it is real. The halved hold raises a reading and the denser export lowers it: for the output chain alone, computed below, by 3.7 % and 2.1 %. The rest was not traced.
+4. `T/200` with `trtol` 1 never alternates, but every record is noisy: 4.5 to 10.6 ps, and four not settled. At the default tolerance the undisturbed records of section 26 read 2.1 to 2.5 ps. The probes above ran this setting for 0.05 and 0.2 ms and did not show it, so a short probe does not qualify a setting.
+5. The falling swing of realization 2 (section 26) follows the noise waveform and not the solver. Three decks share that waveform, streams 0 to 3 at a 1.25 ns hold: `T/200` and `T/400` at the default tolerance and `T/200` with `trtol` 1. All three read 4.577 V at 100 µs. The two that end at 0.55 ms read 4.443 and 4.444 V there, and the longer `T/200` one 4.388 V at 1.85 ms. With a shorter hold or the dense streams the waveform is another one, and realization 2 holds 4.630 to 4.632 V like the rest. Which source does it was not traced.
+
+### Phase noise at `T/200` with `trtol` 1/4
+
+`phase-a`, `phase-b` and `phase-c` are the 24 realizations of section 26 with `trtol` 1/4 and every source on a dense stream. Each record gives one 1.51 ms segment at 993 Hz ENBW, read at the full export rate.
+
+| Realization | L(10 kHz) (dBc/Hz) | Carrier − 23,998,000 (Hz) | Filtered RMS (ps) | Raw RMS per 1000 periods, min to max (ps) | Settled |
+|---:|---:|---:|---:|---:|---|
+| 1 | −115.8 | 157.0 | 3.28 | 2.6 to 4.7 | no |
+| 2 | −112.4 | 172.0 | 1.81 | 2.6 to 4.5 | yes |
+| 3 | −115.7 | 168.9 | 2.01 | 2.6 to 4.0 | yes |
+| 4 | −110.7 | 171.9 | 1.96 | 2.7 to 3.9 | yes |
+| 5 | −123.1 | 180.7 | 1.83 | 2.6 to 2.8 | yes |
+| 6 | −114.3 | 170.0 | 1.81 | 2.6 to 3.5 | no |
+| 7 | −116.1 | 168.7 | 2.40 | 2.6 to 4.1 | yes |
+| 8 | −118.0 | 176.7 | 2.01 | 2.6 to 3.5 | yes |
+| 9 | −116.4 | 170.4 | 2.28 | 2.6 to 4.0 | no |
+| 10 | −120.0 | 183.4 | 1.83 | 2.6 to 2.9 | yes |
+| 11 | −113.9 | 171.9 | 1.90 | 2.6 to 3.8 | yes |
+| 12 | −127.8 | 177.8 | 1.81 | 2.6 to 2.9 | yes |
+| 13 | −109.4 | 179.7 | 1.81 | 2.6 to 2.8 | no |
+| 14 | −123.2 | 167.4 | 2.62 | 2.6 to 4.1 | no |
+| 15 | −113.3 | 180.4 | 1.78 | 2.6 to 2.8 | yes |
+| 16 | −121.3 | 180.9 | 1.80 | 2.6 to 2.9 | yes |
+| 17 | −112.4 | 178.5 | 1.82 | 2.5 to 2.9 | no |
+| 18 | −106.7 | 174.9 | 2.20 | 2.6 to 3.5 | yes |
+| 19 | −124.3 | 179.5 | 1.78 | 2.5 to 2.8 | yes |
+| 20 | −128.2 | 179.9 | 1.82 | 2.6 to 2.9 | no |
+| 21 | −115.6 | 178.1 | 1.81 | 2.6 to 2.9 | yes |
+| 22 | −112.6 | 180.7 | 1.78 | 2.6 to 2.8 | yes |
+| 23 | −110.3 | 166.7 | 2.38 | 2.6 to 3.8 | yes |
+| 24 | −113.3 | 169.0 | 1.81 | 2.6 to 7.4 | yes |
+
+The 24 records pool to −113.7 ± 0.9 dBc/Hz, and single records read −128.2 to −106.7 dBc/Hz. They have the spectra and the bandwidth the draft asks for, which is all that `phase_ensemble` checks for its `qualified` flag, and the pooled figure would miss the −130 dBc/Hz limit by 16 dB. This is again a failed measurement of the row, for a different reason than in section 26. Nothing locks into an alternating state any more. The solver frequency-modulates the crystal instead.
+
+The trapezoidal rule at a step `h` runs a resonance slow by `f (ω h)² / 12`: 1974 Hz of 24 MHz at `T/200`, 494 Hz at `T/400` and 123 Hz at `T/800`. The carriers show it. At the default tolerance the every-source records of section 26 differ by 1481 Hz between `T/200` and `T/400`, where the formula gives 1480 Hz. A lower `trtol` inserts shorter steps at the clock edges, and the carrier at `T/200` rises from 60 Hz to 157 to 183 Hz over 23,998,000 Hz. How many steps a cycle gets depends on the noise, so the carrier follows it from cycle to cycle.
+
+`edge_steps.py offsets` compares the settings on realizations 1 to 8. It takes the spectrum of the edge times over 10,000 periods, at 3.6 kHz of noise bandwidth: *phase* is the mean of the two edges of each cycle, which is what the fundamental and the row see, and *duty* is half their distance. The last row is section 26's `step` job, collected again with the same hashes. [edge-step-offsets-20261223.csv](edge-step-offsets-20261223.csv) has every record.
+
+| Maximum step, `trtol`, hold | Carrier − 23,998,000 (Hz) | Phase at 10 / 30 / 100 / 1000 kHz (dBc/Hz) | Duty at 10 / 30 / 100 / 1000 kHz (dBc/Hz) |
+|---|---:|---:|---:|
+| `T/200`, 1, 1.25 ns | 110 to 139 | −109.6 / −119.4 / −125.7 / −133.5 | −123.2 / −126.2 / −127.2 / −135.8 |
+| `T/200`, 1/4, 1.25 ns (dense streams) | 157 to 181 | −112.2 / −128.5 / −139.9 / −145.8 | −128.9 / −132.3 / −136.8 / −141.3 |
+| `T/400`, 1/4, 0.625 ns | 1558 to 1562 | −134.1 / −144.1 / −144.7 / −147.6 | −133.1 / −133.8 / −136.7 / −143.8 |
+| `T/400`, 1/16, 0.625 ns | 1568 to 1569 | −140.6 / −145.7 / −149.3 / −147.9 | −132.2 / −134.4 / −136.7 / −143.5 |
+| `T/800`, 1/16, 0.3125 ns | 1915 to 1916 | −148.9 / −151.1 / −150.0 / −149.3 | −133.3 / −141.9 / −141.6 / −147.2 |
+| `T/400`, 7 (default), 1.25 ns | 1537 to 1542 | −136.4 / −143.3 / −144.8 / −149.8 | −132.7 / −133.9 / −134.9 / −145.5 |
+
+1. *Phase* at 10 kHz is 22 to 31 dB lower at `T/400` than at `T/200`, and 37 to 39 dB lower at `T/800`. The sources have the same nominal levels in all rows and their streams are off by 8 dB at most (next section), so at `T/200` the reading is the solver's. With `trtol` 1/4 its excess over the `T/400` rows is 5 to 9 dB at 100 kHz and 2 dB at 1 MHz.
+2. *Duty* at 10 kHz is −132 to −133 dBc/Hz in all four rows at `T/400` and `T/800`. It does not enter `L(f)`. A reading of the rising edge alone would count it.
+3. The lowest phase reading is −148.9 ± 1.1 dBc/Hz, at `T/800`. It is not an estimate of the row: it is eight spectra at 3.6 kHz where the draft asks for 20 at 1 kHz, on streams 0 to 3.
+4. From `T/400` to `T/800` the 10 kHz phase falls by another 8 dB with `trtol` 1/16 at both, about six standard errors, and by 15 dB for the pair in which every step is halved. The 30 kHz duty falls by 8 dB. `T/400` is therefore not converged this close to the carrier. The hold changes with the step, and with it the levels of streams 0 to 3, so these records cannot split the fall between the solver and the streams.
+
+### The sources above 10 kHz: a level that averaging could not reach
+
+The held source of section 13 is `frac(m sin(n c))` of the sample index `n`. Such a sequence is a set of about `2 π m` discrete lines, and a realization, which shifts `n`, changes their phases and not their amplitudes. Streams 0 to 3 have multipliers `m` between 1.5e4 and 4.4e4. That gives one line or fewer in each 1 kHz of the 400 MHz band, so the power in the +10 kHz bin is a fixed property of the stream and the hold. More realizations do not average it out.
+
+`edge_steps.py levels` measures it. It puts each of the 48 source sequences of the phase decks through the estimator's window, detrend and bin over the segment the record measures, and pools 24 realizations. [edge-step-source-levels-20261223.csv](edge-step-source-levels-20261223.csv) has every source. By stream, relative to the nominal white level:
+
+| Stream | Sources | Mean (dB) | Range (dB) |
+|---:|---:|---:|---:|
+| 0 | 12 | +1.75 | +1.32 to +2.27 |
+| 1 | 12 | +1.23 | +0.87 to +1.73 |
+| 2 | 13 | −6.64 | −8.10 to −4.99 |
+| 3 | 11 | −2.12 | −4.14 to −0.18 |
+| 4 (dense) | 12 | −0.50 | −3.10 to +0.75 |
+| 5 (dense) | 12 | +0.80 | −1.94 to +1.72 |
+| 6 (dense) | 13 | +1.11 | −0.63 to +2.81 |
+| 7 (dense) | 11 | −0.40 | −1.41 to +1.00 |
+
+The standard error of one source is 0.4 to 1.1 dB, and 24 independent spectra would give 0.8 dB.
+
+1. The phase-noise decks of section 26 ran their stream 2 sources 5 to 8 dB low at +10 kHz. Those include the 1/f noise of the differential pair (`mdp1`, −7.3 dB) and of its tail (`mtail`, −5.8 dB). Section 26 makes no claim from those decks, and none can be made from them now.
+2. This is also why stream 2 read 3.1 dB low in section 13's planted clock, and why section 25 found source levels that differ by stream.
+3. Streams 4 to 7 (`noise.DENSE_STREAMS`) use multipliers from 5e7 to 2.6e8, which puts over a thousand lines in each kHz. Their pooled levels scatter by about the standard error. Four of the 48 are more than two standard errors from 0 dB, the worst being the thermal noise of `mnm` at −3.10 ± 0.72 dB.
+4. At those multipliers the last bits of the sine matter. ngspice folds the argument of `sin` with a rounded 2π, and `noise.engine_sine` does the same. The bench `test_dense_streams_are_the_reference_sequence` compares the engine's sequence with the reference to 1e-9.
+5. The dense sequences therefore belong to a build of ngspice. This host and the fleet run the same build (2026-12-07 11:16:27 UTC). The ngspice-45.2 of Ubuntu 26.04, which runs in CI, fuses the multiplication and the subtraction that fold the argument, and gives other samples from the same deck (`fused=True` in the reference). The bench accepts either sequence. The levels above were not measured for the fused one.
+
+The period-jitter decks below keep streams 0 to 3 so that they read the sequences of section 26.
+
+### The output chain with noise that follows the switching
+
+The candidate's decks give each source the period average of its device's noise (section 14), from biases sampled at `T/40`, 1.04 ns apart. The edges inside the output chain take 0.13 to 0.43 ns, after a first buffer edge of 2.7 ns. `chain_noise.py profiles` measures the ten instances again at 136 biases per period, 42 ps apart where the later stages switch, along one period of the noiseless chain at `T/2000` ([chain-profiles.json](chain-profiles.json); record deck `faaf0f6afaa84fa3`, node record `61af5546ff3dae52`, noise map `04b41a853a3107f7`). PSDs are in A²/Hz, the 1/f ones at +10 kHz:
+
+| Instance | Thermal average, decks / resolved | Peak over average | 1/f average, decks / resolved | Decks over resolved | Peak over average |
+|---|---|---:|---|---:|---:|
+| `mb1n` | 5.51e-24 / 5.52e-24 | 1.8 | 5.50e-22 / 5.33e-22 | 1.03 | 8 |
+| `mb1p` | 1.03e-24 / 1.03e-24 | 2.6 | 8.73e-23 / 8.65e-23 | 1.01 | 7 |
+| `mb2n` | 4.55e-24 / 4.59e-24 | 3.1 | 5.18e-22 / 1.97e-22 | 2.63 | 78 |
+| `mb2p` | 7.43e-24 / 7.49e-24 | 1.5 | 3.43e-23 / 2.96e-23 | 1.16 | 91 |
+| `mndb` | 5.94e-24 / 6.19e-24 | 3.0 | 1.55e-22 / 6.26e-23 | 2.48 | 202 |
+| `mndc` | 2.86e-23 / 2.87e-23 | 1.0 | 1.10e-22 / 1.30e-22 | 0.84 | 178 |
+| `mndd` | 1.89e-23 / 1.89e-23 | 1.5 | 3.50e-22 / 2.22e-22 | 1.57 | 161 |
+| `moutn` | 1.86e-23 / 1.94e-23 | 3.0 | 1.83e-21 / 3.32e-22 | 5.52 | 344 |
+| `moutp` | 2.46e-23 / 2.46e-23 | 1.5 | 1.07e-22 / 6.02e-23 | 1.78 | 257 |
+
+`mnda` stays off for the whole period and its noise is negligible. The thermal averages hold within 5 %. The 1/f averages of the later stages do not: nearly all their 1/f noise flows during an edge of 100 to 200 ps, and `T/40` either misses that edge or counts it for a whole sample. The 1/f profiles that section 18 multiplied into the chain came from the same `T/40` samples, so its comparison did not resolve those edges either.
+
+**Computed without random records.** Noise at +10 kHz is constant over a clock cycle, so its effect is the shift of the edges under a constant current. `chain_noise.py sensitivity` measures that shift for each instance, with the current constant (as the decks inject it) or following the instance's 1/f profile (deck `4d332f80843a69e1`). The phase of the clock's fundamental moves by the mean of the two edge shifts.
+
+| 1/f source | Rising / falling edge, profile (ps/µA) | L(10 kHz), profile (dBc/Hz) | Rising / falling edge, average (ps/µA) | L(10 kHz), average (dBc/Hz) |
+|---|---:|---:|---:|---:|
+| `mb1n` | −71.61 / +55.59 | −153.96 | −26.07 / +27.68 | −173.90 |
+| `mb1p` | −47.60 / +69.42 | −159.28 | −26.07 / +27.68 | −181.89 |
+| `mb2n` | +1.85 / −4.56 | −169.66 | +1.09 / −1.21 | −196.65 |
+| `mb2p` | +7.10 / −2.33 | −176.53 | +1.09 / −1.21 | −208.44 |
+| `mndb` | −0.05 / +1.53 | −180.17 | −0.42 / +0.29 | −201.11 |
+| `mndc` | −1.52 / +0.02 | −181.54 | −0.15 / +0.05 | −205.58 |
+| `mndd` | −1.85 / +0.08 | −175.06 | −0.27 / +0.23 | −208.33 |
+| `moutn` | +0.05 / −0.35 | −183.38 | +0.09 / −0.07 | −206.72 |
+| `moutp` | +0.83 / −0.04 | −187.25 | +0.09 / −0.07 | −219.05 |
+| all nine | | **−152.69** | | **−173.23** |
+
+A constant current moves the two edges of a clock in opposite directions, which changes its duty cycle and hardly its phase. A current that differs between the two edges does not cancel this way. The period average therefore understates the chain's 1/f phase noise by 20.5 dB. The part of the response that is even in the current is at most 2 %.
+
+The response to a 0.2 fC pulse at each of the 136 phases (deck `e6cf513be4999be1`) gives the rest: weighted with a source's PSD over the period, it gives the period RMS and the thermal phase noise for any hold of the source.
+
+| Sources | Hold | Raw period RMS, thermal / 1/f / both (ps) | Thermal L(10 kHz) (dBc/Hz) |
+|---|---|---:|---:|
+| profile | none | 1.450 / 0.665 / 1.595 | −153.10 |
+| | 0.3125 ns | 1.427 / 0.663 / 1.573 | −153.23 |
+| | 0.625 ns | 1.374 / 0.658 / 1.523 | −153.54 |
+| | 1.25 ns | 1.236 / 0.642 / 1.393 | −154.41 |
+| average | none | 1.792 / 0.244 / 1.809 | −151.02 |
+| | 0.3125 ns | 1.765 / 0.243 / 1.781 | −151.15 |
+| | 0.625 ns | 1.701 / 0.242 / 1.718 | −151.45 |
+| | 1.25 ns | 1.532 / 0.236 / 1.550 | −152.32 |
+
+The first buffer, `mb1n` and `mb1p`, makes 99 % of the variance in every row, because its output edge is the slow one.
+
+**Against the transient with random sources.** The fleet ran the chain with both forms of the sources on dense streams at the 1.25 ns hold: eight realizations at `T/200` over the length of a phase record, and four of 5,000 periods at `T/800` with `trtol` 1/64.
+
+One property of these records has to be taken out first. The chain is driven at exactly 24 MHz, so an edge falls at the same place between two exported samples in every cycle. The interpolated crossing then moves by more or less than the edge does. `chain_noise.py sensitivity` gives that gain from a `T/16000` record (deck `dfeb5f1bfacedd01`): 1.578 for the rising edge at 200 samples per period and 0.954 at 800.
+
+| Decks | Sources | Raw period RMS, transient (ps) | Computed × gain (ps) | Transient over computed |
+|---|---|---:|---:|---:|
+| 8 at `T/200`, `trtol` 1/4 | profile | 2.118 ± 0.012 | 1.393 × 1.578 = 2.198 | 0.963 |
+| 8 at `T/200`, `trtol` 1/4 | average | 2.386 ± 0.010 | 1.550 × 1.578 = 2.446 | 0.976 |
+| 4 at `T/800`, `trtol` 1/64 | profile | 1.254 ± 0.005 | 1.393 × 0.954 = 1.329 | 0.943 |
+| 4 at `T/800`, `trtol` 1/64 | average | 1.442 ± 0.007 | 1.550 × 0.954 = 1.479 | 0.975 |
+
+1. The transient delivers the period noise the edge shifts predict, 2 to 6 % (0.2 to 0.5 dB) below it on both grids, with nothing fitted. This is the check section 26 lacked: sources that switch with their instances, compared with an independent calculation. It covers the output chain and not the crystal's driver.
+2. The period average overstates the chain's period RMS by 13 % (computed, no hold) and costs little in its total phase noise: thermal and 1/f noise together give −149.9 dBc/Hz with the profiles and −151.0 dBc/Hz with the averages. Both are about 20 dB inside the −130 dBc/Hz limit.
+3. A hold of 1.25 ns lowers the period RMS by 13 to 14 %, 0.625 ns by about 5 % and 0.3125 ns by 1.5 %.
+4. The candidate's edges do not stay at one place on the export grid, because its carrier is not exactly 24 MHz. Over all positions the gain has an RMS of 1.180 at 200 samples per period, 1.024 at 400 and 1.002 at 800. `T/200` readings of raw period jitter are high for this reason too.
+5. The +10 kHz readings of the same `T/200` records are not usable. They pool to −144.6 ± 1.2 dBc/Hz with the profiles and −138.3 ± 1.7 dBc/Hz with the averages, where −150.5 and −152.3 are computed at that hold. Two of the eight records with averages read −134.2 and −132.6 dBc/Hz. This was not traced.
+
+### Fleet
+
+All jobs ran on Spot instances with ngspice-47, eight decks at a time.
+
+| Job | Id | Profile | Instance | Decks | Wall (s) |
+|---|---|---|---|---:|---:|
+| `pair` | `klt-sim-0ad256c2d782` | `sim` | c7i.4xlarge | 16 | 2193 |
+| `half` | `klt-sim-01c0b832ea14` | `sim` | c7i.4xlarge | 8 | 2578 |
+| `fine` | `klt-sim-4c39a5ade1e2` | `sim` | c7i.4xlarge | 8 | 1595 |
+| `phase-a` | `klt-sim-af9b9c56afd6` | `simlong` | m7i.4xlarge | 8 | 2950 |
+| `phase-b` | `klt-sim-737a43640283` | `simlong` | m7i.4xlarge | 8 | 3040 |
+| `phase-c` | `klt-sim-ed7ae236eb76` | `simlong` | m7i.4xlarge | 8 | 3002 |
+| `chain-cyclo` | `klt-sim-e33f4d8f6c1e` | `sim` | c7i.4xlarge | 8 | 1910 |
+| `chain-stationary` | `klt-sim-2b0bcc06337f` | `sim` | c7i.4xlarge | 8 | 1525 |
+| `chain-fine` | `klt-sim-b2070e616029` | `sim` | c7i.4xlarge | 8 | 665 |
+
+`half`, `phase-c` and `chain-fine` were first refused for capacity through a full 600 s wait and accepted on the second submission. Job `klt-sim-09042ca54554` was submitted with an earlier form of the chain decks, was stopped while it waited for capacity and never launched. The probes and the decks of `chain_noise.py` are single runs on the host.
+
+### What remains
+
+This list replaces that of section 26.
+
+1. The PHASE-NOISE row. It needs 20 or more records on the dense streams at two steps that agree. By the run times above, a record with one full segment (1.72 ms) takes about 4900 s at `T/400` with `trtol` 1/16 and about 7800 s at `T/800`, so both need the `simlong` profile. The 8 dB between those two settings at 10 kHz has to be explained or shown to be the streams'.
+2. Noise that follows the switching in the other 15 MOS instances. Only the output chain was measured at a resolved bias grid. The candidate's decks still give every source its period average.
+3. Corners, supply and load for both rows.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/edge_steps.py" summary              # every pooled number above, from the CSVs
+python3 "$record/edge_steps.py" compose              # the decks, checked against the CSV by the tests
+klt sim "$record/_build/fleet/edges/pair/decks/batch.json" --backend batch --submit-only \
+    --wait-for-capacity 600 -o "$record/_build/fleet/edges/pair/receipt"   # one job after another
+python3 "$record/edge_steps.py" read pair <job-id>   # edge-steps-20261223.csv, one job after another
+python3 "$record/edge_steps.py" states               # edge-step-states-20261223.csv
+python3 "$record/edge_steps.py" offsets 2            # edge-step-offsets-20261223.csv
+python3 "$record/edge_steps.py" levels 2             # edge-step-source-levels-20261223.csv
+python3 "$record/chain_noise.py" profiles            # chain-profiles.json and its averages
+python3 "$record/chain_noise.py" sensitivity         # the output chain without random records
+python3 "$record/edge_steps.py" probe trtol-1        # one short deck; PROBES lists them
+cd sim/tests && python3 -m unittest test_noise.EdgeSteps test_benches.NoiseControlBenches test_benches.DeviceNoiseBenches
+```

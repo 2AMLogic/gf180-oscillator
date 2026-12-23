@@ -48,6 +48,7 @@ import mmap
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 import seeded_pair
 from harness import dut, noise
@@ -70,6 +71,8 @@ STEP_REALIZATIONS = 8
 POOL = 8
 UNIT_S = 3460.0
 JOB_S = 3590.0
+LONG_UNIT_S = 7000.0
+LONG_JOB_S = 7190.0
 SEGMENT_S = 1.51e-3
 # Bytes per sample of ``jit.txt``: two numbers of ten digits and a line end.
 LINE = 37
@@ -116,11 +119,35 @@ def deck(unit_id: str) -> str:
     return seeded_pair.deck(**unit_options()[unit_id])
 
 
-def compose(jobs: list[str]) -> None:
-    for job, members in ((job, JOBS[job]) for job in jobs):
-        out = BUILD / job
-        units = noise.compose(out / "decks", {name: (deck(name), UNIT_S) for name in members})
-        request = noise.klt_request(units, max_workers=len(units), image_profile="sim", job_timeout_s=JOB_S)
+FIELDS = ("unit", "status", "unit_s", "deck_sha256", "jit_sha256", "ss_sha256", "settled", "period_change_ppm",
+          "swing_100us_v", "swing_v", "irms_ma", "raw_rms_ps", "filtered_rms_ps", "filtered_adjacent_ps", "periods",
+          "carrier_hz", "enbw_hz", "spectra", "s_phi", "l_dbc_hz")
+
+
+class Campaign(NamedTuple):
+    """The fleet jobs of one record section: the directory they are composed
+    in, the units of each job, the deck of a unit, the CSV columns of its
+    reading, the jobs that need the ``simlong`` profile and, when it is not
+    :func:`reading`, the reader of a unit. ``edge_steps.py`` runs its own
+    through the commands below."""
+    build: Path
+    jobs: dict[str, tuple[str, ...]]
+    deck: Callable[[str], str]
+    fields: tuple[str, ...] = FIELDS
+    long: tuple[str, ...] = ()
+    reading: Callable[[tuple[str, dict, float]], dict] | None = None
+
+
+CAMPAIGN = Campaign(BUILD, JOBS, deck)
+
+
+def compose(jobs: list[str], campaign: Campaign = CAMPAIGN) -> None:
+    for job, members in ((job, campaign.jobs[job]) for job in jobs):
+        out = campaign.build / job
+        profile, unit_s, job_s = (("simlong", LONG_UNIT_S, LONG_JOB_S) if job in campaign.long
+                                  else ("sim", UNIT_S, JOB_S))
+        units = noise.compose(out / "decks", {name: (campaign.deck(name), unit_s) for name in members})
+        request = noise.klt_request(units, max_workers=len(units), image_profile=profile, job_timeout_s=job_s)
         path = out / "decks" / "batch.json"
         path.write_text(json.dumps(request, indent=1) + "\n")
         plan = noise.klt_sim(path, out / "dry", "--backend", "batch", "--dry-run")
@@ -128,11 +155,6 @@ def compose(jobs: list[str]) -> None:
                                                    for unit in units}), flush=True)
         if not plan.get("dry_run") or plan.get("status") != "valid":
             raise SystemExit(f"{job}: the dry run is not valid: {plan}")
-
-
-FIELDS = ("unit", "status", "unit_s", "deck_sha256", "jit_sha256", "ss_sha256", "settled", "period_change_ppm",
-          "swing_100us_v", "swing_v", "irms_ma", "raw_rms_ps", "filtered_rms_ps", "filtered_adjacent_ps", "periods",
-          "carrier_hz", "enbw_hz", "spectra", "s_phi", "l_dbc_hz")
 
 
 def reading(task: tuple[str, dict, float]) -> dict:
@@ -154,16 +176,18 @@ def reading(task: tuple[str, dict, float]) -> dict:
         row = noise.phase_row(t, clock, unit["deck_text"], level)
         out.update(carrier_hz=f"{row['carrier_hz']:.3f}", enbw_hz=f"{row['enbw_hz']:.3f}", spectra=row["spectra"],
                    s_phi=f"{row['s_phi']:.6e}", l_dbc_hz=f"{row['l_dbc_hz']:.4f}")
+    if "Transient timepoints" in unit["log"]:
+        out.update(noise.transient_points(unit["log"]))
     return out
 
 
-def read(job: str, job_id: str, workers: int) -> None:
-    request, run = BUILD / job / "decks" / "batch.json", BUILD / job / "run"
+def read(job: str, job_id: str, workers: int, campaign: Campaign = CAMPAIGN) -> None:
+    request, run = campaign.build / job / "decks" / "batch.json", campaign.build / job / "run"
     sealed = run / noise.KLT_SEALED_REPORT
     report = (json.loads(sealed.read_text()) if sealed.is_file()
               else noise.klt_sim(request, run, "--backend", "batch", "--attach", job_id))
     units = noise.collected_units(report, run, request.parent)
-    table(reading, [(name, unit, 0.5 * dut.NOMINAL.vdd) for name, unit in units.items()], FIELDS, workers)
+    table(campaign.reading or reading, [(name, unit, 0.5 * dut.NOMINAL.vdd) for name, unit in units.items()], campaign.fields, workers)
 
 
 def recorded(path: Path = RECORD) -> dict[str, dict]:
@@ -179,11 +203,12 @@ def steady(row: dict) -> bool:
     return max(map(float, row["block_rms_ps"].split()[discarded:])) < STEADY_PS
 
 
-def phase_records(rows: dict[str, dict]) -> dict[int, dict]:
-    """The phase-noise records of the realizations that ran, by number."""
+def phase_records(rows: dict[str, dict], unit: Callable[[int], str] = phase_unit) -> dict[int, dict]:
+    """The phase-noise records of the realizations that ran, by number;
+    ``unit`` names the unit of a realization."""
     out = {}
     for r in range(1, REALIZATIONS + 1):
-        row = rows.get(phase_unit(r), {"status": "missing"})
+        row = rows.get(unit(r), {"status": "missing"})
         if row["status"] == "pass":
             out[r] = {"offset_hz": noise.OFFSET, "segment_s": noise.HANN_ENBW / float(row["enbw_hz"]),
                       "spectra": int(row["spectra"]),
@@ -219,17 +244,19 @@ def summary() -> None:
               f"by realization {levels}; filtered period RMS {min(jitter)} to {max(jitter)} ps")
 
 
-def grid_edges(path: Path, level: float, stride: int = 20) -> list[float]:
-    """The rising crossings of ``noise.crossings`` read straight from the file:
+def grid_edges(path: Path, level: float, stride: int = 20, rising: bool = True) -> list[float]:
+    """The crossings of ``noise.crossings`` read straight from the file:
     ``jit.txt`` is two ten-digit columns, so sample ``k`` sits at a fixed byte
     and only every ``stride``-th one is read until a pair brackets an edge."""
+    sign = 1.0 if rising else -1.0
+    level *= sign
     with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
         count = len(data) // LINE
         if len(data) != count * LINE or any(data[k * LINE - 1] != 10 for k in (1, count // 2, count)):
             raise ValueError(f"{path}: not a fixed-width export")
 
         def value(k: int) -> float:
-            return float(data[k * LINE + LINE // 2:(k + 1) * LINE])
+            return sign * float(data[k * LINE + LINE // 2:(k + 1) * LINE])
 
         edges, last = [], value(0)
         for k in range(stride, count, stride):
@@ -260,16 +287,13 @@ def blocks(edges: list[float]) -> list[tuple[float, float]]:
     return out
 
 
-def record_edges(unit: str) -> list[float]:
-    job = next(job for job, members in JOBS.items() if unit in members)
-    return grid_edges(BUILD / job / "run" / unit / "jit.txt", 0.5 * dut.NOMINAL.vdd)
-
-
 STATE_FIELDS = ("unit", "first_edge_s", "edges", "alternating_blocks", "blocks", "block_rms_ps", "block_lag1")
 
 
-def state(unit: str) -> dict:
-    edges = record_edges(unit)
+def state(record: Path) -> dict:
+    """The ``states`` row of one collected ``jit.txt``."""
+    unit = record.parent.name
+    edges = grid_edges(record, 0.5 * dut.NOMINAL.vdd)
     found = blocks(edges)
     return {"unit": unit, "first_edge_s": f"{edges[0]:.9e}", "edges": len(edges),
             "alternating_blocks": sum(lag < ALTERNATING for _, lag in found), "blocks": len(found),
@@ -286,30 +310,31 @@ def table(function, tasks: list, fields: tuple[str, ...], workers: int) -> None:
             sys.stdout.flush()
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(campaign: Campaign = CAMPAIGN, summarize: Callable[[], None] = summary, about: str | None = __doc__) -> None:
+    parser = argparse.ArgumentParser(description=about, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("compose").add_argument("jobs", nargs="*", metavar="job", help=" ".join(JOBS))
+    commands.add_parser("compose").add_argument("jobs", nargs="*", metavar="job", help=" ".join(campaign.jobs))
     reader = commands.add_parser("read")
-    reader.add_argument("job", choices=JOBS)
+    reader.add_argument("job", choices=campaign.jobs)
     reader.add_argument("job_id")
     commands.add_parser("summary")
     states = commands.add_parser("states")
-    states.add_argument("jobs", nargs="*", metavar="job", help=" ".join(JOBS))
+    states.add_argument("jobs", nargs="*", metavar="job", help=" ".join(campaign.jobs))
     for sub in (reader, states):
         sub.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
-    jobs = getattr(args, "jobs", None) or list(JOBS)
-    if unknown := set(jobs) - set(JOBS):
+    jobs = getattr(args, "jobs", None) or list(campaign.jobs)
+    if unknown := set(jobs) - set(campaign.jobs):
         parser.error(f"no job {sorted(unknown)}")
     if args.command == "read":
-        read(args.job, args.job_id, args.workers)
+        read(args.job, args.job_id, args.workers, campaign)
     elif args.command == "states":
-        table(state, [unit for job in jobs for unit in JOBS[job]], STATE_FIELDS, args.workers)
+        table(state, [campaign.build / job / "run" / unit / "jit.txt" for job in jobs for unit in campaign.jobs[job]],
+              STATE_FIELDS, args.workers)
     elif args.command == "compose":
-        compose(jobs)
+        compose(jobs, campaign)
     else:
-        summary()
+        summarize()
 
 
 if __name__ == "__main__":
