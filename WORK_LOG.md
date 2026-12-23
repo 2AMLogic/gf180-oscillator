@@ -12,6 +12,10 @@ _None yet._
 
 ### 2026-12-22
 
+- **PR #55**: perf(noise): hash verified outputs in 256 KiB blocks
+- **PR #50**: feat: build the DRC-clean, LVS-matched pierce_osc_v3 top cell
+- **Issue #54** (closed): Stream waveform checksums during noise report verification
+- **Issue #41** (closed): Build the DRC-clean, LVS-matched pierce_osc_v3 top cell from a committed layout script
 - **PR #52**: fix(noise): stabilize the fixed-bias device noise calibration
 - **Issue #26** (closed): Stabilize the flaky device-source AC noise bench (TRNOISE 1/f run-to-run scatter)
 - **PR #49**: refactor(noise): reuse one filtered-clock crossing scan in settling_result
