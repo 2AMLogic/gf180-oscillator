@@ -462,7 +462,7 @@ is the sparse streams' own change of level between holds. The dense jitter
 pair is 1.820 to 1.889 ps, 3.62 %, inside the 5 % rule. `dense_steps.py failed`
 reads the units of a job the unit bound killed from the runner's `unit.json`:
 the sixteen remaining phase records were at 83 to 93 % of the record in 7000 s
-on an m6i.4xlarge, and three resubmissions were refused for capacity. Both DUT
+on an m6i.4xlarge, and four resubmissions were refused for capacity. Both DUT
 noise rows remain `incomplete`
 ([section 29](noise-qualification/README.md#29-the-fourth-corner-of-the-square-at-t800-and-the-two-phase-jobs-the-unit-bound-killed--2026-12-23)).
 

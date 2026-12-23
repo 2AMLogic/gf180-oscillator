@@ -2686,11 +2686,11 @@ cd sim/tests && python3 -m unittest test_noise.DenseSteps
 
 ## 29. The fourth corner of the square at `T/800`, and the two phase jobs the unit bound killed — 2026-12-23
 
-**Most of the 8 dB is the sparse streams'.** `split-800` came back (`klt-sim-ba6019dc9ad3`): eight records at `T/800` on the dense streams, every one settled. At +10 kHz they read −144.5 dBc/Hz against −141.7 at `T/400`, a fall of 2.75 ± 1.85 dB, where the sparse streams fall by 8.36 ± 3.26 dB. The standard error of a difference here is the scatter of its records, eight per corner, carried in quadrature. The sparse streams read 1.18 dB above the dense ones at `T/400` and 4.43 dB below them at `T/800`, so 5.6 dB of the 8.4 dB is their own change of level between the 0.625 ns and the 0.3125 ns hold, which section 28 could not rule out. The 2.75 dB that is left is not resolved from zero. On streams whose level does not depend on the hold, the step from `T/400` to `T/800` does not move the +10 kHz reading by more than the scatter of eight records.
+**Most of the 8 dB is the sparse streams'.** `split-800` came back (`klt-sim-ba6019dc9ad3`): eight records at `T/800` on the dense streams, every one settled. At +10 kHz they read −144.5 dBc/Hz against −141.7 at `T/400`, a fall of 2.75 ± 1.85 dB, where the sparse streams fall by 8.36 ± 3.26 dB. The standard error of a difference here is the scatter of its records, eight per corner, carried in quadrature. The sparse streams read 1.18 dB above the dense ones at `T/400` and 4.43 dB below them at `T/800`, so 5.6 dB of the 8.4 dB is their own change of level between the 0.625 ns and the 0.3125 ns hold, which section 28 could not rule out. The 2.75 dB that is left is not resolved from zero. On the dense streams, whose level at +10 kHz averages out over realizations (section 27), the step from `T/400` to `T/800` moves that reading by no more than the scatter of eight records.
 
 **PERIOD-JITTER** on the dense streams: 1.820 ± 0.006 ps RMS at `T/400` and 1.889 ± 0.006 ps at `T/800`, eight sequences at each step and all sixteen settled. The change is 3.62 %, inside the draft's 5 % rule, as the sparse streams' 3.6 % was (section 27).
 
-**PHASE-NOISE** has no new estimate. Section 28's eight `T/400` phase records stand at −140.78 ± 1.41 dBc/Hz. The other sixteen did not run: `dense-b` and `dense-c` were killed at the `simlong` unit bound on an m6i.4xlarge, at 83 to 93 % of the record, and three resubmissions of `dense-b` were refused for fleet capacity. Both DUT rows remain `incomplete` against the draft at `e51a57f`.
+**PHASE-NOISE** has no new estimate. Section 28's eight `T/400` phase records stand at −140.78 ± 1.41 dBc/Hz. The other sixteen did not run: `dense-b` and `dense-c` were killed at the `simlong` unit bound on an m6i.4xlarge, at 83 to 93 % of the record, and four resubmissions of `dense-b` were refused for fleet capacity. Both DUT rows remain `incomplete` against the draft at `e51a57f`.
 
 Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, with every source on the dense streams 4 to 7 and at `trtol` 1/16.
 
@@ -2764,7 +2764,7 @@ The sixteen rows are in [dense-failed-units-20261223.csv](dense-failed-units-202
 
 1. All sixteen were still running at the unit bound, at 83 to 93 % of the record. Taken at face value the record needs 7560 to 8420 s on an m6i.4xlarge, 5 to 17 % above the `simlong` ceiling of 7200 s. On an m7i.4xlarge the eight `dense-a` decks took 5770 to 6224 s (section 28).
 2. The last time the engine printed is a lower bound on what it had simulated, since a stream can lose its tail to buffering: by under one percent of the record for an 8 kB stream buffer, by at most seven for a full 64 kB pipe. The shares are therefore lower bounds and the times in the last column upper ones. They are not a measurement of the record.
-3. `simlong` is admitted to m7i.4xlarge, m6i.4xlarge and c7i.8xlarge. The fleet assigns the instance, and both assignments of a phase job so far were the m6i.4xlarge. A resubmission is a draw among three types of which one is known to be too slow.
+3. `simlong` is admitted to m7i.4xlarge, m6i.4xlarge and c7i.8xlarge, and the fleet assigns the instance. Of the three phase jobs that ran, `dense-a` drew an m7i.4xlarge and finished, and `dense-b` and `dense-c` drew the m6i.4xlarge and were killed. A resubmission is a draw among three types of which one is known to be too slow.
 
 ### Fleet
 
@@ -2774,15 +2774,16 @@ The sixteen rows are in [dense-failed-units-20261223.csv](dense-failed-units-202
 | `dense-b` | `klt-sim-25164dcde67a` | `simlong` | m6i.4xlarge | 8 | 7011 | exit 4: every unit `timeout` at the unit bound |
 | `dense-c` | `klt-sim-ecd753879930` | `simlong` | m6i.4xlarge | 8 | 7029 | exit 4 (section 28); units read here |
 
-Three resubmissions of `dense-b` were refused before any launch:
+Four resubmissions of `dense-b` were refused before any launch:
 
 | Submitted (UTC) | Id | Refusal |
 |---|---|---|
 | 18:39:07 | `klt-sim-24176093259c` | `batch_no_capacity` after 6 launch attempts and 600 s: 32 vCPU running and 288 vCPU in flight against the 224 vCPU budget |
 | 18:49:59 | `klt-sim-9483b8dce7c6` | the same after 6 attempts: 0 vCPU running and 288 vCPU in flight |
 | 19:13 | `klt-sim-451cd793f5e9` | the same after 6 attempts: 16 vCPU running and 224 vCPU in flight, 16 vCPU over the budget |
+| 19:29:12 | `klt-sim-f83b6d8550cf` | the same after 6 attempts: 32 vCPU running and 320 vCPU in flight, 128 vCPU over the budget |
 
-`klt sim --list-jobs` showed 16 of 224 vCPU in use at 18:49 and none of this record's, so the in-flight figure is launches admitted and not yet in the inventory (2am#9936). It held through the forty-five minutes of the three waits, 288 vCPU in the first two and 224 in the third. A `simlong` job asks for up to 32 vCPU. Nothing was cancelled: a cancelled job keeps its capacity (section 23). Nothing of this record is in flight or queued.
+`klt sim --list-jobs` showed 16 of 224 vCPU in use at 18:49 and none of this record's, so the in-flight figure is launches admitted and not yet in the inventory (2am#9936). It held through the hour of the four waits, 288 vCPU in the first two, 224 in the third and 320 in the fourth, while at most 32 vCPU ran. A `simlong` job asks for up to 32 vCPU. Nothing was cancelled: a cancelled job keeps its capacity (section 23). Nothing of this record is in flight or queued.
 
 The third launch also printed that the fleet's `simlong` image (`ami-001472b34c8e75632`, created 2026-12-15) is behind the image pin of this worker's checkout of `infra/aws`. That is a warning and was not the refusal; it is recorded here and was not acted on.
 
@@ -2790,7 +2791,7 @@ The third launch also printed that the fleet's `simlong` image (`ami-001472b34c8
 
 This list replaces that of section 28.
 
-1. The other sixteen `T/400` phase records, `dense-b` and `dense-c`, for the draft's 20 spectra. `dense-b` was submitted three times between 18:39 and 19:23 UTC and refused for capacity each time. It needs a launch when the budget has room and a draw that is not the m6i.4xlarge, or a deck that finishes inside the ceiling on any instance.
+1. The other sixteen `T/400` phase records, `dense-b` and `dense-c`, for the draft's 20 spectra. `dense-b` was submitted four times between 18:39 and 19:40 UTC and refused for capacity each time. It needs a launch when the budget has room and a draw that is not the m6i.4xlarge, or a deck that finishes inside the ceiling on any instance.
 2. The PHASE-NOISE row needs two steps that agree at the row's length. The square puts the change from `T/400` to `T/800` at +10 kHz within the scatter of eight records, but at 3.6 kHz of noise bandwidth and in the jitter record's length. At the row's length a `T/800` record takes 8200 to 8600 s as one unit on a c7i.4xlarge (section 28), above the `simlong` ceiling, and a `T/400` one 7560 to 8420 s on an m6i.4xlarge. It needs a continuation of one transient across jobs, a longer ceiling, or a deck that costs less.
 3. Noise that follows the switching in the other 15 MOS instances, the crystal's driver among them (criterion 3). These records still use the period averages.
 4. Corners, supply and load for both rows.

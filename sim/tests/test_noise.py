@@ -2987,7 +2987,7 @@ class DenseSteps(unittest.TestCase):
         text = (self.dense.base.HERE / "README.md").read_text()
         self.assertIn("## 29. ", text)
         for job_id in ("klt-sim-ba6019dc9ad3", "klt-sim-25164dcde67a", "klt-sim-24176093259c", "klt-sim-9483b8dce7c6",
-                       "klt-sim-451cd793f5e9"):
+                       "klt-sim-451cd793f5e9", "klt-sim-f83b6d8550cf"):
             self.assertIn(job_id, text)
 
 
