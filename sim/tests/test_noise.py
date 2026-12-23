@@ -7,6 +7,7 @@ import importlib.util
 import json
 import math
 import random
+import re
 import shutil
 import subprocess
 import tempfile
@@ -2163,6 +2164,119 @@ class SeededStart(unittest.TestCase):
             self.assertAlmostEqual(gain_db + float(row["fit_level_db"]), 0.0, delta=1e-5)
             self.assertAlmostEqual(gain_db + float(row["holdout_level_db"]),
                                    float(row["corrected_holdout_db"]), delta=2e-5)
+
+
+class NoiseRecord(unittest.TestCase):
+    """The noise qualification record (``sim/noise-qualification/README.md``):
+    a table column headed ``(first N)`` holds SHA-256 prefixes of N lowercase
+    hex digits. The ``seed_t200_mot`` ``ss.txt`` prefix of section 23 reached
+    the record with fifteen characters of ``SEED_T200_MOT_SS``, the digest of
+    that unit's file in job ``klt-sim-bbb056a681fa`` as section 24 collected
+    it. Section 23 stands as written (``SUPERSEDED``: its row label, width and
+    cell), and this check reads every such column so that the next one fails
+    ``sim/tests``."""
+
+    README = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md"
+    SEED_T200_MOT_SS = "c7515a325d595e305d444772593da6bc1e1b1691769623831ff6a7482a61671f"
+    SUPERSEDED = ("`seed_t200_mot`", 16, f"`{SEED_T200_MOT_SS[:15]}`")
+
+    @staticmethod
+    def short_prefixes(text: str) -> list[tuple[int, str, int, str]]:
+        """``(line, row label, width, cell)`` for every cell that a table
+        column headed ``(first N)`` does not hold as N lowercase hex digits
+        in backticks, or ``a / b`` for a deck and its export: a cell that
+        differs, one left empty in a row whose other prefix cells are filled,
+        and a heading that says ``(first`` without a width (width 0). A
+        summary row names no file and leaves its cells empty. A table heading
+        is a table line followed by a separator row, wherever it stands."""
+        digits = r"`[0-9a-f]{%s}`(?: / `[0-9a-f]{%s}`)*"
+        width_of = re.compile(r"\(first (\d+)\)$")
+
+        def cells_of(line: str) -> list[str]:
+            return [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+
+        def separator(k: int) -> bool:
+            return k < len(lines) and re.fullmatch(r"\|(?:\s*:?-+:?\s*\|)+", lines[k].strip()) is not None
+
+        short, lines, n = [], text.split("\n"), 0
+        while n < len(lines):
+            if not (lines[n].startswith("|") and separator(n + 1)):
+                n += 1
+                continue
+            heading = cells_of(lines[n])
+            columns = [(k, int(m.group(1))) for k, cell in enumerate(heading)
+                       for m in [width_of.search(cell)] if m]
+            short += [(n + 1, heading[0], 0, cell) for cell in heading if "(first" in cell and not width_of.search(cell)]
+            n += 2
+            while n < len(lines) and lines[n].startswith("|") and not separator(n + 1):
+                row = cells_of(lines[n])
+                cells = {k: (row[k] if k < len(row) else "") for k, _ in columns}
+                for k, width in columns:
+                    if cells[k]:
+                        if not re.fullmatch(digits % (width, width), cells[k]):
+                            short.append((n + 1, row[0], width, cells[k]))
+                    elif any(cells.values()):
+                        short.append((n + 1, row[0], width, ""))
+                n += 1
+        return short
+
+    def test_short_prefixes_reports_every_cell_that_is_not_n_hex_digits(self):
+        """Reported, in order: a character short, a cell dropped from a row
+        that has hashes, three digits where twelve are wanted, upper case,
+        not hex digits, the whole digest, not in backticks, and a heading the
+        check cannot read. Not reported: a summary row without hashes, a
+        heading repeated inside its table, prose, and a table whose heading
+        names no width."""
+        table = "\n".join((
+            "| Deck | `jit.txt` (first 16) | `ss.txt` (first 16) | Export (first 12) | Unit (s) |",
+            "|---|---|---|---|---:|",
+            "| `a` | `8dbaaeec8a4afda0` | `7302e002bb4cb4bf` | `68722a48dafb` | 532.0 |",
+            "| `b` | `1c762e2cf57c9125` | `c7515a325d595e3` | `197a1974bc96` | 889.4 |",
+            "| `c` | `c2f81f308dafe512` | | `abc` | 860.5 |",
+            "| `d` | | | | |",
+            "| Deck | `jit.txt` (first 16) | `ss.txt` (first 16) | Export (first 12) | Unit (s) |",
+            "|---|---|---|---|---:|",
+            "| `e` | `7302e002bb4cb4bf` / `8dbaaeec8a4afda0` | `7302E002BB4CB4BF` | `x` | 1.0 |",
+            "| `f` | `7302e002bb4cb4bff72dd5d213eb568734bd9ac8` | `7302e002bb4cb4bf` | 1 | 1.0 |",
+            "",
+            "Prose outside a table is no column: `c7515a325d595e3` (first 16).",
+            "",
+            "| Deck | SHA-256 |",
+            "|---|---|",
+            "| `g` | `c7515a325d595e3` |",
+            "",
+            "| Deck | SHA-256 (first 16 digits) |",
+            "|---|---|",
+            "| `h` | `c7515a325d595e3` |",
+        ))
+        self.assertEqual(self.short_prefixes(table), [
+            (4, "`b`", 16, "`c7515a325d595e3`"),
+            (5, "`c`", 16, ""),
+            (5, "`c`", 12, "`abc`"),
+            (9, "`e`", 16, "`7302E002BB4CB4BF`"),
+            (9, "`e`", 12, "`x`"),
+            (10, "`f`", 16, "`7302e002bb4cb4bff72dd5d213eb568734bd9ac8`"),
+            (10, "`f`", 12, "1"),
+            (18, "Deck", 0, "SHA-256 (first 16 digits)"),
+        ])
+
+    def test_the_record_s_prefix_columns_hold_their_width(self):
+        """Every ``(first N)`` cell of the record is N lowercase hex digits
+        but the one section 24 supersedes: section 23 stands as written."""
+        text = self.README.read_text(encoding="utf-8")
+        self.assertEqual([(label, width, cell) for _, label, width, cell in self.short_prefixes(text)],
+                         [self.SUPERSEDED])
+
+    def test_the_superseded_prefix_is_corrected_by_a_later_entry(self):
+        """The fifteen recorded characters begin the digest a later entry
+        verified, and that entry names its first sixteen and all of it."""
+        text = self.README.read_text(encoding="utf-8")
+        (line, *_), = self.short_prefixes(text)
+        later = "\n".join(text.split("\n")[line:])
+        digest = self.SEED_T200_MOT_SS
+        self.assertEqual(f"`{digest[:15]}`", self.SUPERSEDED[2])
+        self.assertIn(f"`{digest[:16]}`", later)
+        self.assertIn(f"`{digest}`", later)
 
 
 class KltDeckList(unittest.TestCase):

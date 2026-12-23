@@ -2009,13 +2009,62 @@ The script runs 400 µs, the record of reading 6; the table's hash is the same d
 
 The every-source deck gave 2.40 ps filtered RMS at `T/200`. A `T/400` run with doubled bandwidth and export density is still needed to compare against the 5 % tolerance. What sets the solver's step pattern at the buffer's edges with held sources in the deck: the natural start's every-source deck reads 10.73 ps at `T/100` and the seeded one 85.45 ps at the same step, hold and export; the deterministic deck reads 0.31 or 1.16 ps at `T/200` by its start; and section 21's first regime ends at 5.81 ms. The deterministic readings show sensitivity to the start. The numerical contribution in the every-source deck remains open. The chain's filtered period jitter in the step (section 20), unchanged. Criterion 3: the +10 kHz level correction of every stream of a real deck, the end-to-end validation of the injected sources on the settled candidate, the level of the held white sources in the earlier `T/40` decks held 2.5 ns, and the resistor body's thermal noise, which has no AC reference in ngspice-47 (sections 18 and 20). The PHASE-NOISE row of the candidate, not measured: twenty independent spectra at a 1 kHz ENBW need records of tens of milliseconds (section 8's controls ran 34 ms), which the settled start shortens by the start-up alone. The two samples in 400,000 at which the engine's sequence differs from the Python reference, and the split of a deck list by the fleet client (klayout-tools#10375), as in section 20. Both DUT rows.
 
-## 24. Held-source levels at +10 kHz for the nominal deck — 2026-12-23
+## 24. The corrected `ss.txt` prefix of `seed_t200_mot` in the section 23 twins table — 2026-12-23
+
+This entry supersedes one cell of section 23. In the table "The halved-step pair: the deterministic and the motional-only decks" the `ss.txt` (first 16) prefix of `seed_t200_mot` is recorded as `c7515a325d595e3`, fifteen characters in a column of sixteen. The verified prefix is **`c7515a325d595e30`**. The fifteen recorded characters are the first fifteen of the digest, and the character lost in transcription is the sixteenth, a `0`. No reading of section 23 changes. Its text stands as written: this record is append-only, and a later entry supersedes by saying why.
+
+### The collection
+
+Section 23's twins job `klt-sim-bbb056a681fa` was collected again on 2026-12-23 with that section's Reproduce block, from a host with a fleet-configured `klt` on `PATH` (klt 0.10.11.dev501+g72696387378a): `seeded_pair.py` composed the six decks at their recorded SHA-256 prefixes and dry-ran the three requests `valid`, and `noise.klt_sim(…, "--backend", "batch", "--attach", "klt-sim-bbb056a681fa")` brought the job back into a fresh directory. `klt sim --job-status klt-sim-bbb056a681fa` reads `done`, 900 s, an `m6i.4xlarge` Spot instance in `us-east-1`. Every unit is `pass` with `exit_code` 0. The runner is klt 0.10.0 (`runner_compatibility: match`) on ngspice-47, and it grades the PDK revision of the job `match` (`open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`).
+
+The SHA-256 of `seed_t200_mot/ss.txt` (9,464,091 bytes) is `c7515a325d595e305d444772593da6bc1e1b1691769623831ff6a7482a61671f`, by `sha256sum` on the collected file. Two more records carry the same digest: the `output_sha256` the runner wrote into the unit's `unit.json`, bound to the executed deck `17a01243cea27474…`, `pass`, exit 0 and 889.371 s, and the manifest `noise.seal_report` took as the report came back, against which `noise.collected_units` held the file before it was read.
+
+The eight prefixes of section 23's table, as the collection gives them:
+
+| Unit | Deck SHA-256 (first 16) | `jit.txt` (first 16) | `ss.txt` (first 16) | Unit (s) | Against section 23 |
+|---|---|---|---|---:|---|
+| `seed_t100_det` | `169a4bad93fdb1aa` | `8dbaaeec8a4afda0` | `7302e002bb4cb4bf` | 532.0 | agrees |
+| `seed_t200_det` | `c2f81f308dafe512` | `d72dac6ba8855dc1` | `827406d394b7658e` | 860.5 | agrees |
+| `seed_t100_mot` | `4b61d7052ae9426b` | `3cc6ac7bed3483a4` | `881c042491f70dbd` | 544.5 | agrees |
+| `seed_t200_mot` | `17a01243cea27474` | `1c762e2cf57c9125` | `c7515a325d595e30` | 889.4 | `ss.txt` cell superseded by this entry |
+
+The four units read as section 23 records them: swing 4.631920 / 4.631925, 4.630515 / 4.630521, 4.631190 / 4.631196 and 4.630793 / 4.630798 V in the last two windows, filtered RMS 11.01, 1.16, 12.72 and 1.49 ps, and the comparison lines `det: 11.01 -> 1.16 ps filtered RMS, 89.4% change, within tolerance: False` and `mot: 12.72 -> 1.49 ps filtered RMS, 88.3% change, within tolerance: False`.
+
+### What holds the columns
+
+`NoiseRecord` in `sim/tests/test_noise.py` reads this record and holds every table column headed `(first N)` to cells of N lowercase hex digits in backticks, `a / b` where a column carries a deck and its export, and empty only in a row that names no file; a heading that says `(first` and names no width is refused as well. A prefix that loses a character on its way into the record fails `sim/tests`, which CI runs on every pull request. The cell superseded here is the one the check accepts, and only as the first fifteen characters of the digest this entry records.
+
+### Reproduce
+
+From the repository root, set `PDK_ROOT` to the pinned installation and use a fleet-configured `klt` on `PATH`. Compose the six decks, which checks the recorded deck hashes, then collect the twins job into a fresh directory. The script prints each unit's files with their full SHA-256.
+
+```sh
+PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/seeded_pair.py
+PDK_ROOT=$HOME/.ciel PYTHONPATH=sim python3 - <<'PYCODE'
+from pathlib import Path
+from tempfile import mkdtemp
+from harness import noise
+
+root = Path("sim/noise-qualification/_build/fleet/seeded")
+archive = Path(mkdtemp(prefix="collection-", dir=root))
+request = root / "twins" / "decks" / "batch.json"
+out = archive / "klt-sim-bbb056a681fa"
+report = noise.klt_sim(request, out, "--backend", "batch", "--attach", "klt-sim-bbb056a681fa")
+if report.get("status") != "pass":
+    raise SystemExit(report)
+for name, unit in noise.collected_units(report, out, request.parent).items():
+    print(name, unit["status"], unit["duration_s"], unit["deck_sha256"], unit["files"])
+PYCODE
+```
+
+The `seed_t200_mot` line reads `pass 889.371 17a01243cea27474095911e28b01f54fec5eaffd028c3053541bdabfbc4071e2 {'ss.txt': 'c7515a325d595e305d444772593da6bc1e1b1691769623831ff6a7482a61671f', 'jit.txt': '1c762e2cf57c9125c8148b656fbc7e2f34c9fd40a9375b65873e440701c61265'}`. `PYTHONPATH=sim:sim/tests python3 -m unittest test_noise.NoiseRecord` holds the record's prefix columns, and the superseded cell to this entry.
+## 25. Held-source levels at +10 kHz for the nominal deck — 2026-12-23
 
 Of the 48 sources in the nominal v1 deck, 42 at the 2.5 ns hold and 39 at the 1.25 ns hold reproduced their target input density within ±1.5 dB in a second window after fitting a gain in the first. The largest residual was 2.73 dB. A gain determined from one window therefore fails the section 13 calibration tolerance for some sources in the next window. Both DUT rows remain `incomplete` against the draft at `e51a57f`.
 
 ### Source measurements
 
-Section 23 supplies the source assignments from the nominal N, tt, 25 °C, 3.30 V decks with the output buffer and 50 fF load. Their SHA-256 prefixes are `b3f2b4856d5b6758` at T/100 and `331a38171d3cf60b` at T/200. The candidate is `pierce_osc_v1.spice` at `ff4804f`. Each hold uses the crystal motional source, 25 MOS thermal sources, the white inputs of 20 MOS flicker networks and two resistor sources. The calculation uses the actual stream and integer shift of each source, including shift zero for the crystal. [Per-source levels and gains](shifted-source-levels-20261223.csv)
+Section 23 supplies the source assignments from the nominal N, tt, 25 °C, 3.30 V decks with the output buffer and 50 fF load. Their SHA-256 prefixes are `b3f2b4856d5b6758` at T/100 and `331a38171d3cf60b` at T/200. Section 24's correction of a `ss.txt` digest in section 23 changes no reading used here. The candidate is `pierce_osc_v1.spice` at `ff4804f`. Each hold uses the crystal motional source, 25 MOS thermal sources, the white inputs of 20 MOS flicker networks and two resistor sources. The calculation uses the actual stream and integer shift of each source, including shift zero for the crystal. [Per-source levels and gains](shifted-source-levels-20261223.csv)
 
 We evaluated the held sequences beyond the duration of the section 23 jitter decks. Starting at 15 ms follows section 14's allowance for startup. To match the 34 ms planted-clock control of section 13, we discarded 220 µs and evaluated 22 consecutive 1.51 ms segments per window. The first window covers [15.22, 48.44) ms and the second [48.44, 81.66) ms. Each segment uses a linear detrend, a periodic Hann window (993.38 Hz ENBW) and a Fourier coefficient at exactly +10 kHz. The two windows are disjoint in time. The four deterministic base streams and their shifted copies can be correlated, so the segment count alone cannot establish statistical independence.
 

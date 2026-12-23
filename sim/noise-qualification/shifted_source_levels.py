@@ -2,7 +2,7 @@
 
 The default calculation writes one CSV row per source and hold using Python's
 standard library. --planted checks one fitted source on a clock in ngspice.
-See section 24 of README.md for the measurement settings.
+See section 25 of README.md for the measurement settings.
 """
 
 import argparse
