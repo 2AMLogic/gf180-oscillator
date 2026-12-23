@@ -15,9 +15,9 @@ pools with one worker per deck, sized by the job's stated wall bound.
 * ``phase-a``, ``phase-b``, ``phase-c``: realizations of the every-source
   ``T/200`` deck for the PHASE-NOISE estimate, one spectrum each.
 * ``step``: the first eight of them at ``T/400`` with the same noise sequences,
-  over the interval of the ``series`` decks.
+  over the interval of the ``series`` decks. Not run yet.
 
-    PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/settled_records.py compose
+    PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/settled_records.py compose [job ...]
 
 writes ``batch.json`` per job under ``_build/fleet/settled/<job>/decks``,
 prints the deck hashes and dry-runs each request; nothing is submitted.
@@ -25,19 +25,17 @@ Submit the jobs one after another: simultaneous launches count each other's
 capacity reservations and can all be refused.
 
     ... settled_records.py read <job> <job-id> [--workers N]
-
-collects a finished job into ``_build/fleet/settled/<job>/run`` and prints one
-CSV row per unit: the settling check, the PERIOD-JITTER reading and, for a
-phase record, the PHASE-NOISE estimate of its one segment. The rows of the four
-jobs are ``settled-records-20261223.csv``.
-
+    ... settled_records.py states [job ...] [--workers N]
     ... settled_records.py summary
-    ... settled_records.py sources [--workers N]
 
-``summary`` recomputes the step comparisons and the pooled phase noise from that
-file. ``sources`` evaluates every held source over the measured segment of every
-realization and prints its mean level at +10 kHz and its coherence with the
-output phase, ``settled-source-levels-20261223.csv``.
+``read`` collects a finished job into ``_build/fleet/settled/<job>/run`` and
+prints one CSV row per unit: the settling check, the PERIOD-JITTER reading and,
+for a phase record, the PHASE-NOISE estimate of its one segment. ``states``
+prints the raw period RMS and lag-1 correlation of the collected records in
+blocks of ``BLOCK`` periods. The rows of the jobs that ran are
+``settled-records-20261223.csv`` and ``settled-record-states-20261223.csv``;
+``summary`` recomputes the step comparisons and the pooled phase noise from
+those two files.
 """
 
 from __future__ import annotations
@@ -59,7 +57,6 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE / "_build" / "fleet" / "settled"
 RECORD = HERE / "settled-records-20261223.csv"
 STATES = HERE / "settled-record-states-20261223.csv"
-STEP_PAIRS = HERE / "settled-step-pairs-20261223.csv"
 HOLD_S = {200: 1.25e-9, 400: 0.625e-9, 800: 0.3125e-9}
 # The amplitude error at 125 us is linear in the seed: -0.141 % at 1.010 and
 # +0.317 % at 1.016 of the settled peak current (section 26).
@@ -188,17 +185,12 @@ def read(job: str, job_id: str, workers: int) -> None:
     report = (json.loads(sealed.read_text()) if sealed.is_file()
               else noise.klt_sim(request, run, "--backend", "batch", "--attach", job_id))
     units = noise.collected_units(report, run, request.parent)
-    writer = csv.DictWriter(sys.stdout, FIELDS, lineterminator="\n")
-    writer.writeheader()
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        for row in pool.map(reading, [(name, unit, 0.5 * dut.NOMINAL.vdd) for name, unit in units.items()]):
-            writer.writerow(row)
-            sys.stdout.flush()
+    table(reading, [(name, unit, 0.5 * dut.NOMINAL.vdd) for name, unit in units.items()], FIELDS, workers)
 
 
-def recorded(path: Path = RECORD, key: str = "unit") -> dict[str, dict]:
+def recorded(path: Path = RECORD) -> dict[str, dict]:
     with path.open() as handle:
-        return {row[key]: row for row in csv.DictReader(handle)}
+        return {row["unit"]: row for row in csv.DictReader(handle)}
 
 
 def steady(row: dict) -> bool:
@@ -249,15 +241,6 @@ def summary() -> None:
         jitter = [float(rows[phase_unit(r)]["filtered_rms_ps"]) for r in group]
         print(f"phase noise at T/200, {name}: L = {pooled['l_dbc_hz']:.2f} dBc/Hz from {pooled['spectra']} spectra, "
               f"by realization {levels}; filtered period RMS {min(jitter)} to {max(jitter)} ps")
-    if not STEP_PAIRS.is_file():
-        return
-    pairs = recorded(STEP_PAIRS, "realization").values()
-    coarse, fine = ([complex(float(p[f"{tag}_re"]), float(p[f"{tag}_im"])) for p in pairs] for tag in ("t200", "t400"))
-    power = [sum(abs(c) ** 2 for c in side) for side in (coarse, fine)]
-    cross = abs(sum(a.conjugate() * b for a, b in zip(coarse, fine))) ** 2 / (power[0] * power[1])
-    level = [10 * math.log10(p / len(pairs) * dut.FIXTURES["N"].t_cycle) for p in power]
-    print(f"one noise sequence at two steps, {len(pairs)} pairs: L = {level[0]:.2f} dBc/Hz at T/200, {level[1]:.2f} at "
-          f"T/400, coherence^2 {cross:.3f}")
 
 
 def grid_edges(path: Path, level: float, stride: int = 20) -> list[float]:
@@ -306,6 +289,9 @@ def record_edges(unit: str) -> list[float]:
     return grid_edges(BUILD / job / "run" / unit / "jit.txt", 0.5 * dut.NOMINAL.vdd)
 
 
+STATE_FIELDS = ("unit", "first_edge_s", "edges", "alternating_blocks", "blocks", "block_rms_ps", "block_lag1")
+
+
 def state(unit: str) -> dict:
     edges = record_edges(unit)
     found = blocks(edges)
@@ -315,25 +301,11 @@ def state(unit: str) -> dict:
             "block_lag1": " ".join(f"{lag:.2f}" for _, lag in found)}
 
 
-def step_pair(realization: int) -> dict:
-    """The +10 kHz phase of one noise sequence at the two steps, over the
-    interval of the ``T/400`` record."""
-    fine, coarse = record_edges(step_unit(realization)), record_edges(phase_unit(realization))
-    out = {"realization": realization, "start_s": f"{fine[0]:.9e}", "stop_s": f"{fine[-1]:.9e}"}
-    for tag, edges in (("t200", coarse), ("t400", fine)):
-        c = edge_phase(edges, fine[0], fine[-1])
-        out |= {f"{tag}_re": f"{c.real:.6e}", f"{tag}_im": f"{c.imag:.6e}",
-                f"{tag}_l_dbc_hz": f"{10 * math.log10(abs(c) ** 2 * dut.FIXTURES['N'].t_cycle):.3f}"}
-    return out
-
-
-def table(function, tasks: list, workers: int) -> None:
+def table(function, tasks: list, fields: tuple[str, ...], workers: int) -> None:
+    writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
+    writer.writeheader()
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        writer = None
         for row in pool.map(function, tasks):
-            if writer is None:
-                writer = csv.DictWriter(sys.stdout, row, lineterminator="\n")
-                writer.writeheader()
             writer.writerow(row)
             sys.stdout.flush()
 
@@ -348,7 +320,7 @@ def main() -> None:
     commands.add_parser("summary")
     states = commands.add_parser("states")
     states.add_argument("jobs", nargs="*", metavar="job", help=" ".join(JOBS))
-    for sub in (reader, states, commands.add_parser("pairs")):
+    for sub in (reader, states):
         sub.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
     jobs = getattr(args, "jobs", None) or list(JOBS)
@@ -357,9 +329,7 @@ def main() -> None:
     if args.command == "read":
         read(args.job, args.job_id, args.workers)
     elif args.command == "states":
-        table(state, [unit for job in jobs for unit in JOBS[job]], args.workers)
-    elif args.command == "pairs":
-        table(step_pair, list(range(1, STEP_REALIZATIONS + 1)), args.workers)
+        table(state, [unit for job in jobs for unit in JOBS[job]], STATE_FIELDS, args.workers)
     elif args.command == "compose":
         compose(jobs)
     else:
