@@ -274,10 +274,10 @@ class ForcedKnownAnswers(BenchCase):
         cols = self.transient(netlist, 40 / fx.F_L, ["v(clk)"], tmax=fx.T_L / 1000.0)
         t, clk = cols.scale, cols.vectors["v0"]
         self.assertTrue(fx.within(measure.clock_frequency(t, clk, fx.V_DD), fx.F_L, TOL))
-        self.assertTrue(
-            fx.within(measure.clock_duty(t, clk, fx.V_DD), math.acos(reference) / math.pi, TOL),
-            measure.clock_duty(t, clk, fx.V_DD),
-        )
+        with patch.object(measure, "_crossing_points", wraps=measure._crossing_points) as scan:
+            duty = measure.clock_duty(t, clk, fx.V_DD)
+        self.assertEqual(scan.call_count, 1)
+        self.assertTrue(fx.within(duty, math.acos(reference) / math.pi, TOL), duty)
 
 
 @unittest.skipUnless(shutil.which(spice.NGSPICE), "ngspice is not on PATH")

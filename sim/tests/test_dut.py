@@ -901,6 +901,22 @@ class ParseTests(unittest.TestCase):
             self.assertEqual(dut.clock_start(t, bad, im, 3.3)["status"], "not_observed")
         self.assertEqual(dut.clock_start(t, [], im, 3.3)["status"], "unmeasured")
 
+    def test_startup_reads_rises_and_falls_from_one_clock_scan(self):
+        t = [k / 64 for k in range(64 * 75)]
+        im = [math.sin(dut.TAU * (x - 0.1)) for x in t]
+        clk = [3.3 * (0 <= (x - .25) % 1 < .5) for x in t]
+        points = dut.measure._crossing_points
+        with patch.object(dut.measure, "_crossing_points", wraps=points) as scan:
+            start = dut.clock_start(t, clk, im, 3.3)
+            cycles = dut.clock_cycles(t, clk, 3.3)
+        # The clock once for the startup gate and once for the cycle rows;
+        # the motional current is the only other waveform read.
+        scanned = [id(call.args[1]) for call in scan.call_args_list]
+        self.assertEqual(scanned, [id(clk), id(im), id(clk)])
+        self.assertEqual(start["status"], "observed")
+        self.assertEqual(len(cycles), 74)
+        self.assertTrue(all(cycle["duty"] is not None for cycle in cycles))
+
     def test_missing_standby_still_archives_readable_cycle_rows(self):
         unit = {"id": "tran_N_tt_25c_3.30v", "kind": "tran", "fixture": "N",
                 "condition": dut.NOMINAL.id, "outputs": ["ss.txt", "env.txt"]}
