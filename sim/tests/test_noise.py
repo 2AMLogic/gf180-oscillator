@@ -4082,14 +4082,15 @@ class PlantNoise(unittest.TestCase):
             reader = csv.DictReader(handle)
             rows = {row["unit"]: row for row in reader}
             self.assertEqual(reader.fieldnames, list(plant.FIELDS))
-        self.assertEqual(set(rows), {"plant_m140_r01", "plant_m120_r08"})
+        self.assertEqual(set(rows), {"plant_m140_r01", "plant_m120_r08", "plant_m120_r01", "plant_m140_r08"})
         fixture = dut.FIXTURES["N"]
         for unit, row in rows.items():
             # The closed form at the record's own motional current.
             i_peak = math.sqrt(2.0) * float(row["irms_ma"]) * 1e-3
             self.assertEqual((row["status"], row["settled"], row["near_segments"]), ("pass", "True", "1"))
             self.assertEqual(row["deck_sha256"], hashlib.sha256(plant.deck(unit).encode()).hexdigest()[:16])
-            self.assertEqual(row["nominal_10k_dbc_hz"], {"plant_m140_r01": "-140.00", "plant_m120_r08": "-119.99"}[unit])
+            self.assertEqual(row["nominal_10k_dbc_hz"], {"plant_m140_r01": "-140.00", "plant_m120_r08": "-119.99",
+                                                         "plant_m120_r01": "-120.00", "plant_m140_r08": "-140.00"}[unit])
             for offset in plant.edges.OFFSETS_HZ:
                 closed = 10 * math.log10(noise.planted_phase_psd(plant.plant_of(unit).psd, offset, fixture, i_peak) / 2.0)
                 self.assertAlmostEqual(float(row[f"nominal_{offset / 1e3:.0f}k_dbc_hz"]), closed, places=2)
@@ -4109,13 +4110,145 @@ class PlantNoise(unittest.TestCase):
         self.assertFalse(plant.group(rows, levels[1])["offsets"][1e4]["calibrated"])
         # The tables of the section are this record.
         text = (plant.base.HERE / "README.md").read_text().split("\n## 32. ", 1)[1].split("\n## ", 1)[0].replace("\u2212", "-")
-        for row in rows.values():
+        for row in (low, loud):
             for key in ("phase", "rising", "duty", "planted", "nominal"):
                 self.assertIn(" / ".join(row[f"{key}_{o}k_dbc_hz"] for o in ("10", "30", "100", "1000")), text)
             for key in ("deck_sha256", "jit_sha256", "ss_sha256"):
                 self.assertIn(row[key], text)
         for job in ("klt-sim-e520b525fd14", "klt-sim-7d100655c00e", "klt-sim-42c3260ed100"):
             self.assertIn(job, text)
+
+
+class PlantEdges(unittest.TestCase):
+    """The two edges of every collected record read apart over bands: the
+    noise record's section 33."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("plant_noise", directory / "plant_noise.py")
+            cls.plant = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.plant)
+
+    def test_the_band_periodogram_is_the_estimator_s_single_bin(self):
+        plant = self.plant
+        period = dut.FIXTURES["N"].t_cycle
+        source = random.Random(33)
+        part = [k * period + source.gauss(0.0, 2e-12) + 3e-13 * (k % 97) / 97 for k in range(plant.edges.OFFSET_PERIODS)]
+        spacing, powers, fourier = plant.band_powers(part)
+        self.assertEqual(len(powers), plant.PAD // 2 + 1)
+        detrended, window = noise._detrend(part), noise._hann(len(part))
+        weight = sum(w * w for w in window)
+        for k in (1, 4, 5, 13, 41, 118, 683, 4096, 8191):
+            direct = sum(v * w * complex(math.cos(2 * math.pi * k * n / plant.PAD), -math.sin(2 * math.pi * k * n / plant.PAD))
+                         for n, (v, w) in enumerate(zip(detrended, window)))
+            expected = 2.0 * period * abs(direct) ** 2 / weight
+            self.assertAlmostEqual(powers[k] / expected, 1.0, delta=1e-7)
+            self.assertEqual(abs(fourier[k]) ** 2, powers[k])
+        # At the sequence's strongest bin the estimator's own single bin agrees to its recurrence's rounding, a 1e-5 of the power.
+        top = max(range(plant.PAD // 2 + 1), key=powers.__getitem__)
+        self.assertAlmostEqual(powers[top] / noise._segment_psd(detrended, window, 1.0 / period, top * spacing), 1.0, delta=1e-4)
+        self.assertAlmostEqual(spacing, 1.0 / (period * plant.PAD), places=3)
+        # Half the distance of two edges is not an edge's own times: it needs
+        # the clock's period, and its own span gives none.
+        duty = [period / 2 + v for v in noise._detrend(part)]
+        self.assertAlmostEqual(plant.band_powers(duty, period)[0], spacing, places=2)
+        self.assertNotAlmostEqual(plant.band_powers(duty)[0], spacing, places=0)
+
+    def test_the_transform_is_the_direct_sum(self):
+        plant = self.plant
+        values = [complex(math.sin(0.3 * i) + 0.2 * i, i - 8) for i in range(16)]
+
+        def phase(turns: float) -> complex:
+            return complex(math.cos(2 * math.pi * turns), -math.sin(2 * math.pi * turns))
+
+        direct = [sum(values[n] * phase(k * n / 16) for n in range(16)) for k in range(16)]
+        with patch.object(plant, "TWIDDLES", tuple(phase(k / 16) for k in range(8))):
+            for found, expected in zip(plant.fft(list(values)), direct):
+                self.assertAlmostEqual(found.real, expected.real, places=9)
+                self.assertAlmostEqual(found.imag, expected.imag, places=9)
+        self.assertEqual(len(plant.TWIDDLES), plant.PAD // 2)
+
+    def test_a_band_holds_its_width_over_the_hann_bandwidth_in_independent_bins(self):
+        plant = self.plant
+        period = dut.FIXTURES["N"].t_cycle
+        spacing = 1.0 / (period * plant.PAD)
+        self.assertAlmostEqual(spacing, 1464.844, places=3)
+        first, last = plant.bins_of(plant.BANDS[0], spacing), plant.bins_of(plant.BANDS[-1], spacing)
+        self.assertEqual(((first.start, first.stop), (last.start, last.stop)), ((5, 14), (410, 1229)))
+        self.assertAlmostEqual(plant.independent(first, 10_000, 1), 9 * 10_000 / (1.5 * plant.PAD), places=12)
+        white = [1e-24] * (plant.PAD // 2 + 1)
+        level, error = plant.band_level(white, period, first, 10_000, 1)
+        self.assertAlmostEqual(level, 10 * math.log10((2 * math.pi / period) ** 2 / 2 * 1e-24), places=9)
+        # One segment of 10,000 cycles: 2.27 dB at 7 to 20 kHz, 0.24 dB from 600 kHz to 1.8 MHz.
+        self.assertAlmostEqual(error, 2.27, places=2)
+        self.assertAlmostEqual(plant.band_level(white, period, last, 10_000, 1)[1], 0.24, places=2)
+        self.assertAlmostEqual(plant.band_level(white, period, first, 10_000, 4)[1], error / 2.0, places=12)
+
+    def test_the_line_is_the_strongest_bin_and_its_excess_over_its_neighbourhood(self):
+        plant = self.plant
+        period = dut.FIXTURES["N"].t_cycle
+        powers = [1e-30] * (plant.PAD // 2 + 1)
+        powers[118], powers[46] = 1e-24, 2e-24
+        hz, level, excess = plant.line(powers, period, 1464.8)
+        self.assertEqual((hz, excess), (46 * 1464.8, 10 * math.log10(2e-24 / 1e-30)))
+        self.assertEqual(level, 10 * math.log10((2 * math.pi / period) ** 2 / 2 * 2e-24))
+        # Below the lowest offset looked at, a bin is not a line.
+        powers[46] = 1e-30
+        self.assertEqual(plant.line(powers, period, 1464.8)[0], 118 * 1464.8)
+        self.assertEqual((plant.LINE[0], plant.LINE[1]), (20e3, 2e6))
+
+    def test_the_unit_s_id_gives_its_plant_and_its_step(self):
+        plant = self.plant
+        self.assertEqual(plant.planted_unit("plant_m120_r08"), (-120.0, 8))
+        self.assertIsNone(plant.planted_unit("plant_det"))
+        self.assertEqual((plant.steps_of("plant_m120_r08"), plant.steps_of("dsplit_t800_r01"),
+                          plant.steps_of("phase_dense_t400_r01")), (plant.STEPS, 800, 400))
+
+    def test_the_edges_table_is_bound_to_the_records_and_the_section(self):
+        plant = self.plant
+        with plant.EDGES.open() as handle:
+            reader = csv.DictReader(handle)
+            rows = {row["unit"]: row for row in reader}
+            self.assertEqual(reader.fieldnames, list(plant.EDGE_FIELDS))
+        tables = {**plant.base.recorded(plant.RECORD), **plant.base.recorded(plant.dense.RECORD)}
+        self.assertEqual(set(rows), set(tables))
+        self.assertEqual(len(rows), 28)
+        text = (plant.base.HERE / "README.md").read_text().split("\n## 33. ", 1)[1].split("\n## ", 1)[0].replace("\u2212", "-")
+        for name, row in rows.items():
+            planted = row["kind"] == "planted"
+            self.assertEqual(row["kind"], "planted" if name.startswith("plant_m") else "every source")
+            self.assertEqual((row["jit_sha256"], row["segments"]), (tables[name]["jit_sha256"], "4" if name.startswith("phase_") else "1"))
+            # The line of every record is the beat of its carrier with the deck's maximum step, to the bin.
+            beat, hz = float(row["beat_hz"]), float(row["line_rising_hz"])
+            self.assertLess(abs(beat - hz), 1465.0)
+            self.assertEqual(row["line_rising_hz"], "172848" if row["steps"] == "400" else ("68847" if name in ("dsplit_t800_r05", "dsplit_t800_r08") else "67383"))
+            self.assertEqual(row["line_falling_hz"], "172848" if row["steps"] == "400" else "67383")
+            for key in ("jit_sha256", "carrier_hz", "beat_hz", "line_rising_dbc_hz", "line_falling_dbc_hz"):
+                if planted:
+                    self.assertIn(row[key], text)
+            for band, _, _ in plant.BANDS[:2]:
+                if planted:
+                    self.assertIn(" / ".join(f"{float(row[f'band_{key}_{band}_dbc_hz']) - float(row[f'band_planted_{band}_dbc_hz']):+.2f}"
+                                             for key in plant.SEQUENCES), text)
+        # The line is the same in every record of a step, whatever the sources, the level or the realization: at T/400 to 0.7 dB,
+        # where it stands 33 dB over its neighbourhood; at T/800, 16 dB over it, to 4 dB.
+        for steps, spread, excess in (("400", 0.7, 32.0), ("800", 4.0, 12.0)):
+            found = [row for row in rows.values() if row["steps"] == steps]
+            self.assertEqual(len(found), 20 if steps == "400" else 8)
+            for edge in ("rising", "falling"):
+                levels = [float(row[f"line_{edge}_dbc_hz"]) for row in found]
+                self.assertLess(max(levels) - min(levels), spread)
+                self.assertGreater(min(float(row[f"line_{edge}_excess_db"]) for row in found), excess)
+        # The two-edge table of the section is this record: its pooled rows.
+        for job in ("split-400", "split-800", "dense-a"):
+            found = [rows[unit] for unit in plant.dense.JOBS[job]]
+            self.assertEqual(len(found), 8)
+            for band, _, _ in plant.BANDS:
+                for key in plant.SEQUENCES:
+                    mean, _ = plant.power_mean([float(row[f"band_{key}_{band}_dbc_hz"]) for row in found])
+                    self.assertIn(f"{key} {mean:8.2f}", text)
 
 
 @unittest.skipUnless(shutil.which(spice.NGSPICE) and _pdk_root(), "ngspice or gf180mcuD is not installed")

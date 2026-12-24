@@ -3051,3 +3051,110 @@ python3 "$record/plant_noise.py" probe plant_m120_r08
 python3 "$record/plant_noise.py" summary
 cd sim/tests && python3 -m unittest test_noise.PlantNoise test_noise.PlantBench
 ```
+
+## 33. A line in every record at the beat of the carrier with the deck's maximum step, and the two edges of the clock read apart — 2026-12-24
+
+**Every record carries a line that no deck injects.** At `T/400` it stands 172.8 kHz from the carrier on both edges of CLK_OUT, at −104.7 dBc/Hz on the rising edge and −101.3 on the falling; at `T/800` it stands at 67.4 kHz, at about −121.6 and −118.6. It is in the plant-only decks of section 32, in the every-source jitter records of sections 28 and 29 and in the row's eight phase records: at `T/400` in the same bin at the same level to 0.7 dB, whatever the sources, the realization or the plant's level; at `T/800`, 16 dB over the noise, to 4 dB. It is the beat of the carrier with the deck's maximum step, `steps × (24 MHz − f)`: 400 × 431 Hz = 172.4 kHz at `T/400` and 800 × 84.7 Hz = 67.8 kHz at `T/800`, each inside the 1.46 kHz bin where the record shows it.
+
+**Read apart, the two edges of the every-source records do not carry the same noise.** In the row's eight `T/400` phase records each edge alone stands at −130 dBc/Hz from 7 to 20 kHz, their mean, which is what the row reads, at −139.29 ± 0.93, and half their distance at −130.20 ± 0.45. The noise that the sources give the clock there is a pulse-width modulation: it moves the rising and the falling edge against each other, with a correlation of −0.78 at `T/400` and −0.92 at `T/800`. The row reads what is left when the two cancel.
+
+**At the draft's planted level the shortfall of section 32 is not resolved from chance.** With every bin of a band pooled, the fundamental of the −120 plant in realization 1 reads −0.08 ± 2.27 dB from its prediction at 7 to 20 kHz, and in realization 8 −3.51 ± 2.27 at −120 and −0.08 ± 2.27 at −140. Section 32's reading that the flow is qualified at −140 and not at −120 rested on one bin of one segment.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23. The table is [plant-edges-20261224.csv](plant-edges-20261224.csv), one row for each of the 28 collected records, and `plant_noise.py summary` prints everything below from it.
+
+### Why bands
+
+`edge_steps.near_carrier` reads one bin of one segment at each offset. One bin of a Hann periodogram has two degrees of freedom: its 16th to 84th percentile runs from −6.9 to +3.3 dB about its mean, and no tolerance of a decibel and a half can be judged on it. The bands here pool every bin from 6.7 kHz, where a 10,000-cycle segment first resolves the carrier, a third of a decade at a time: 7 to 20, 20 to 60, 60 to 200, 200 to 600 kHz and 600 kHz to 1.8 MHz. A segment of 10,000 cycles holds 3.7 independent bins in the first band and 11 in the second, so one record's level has a standard error of 2.27 dB in the first and 1.31 dB in the second. The four sequences of each record are the rising edge, the falling edge, their mean (`fundamental`, the row's quantity) and half their distance (`duty`), each detrended and Hann-windowed as the estimator does (`plant_noise.edge_row`). For a planted record the plant's own samples over the same segment go through the same treatment (`band_planted`), and the table gives the level of each sequence less that.
+
+### The line
+
+| Step | Carrier (Hz) | Beat `steps × (24 MHz − f)` (Hz) | Bin of the line (Hz) | Rising edge (dBc/Hz) | Falling edge (dBc/Hz) | Records |
+|---|---:|---:|---:|---:|---:|---:|
+| `T/400` | 23999566.5 to 23999569.9 | 172036 to 173411 | 172848 | −104.39 to −104.93 | −101.11 to −101.72 | 20 |
+| `T/800` | 23999915.0 to 23999915.8 | 67391 to 67998 | 67383 (68847 on the rising edge of `dsplit_t800_r05` and `r08`) | −120.43 to −123.95 | −117.54 to −120.06 | 8 |
+
+1. **It is the same line wherever it is looked for.** At `T/400` the twenty records are four plant-only decks at two levels in two windows, eight every-source jitter records and the row's eight phase records; the line stands 32 to 56 dB over its neighbourhood in each, and its level moves by less than 0.7 dB between them. At `T/800` it stands 12.9 to 20.4 dB over its neighbourhood in the eight records. It does not come with the plant and it does not come with the device sources.
+2. **It is where the carrier beats with the maximum step.** The decks step at `T/400` or `T/800` of the nominal 24 MHz. The clock's period is 400.0072 of those steps at the `T/400` carrier, so an edge meets the step pattern 0.0072 of a step later in every cycle and comes back to it in 139 periods: 172 kHz. At `T/800` the carrier is 84.7 Hz under the nominal frequency and the beat is 800 times that. In all 28 records the beat falls in the bin of the line or in the one next to it.
+3. **It is an error of the edge's time, not of the clock's phase.** The rising edge's line is 1.5 ps RMS and the falling edge's 2.2 ps at `T/400`; at `T/800` 0.21 and 0.30 ps, about 17 dB down for half the step. The two edges do not carry it alike, so half of it is pulse width: the fundamental reads −121.32 ± 0.07 dBc/Hz in the `T/400` phase records against −120.40 on the rising edge and −117.07 on the falling.
+4. **The record had not read it.** The line stands between the estimator's bins at +100 kHz and +1 MHz, and the row reads one offset. It enters the PERIOD-JITTER row little: a sine of 2.1 ps at 172 kHz moves adjacent periods by under 0.07 ps RMS, against the 1.82 ps of sections 27 to 29, which the rising edges alone measure.
+5. **It is not at +10 kHz for these carriers, and it can be.** The line stands `steps × (24 MHz − f)` from the carrier, so a carrier 25 Hz under the nominal frequency puts the `T/400` line at +10 kHz, and one nearer at less. The corners of #8 are not expected to hold a carrier to 25 Hz.
+
+### The every-source records, the two edges apart
+
+The power mean over the eight records of each job, with the standard error of the mean from their scatter. `dense-a` is the row's eight `T/400` phase records (four segments each), `split-400` and `split-800` the every-source jitter records at `T/400` and `T/800` of sections 28 and 29. Levels in dBc/Hz.
+
+```
+every source, split-400: 8 records, 8 segments
+     7k  rising  -129.76 +- 0.95   falling  -129.66 +- 0.93   fundamental  -141.66 +- 1.36   duty  -130.00 +- 0.90
+    20k  rising  -135.25 +- 0.34   falling  -133.39 +- 0.18   fundamental  -147.63 +- 0.34   duty  -134.42 +- 0.26
+    60k  rising  -120.35 +- 0.04   falling  -117.02 +- 0.04   fundamental  -121.26 +- 0.08   duty  -121.51 +- 0.11
+   200k  rising  -139.11 +- 0.10   falling  -135.90 +- 0.12   fundamental  -146.60 +- 0.15   duty  -137.75 +- 0.10
+   600k  rising  -144.42 +- 0.12   falling  -142.43 +- 0.10   fundamental  -149.71 +- 0.13   duty  -144.45 +- 0.07
+every source, split-800: 8 records, 8 segments
+     7k  rising  -133.05 +- 0.87   falling  -131.75 +- 0.77   fundamental  -146.53 +- 0.54   duty  -132.52 +- 0.81
+    20k  rising  -135.43 +- 0.33   falling  -133.19 +- 0.42   fundamental  -147.35 +- 0.36   duty  -134.38 +- 0.38
+    60k  rising  -135.32 +- 0.24   falling  -132.69 +- 0.21   fundamental  -145.91 +- 0.25   duty  -134.08 +- 0.23
+   200k  rising  -142.41 +- 0.19   falling  -140.38 +- 0.18   fundamental  -150.16 +- 0.29   duty  -141.88 +- 0.17
+   600k  rising  -144.60 +- 0.12   falling  -142.86 +- 0.08   fundamental  -150.47 +- 0.10   duty  -144.65 +- 0.12
+every source, dense-a: 8 records, 32 segments
+     7k  rising  -130.27 +- 0.40   falling  -129.19 +- 0.49   fundamental  -139.29 +- 0.93   duty  -130.20 +- 0.45
+    20k  rising  -135.03 +- 0.16   falling  -132.97 +- 0.15   fundamental  -147.17 +- 0.28   duty  -134.09 +- 0.15
+    60k  rising  -120.40 +- 0.02   falling  -117.07 +- 0.01   fundamental  -121.32 +- 0.07   duty  -121.56 +- 0.07
+   200k  rising  -138.96 +- 0.07   falling  -135.87 +- 0.06   fundamental  -146.55 +- 0.10   duty  -137.68 +- 0.05
+   600k  rising  -144.48 +- 0.04   falling  -142.51 +- 0.06   fundamental  -149.78 +- 0.05   duty  -144.52 +- 0.04
+```
+
+1. **What the sources put on the clock at +10 kHz is pulse width.** In the row's own records each edge reads −130 dBc/Hz at 7 to 20 kHz and half their distance as much; their mean reads 9 dB less. For two edges of one power the mean and the half-distance are in the ratio `(1 + ρ) : (1 − ρ)`, `ρ` the correlation of the two: here −0.78 at `T/400` and −0.92 at `T/800`. A level that moves in the output chain advances one edge of CLK_OUT and delays the other; a phase of the oscillator moves both together. The chain's device noise is the first kind.
+2. **The row reads the remainder.** The fundamental, which is what the PHASE-NOISE row estimates, is −139.29 ± 0.93 dBc/Hz from 7 to 20 kHz at `T/400`, where section 28's eight records gave −140.78 ± 1.41 at +10 kHz alone, and −146.53 ± 0.54 in the `T/800` jitter records, where section 29 gave −144.5. From `T/400` to `T/800` the edges' own level falls by 2.7 dB and the remainder by 7.2 dB: it is not shown to be converged in the step, and it is not the oscillator's phase noise, which section 31 puts at −184 dBc/Hz from the sustaining stage.
+3. **Each edge alone is at the draft's limit.** A measurement taken from one edge of CLK_OUT, as the PERIOD-JITTER row's crossings are, sees −130 dBc/Hz of slow pulse-width noise at `T/400`. It is slow, so it hardly enters adjacent periods; it would enter any instrument that triggers on one edge.
+4. Beyond 60 kHz the line is what the records hold: at 60 to 200 kHz every sequence reads −117 to −122 at `T/400`. Nothing in sections 27 to 31 that was read at +100 kHz or +1 MHz is moved by it; anything integrated over the band would be.
+
+### The plant at two levels in two windows
+
+Level less the plant's own band, in dB: rising / falling / fundamental / duty. Standard error 2.27 dB in the first band and 1.31 dB in the second. The two units of section 32 were run again on this host for their exports and came back byte-identical.
+
+| Unit | Plant, window | Carrier (Hz) | Beat (Hz) | Line, rising / falling (dBc/Hz) | 7 to 20 kHz | 20 to 60 kHz | `jit.txt` (first 16) |
+|---|---|---:|---:|---|---|---|---|
+| `plant_m120_r01` | −120, 1 | 23999568.9 | 172448 | −104.58 / −101.23 | +0.86 / −0.13 / −0.08 / −9.52 | −0.40 / −0.42 / −1.02 / −9.21 | `53ace9ebdb5acadc` |
+| `plant_m120_r08` | −120, 8 | 23999569.5 | 172192 | −104.76 / −101.42 | −0.45 / −6.72 / −3.51 / −9.53 | +1.91 / −0.49 / +0.60 / −11.23 | `9af16edd6968be28` |
+| `plant_m140_r01` | −140, 1 | 23999569.1 | 172353 | −104.78 / −101.38 | +1.72 / +0.55 / +0.81 / −9.75 | −0.29 / −0.15 / −0.87 / −8.79 | `7458179bf68122b9` |
+| `plant_m140_r08` | −140, 8 | 23999569.9 | 172036 | −104.93 / −101.53 | +2.11 / −2.02 / −0.08 / −8.33 | +1.67 / +0.06 / +0.68 / −11.42 | `06335f1f412d91f7` |
+
+1. **The falling edge's shortfall follows neither the level alone nor the window alone.** It is in realization 8's lowest band at both levels, −6.72 and −2.02 ± 2.27 dB, and not at 20 to 60 kHz, −0.49 and +0.06 ± 1.31; in realization 1 at −120 it is not there, −0.13 ± 2.27. At 20 to 60 kHz seven of the eight edges read the plant to within 0.5 dB and the eighth, the rising edge of the −120 plant in realization 8, +1.91 ± 1.31. Whether realization 8's falling edge is low at the lowest offsets, or its two bands read low by chance at the degrees of freedom they have, is not settled by two records.
+2. **The fundamental reads the draft's plant in three of the four.** At −120 in realization 1, −0.08 ± 2.27 dB; at −140, +0.81 and −0.08; at −120 in realization 8, −3.51 ± 2.27, one and a half standard errors under. Section 32 read the last of these in one bin, −3.74 dB, and took it for a property of the level: the −140 plant in the same window reads −2.34 in that bin and −0.08 over the band. The flow reads the draft's `Sφ = 2e-12 rad²/Hz` on the candidate to within one standard error of a jitter record's lowest band. One jitter record cannot test the ±1.5 dB of section 13: that needs the row's length, four segments or more.
+3. **A tenth of the plant reaches the clock as pulse width.** Half the distance of the edges stands 8.3 to 11.4 dB under the plant in all four records, at both levels and in both windows, where the fundamental stands within a decibel of it in three of the four. A buffer whose trip point is off the centre of its input would turn the plant's amplitude half, which the closed form leaves out, into pulse width; whether that is this path is not shown here. The row's quantity is not moved by it.
+4. Beyond 60 kHz the line stands over the plant: 19 to 22 dB at −120 and 39 to 44 dB at −140, with the rest of the band on the plant's law to a few decibels at 200 kHz to 1.8 MHz.
+
+### Where the records came from
+
+No job was launched. The fleet at 05:01 UTC showed 16 vCPU in use and 256 reserved of the 224 vCPU budget, held by 8 launch reservations the oldest 22 h 41 min old, so every launch would have been refused as section 32's were. The three finished jobs of sections 28 and 29 were attached instead, which collects and launches nothing: `klt-sim-a2984eaf8efd` (`dense-a`, 4.8 GB), `klt-sim-c0c4d507bbb9` (`split-400`, 1.3 GB) and `klt-sim-ba6019dc9ad3` (`split-800`, 2.6 GB), all eight units of each `pass`. `edge_row` holds every file to the digest in `dense-steps-20261223.csv` or `plant-records-20261224.csv` and refuses any other.
+
+The four planted units ran on this host through `klt sim --backend local`, 676 to 695 s each, two at a time on a host at a load of 17 to 24, all settled (period change −0.037 to +0.084 ppm, swing 4.6271 to 4.6314 V, motional RMS 2.7356 to 2.7381 mA). `plant_m140_r01` and `plant_m120_r08` are the units of section 32 again: the same decks `6b5bb933b3800173` and `5665fa7e4b33e92a`, the same exports `7458179bf68122b9` and `9af16edd6968be28`, the same 8,055,759 and 8,020,138 accepted steps. `plant_m120_r01` (deck `9a8b4bb239af6829`) and `plant_m140_r08` (deck `193ae66f9a5cff49`) are new; their rows are appended to [plant-records-20261224.csv](plant-records-20261224.csv).
+
+### What remains
+
+This list replaces that of section 32.
+
+1. The line's origin: whether it is the solver's step pattern at the edge or the interpolation of the crossing between the solver's points, and a deck that keeps it out of the row's band, by a carrier or a step that puts the beat where nothing is read or by an export that resolves the crossing.
+2. The PHASE-NOISE row as the remainder of two edges: what the output chain's device noise leaves in the mean of the two at +10 kHz, beside the computed paths of section 31, and why it falls by 7 dB from `T/400` to `T/800` where the edges fall by 2.7.
+3. The two-edge reading at the row's length and resolution: the `T/800` phase records, which the unit bound killed (section 29), and the other sixteen at `T/400`, whose job the fleet refused six times (section 31).
+4. The draft's planted control on the candidate to the ±1.5 dB of section 13: four segments or more of a planted deck at −120 in several windows, which is the `plant-a` pool of section 32.
+5. Corners, supply and load for both rows.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/plant_noise.py" probe plant_m120_r01           # four units on this host, twelve minutes each, two at a time
+python3 "$record/plant_noise.py" probe plant_m140_r08
+python3 "$record/plant_noise.py" probe plant_m140_r01           # section 32's two units again, byte-identical
+python3 "$record/plant_noise.py" probe plant_m120_r08
+python3 "$record/dense_steps.py" compose dense-a split-400 split-800
+python3 "$record/dense_steps.py" read dense-a klt-sim-a2984eaf8efd    # attaches three finished jobs; nothing is launched
+python3 "$record/dense_steps.py" read split-400 klt-sim-c0c4d507bbb9
+python3 "$record/dense_steps.py" read split-800 klt-sim-ba6019dc9ad3
+python3 "$record/plant_noise.py" edges 2 > "$record/plant-edges-20261224.csv"
+python3 "$record/plant_noise.py" summary
+cd sim/tests && python3 -m unittest test_noise.PlantEdges test_noise.PlantNoise
+```
