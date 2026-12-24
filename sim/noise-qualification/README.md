@@ -3306,12 +3306,12 @@ Levels are the mean of the two edges of CLK_OUT (`fundamental`, the row's quanti
 | `lnone_t400` (section 34) | the reference | 2 | yes | −0.287 | 4.632061 | 0.1618 | −147.86 | — | −162.03 | −121.26 | 669 | `1d34c99a81f4de14` / `76888e19d6f53a66` |
 | `straponly_t400` | `method=traponly` | 1 | yes | +0.094 | 4.631642 | 0.1616 | −134.54 | −147.56 | −157.76 | −121.32 | 523 | `3ad4fa8e5780812f` / `d1261aac429db5b0` |
 | `sgear_t400` | `method=gear` | 1 | yes | +0.429 | 4.462232 | 0.6603 | −137.49 | −152.76 | −158.69 | −171.62 | 659 | `42f413253f68faad` / `5d8cf9e38c14ddc1` |
-| `strtol64_t400` | `trtol` 1/64 | 1 | yes | +0.002 | 4.631724 | 0.1533 | −145.86 | −148.27 | −165.54 | −121.24 | 713 | `98364f59ba79abe8` / `b329d5aa7346ba99` |
+| `strtol64_t400` | `trtol` 1/64 | 1 | yes | +0.002 | 4.631724 | 0.1533 | −145.86 | −148.36 | −165.54 | −121.24 | 713 | `98364f59ba79abe8` / `b329d5aa7346ba99` |
 | `sreltol4_t400` | `reltol` 1e-4 | 1 | yes | −0.007 | 4.631964 | 0.1414 | −155.82 | −160.95 | −172.96 | −121.05 | 774 | `b3c6580e1816cff7` / `dfbc1d06ac376c41` |
 | `sreltol4_t400_later` | `reltol` 1e-4 | 2 | **no** | +1.454 | 4.632461 | 0.1419 | −140.36 | −143.98 | −157.57 | −120.97 | 1709 | `0115cc74bbd2bc01` / `aa0f1f44c97f29c4` |
 | `sreltol5_t400` | `reltol` 1e-5 | 1 | yes | +0.000 | 4.632189 | 0.0866 | −161.91 | −165.23 | −167.14 | −120.93 | 1439 | `1add1986305da70a` / `a1a2f4e285235939` |
 | `sbase_t800` | `T/800`, `reltol` 1e-3, `trtol` 1/16 | 1 | yes | +0.090 | 4.632130 | 0.0206 | −163.55 | −170.61 | −173.55 | −148.17 | 888 | `397a9daafe864bc6` / `545f145bccf174d8` |
-| `sbase_t800_later` | `T/800`, `reltol` 1e-3 | 2 | yes | +0.106 | 4.632669 | 0.0317 | −156.24 | −164.94 | −169.00 | −147.45 | 1763 | `37366b329e65dbf5` / `3be7d26eb1843a71` |
+| `sbase_t800_later` | `T/800`, `reltol` 1e-3 | 2 | yes | +0.106 | 4.632669 | 0.0317 | −156.24 | −166.77 | −169.00 | −147.45 | 1763 | `37366b329e65dbf5` / `3be7d26eb1843a71` |
 | `sreltol4_t800` | `T/800`, `reltol` 1e-4 | 1 | yes | −0.050 | 4.632135 | 0.0119 | −170.83 | −183.04 | −185.95 | −148.04 | 1107 | `829baa4233454751` / `c5f4336b341be25b` |
 
 The later windows are the same deck enabled for twice the time, as `lnone_t400` is of the reference; a jitter record is the last 10,050 periods before EN falls, so the two windows of a deck are disjoint. Runs are on `loom-crew-4` at a load of 10 to 11; section 34's reference took 341 s on `loom-crew-8`.
@@ -3326,7 +3326,7 @@ The later windows are the same deck enabled for twice the time, as `lnone_t400` 
 
 ### What this makes of section 34's first item
 
-A deck whose own reading at +10 kHz stands under the candidate's −151.4 dBc/Hz by a margin is the source-free `T/800` deck: −163.55 and −156.24 in two disjoint windows, −158.5 in power over the two, and −170.83 with `reltol` 1e-4 in one. No `T/400` deck of this section does over two windows, and none of them is the candidate's measurement at +10 kHz: the sixteen `T/400` phase records that section 34 asked for would read the deck. What the `T/800` reading leaves unshown is the size of the margin: two windows of a red spectrum put it between 4.8 and 12.2 dB under the computed level in the band, and the deck's reading at +10 kHz alone, the row's offset, is one bin of each.
+A deck whose own reading at +10 kHz stands under the candidate's −151.4 dBc/Hz by a margin is the source-free `T/800` deck: −163.55 and −156.24 in two disjoint windows, −158.5 in power over the two, and −170.83 with `reltol` 1e-4 in one. No `T/400` deck of this section is shown to do so over two windows. `reltol` 1e-3 (the reference) and 1e-4 read above the computed level in at least one of their two; `reltol` 1e-5 reads −161.91, 10.5 dB under it, but in one window only, its second not run, and by item 4 one window does not settle a deck's reading. On the reference deck, the one section 34's sixteen `T/400` phase records were to use, those records would read the deck. What the `T/800` reading leaves unshown is the size of the margin: two windows of a red spectrum put it between 4.8 and 12.2 dB under the computed level in the band, and the deck's reading at +10 kHz alone, the row's offset, is one bin of each.
 
 ### Where the records came from
 
@@ -3336,7 +3336,7 @@ No job was launched. The ten decks ran on this host (`loom-crew-4`, 16 cores at 
 
 This list replaces that of section 34.
 
-1. The PHASE-NOISE row at `T/800`: the eight every-source `T/800` phase records at the row's length, on the deck whose own reading stands under the candidate's. A `T/800` record ran 8200 to 8600 s as one unit (section 29), over the fleet's 7200 s ceiling: it needs the continuation of one transient across jobs, a longer ceiling, or a deck that costs less. The `T/400` phase records are not to be launched: the deck reads above the candidate there.
+1. The PHASE-NOISE row at `T/800`: the eight every-source `T/800` phase records at the row's length, on the deck whose own reading stands under the candidate's. A `T/800` record ran 8200 to 8600 s as one unit (section 29), over the fleet's 7200 s ceiling: it needs the continuation of one transient across jobs, a longer ceiling, or a deck that costs less. The `T/400` phase records are not to be launched on the reference deck, which reads above the candidate there. The one cheaper candidate this section leaves open is `T/400` at `reltol` 1e-5 (1439 s for one window): its second window, `sreltol5_t400` enabled for twice the time, is to be run and to stand under −151.4 dBc/Hz and pass the settling check before any phase record is made on it.
 2. The margin of the `T/800` deck's own reading, from more than two windows or a longer source-free record: two windows put it 4.8 to 12.2 dB under the candidate's −151.4 dBc/Hz in the band, and the row reads one bin.
 3. What the sources leave in the mean of the two edges at +10 kHz beside the computed paths of section 31, on a deck whose own reading is under the candidate's.
 4. The line at the beat of the carrier with the step: 16 dB lower at `T/800` than `T/400` and in none of the tolerances, so it is the export grid's or the maximum step's; an export that resolves the crossing, or a carrier or a step that puts the beat where nothing is read, is untried.

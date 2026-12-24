@@ -198,7 +198,7 @@ def spectrum_rows(task: tuple) -> list[dict]:
     return [{key: value for key, value in row.items() if key != "rows"} | part for part in row["rows"]]
 
 
-def spectra(workers: int) -> None:
+def spectra() -> None:
     """Write the periodograms of every collected record to stdout as CSV."""
     recorded = base.recorded(RECORD) if RECORD.is_file() else {}
     tasks = [(unit, path, recorded[unit]["jit_sha256"]) for unit, path in collected() if unit in recorded]
@@ -275,6 +275,6 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["edges"]:
         base.table(edge_row, edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
     elif sys.argv[1:2] == ["spectra"]:
-        spectra(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
+        spectra()
     else:
         base.main(CAMPAIGN, summary, __doc__)

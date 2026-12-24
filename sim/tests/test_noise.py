@@ -5002,6 +5002,25 @@ class SolverSearch(unittest.TestCase):
         self.assertEqual([rows[u]["settled"] for u in sorted(rows)], ["False" if u == "sreltol4_t400_later" else "True" for u in sorted(rows)])
         self.assertGreater(float(rows["sgear_t400"]["raw_rms_ps"]), 4.0 * raw("sbase_t400"))
 
+    def test_the_table_quotes_the_fundamental_rest_of_the_committed_spectra(self):
+        search, plant = self.search, self.search.plant
+        text = (self.base.HERE / "README.md").read_text()
+        section = text[text.index("## 35. "):]
+        with search.SPECTRUM.open(newline="") as handle:
+            spectra = list(csv.DictReader(handle))
+        shares = []
+        for unit in search.JOBS:
+            mine = [row for row in spectra if row["unit"] == unit]
+            bins = plant.bins_of(plant.BANDS[0], float(mine[0]["spacing_hz"]))
+            powers = sorted((10.0 ** (float(row["fundamental"]) / 10.0) for row in mine[bins]), reverse=True)
+            rest = powers[search.LINES:]
+            line = next(line for line in section.splitlines() if line.startswith(f"| `{unit}` |"))
+            # The ninth cell is ``Rest``; the CSV is rounded to 0.01 dB.
+            quoted = float(line.split("|")[9].strip().replace("\u2212", "-"))
+            self.assertAlmostEqual(quoted, 10.0 * math.log10(sum(rest) / len(rest)), delta=0.015, msg=unit)
+            shares.append(100.0 * sum(powers[:search.LINES]) / sum(powers))
+        self.assertIn(f"hold {min(shares):.0f} to {max(shares):.0f} % of its power", section)
+
     def test_the_record_names_the_search(self):
         text = (self.base.HERE / "README.md").read_text()
         self.assertIn("## 35. ", text)

@@ -492,8 +492,10 @@ moves it less (`solver={"reltol": 1e-4}`, with `method` for `trap`, `gear` or
 of the default reads −155.82 and then −140.36 in the next window, which also
 fails the settling check. The line of section 33 stands at the beat of the
 carrier with the maximum step in every record and in none of the tolerances.
-The `T/400` phase records would read the deck, not the candidate; the row's
-records are the `T/800` ones.
+`T/400` phase records on the reference deck would read the deck, not the
+candidate. The row's records are the `T/800` ones unless `T/400` at `reltol`
+1e-5, which reads −161.91 in its one window, also stands under the candidate
+in its second, not yet run.
 
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
