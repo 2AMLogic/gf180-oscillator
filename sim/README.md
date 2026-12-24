@@ -497,6 +497,19 @@ candidate. The row's records are the `T/800` ones unless `T/400` at `reltol`
 1e-5, which reads −161.91 in its one window, also stands under the candidate
 in its second, not yet run.
 
+It does, narrowly
+([section 36](noise-qualification/README.md#36-the-tightest-t400-deck-in-its-second-window-the-t800-decks-at-reltol-1e-5-and-in-later-windows-and-what-an-every-source-phase-record-costs--2026-12-24)):
+`T/400` at `reltol` 1e-5 passes the settling check in its second window and
+reads −153.01 dBc/Hz from 7 to 20 kHz, 1.6 dB under the candidate's computed
+−151.4, −155.49 in power over its two windows; at +10 kHz alone the second
+window's bin reads −150.58, at the candidate's level, where every `T/800`
+window reads under it. What every setting costs is the points it takes, and
+`solver_search.py cost` prices an every-source phase record from them: 6,148 s
+at the reference, 0.85 of the fleet's 7200 s unit ceiling, and 1.3 to 2.3
+ceilings at every setting that reads under the candidate. No deck of the
+search is both quiet and within the ceiling: the PHASE-NOISE row needs a deck
+with fewer sources, a transient continued across jobs, or a longer ceiling.
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
