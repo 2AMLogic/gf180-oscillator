@@ -53,13 +53,14 @@ JOBS = (("twins", ("seed_t100_det", "seed_t200_det", "seed_t100_mot", "seed_t200
         ("all-t200", ("seed_t200_all",), 1))
 
 
-def device_injection(lines: list[str], hold: float, shift: int = 0, dense: bool = False) -> noise.Injection:
+def device_injection(lines: list[str], hold: float, shift: int = 0, dense: bool = False,
+                     psd_scale: float = 1.0) -> noise.Injection:
     """MOS and resistor sources for the seeded nominal deck, at realization
-    ``shift``, on the ``dense`` streams or the recorded ones. The fixture adds
-    Rm."""
+    ``shift``, on the ``dense`` streams or the recorded ones, and at ``psd_scale``
+    of every source's PSD. The fixture adds Rm."""
     table = json.loads((HERE / "switching-sources.json").read_text())
     return noise.dut_injection(table["devices"], lines, RESISTANCES, dut.NOMINAL.temp_c, hold, shift=shift, dense=dense,
-                               **QUIET)
+                               psd_scale=psd_scale, **QUIET)
 
 
 def deck(steps: int, sources: str | None, **overrides) -> str:
@@ -67,7 +68,9 @@ def deck(steps: int, sources: str | None, **overrides) -> str:
     deterministic deck, ``"crystal"`` for the crystal's source alone,
     ``"all"`` for every source). ``overrides`` replace the settings of the
     section 23 decks below and pass any other ``dut_settling_deck`` option:
-    ``settled_records.py`` composes the decks of section 26 with them."""
+    ``settled_records.py`` composes the decks of section 26 with them, and
+    ``psd_scale`` scales every source the deck carries (the amplitude control
+    of section 32)."""
     if sources not in (None, "crystal", "all"):
         raise ValueError(f"unknown source set {sources!r}")
     fx, lines = dut.FIXTURES["N"], dut.load_dut()
@@ -80,7 +83,7 @@ def deck(steps: int, sources: str | None, **overrides) -> str:
     if sources is not None:
         options.update(nt=hold, source="held", shift=shift, stream=noise.DENSE_STREAMS if dense else 0)
     if sources == "all":
-        options["injection"] = device_injection(lines, hold, shift, dense)
+        options["injection"] = device_injection(lines, hold, shift, dense, options.get("psd_scale", 1.0))
     return noise.dut_settling_deck(dut.NOMINAL, fx, lines, t_en, t_en + tail,
                                    noise.settling_windows(t_en, window, fx), **options)
 

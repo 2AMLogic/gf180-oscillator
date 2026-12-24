@@ -847,16 +847,18 @@ def check_export_grid(tstep: float, tmax: float) -> None:
 
 def crystal_noise_lines(fixture: dut.Fixture, temp_c: float, nt: float, source: str = "trnoise",
                         stream: int = 0, seed_a: float = dut.I_SEED, shift: int = 0,
-                        t_end: float = 0.0) -> list[str]:
+                        t_end: float = 0.0, psd_scale: float = 1.0) -> list[str]:
     """The harness crystal with the motional resistor's thermal noise: a white
     source of one-sided PSD ``4 k T R_m`` and RMS :func:`trnoise_na` in series
     with ``Rm``, as a ``TRNOISE`` voltage source or a held B-source. ``seed_a``
     is the seed current of :func:`harness.dut.crystal_lines`, ``shift`` the
     index shift of a held source and ``t_end`` the stop time of the deck that
-    reads it (:func:`held_noise_expression`)."""
+    reads it (:func:`held_noise_expression`). ``psd_scale`` multiplies the
+    source's PSD, as it does every source of the deck (:func:`dut_settling_deck`)."""
     if shift and source != "held":
         raise ValueError("only a held source has an index shift")
-    na = trnoise_na(thermal_psd(fixture.r_m, temp_c), nt)
+    _check_psd_scale(psd_scale)
+    na = trnoise_na(psd_scale * thermal_psd(fixture.r_m, temp_c), nt)
     noise = white_noise(na, nt, source, stream, shift, t_end)
     card = f"Vnrm n2 nrm DC 0 {noise}" if source == "trnoise" else f"Bnrm n2 nrm V = {noise}"
     seeded = seed_a != dut.I_SEED
@@ -1039,6 +1041,7 @@ def dut_noise_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines: li
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_end])
     sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=True) if injection else ""
     if injection is not None:
+        injection.check_scale(1.0)
         injection.check_step(tmax)
         injection.check_reach(t_end)
     return "\n".join([
@@ -1148,7 +1151,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                       jitter_filter: str = "deck", injection: Injection | None = None,
                       jit_per_cycle: int | None = None, seed_a: float = dut.I_SEED,
                       shift: int = 0, save_exports: bool = False,
-                      solver: dict[str, float] | None = None, plant: Plant | None = None) -> str:
+                      solver: dict[str, float] | None = None, plant: Plant | None = None,
+                      psd_scale: float = 1.0) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -1194,8 +1198,19 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     puts a held white voltage source of a known PSD in series with the
     crystal's ``Rm``: a phase noise of :func:`planted_phase_psd`, for the
     planted control of the row on the candidate. It needs ``nt``, and the
-    deck's metadata line records it."""
+    deck's metadata line records it. ``psd_scale`` multiplies the one-sided
+    PSD of every noise source of the deck, the crystal's and each injected
+    one (:func:`dut_injection` builds the injection at the same scale, or the
+    deck is refused), and the header records it (:func:`source_psd_scale`):
+    the same deck at a fraction of its sources' level is the amplitude
+    control of a reading, and never a row. A ``plant`` is a known source the
+    scale does not reach, so the two together are refused."""
     _check_filter(jitter_filter)
+    _check_psd_scale(psd_scale)
+    if psd_scale != 1.0 and (nt is None or dangling):
+        raise ValueError("the source PSD scale needs the crystal's source in the deck")
+    if psd_scale != 1.0 and plant is not None:
+        raise ValueError("the source PSD scale does not reach a planted source; a deck carries one or the other")
     if not math.isfinite(seed_a) or seed_a <= 0.0:
         raise ValueError(f"the seed current {seed_a!r} A must be positive and finite")
     if jit_per_cycle is not None and jit_cycles <= 0:
@@ -1217,7 +1232,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         crystal = dut.crystal_lines(fixture, seed_a)
         extra = dangling_noise_lines(RING_DANGLING_NA, nt, source, stream, t_end=t_end)
     else:
-        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a, shift, t_end=t_end)
+        crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a, shift, t_end=t_end,
+                                      psd_scale=psd_scale)
         extra = []
     if plant is not None:
         crystal = plant_lines(crystal, plant, nt, t_end)
@@ -1239,6 +1255,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                "wrdata jit.txt clkj" + (" clkfj" if deck_filter else ""), "setscale ts"]
     sources = ""
     if injection is not None:
+        injection.check_scale(psd_scale)
         sources = injection.deck_metadata(dut_lines, condition.temp_c, nt, crystal=nt is not None and not dangling,
                                           shift=shift)
         injection.check_step(tmax)
@@ -1263,7 +1280,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         + ("" if seed_a == dut.I_SEED else f" seed={seed_a!r} uic")
         + ("" if jit_per_cycle is None else f" jit_per_cycle={per_cycle}")
         + (f" source_shift={shift}" if shift else "")
-        + (f" plant_psd={plant.psd!r} plant_stream={plant.stream} plant_shift={plant.shift}" if plant is not None else "") + sources,
+        + (f" plant_psd={plant.psd!r} plant_stream={plant.stream} plant_shift={plant.shift}" if plant is not None else "")
+        + (f" source_psd_scale={psd_scale!r}" if psd_scale != 1.0 else "") + sources,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
         *(dut_lines if injection is None else injection.dut_lines),
@@ -2317,6 +2335,7 @@ class Injection:
     level: float = 1.0
     shift: int = 0
     dense: bool = False
+    psd_scale: float = 1.0
 
     def deck_metadata(self, dut_lines: list[str], temp_c: float, nt: float | None, *, crystal: bool,
                       shift: int = 0) -> str:
@@ -2342,6 +2361,13 @@ class Injection:
             network += " held_streams=dense"
         return f" injection_source=held injection_nt={self.nt!r}{network} sources={','.join(groups)}"
 
+    def check_scale(self, psd_scale: float) -> None:
+        """Refuse a deck whose source scale is not the one every source of
+        the injection was rendered at: the crystal's source and the injected
+        ones scale together or the deck is not the control it says."""
+        if self.psd_scale != psd_scale:
+            raise ValueError("injection source scale differs from the deck; rebuild the injection")
+
     def check_step(self, tmax: float) -> None:
         """Refuse a deck whose maximum step does not divide the hold of an
         injection at a quiet section level (:func:`hold_steps`): nothing in
@@ -2365,6 +2391,20 @@ def deck_sources(deck: str) -> tuple[str, ...]:
     (``sources=``); empty for a deck that declares none."""
     match = re.search(r"^\* .*\bsources=([\w,]+)", deck, re.MULTILINE)
     return tuple(match[1].split(",")) if match else ()
+
+
+def source_psd_scale(deck: str) -> float:
+    """The factor every noise source's one-sided PSD carries in a generated
+    deck (``source_psd_scale=`` in its header; :func:`dut_settling_deck`): one
+    for a deck whose sources are at their measured level, and the amplitude
+    control's scale otherwise. A deck that scales nothing reads as one."""
+    match = re.search(r"^\* .*\bsource_psd_scale=([0-9.e+-]+)", deck, re.MULTILINE)
+    return float(match[1]) if match else 1.0
+
+
+def _check_psd_scale(psd_scale: float) -> None:
+    if not psd_scale > 0.0 or not math.isfinite(psd_scale):
+        raise ValueError("the source PSD scale must be positive and finite")
 
 
 def dut_resistors(dut_lines: list[str]) -> list[dict]:
@@ -2510,12 +2550,14 @@ def resistor_current_psd(resistance: float, temp_c: float) -> float:
 
 
 def resistor_noise_lines(resistor: dict, resistance: float, temp_c: float, nt: float,
-                         stream: int, shift: int, t_end: float = 0.0) -> list[str]:
+                         stream: int, shift: int, t_end: float = 0.0, psd_scale: float = 1.0) -> list[str]:
     """Keep both pin-to-bulk capacitors on their pins and put a Norton
     current source of one-sided PSD ``4 k T / R`` across the resistive path.
     Positive current raises the plus-terminal voltage at open circuit.
-    ``t_end`` is the stop time of the deck (:func:`held_noise_expression`)."""
-    na = trnoise_na(resistor_current_psd(resistance, temp_c), nt)
+    ``t_end`` is the stop time of the deck (:func:`held_noise_expression`) and
+    ``psd_scale`` the factor the source's PSD carries."""
+    _check_psd_scale(psd_scale)
+    na = trnoise_na(psd_scale * resistor_current_psd(resistance, temp_c), nt)
     return [
         resistor["line"],
         f"Bn{resistor['name'][1:]} {resistor['m']} {resistor['p']} I = {white_noise(na, nt, 'held', stream, shift, t_end)}",
@@ -2567,7 +2609,7 @@ def device_noise_lines(device: dict, white: dict, flicker: dict | None, nt: floa
 def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[str, float],
                   temp_c: float, nt: float, summer: str = "behavioural",
                   poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0,
-                  shift: int = 0, dense: bool = False) -> Injection:
+                  shift: int = 0, dense: bool = False, psd_scale: float = 1.0) -> Injection:
     """The transient noise sources of the candidate for the DUT decks.
     ``summary`` is the ``devices`` list of :func:`switching_noise` (the AC
     noise of every instance at the biases of its settled trajectory, one
@@ -2591,8 +2633,12 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     stream of its number (:data:`DENSE_STREAMS`), which ends at the engine's
     turn count: a dense source past it at its first sample is refused here,
     and one a deck's record reaches past is refused by the deck
-    (:meth:`Injection.check_reach`)."""
+    (:meth:`Injection.check_reach`). ``psd_scale`` multiplies the one-sided
+    PSD of every source, white and 1/f alike, leaving each instance's streams,
+    shift and hold where they are: a deck's sources at a fraction of their
+    measured level are its amplitude control."""
     _check_summer(summer)
+    _check_psd_scale(psd_scale)
     devices = dut_devices("\n".join([*dut_lines, X1_CARD]))
     by_name = {entry["name"]: entry for entry in summary}
     if len(by_name) != len(summary) or not {dev["name"] for dev in devices} <= by_name.keys():
@@ -2606,13 +2652,13 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     lines: list[str] = []
     for dev, (white_stream, flicker_stream) in zip(devices, device_streams(devices)):
         entry = by_name[dev["name"]]
-        white = {"kind": "white", "device": dev["name"], "psd": entry["thermal_psd"], "stream": offset + white_stream,
-                 "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
+        white = {"kind": "white", "device": dev["name"], "psd": psd_scale * entry["thermal_psd"],
+                 "stream": offset + white_stream, "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
         fit = entry["flicker_fit"]
         flicker = None
         if fit["a"] > 0.0 and entry["flicker_at_offset"] >= FLICKER_SHARE_MIN * entry["thermal_psd"]:
-            flicker = {"kind": "flicker", "device": dev["name"], "a": fit["a"], "alpha": fit["alpha"],
-                       "psd": entry["flicker_at_offset"], "stream": offset + flicker_stream,
+            flicker = {"kind": "flicker", "device": dev["name"], "a": psd_scale * fit["a"], "alpha": fit["alpha"],
+                       "psd": psd_scale * entry["flicker_at_offset"], "stream": offset + flicker_stream,
                        "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
             sources.append(flicker)
         sources.append(white)
@@ -2625,11 +2671,12 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
             body.append(raw)
             continue
         stream, index = offset + len(sources) % HELD_SOURCES, shift + SOURCE_SHIFT_STRIDE * next(shifts)
+        psd = psd_scale * resistor_current_psd(resistances[found["name"]], temp_c)
         sources.append({"kind": "resistor", "device": found["name"], "resistance": resistances[found["name"]],
-                        "psd": resistor_current_psd(resistances[found["name"]], temp_c), "stream": stream, "shift": index})
-        body += resistor_noise_lines(found, resistances[found["name"]], temp_c, nt, stream, index)
+                        "psd": psd, "stream": stream, "shift": index})
+        body += resistor_noise_lines(found, resistances[found["name"]], temp_c, nt, stream, index, psd_scale=psd_scale)
     return Injection(tuple(lines), tuple(body), tuple(sources), tuple(dut_lines), temp_c, nt, summer,
-                     poles_per_octave, level, shift, dense)
+                     poles_per_octave, level, shift, dense, psd_scale)
 
 
 # The output chain of the candidate behind the first buffer: B1, B2, the

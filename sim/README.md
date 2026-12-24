@@ -466,6 +466,21 @@ on an m6i.4xlarge, and four resubmissions were refused for capacity. Both DUT
 noise rows remain `incomplete`
 ([section 29](noise-qualification/README.md#29-the-fourth-corner-of-the-square-at-t800-and-the-two-phase-jobs-the-unit-bound-killed--2026-12-23)).
 
+Section 34 is the amplitude control of that reading: `dut_settling_deck(..., psd_scale=0.1)`
+renders the every-source `T/400` deck with every white source at √0.1 of its
+amplitude and every 1/f section at √0.1 of its gain, the streams, shifts, hold,
+step and tolerance unchanged, and its header says `source_psd_scale=0.1`
+(`noise.source_psd_scale`); an injection built at another scale is refused
+(`Injection.check_scale`), and a deck at another than the measured scale is a
+control, never a row. With every source at a tenth the period jitter falls to
+0.5781 ± 0.0020 ps from 1.820 ± 0.006, the square root of the scale, and the
+pulse width of CLK_OUT from 7 to 20 kHz by 9.87 ± 0.11 dB record by record; the
+mean of the two edges, which the PHASE-NOISE row reads, does not fall, and the
+candidate with no source in it reads −134.54 dBc/Hz there in one window and
+−147.86 in the next. The reading at +10 kHz is the deck's own. Both DUT noise
+rows remain `incomplete`
+([section 34](noise-qualification/README.md#34-the-amplitude-control-every-source-at-a-tenth-of-its-psd-and-the-candidate-with-no-source--2026-12-24)).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
