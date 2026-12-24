@@ -323,10 +323,6 @@ def deck_summary() -> None:
               + ", ".join(str(x) for x in row["settled"]))
 
 
-# The every-source phase records of section 28 at ``T/400`` on the dense
-# streams (``dense_steps.py``'s ``phase_dense_t400_r01`` to ``r08``): the time
-# they took per point is what the row's deck costs on the fleet, and the deck
-# of a phase record is the jitter record's with a longer enabled interval.
 def captured_table(table: Callable[[], None]) -> list[str]:
     """The lines ``table`` writes to stdout, its header first."""
     out, buffer = sys.stdout, io.StringIO()
@@ -373,6 +369,10 @@ def collect(workers: int = 2) -> None:
     print("collected", *(unit for unit, _ in held))
 
 
+# The every-source phase records of section 28 at ``T/400`` on the dense
+# streams (``dense_steps.py``'s ``phase_dense_t400_r01`` to ``r08``): the time
+# they took per point is what the row's deck costs on the fleet, and the deck
+# of a phase record is the jitter record's with a longer enabled interval.
 EVERY_SOURCE = dense.RECORD
 PHASE_MS = 1e3 * (base.T_PHASE_S + 2 * base.dut.T_RAMP)
 CEILING_S = noise.KLT_SIMLONG_JOB_S
