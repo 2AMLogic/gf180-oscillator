@@ -2874,9 +2874,9 @@ python3 "$record/driver_noise.py" summary      # K, its standard error and L(10 
 cd sim/tests && python3 -m unittest test_noise.DriverNoise
 ```
 
-## 31. What the reading at +10 kHz is made of: the white floor of the jitter, and a sustaining stage 42 dB under the rest — 2026-12-23
+## 31. What the reading at +10 kHz is made of: the white floor of the jitter, and a sustaining stage 39 dB under the rest — 2026-12-23
 
-**The thermal noise of the sustaining stage is not what the records read at +10 kHz.** Section 30 left one path open for white noise: the harmonics of the impulse sensitivity of the fifteen instances, the crystal's driver among them. Near the carrier that path is the candidate's linear network, and the AC `noise` analysis of ngspice computes it: the whole candidate at its enabled operating point with the crystal complete, the motional current read through a zero-volt source. At +10 kHz it gives **−184.22 dBc/Hz**, 42 dB under the part of the records' reading that stands above the white floor of their own period jitter, and it falls by 20 dB per decade from +30 kHz. With it every source the decks inject has a computed level at +10 kHz, and together they give **−151.4 dBc/Hz**, where the eight `T/400` phase records read −140.78 ± 1.41 (section 28), the eight `T/400` jitter records −141.73 ± 1.62 and the eight `T/800` ones −144.49 ± 0.90 (section 29). The reading is 7 to 11 dB above everything the decks hold. The one candidate left with its size and its shape is the solver's step, which moves the carrier by 14.4 ppm between `T/400` and `T/800`. That is a hypothesis here; the experiment that decides it is in *What remains*.
+**The thermal noise of the sustaining stage is not what the records read at +10 kHz.** Section 30 left one path open for white noise: the harmonics of the impulse sensitivity of the fifteen instances, the crystal's driver among them. Near the carrier that path is the candidate's linear network, and the AC `noise` analysis of ngspice computes it: the whole candidate at its enabled operating point with the crystal complete, the motional current read through a zero-volt source. At +10 kHz it gives **−181.21 dBc/Hz**, 39 dB under the part of the records' reading that stands above the white floor of their own period jitter, and it falls by 20 dB per decade from +30 kHz. With it every source the decks inject has a computed level at +10 kHz, and together they give **−151.4 dBc/Hz**, where the eight `T/400` phase records read −140.78 ± 1.41 (section 28), the eight `T/400` jitter records −141.73 ± 1.62 and the eight `T/800` ones −144.49 ± 0.90 (section 29). The reading is 7 to 11 dB above everything the decks hold. The one candidate left with its size and its shape is the solver's step, which moves the carrier by 14.4 ppm between `T/400` and `T/800`. That is a hypothesis here; the experiment that decides it is in *What remains*.
 
 Both DUT rows remain `incomplete` against the draft at `e51a57f`. No transient was run for this section. The two benches are AC analyses of under a second each on this host, and the rest is read from the records of sections 26 to 29.
 
@@ -2888,18 +2888,18 @@ The dense records of sections 28 and 29, each read with the edge spectrum of `ed
 
 | Group | Offset | Records | White floor (dBc/Hz) | Read (dBc/Hz) | Standard error | Above the floor (dBc/Hz) | AC prediction (dBc/Hz) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| T/400 jitter record | 10 kHz | 8 | -150.85 | -141.73 | 1.62 | -142.30 | -184.22 |
-| T/400 jitter record | 30 kHz | 8 | -150.85 | -148.11 | 1.67 | -151.40 | -193.75 |
-| T/400 jitter record | 100 kHz | 8 | -150.85 | -145.98 | 2.35 | -147.69 | -204.21 |
-| T/400 jitter record | 1000 kHz | 8 | -150.85 | -152.38 | 1.20 | under the floor | -224.17 |
-| T/400 phase record | 10 kHz | 8 | -150.83 | -138.42 | 1.28 | -138.67 | -184.22 |
-| T/400 phase record | 30 kHz | 8 | -150.83 | -147.25 | 0.84 | -149.76 | -193.75 |
-| T/400 phase record | 100 kHz | 8 | -150.83 | -146.91 | 1.08 | -149.16 | -204.21 |
-| T/400 phase record | 1000 kHz | 8 | -150.83 | -150.80 | 0.80 | -171.93 | -224.17 |
-| T/800 jitter record | 10 kHz | 8 | -150.72 | -144.49 | 0.90 | -145.67 | -184.24 |
-| T/800 jitter record | 30 kHz | 8 | -150.72 | -145.66 | 1.75 | -147.28 | -193.76 |
-| T/800 jitter record | 100 kHz | 8 | -150.72 | -150.21 | 1.48 | -159.78 | -204.21 |
-| T/800 jitter record | 1000 kHz | 8 | -150.72 | -149.92 | 3.74 | -157.66 | -224.17 |
+| T/400 jitter record | 10 kHz | 8 | -150.85 | -141.73 | 1.62 | -142.30 | -181.21 |
+| T/400 jitter record | 30 kHz | 8 | -150.85 | -148.11 | 1.67 | -151.40 | -190.74 |
+| T/400 jitter record | 100 kHz | 8 | -150.85 | -145.98 | 2.35 | -147.69 | -201.20 |
+| T/400 jitter record | 1000 kHz | 8 | -150.85 | -152.38 | 1.20 | under the floor | -221.16 |
+| T/400 phase record | 10 kHz | 8 | -150.83 | -138.42 | 1.28 | -138.67 | -181.21 |
+| T/400 phase record | 30 kHz | 8 | -150.83 | -147.25 | 0.84 | -149.76 | -190.74 |
+| T/400 phase record | 100 kHz | 8 | -150.83 | -146.91 | 1.08 | -149.16 | -201.20 |
+| T/400 phase record | 1000 kHz | 8 | -150.83 | -150.80 | 0.80 | -171.93 | -221.16 |
+| T/800 jitter record | 10 kHz | 8 | -150.72 | -144.49 | 0.90 | -145.67 | -181.23 |
+| T/800 jitter record | 30 kHz | 8 | -150.72 | -145.66 | 1.75 | -147.28 | -190.75 |
+| T/800 jitter record | 100 kHz | 8 | -150.72 | -150.21 | 1.48 | -159.78 | -201.20 |
+| T/800 jitter record | 1000 kHz | 8 | -150.72 | -149.92 | 3.74 | -157.66 | -221.16 |
 
 The white floor is the formula on the group's raw period RMS, 1.8626, 1.8671 and 1.8921 ps; the reading is the power mean of the group with the scatter of its records as the standard error of their mean; the AC prediction is the next subsection at the carrier of the step. The rows are `sustaining_noise.table` over [dense-steps-20261223.csv](dense-steps-20261223.csv), [dense-step-offsets-20261223.csv](dense-step-offsets-20261223.csv) and [sustaining-noise-20261223.csv](sustaining-noise-20261223.csv).
 
@@ -2911,28 +2911,28 @@ The white floor is the formula on the group's raw period RMS, 1.8626, 1.8671 and
 
 ### The motional current's noise near the carrier
 
-`sustaining_noise.py probe` runs the candidate at its enabled operating point with the crystal complete (the motional branch, `C_0`, both legs with their pads and the board) and a zero-volt source between XIN and the motional inductor, whose current the `noise` analysis reads across a noiseless ohm, from 3.2 MHz below to 3.2 MHz above the carrier in steps of 1 kHz. The carrier is the one the solver returns at each step, 23999569 Hz at `T/400` and 23999915 Hz at `T/800`. The current's noise peaks at that frequency, the pole the oscillation runs at, at 1.08e-21 A²/Hz, and falls by 20 dB per decade from +30 kHz on either side of it. The two sidebands of an offset give `L = (S+ + S-) / (4 I^2)` with `I` the peak motional current, `sqrt(2)` times the 2.7386 mA RMS of the dense records: a current sideband is half amplitude and half phase. At the carrier of `T/400`:
+`sustaining_noise.py probe` runs the candidate at its enabled operating point with the crystal complete (the motional branch, `C_0`, both legs with their pads and the board) and a zero-volt source between XIN and the motional inductor, whose current the `noise` analysis reads across a noiseless ohm, from 3.2 MHz below to 3.2 MHz above the carrier in steps of 1 kHz. The carrier is the one the solver returns at each step, 23999569 Hz at `T/400` and 23999915 Hz at `T/800`. The current's noise peaks at that frequency, the pole the oscillation runs at, at 1.08e-21 A²/Hz, and falls by 20 dB per decade from +30 kHz on either side of it. The two sidebands of an offset give a phase PSD `S_phi = (S+ + S-) / I^2`, so `L = S_phi / 2 = (S+ + S-) / (2 I^2)`, with `I` the peak motional current, `sqrt(2)` times the 2.7386 mA RMS of the dense records: a current sideband is half amplitude and half phase. At the carrier of `T/400`:
 
 | Part of the candidate | L(+10 kHz) (dBc/Hz) | L(+1 MHz) (dBc/Hz) |
 |---|---:|---:|
-| `mnm` | -191.58 | -231.52 |
-| `miref` | -191.73 | -231.68 |
-| `mnbd` | -191.76 | -231.71 |
-| `mpbd` | -191.80 | -231.75 |
-| `mref` | -194.76 | -234.71 |
-| `mdp1` | -195.49 | -235.48 |
-| `mdp2` | -195.73 | -235.71 |
-| `mlr` | -200.69 | -240.67 |
-| `mlm` | -201.17 | -241.15 |
-| `menn` | -216.28 | -256.25 |
-| `mtail` | -219.64 | -259.63 |
-| the ten instances of the output chain, the highest `mb1n` | -262.19 | -302.18 |
-| both resistors' terminal resistors and `Rm` | -203.81 | -243.80 |
-| **the whole candidate** | **-184.22** | **-224.17** |
+| `mnm` | -188.57 | -228.51 |
+| `miref` | -188.72 | -228.67 |
+| `mnbd` | -188.75 | -228.70 |
+| `mpbd` | -188.79 | -228.74 |
+| `mref` | -191.75 | -231.70 |
+| `mdp1` | -192.48 | -232.47 |
+| `mdp2` | -192.72 | -232.70 |
+| `mlr` | -197.68 | -237.66 |
+| `mlm` | -198.16 | -238.14 |
+| `menn` | -213.27 | -253.24 |
+| `mtail` | -216.63 | -256.62 |
+| the ten instances of the output chain, the highest `mb1n` | -259.18 | -299.17 |
+| both resistors' terminal resistors and `Rm` | -200.80 | -240.79 |
+| **the whole candidate** | **-181.21** | **-221.16** |
 
 The rows are in [sustaining-noise-20261223.csv](sustaining-noise-20261223.csv), for both carriers and at +10, 30, 100, 300, 1000 and 3000 kHz.
 
-1. The bias network leads: `mnm`, `miref`, `mnbd` and `mpbd` are within a quarter of a decibel of one another and 4 dB over the pair. The pair's own noise, `mdp1` and `mdp2`, is at −195.5 and −195.7 and the mirror load 5 dB under that. The instances that are off at the operating point and the ten of the output chain are 78 dB or more under the whole. The twenty-five instances make 98.9 % of the whole's power at +10 kHz; the rest is the resistors' terminals and `Rm`.
+1. The bias network leads: `mnm`, `miref`, `mnbd` and `mpbd` are within a quarter of a decibel of one another and 4 dB over the pair. The pair's own noise, `mdp1` and `mdp2`, is at −192.5 and −192.7 and the mirror load 5 dB under that. The instances that are off at the operating point and the ten of the output chain are 78 dB or more under the whole. The twenty-five instances make 98.9 % of the whole's power at +10 kHz; the rest is the resistors' terminals and `Rm`.
 2. The prediction does not follow the step: the two carriers, 14.4 ppm apart, give the same level to 0.03 dB at every offset, because the noise peaks wherever the carrier is.
 3. What the bench holds still: the candidate at its DC operating point, where the pair is balanced and every instance has the small-signal noise of that bias. In the oscillation the pair switches; for the output chain a source that followed the switching gave 20.5 dB more 1/f phase noise than its average and a smaller thermal period RMS (section 27). The bench is the linear estimate of the thermal path at the period-average biases, the same approximation the decks make, and not a bound on it.
 
@@ -2945,13 +2945,13 @@ The two decks hash to `0b07e0bbd77546ff` (`T/400`) and `e1f58e300e781f9a` (`T/80
 | Thermal noise at the output chain's edges, white | -151.45 | | Section 27, period averages at the 0.625 ns hold |
 | 1/f noise of the output chain | -173.23 | -152.69 | Section 27 |
 | 1/f noise of the fifteen other instances through the carrier's shift | -172.68 | not computed | Section 30 |
-| Thermal noise of the candidate in the motional branch | -184.22 | | This section |
-| **together** | **-151.39** | **-149.00** | |
+| Thermal noise of the candidate in the motional branch | -181.21 | | This section |
+| **together** | **-151.38** | **-149.00** | |
 
-1. The decks inject period averages, and their computed content at +10 kHz is −151.39 dBc/Hz. The eight `T/400` phase records read 10.6 dB above it, the eight `T/400` jitter records 9.7 dB and the eight `T/800` ones 6.9 dB. With the chain's 1/f noise following the switching, which the decks do not inject, the content is −149.00 and the reading is still 4.5 to 8.2 dB above it.
+1. The decks inject period averages, and their computed content at +10 kHz is −151.38 dBc/Hz. The eight `T/400` phase records read 10.6 dB above it, the eight `T/400` jitter records 9.7 dB and the eight `T/800` ones 6.9 dB. With the chain's 1/f noise following the switching, which the decks do not inject, the content is −149.00 and the reading is still 4.5 to 8.2 dB above it.
 2. The reading fell by 27.1 dB from `T/200` to `T/400` (section 28), where the tolerance at the clock edges was quartered as well, and by 2.75 ± 1.85 dB from `T/400` to `T/800` on the dense streams (section 29), where the injected sources change in nothing but the hold. A source's level does not depend on the step.
-3. The solver moves the carrier by 14.4 ppm between `T/400` and `T/800`, 346 Hz, with the streams held fixed (section 29). A carrier error redrawn at every step with an RMS scatter `sigma` is white frequency noise of one-sided PSD `2 sigma^2 t_step`, and its phase spectrum falls as `1 / f^2` (`sustaining_noise.scatter`). The part of the reading above the floor at +10 kHz corresponds to `sigma` = 12.0 Hz at `T/400` (0.50 ppm), 11.5 Hz at `T/800` (0.48 ppm) and 18.2 Hz on the phase records: a twenty-ninth of the shift the step itself gives. From +10 kHz to +30 kHz the part falls as that law does on the `T/400` records.
-4. That is the size and the shape of the solver's own phase noise, not a measurement of it. No injected source reads within 10 dB of the reading in the form the decks inject it, and the one the bench could not bound (the thermal noise of the switching pair) would have to be 40 dB above its level at the static bias to close the gap.
+3. The solver moves the carrier by 14.4 ppm between `T/400` and `T/800`, 346 Hz, with the streams held fixed (section 29). A carrier error redrawn at every step with an RMS scatter `sigma` is white frequency noise of one-sided PSD `2 sigma^2 t_step`, and its phase spectrum falls as `1 / f^2` (`sustaining_noise.scatter_hz`). The part of the reading above the floor at +10 kHz corresponds to `sigma` = 75.2 Hz at `T/400` (3.13 ppm), 72.1 Hz at `T/800` (3.00 ppm) and 114.2 Hz on the phase records (4.76 ppm): between a fifth and a third of the shift the step itself gives. From +10 kHz to +30 kHz the part falls as that law does on the `T/400` records.
+4. That is the size and the shape of the solver's own phase noise, not a measurement of it. No injected source reads within 6.9 dB of the reading in the form the decks inject it, and the one the bench could not bound (the thermal noise of the switching pair) would have to be 35 to 43 dB above the whole candidate's level at the static bias to close the gap.
 
 ### Fleet
 

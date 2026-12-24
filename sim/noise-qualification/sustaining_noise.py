@@ -6,7 +6,7 @@ the 1/f noise of the fifteen instances outside the output chain gives
 -172.7 dBc/Hz through the carrier's shift and the chain's own 1/f noise
 -152.7, where the records read -140.78 +- 1.41. The path left uncomputed was
 the white thermal noise of the sustaining stage. It is computed here, from
-one local AC ``.noise`` run per step, at -184.2 dBc/Hz: 42 dB under the part
+one local AC ``.noise`` run per step, at -181.2 dBc/Hz: 39 dB under the part
 of the reading that stands above the white floor of the records' own period
 jitter.
 
@@ -24,8 +24,9 @@ candidate at its enabled operating point with the crystal complete and a
 zero-volt source in the motional branch, ``.noise`` of the current through
 it over both sidebands of the carrier, instance by instance. A current
 sideband of PSD ``S`` around a carrier of peak current ``I`` is half
-amplitude and half phase, so both sidebands give ``L = (S+ + S-) / (4 I^2)``
-at the offset.
+amplitude and half phase, so both sidebands give a phase PSD
+``S_phi = (S+ + S-) / I^2`` and ``L = S_phi / 2 = (S+ + S-) / (2 I^2)`` at
+the offset.
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/sustaining_noise.py probe
 
@@ -119,7 +120,7 @@ def excess(total: float, floor_db: float) -> float:
 
 def level(psd_upper: float, psd_lower: float, i_peak: float) -> float:
     """``L`` at an offset from the two current sidebands around it."""
-    return 10.0 * math.log10((psd_upper + psd_lower) / (4.0 * i_peak ** 2))
+    return 10.0 * math.log10((psd_upper + psd_lower) / (2.0 * i_peak ** 2))
 
 
 def parts(columns: dict[str, list[float]]) -> dict[str, list[float]]:
@@ -213,7 +214,7 @@ def scatter_hz(above_dbc_hz: float, offset: float, step_s: float) -> float:
     solver step of ``step_s`` and gives a ``1 / f^2`` phase noise of
     ``above_dbc_hz`` dBc/Hz at ``offset``: white frequency noise of one-sided
     PSD ``2 sigma^2 t_step``."""
-    return math.sqrt(10.0 ** (above_dbc_hz / 10.0) * 2.0 * offset ** 2 / (4.0 * math.pi ** 2) / (2.0 * step_s))
+    return math.sqrt(10.0 ** (above_dbc_hz / 10.0) * 2.0 * offset ** 2 / (2.0 * step_s))
 
 
 def summary(path: Path = RECORD) -> None:

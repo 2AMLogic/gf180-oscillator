@@ -3679,10 +3679,23 @@ class SustainingNoise(unittest.TestCase):
 
     def test_both_sidebands_give_the_phase_noise(self):
         level = self.sustaining.level
-        self.assertAlmostEqual(level(1e-23, 1e-23, 1e-3), 10 * math.log10(1e-23 / 2e-6), places=12)
+        self.assertAlmostEqual(level(1e-23, 1e-23, 1e-3), 10 * math.log10(1e-23 / 1e-6), places=12)
         # One sideband alone, or a carrier of twice the current, is 3 dB lower.
         self.assertAlmostEqual(level(1e-23, 0.0, 1e-3) - level(1e-23, 1e-23, 1e-3), -10 * math.log10(2.0), places=12)
         self.assertAlmostEqual(level(1e-23, 1e-23, 2e-3) - level(1e-23, 1e-23, 1e-3), -10 * math.log10(4.0), places=12)
+
+    def test_a_planted_sideband_reads_its_level_through_the_estimator(self):
+        # The absolute scale, against the estimator the records are read with:
+        # one current sideband of known power beside a carrier.
+        f0, offset, i_peak, amplitude, enbw = 24e6, 1e6, 1.0, 1e-4, 50e3
+        step = 1.0 / (40 * f0)
+        t = [k * step for k in range(int(0.4e-3 / step))]
+        y = [i_peak * math.sin(2 * math.pi * f0 * ti) + amplitude * math.sin(2 * math.pi * (f0 + offset) * ti) for ti in t]
+        read = noise.phase_noise(t, y, 0.0, offset=offset, enbw_max=enbw)
+        # The line holds amplitude^2 / 2; as a density it is that over the
+        # bandwidth of the estimate. Half a decibel of the window's scalloping.
+        density = amplitude ** 2 / 2.0 / read["enbw_hz"]
+        self.assertAlmostEqual(read["l_dbc_hz"], self.sustaining.level(density, 0.0, i_peak), delta=1.0)
 
     def test_the_bench_is_the_enabled_candidate_with_the_crystal_complete(self):
         sustaining, fixture = self.sustaining, dut.FIXTURES["N"]
@@ -3744,7 +3757,7 @@ class SustainingNoise(unittest.TestCase):
         found = self.sustaining.recorded()
         for carrier, offsets in found.items():
             levels = [offsets[offset][self.sustaining.TOTAL]["l_dbc_hz"] for offset in self.sustaining.OFFSETS_HZ]
-            self.assertAlmostEqual(levels[0], -184.22, delta=0.05)
+            self.assertAlmostEqual(levels[0], -181.21, delta=0.05)
             # Twenty decibels per decade from +30 kHz to +3 MHz, the far side
             # of the pole (100 / 30 is 10.46 dB), and the law already at +10 kHz.
             self.assertAlmostEqual(levels[2] - levels[1], -10.456, delta=0.02)
@@ -3761,10 +3774,10 @@ class SustainingNoise(unittest.TestCase):
         instances = sorted((name for name in at if name != self.sustaining.TOTAL), key=at.get, reverse=True)
         self.assertEqual(set(instances[:4]), {"mnm", "miref", "mnbd", "mpbd"})
         self.assertGreater(at[self.sustaining.TOTAL], at["mnm"])
-        for name, want in (("mnm", -191.58), ("mdp1", -195.49), ("mdp2", -195.73), ("mtail", -219.6), ("mb1n", -262.2)):
+        for name, want in (("mnm", -188.57), ("mdp1", -192.48), ("mdp2", -192.72), ("mtail", -216.6), ("mb1n", -259.2)):
             self.assertAlmostEqual(at[name], want, delta=0.05)
         # No instance of the output chain reaches the motional branch.
-        self.assertTrue(all(at[name] < -250.0 for name in noise.BUFFER_DEVICES))
+        self.assertTrue(all(at[name] < -247.0 for name in noise.BUFFER_DEVICES))
         self.assertAlmostEqual(sum(10 ** (at[name] / 10) for name in self.sustaining.instances()) / 10 ** (at[self.sustaining.TOTAL] / 10), 0.989, delta=0.002)
 
     def test_the_table_is_the_recorded_one(self):
@@ -3777,7 +3790,7 @@ class SustainingNoise(unittest.TestCase):
         for got, want in zip((first["raw_rms_ps"], phase["raw_rms_ps"], fine["raw_rms_ps"]), (1.8626, 1.8671, 1.8921)):
             self.assertAlmostEqual(got, want, places=4)
         self.assertAlmostEqual(first["floor_db"], -150.85, places=2)
-        for key, want in (("read_dbc_hz", -141.73), ("read_error_db", 1.62), ("above_dbc_hz", -142.30), ("ac_dbc_hz", -184.22)):
+        for key, want in (("read_dbc_hz", -141.73), ("read_error_db", 1.62), ("above_dbc_hz", -142.30), ("ac_dbc_hz", -181.21)):
             self.assertAlmostEqual(first[key], want, places=2)
         self.assertAlmostEqual(phase["read_dbc_hz"], -138.42, places=2)
         self.assertAlmostEqual(phase["above_dbc_hz"], -138.67, places=2)
@@ -3792,12 +3805,30 @@ class SustainingNoise(unittest.TestCase):
 
     def test_the_scatter_behind_the_part_above_the_floor(self):
         scatter, cycle = self.sustaining.scatter_hz, dut.FIXTURES["N"].t_cycle
-        self.assertAlmostEqual(scatter(-142.30, 1e4, cycle / 400), 12.0, delta=0.1)
-        self.assertAlmostEqual(scatter(-145.67, 1e4, cycle / 800), 11.5, delta=0.1)
+        self.assertAlmostEqual(scatter(-142.30, 1e4, cycle / 400), 75.2, delta=0.1)
+        self.assertAlmostEqual(scatter(-145.67, 1e4, cycle / 800), 72.1, delta=0.1)
         # A reading 6 dB higher is twice the scatter; a step twice as long is
         # sqrt(2) less of it at the same reading.
         self.assertAlmostEqual(scatter(-136.30, 1e4, cycle / 400) / scatter(-142.30, 1e4, cycle / 400), 2.0, delta=0.01)
         self.assertAlmostEqual(scatter(-142.30, 1e4, 2 * cycle / 400) / scatter(-142.30, 1e4, cycle / 400), 1 / math.sqrt(2.0), places=9)
+
+    def test_a_planted_carrier_scatter_is_recovered_through_the_estimator(self):
+        # A carrier error of known RMS, redrawn every ``hold``, read by the
+        # estimator of the records and inverted back to hertz.
+        f0, offset, sigma, hold_points = 1e6, 20e3, 100.0, 20
+        step = 1.0 / (20 * f0)
+        hold = hold_points * step
+        rng = random.Random(31)
+        t, y, phase, error = [], [], 0.0, 0.0
+        for k in range(int(20e-3 / step)):
+            if k % hold_points == 0:
+                error = rng.gauss(0.0, sigma)
+            t.append(k * step)
+            y.append(math.sin(2 * math.pi * f0 * k * step + phase))
+            phase += 2 * math.pi * error * step
+        read = noise.phase_noise(t, y, 0.0, offset=offset, enbw_max=4e3)
+        self.assertGreater(read["spectra"], 20)
+        self.assertAlmostEqual(self.sustaining.scatter_hz(read["l_dbc_hz"], offset, hold), sigma, delta=0.2 * sigma)
 
     def test_the_table_of_section_31_prints_the_record(self):
         sustaining = self.sustaining
