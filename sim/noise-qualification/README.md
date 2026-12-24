@@ -2927,10 +2927,10 @@ The white floor is the formula on the group's raw period RMS, 1.8626, 1.8671 and
 | `menn` | -213.27 | -253.24 |
 | `mtail` | -216.63 | -256.62 |
 | the ten instances of the output chain, the highest `mb1n` | -259.18 | -299.17 |
-| both resistors' terminal resistors and `Rm` | -200.80 | -240.79 |
+| both resistors' terminal resistors and `Rm` | -200.79 | -240.79 |
 | **the whole candidate** | **-181.21** | **-221.16** |
 
-The rows are in [sustaining-noise-20261223.csv](sustaining-noise-20261223.csv), for both carriers and at +10, 30, 100, 300, 1000 and 3000 kHz.
+The rows are in [sustaining-noise-20261223.csv](sustaining-noise-20261223.csv), for both carriers and at +10, 30, 100, 300, 1000 and 3000 kHz. The chain's row is the highest of its ten instances, and the resistors' row is what is left of the whole when the twenty-five instances are summed in power, the remainder `sustaining_noise.summary` prints.
 
 1. The bias network leads: `mnm`, `miref`, `mnbd` and `mpbd` are within a quarter of a decibel of one another and 4 dB over the pair. The pair's own noise, `mdp1` and `mdp2`, is at −192.5 and −192.7 and the mirror load 5 dB under that. The instances that are off at the operating point and the ten of the output chain are 78 dB or more under the whole. The twenty-five instances make 98.9 % of the whole's power at +10 kHz; the rest is the resistors' terminals and `Rm`.
 2. The prediction does not follow the step: the two carriers, 14.4 ppm apart, give the same level to 0.03 dB at every offset, because the noise peaks wherever the carrier is.
