@@ -3647,5 +3647,223 @@ class KltDeckList(unittest.TestCase):
                 noise.klt_sim(request, self.root / "failed")
 
 
+class SustainingNoise(unittest.TestCase):
+    """What the +10 kHz reading of the candidate is made of: the white floor
+    of a period jitter, the motional-current noise bench and the record of the
+    noise record's section 31."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("sustaining_noise", directory / "sustaining_noise.py")
+            cls.sustaining = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.sustaining)
+
+    def test_the_floor_of_a_white_period_jitter(self):
+        floor = self.sustaining.floor
+        # The chain's own jitter, computed in section 27 from the sources at
+        # their period averages, stands within 0.2 dB of the white floor of its
+        # period RMS (1.792 ps, no hold, against -151.02 dBc/Hz there).
+        self.assertAlmostEqual(floor(1.792, 24e6), -151.19, places=2)
+        self.assertLess(abs(floor(1.792, 24e6) + 151.02), 0.2)
+        self.assertAlmostEqual(floor(3.584, 24e6) - floor(1.792, 24e6), 10 * math.log10(4.0), places=9)
+
+    def test_the_part_above_the_floor(self):
+        excess = self.sustaining.excess
+        self.assertAlmostEqual(excess(-141.73, -150.85), -142.30, places=2)
+        self.assertEqual(excess(-151.0, -150.85), -math.inf)
+        self.assertEqual(excess(-152.38, -150.85), -math.inf)
+        # A reading far above its floor is its own part.
+        self.assertAlmostEqual(excess(-120.0, -150.85), -120.0, delta=0.005)
+
+    def test_both_sidebands_give_the_phase_noise(self):
+        level = self.sustaining.level
+        self.assertAlmostEqual(level(1e-23, 1e-23, 1e-3), 10 * math.log10(1e-23 / 1e-6), places=12)
+        # One sideband alone, or a carrier of twice the current, is 3 dB lower.
+        self.assertAlmostEqual(level(1e-23, 0.0, 1e-3) - level(1e-23, 1e-23, 1e-3), -10 * math.log10(2.0), places=12)
+        self.assertAlmostEqual(level(1e-23, 1e-23, 2e-3) - level(1e-23, 1e-23, 1e-3), -10 * math.log10(4.0), places=12)
+
+    def test_a_planted_sideband_reads_its_level_through_the_estimator(self):
+        # The absolute scale, against the estimator the records are read with:
+        # one current sideband of known power beside a carrier.
+        f0, offset, i_peak, amplitude, enbw = 24e6, 1e6, 1.0, 1e-4, 50e3
+        step = 1.0 / (40 * f0)
+        t = [k * step for k in range(int(0.4e-3 / step))]
+        y = [i_peak * math.sin(2 * math.pi * f0 * ti) + amplitude * math.sin(2 * math.pi * (f0 + offset) * ti) for ti in t]
+        read = noise.phase_noise(t, y, 0.0, offset=offset, enbw_max=enbw)
+        # The line holds amplitude^2 / 2; as a density it is that over the
+        # bandwidth of the estimate. Half a decibel of the window's scalloping.
+        density = amplitude ** 2 / 2.0 / read["enbw_hz"]
+        self.assertAlmostEqual(read["l_dbc_hz"], self.sustaining.level(density, 0.0, i_peak), delta=1.0)
+
+    def test_the_bench_is_the_enabled_candidate_with_the_crystal_complete(self):
+        sustaining, fixture = self.sustaining, dut.FIXTURES["N"]
+        lines = sustaining.bench(sustaining.CARRIERS[400]).splitlines()
+        self.assertEqual(lines[2:7], dut.model_lines(dut.NOMINAL))
+        self.assertIn(f".param vdd_val={dut.NOMINAL.vdd!r}", lines)
+        self.assertEqual(lines[lines.index("VEN en 0 {vdd_val}") + 1], noise.X1_CARD)
+        # A zero-volt source between XIN and the motional inductor, read
+        # across a noiseless ohm: the current through it is the motional current.
+        self.assertEqual(["Lm x1 n1 " + repr(fixture.l_m), "Cm n1 n2 " + repr(fixture.c_m), f"Rm n2 xout {fixture.r_m!r}",
+                          "Vsen xin x1 DC 0", "Hm mson 0 Vsen 1", f"C0 xin xout {fixture.c_0!r}"],
+                         lines[lines.index("Vsen xin x1 DC 0") - 3:lines.index("Vsen xin x1 DC 0") + 3])
+        self.assertNotIn("Iseed", "\n".join(lines))
+        self.assertIn(f"Cload clk 0 {dut.C_LOAD_50F!r}", lines)
+        control = lines[lines.index(".control") + 1:]
+        self.assertEqual(control[:6], ["set numdgt=10", "set noaskquit", "set num_threads=1", "set wr_singlescale", "op",
+                                       "noise v(mson) vdd lin 6401 20799569.0 27199569.0 1"])
+        self.assertEqual(control[6], "setplot noise1")
+        self.assertEqual(control[-2:], [".endc", ".end"])
+        self.assertEqual(control[7].split()[0], "wrdata")
+        self.assertEqual(control[7].split()[1], "motional.txt")
+        self.assertEqual(control[7].split()[2:], sustaining.vectors())
+        self.assertEqual(control[7].split()[2], "onoise_spectrum")
+        self.assertEqual(control[7].split()[3:5], ["onoise.m.x1.mdp1.id", "onoise.m.x1.mdp1.1overf"])
+        self.assertEqual(len(control[7].split()[2:]), 1 + 2 * 25)
+        carrier = sustaining.CARRIERS[800]
+        sweep = [line for line in sustaining.bench(carrier).splitlines() if line.startswith("noise ")][0]
+        self.assertEqual(sweep.split()[5:], [repr(carrier - sustaining.SPAN_HZ), repr(carrier + sustaining.SPAN_HZ), "1"])
+        for name in sustaining.instances():
+            self.assertIn(f"onoise.m.x1.{name}.id", sustaining.vectors())
+        self.assertEqual(set(sustaining.instances()) | set(noise.BUFFER_DEVICES),
+                         {dev["name"] for dev in noise.dut_devices("\n".join([*dut.load_dut(), noise.X1_CARD]))})
+
+    def test_the_record_holds_the_composed_benches(self):
+        sustaining = self.sustaining
+        with (sustaining.base.HERE / sustaining.RECORD.name).open() as handle:
+            reader = csv.DictReader(handle)
+            rows = list(reader)
+            self.assertEqual(reader.fieldnames, list(sustaining.FIELDS))
+        self.assertEqual({(int(row["carrier_hz"]), float(row["offset_hz"]), row["unit"]) for row in rows},
+                         {(carrier, offset, name) for carrier in sustaining.CARRIERS.values() for offset in sustaining.OFFSETS_HZ
+                          for name in (sustaining.TOTAL, *sustaining.instances())})
+        self.assertEqual(len(rows), 2 * len(sustaining.OFFSETS_HZ) * 26)
+        found = sustaining.recorded()
+        for carrier in sustaining.CARRIERS.values():
+            for offset, units in found[carrier].items():
+                for name, part in units.items():
+                    self.assertAlmostEqual(part["l_dbc_hz"], sustaining.level(part["psd_upper"], part["psd_lower"], math.sqrt(2.0) * sustaining.IRMS_A), delta=1e-3)
+        # The instances are parts of the whole candidate: the rest is the
+        # resistors' terminals and Rm.
+        for carrier, offsets in found.items():
+            for offset, units in offsets.items():
+                whole = units[sustaining.TOTAL]
+                summed = sum(part["psd_upper"] + part["psd_lower"] for name, part in units.items() if name != sustaining.TOTAL)
+                self.assertLessEqual(summed, whole["psd_upper"] + whole["psd_lower"])
+                self.assertGreater(summed, 0.5 * (whole["psd_upper"] + whole["psd_lower"]))
+
+    def test_the_prediction_falls_as_the_inverse_square_and_does_not_follow_the_step(self):
+        found = self.sustaining.recorded()
+        for carrier, offsets in found.items():
+            levels = [offsets[offset][self.sustaining.TOTAL]["l_dbc_hz"] for offset in self.sustaining.OFFSETS_HZ]
+            self.assertAlmostEqual(levels[0], -181.21, delta=0.05)
+            # Twenty decibels per decade from +30 kHz to +3 MHz, the far side
+            # of the pole (100 / 30 is 10.46 dB), and the law already at +10 kHz.
+            self.assertAlmostEqual(levels[2] - levels[1], -10.456, delta=0.02)
+            self.assertAlmostEqual(levels[3] - levels[2], -9.542, delta=0.02)
+            self.assertAlmostEqual(levels[5] - levels[1], -39.68, delta=0.1)
+            self.assertAlmostEqual(levels[1] - levels[0], -9.53, delta=0.1)
+        coarse, fine = (found[carrier] for carrier in self.sustaining.CARRIERS.values())
+        for offset in self.sustaining.OFFSETS_HZ:
+            self.assertAlmostEqual(coarse[offset][self.sustaining.TOTAL]["l_dbc_hz"], fine[offset][self.sustaining.TOTAL]["l_dbc_hz"], delta=0.05)
+
+    def test_the_bias_network_leads_the_prediction(self):
+        found = self.sustaining.recorded()[self.sustaining.CARRIERS[400]]
+        at = {name: part["l_dbc_hz"] for name, part in found[noise.OFFSET].items()}
+        instances = sorted((name for name in at if name != self.sustaining.TOTAL), key=at.get, reverse=True)
+        self.assertEqual(set(instances[:4]), {"mnm", "miref", "mnbd", "mpbd"})
+        self.assertGreater(at[self.sustaining.TOTAL], at["mnm"])
+        for name, want in (("mnm", -188.57), ("mdp1", -192.48), ("mdp2", -192.72), ("mtail", -216.6), ("mb1n", -259.2)):
+            self.assertAlmostEqual(at[name], want, delta=0.05)
+        # No instance of the output chain reaches the motional branch.
+        self.assertTrue(all(at[name] < -247.0 for name in noise.BUFFER_DEVICES))
+        self.assertAlmostEqual(sum(10 ** (at[name] / 10) for name in self.sustaining.instances()) / 10 ** (at[self.sustaining.TOTAL] / 10), 0.989, delta=0.002)
+
+    def test_the_table_is_the_recorded_one(self):
+        sustaining = self.sustaining
+        table = sustaining.table()
+        self.assertEqual([(row["steps"], row["kind"]) for row in table[::4]],
+                         [(400, "jitter record"), (400, "phase record"), (800, "jitter record")])
+        self.assertTrue(all(row["records"] == 8 for row in table))
+        first, phase, fine = table[0], table[4], table[8]
+        for got, want in zip((first["raw_rms_ps"], phase["raw_rms_ps"], fine["raw_rms_ps"]), (1.8626, 1.8671, 1.8921)):
+            self.assertAlmostEqual(got, want, places=4)
+        self.assertAlmostEqual(first["floor_db"], -150.85, places=2)
+        for key, want in (("read_dbc_hz", -141.73), ("read_error_db", 1.62), ("above_dbc_hz", -142.30), ("ac_dbc_hz", -181.21)):
+            self.assertAlmostEqual(first[key], want, places=2)
+        self.assertAlmostEqual(phase["read_dbc_hz"], -138.42, places=2)
+        self.assertAlmostEqual(phase["above_dbc_hz"], -138.67, places=2)
+        self.assertAlmostEqual(fine["read_dbc_hz"], -144.49, places=2)
+        self.assertAlmostEqual(fine["above_dbc_hz"], -145.67, places=2)
+        # Only the jitter records at T/400 read under their floor at 1 MHz.
+        self.assertTrue(math.isinf(table[3]["above_dbc_hz"]))
+        self.assertFalse(any(math.isinf(row["above_dbc_hz"]) for row in table if row is not table[3]))
+        self.assertEqual([row["offset_hz"] for row in table[:4]], [1e4, 3e4, 1e5, 1e6])
+        self.assertAlmostEqual(sustaining.remainder(1.8626, 1.701), 0.759, places=3)
+        self.assertAlmostEqual(sustaining.remainder(1.8921, 1.765), 0.682, places=3)
+
+    def test_the_scatter_behind_the_part_above_the_floor(self):
+        scatter, cycle = self.sustaining.scatter_hz, dut.FIXTURES["N"].t_cycle
+        self.assertAlmostEqual(scatter(-142.30, 1e4, cycle / 400), 75.2, delta=0.1)
+        self.assertAlmostEqual(scatter(-145.67, 1e4, cycle / 800), 72.1, delta=0.1)
+        # A reading 6 dB higher is twice the scatter; a step twice as long is
+        # sqrt(2) less of it at the same reading.
+        self.assertAlmostEqual(scatter(-136.30, 1e4, cycle / 400) / scatter(-142.30, 1e4, cycle / 400), 2.0, delta=0.01)
+        self.assertAlmostEqual(scatter(-142.30, 1e4, 2 * cycle / 400) / scatter(-142.30, 1e4, cycle / 400), 1 / math.sqrt(2.0), places=9)
+
+    def test_a_planted_carrier_scatter_is_recovered_through_the_estimator(self):
+        # A carrier error of known RMS, redrawn every ``hold``, read by the
+        # estimator of the records and inverted back to hertz.
+        f0, offset, sigma, hold_points = 1e6, 20e3, 100.0, 20
+        step = 1.0 / (20 * f0)
+        hold = hold_points * step
+        rng = random.Random(31)
+        t, y, phase, error = [], [], 0.0, 0.0
+        for k in range(int(20e-3 / step)):
+            if k % hold_points == 0:
+                error = rng.gauss(0.0, sigma)
+            t.append(k * step)
+            y.append(math.sin(2 * math.pi * f0 * k * step + phase))
+            phase += 2 * math.pi * error * step
+        read = noise.phase_noise(t, y, 0.0, offset=offset, enbw_max=4e3)
+        self.assertGreater(read["spectra"], 20)
+        self.assertAlmostEqual(self.sustaining.scatter_hz(read["l_dbc_hz"], offset, hold), sigma, delta=0.2 * sigma)
+
+    def test_the_table_of_section_31_prints_the_record(self):
+        sustaining = self.sustaining
+        text = (sustaining.base.HERE / "README.md").read_text().split("\n## 31. ", 1)[1].split("\n## ", 1)[0]
+        # The table of the records follows its header line; the other tables of
+        # the section have other columns.
+        lines = text.splitlines()
+        start = lines.index(next(line for line in lines if line.startswith("| Group"))) + 2
+        cells = {}
+        for line in lines[start:]:
+            if not line.startswith("|"):
+                break
+            group, offset, *values = [cell.strip().replace("\u2212", "-") for cell in line.strip("|").split("|")]
+            cells[(group, float(offset.removesuffix(" kHz")) * 1e3)] = values
+        table = {(f"T/{row['steps']} {row['kind']}", row["offset_hz"]): row for row in sustaining.table()}
+        self.assertEqual(len(table), 12)
+        self.assertEqual(set(cells), set(table))
+
+        def printed(cell, value):
+            mantissa, _, exponent = cell.partition("e")
+            places = len(mantissa.partition(".")[2])
+            self.assertAlmostEqual(float(cell), value, delta=1.001 * 0.5 * 10.0 ** (int(exponent or 0) - places))
+
+        for key, values in cells.items():
+            row = table[key]
+            self.assertEqual(values[0], "8")
+            printed(values[1], row["floor_db"])
+            printed(values[2], row["read_dbc_hz"])
+            printed(values[3], row["read_error_db"])
+            if values[4] != "under the floor":
+                printed(values[4], row["above_dbc_hz"])
+            else:
+                self.assertTrue(math.isinf(row["above_dbc_hz"]))
+            printed(values[5], row["ac_dbc_hz"])
+
+
 if __name__ == "__main__":
     unittest.main()
