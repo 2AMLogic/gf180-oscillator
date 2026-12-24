@@ -443,7 +443,7 @@ def fft(values: list[complex]) -> list[complex]:
 def band_powers(part: list[float], clock: float | None = None) -> tuple[float, list[float], list[complex]]:
     """The Hann periodogram of one segment of a clock-edge sequence, detrended
     as the estimator detrends it, at the ``PAD / 2 + 1`` bins from zero to the
-    cycle rate: the bin spacing in Hz, ``S / 2`` of the time in s^2/Hz at each
+    cycle rate: the bin spacing in Hz, the one-sided PSD of the time in s^2/Hz at each
     (the single bin of :func:`noise._segment_psd` at that frequency), and the
     coefficients they are the squared magnitudes of. The samples are a cycle
     apart: ``clock`` is the clock's period, which a sequence that is not an

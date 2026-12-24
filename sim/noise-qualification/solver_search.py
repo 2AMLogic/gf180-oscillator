@@ -368,6 +368,8 @@ def window_points(units: tuple[str, ...]) -> list[tuple[str, int, int]]:
     consecutive runs' counts, and the first window's is its own run's."""
     rows = base.recorded(RECORD)
     out, taken = [], (0, 0)
+    if [windows(unit) for unit in units] != list(range(1, len(units) + 1)):
+        raise ValueError(f"not the consecutive windows of a run from its first: {units}")
     for unit in units:
         here = (int(rows[unit]["accepted"]), int(rows[unit]["rejected"]))
         out.append((unit, here[0] - taken[0], here[1] - taken[1]))
@@ -513,6 +515,14 @@ RED_HZ = 6e3
 QUOTED_BINS = 4
 
 
+def departure_ps(levels: list[float], spacing: float, carrier: float) -> float:
+    """The RMS time in ps that bins of ``levels`` dBc/Hz, ``spacing`` Hz apart,
+    hold of a clock of ``carrier`` Hz: the inverse of :func:`decibels`, whose
+    ``S`` is one-sided, so ``S = 2 * 10^(L / 10) / (2 pi carrier)^2``."""
+    variance = 2.0 * sum(10.0 ** (level / 10.0) for level in levels) * spacing
+    return math.sqrt(variance) / (2.0 * math.pi * carrier) * 1e12
+
+
 def red(unit: str) -> dict:
     """The red content of one recorded window, from the committed periodogram
     of the mean of its two edges: the RMS departure of the edge in ps of
@@ -527,10 +537,9 @@ def red(unit: str) -> dict:
     level = lambda row: float(row["fundamental"].replace("\u2212", "-"))
     edge = base.recorded(EDGE)[unit]
     carrier = float(edge["carrier_hz"])
-    variance = sum(10.0 ** (level(row) / 10.0) for row in mine if float(row["offset_hz"]) < RED_HZ) * spacing
     bins = plant.bins_of(plant.BANDS[0], spacing)
     powers = [10.0 ** (level(mine[k]) / 10.0) for k in range(bins.start, bins.stop)]
-    return {"unit": unit, "window": windows(unit), "wander_ps": math.sqrt(variance) / (2.0 * math.pi * carrier) * 1e12,
+    return {"unit": unit, "window": windows(unit), "wander_ps": departure_ps([level(row) for row in mine if float(row["offset_hz"]) < RED_HZ], spacing, carrier),
             "bins": [(round((bins.start + k) * spacing), level(mine[bins.start + k])) for k in range(QUOTED_BINS)],
             "band_dbc_hz": float(edge["band_fundamental_7k_dbc_hz"]),
             "share": sum(sorted(powers, reverse=True)[:LINES]) / sum(powers)}
@@ -539,11 +548,13 @@ def red(unit: str) -> dict:
 def red_table(units: tuple[str, ...]) -> None:
     """:func:`red` of every unit as the rows of the record's table of red
     content."""
-    print("| Unit | Window | Departure under 6 kHz (ps) | " + " | ".join(f"Bin {hz} Hz" for hz in (7324, 8789, 10254, 11719))
+    rows = [red(unit) for unit in units]
+    print("| Unit | Window | Departure under 6 kHz (ps) | " + " | ".join(f"Bin {hz} Hz" for hz, _ in rows[0]["bins"])
           + " | 7 to 20 kHz | Strongest three |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for unit in units:
-        row = red(unit)
+    for unit, row in zip(units, rows):
+        if [hz for hz, _ in row["bins"]] != [hz for hz, _ in rows[0]["bins"]]:
+            raise SystemExit(f"{unit} has other bin offsets than {units[0]}")
         print(f"| `{unit}` | {row['window']} | {row['wander_ps']:.4f} | "
               + " | ".join(minus(value) for _, value in row["bins"])
               + f" | {minus(row['band_dbc_hz'])} | {100 * row['share']:.0f} % |")

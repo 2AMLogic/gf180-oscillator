@@ -521,7 +521,7 @@ section 23's seed instead of section 26's, the same deck reads −150.40 in its
 first window, at the candidate's level, and the deck at `reltol` 1e-4 reads
 −152.42 where the reference's start gives −170.83. The line and the adjacent
 periods are each twin's own; what moves is a red departure of the edge under
-6 kHz (0.587 against 0.0425 ps), which follows the amplitude while that is off
+6 kHz (0.830 against 0.0600 ps), which follows the amplitude while that is off
 by tenths of a percent and at the reference's level moves nine times between
 windows. A record carries the departure of its own start: the eight `T/800`
 records of section 29 ran from the reference's start over its first three

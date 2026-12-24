@@ -5285,7 +5285,7 @@ class SolverSearch(unittest.TestCase):
         # Its red departure under 6 kHz is small, falls from the second window to the fifth as its swing
         # settles, and is the run's largest in the sixth, where the swing moves 1 ppm.
         departures = [departure(unit) for unit in reference]
-        self.assertEqual([round(x, 4) for x in departures], [0.0425, 0.0602, 0.0286, 0.0153, 0.0104, 0.0951])
+        self.assertEqual([round(x, 4) for x in departures], [0.0600, 0.0851, 0.0404, 0.0216, 0.0147, 0.1345])
         self.assertEqual((departures.index(min(departures)), departures.index(max(departures))), (4, 5))
         self.assertEqual(departures[1:5], sorted(departures[1:5], reverse=True))
         self.assertGreater(departures[1], departures[0])
@@ -5342,6 +5342,16 @@ class SolverSearch(unittest.TestCase):
         self.assertAlmostEqual(decks["T/800, reltol 1e-3"]["scatter_db"], error, delta=1e-9)
         self.assertEqual((round(mean, 2), round(error, 2)), (-157.70, 2.23))
         self.assertEqual(decks["T/800, reltol 1e-4, the settled seed"]["levels_dbc_hz"], [band("sseed4_t800")])
+
+    def test_the_departure_inverts_the_harness_periodogram(self):
+        # A clock with a known white scatter, taken to dBc/Hz bins as the
+        # record's are and back, keeps its RMS.
+        search, plant = self.search, self.search.plant
+        draw, period, sigma = random.Random(94), 1.0 / 32768.0, 1e-12
+        times = [i * period + draw.gauss(0.0, sigma) for i in range(10000)]
+        spacing, powers, _ = plant.band_powers(times)
+        levels = [search.decibels(power, period) for power in powers]
+        self.assertAlmostEqual(search.departure_ps(levels, spacing, 1.0 / period), 1.0, delta=0.03)
 
     def test_the_tables_of_section_37_quote_their_records(self):
         search = self.search
