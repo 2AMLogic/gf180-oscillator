@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Compose and read the solver search of README section 35: the candidate
+without a source at other settings of the solver.
+
+Section 34 found the deck's own reading at +10 kHz large and not one number:
+the source-free ``T/400`` deck read -134.54 dBc/Hz from 7 to 20 kHz in one
+window of its run and -147.86 in the next, where section 31 computes
+-151.4 dBc/Hz for the candidate. What moves that reading was untried: the
+solver's tolerances, its method and the step. Every unit here is section 34's
+``dnone_t400`` (``settled_records.py``'s ``series_t400_det`` at ``trtol``
+1/16) with one setting of the solver changed and nothing else, so that its
+record stands beside that one at the same seed, export grid and length:
+
+* ``base``: the deck of section 34 again, as the reference of this host,
+  and ``base-800``: the same at ``T/800``, with the hold and the export of
+  section 28's ``T/800`` decks.
+* ``reltol``: the relative bound of every step at a tenth of the engine's
+  default (``reltol`` 1e-4 for 1e-3), at ``T/400`` and at ``T/800``, and at
+  a hundredth (``reltol`` 1e-5) at ``T/400``.
+* ``gear``: Gear's method of order 2 for the trapezoidal rule.
+* ``traponly``: the trapezoidal rule without its switch to Gear.
+* ``trtol``: ``trtol`` at a quarter of the reference's (1/64).
+* ``*-later``: ``reltol`` and ``base-800`` over the window after the jitter
+  record's, as section 34's ``lnone_t400`` is of the reference at ``T/400``.
+
+Each job holds one unit and runs on the host that composed the decks:
+
+    PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/solver_search.py local <job>
+    ... solver_search.py record [workers] > solver-search-20261224.csv
+    ... solver_search.py edges [workers] > solver-edges-20261224.csv
+    ... solver_search.py spectra > solver-spectra-20261224.csv
+    ... solver_search.py summary
+
+``record`` writes the settling row of every sealed run as one table;
+``edges`` writes the two edges of every collected record over the bands of
+section 33, as ``amplitude_control.py edges`` does. ``spectra`` writes the
+periodogram of the same four sequences from the carrier to 200 kHz at every
+bin, and ``summary`` reads each record's lowest band two ways: as its level
+and as its strongest lines over what is left of the band when they are taken
+out, to tell a deck whose reading is a few lines from one whose reading is a
+floor.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+
+import dense_steps as dense
+import edge_steps as edges
+import plant_noise as plant
+import settled_records as base
+from harness import noise
+
+BUILD = dense.BUILD.with_name("solver")
+RECORD = base.HERE / "solver-search-20261224.csv"
+EDGE = base.HERE / "solver-edges-20261224.csv"
+SPECTRUM = base.HERE / "solver-spectra-20261224.csv"
+TRTOL = dense.TRTOL
+# The deck SHA-256 prefix of section 34's ``dnone_t400``, the reference.
+REFERENCES = {"sbase_t400": "3247b09ee60d390f"}
+# (unit id, steps per cycle, the solver of the deck, the change from the reference)
+SETTINGS = {
+    "sbase_t400": (400, {"trtol": TRTOL}, "the reference: trtol 1/16"),
+    "sreltol4_t400": (400, {"trtol": TRTOL, "reltol": 1e-4}, "reltol 1e-4"),
+    "sgear_t400": (400, {"trtol": TRTOL, "method": "gear"}, "Gear's method"),
+    "straponly_t400": (400, {"trtol": TRTOL, "method": "traponly"}, "the trapezoidal rule only"),
+    "strtol64_t400": (400, {"trtol": TRTOL / 4.0}, "trtol 1/64"),
+    "sbase_t800": (800, {"trtol": TRTOL}, "T/800, trtol 1/16"),
+    "sreltol4_t800": (800, {"trtol": TRTOL, "reltol": 1e-4}, "T/800, reltol 1e-4"),
+    "sreltol5_t400": (400, {"trtol": TRTOL, "reltol": 1e-5}, "reltol 1e-5"),
+}
+# The decks read over the window after the jitter record's, as section 34's
+# ``lnone_t400`` is: the same deck enabled for twice the time.
+LATER_TIMES = 2.0
+LATER = {"sreltol4_t400": "sreltol4_t400_later", "sbase_t800": "sbase_t800_later"}
+for _unit, (_steps, _solver, _change) in list(SETTINGS.items()):
+    if _unit in LATER:
+        SETTINGS[LATER[_unit]] = (_steps, _solver, _change + ", the next window")
+JOBS = {unit: (unit,) for unit in SETTINGS}
+# The offsets the spectra run to, and the strongest lines a band is read by.
+SPECTRUM_HZ = 200e3
+LINES = 3
+JITTER_KEYS = ("unit", "settled", "period_change_ppm", "swing_v", "irms_ma", "raw_rms_ps", "filtered_rms_ps",
+               "accepted", "rejected", "deck_sha256", "jit_sha256")
+
+
+def unit_options() -> dict[str, dict]:
+    """The ``seeded_pair.deck`` arguments of every unit by id: section 26's
+    deterministic deck at the unit's step with the solver of its setting, and
+    a ``later`` unit over the window after the jitter record's."""
+    recorded = base.unit_options()
+    units = {unit: dict(recorded[f"series_t{steps}_det"], solver=solver) for unit, (steps, solver, _) in SETTINGS.items()}
+    for unit in units:
+        if unit.endswith("_later"):
+            units[unit] = dict(units[unit], t_en=LATER_TIMES * base.T_SERIES_S)
+    return units
+
+
+def deck(unit_id: str) -> str:
+    return base.seeded_pair.deck(**unit_options()[unit_id])
+
+
+CAMPAIGN = base.Campaign(BUILD, JOBS, deck, (*base.FIELDS, "accepted", "rejected"), (), base.reading)
+
+
+def change(unit_id: str) -> str:
+    return SETTINGS[unit_id][2]
+
+
+def steps(unit_id: str) -> int:
+    return SETTINGS[unit_id][0]
+
+
+def collected() -> list[tuple[str, object]]:
+    """Every unit whose run is sealed, with the path of its record."""
+    return [(unit, BUILD / unit / "run" / unit / "jit.txt") for unit in JOBS
+            if (BUILD / unit / "run" / noise.KLT_SEALED_REPORT).is_file()]
+
+
+def local(job: str) -> None:
+    """Run the deck of job ``job`` on this host through the ``local`` backend
+    and seal its run (:func:`harness.noise.klt_sim`), as ``amplitude_control.local``
+    does; ``record``, ``edges`` and ``spectra`` then find its record. The
+    reference deck is held to the digest of section 34."""
+    if job not in JOBS:
+        raise ValueError(f"no job {job!r}; expected one of {sorted(JOBS)}")
+    text = deck(job)
+    if job in REFERENCES and noise.hashlib.sha256(text.encode()).hexdigest()[:16] != REFERENCES[job]:
+        raise ValueError(f"{job}: the reference deck is not section 34's {REFERENCES[job]}")
+    out = BUILD / job
+    request = out / "decks" / "local.json"
+    if not request.is_file():
+        units = noise.compose(out / "decks", {job: (text, base.UNIT_S)})
+        request.write_text(json.dumps(noise.klt_request(units, backend="local"), indent=1) + "\n")
+    report = noise.klt_sim(request, out / "run", "--backend", "local")
+    for unit in report.get("units", []):
+        print(unit["id"], unit["status"], unit.get("duration_s"), json.dumps(unit.get("error") or {}), flush=True)
+
+
+def sequences(record: object, digest: str) -> dict:
+    """The four sequences of section 33 over the first segment of one record,
+    held to the digest its table carries, and its period."""
+    if noise._sha256(record)[:16] != digest:
+        raise ValueError(f"{record} is not the recorded export {digest}")
+    half = 0.5 * base.dut.NOMINAL.vdd
+    rising, falling = (base.grid_edges(record, half, rising=r) for r in (True, False))
+    pairs = list(zip(rising, falling[falling[0] < rising[0]:]))
+    count = edges.OFFSET_PERIODS
+    rise = [pair[0] for pair in pairs[:count]]
+    fall = [pair[1] for pair in pairs[:count]]
+    period = (rise[-1] - rise[0]) / (count - 1)
+    return {"rising": rise, "falling": fall, "fundamental": [(a + b) / 2.0 for a, b in zip(rise, fall)],
+            "duty": [(b - a) / 2.0 for a, b in zip(rise, fall)], "period": period}
+
+
+def decibels(power: float, period: float) -> float:
+    """``S / 2`` of a bin in dBc/Hz, as :func:`plant_noise.band_level` and
+    :func:`plant_noise.line` print it."""
+    return 10.0 * math.log10((2.0 * math.pi / period) ** 2 / 2.0 * power)
+
+
+def edge_tasks() -> list[tuple]:
+    """:func:`plant_noise.edge_tasks` for this search: every collected record
+    with the digest its row carries."""
+    recorded = base.recorded(RECORD) if RECORD.is_file() else {}
+    return [(unit, path, None, 0.0, recorded[unit]["jit_sha256"]) for unit, path in collected() if unit in recorded]
+
+
+def edge_row(task: tuple) -> dict:
+    """:func:`plant_noise.edge_row` of a record of the search with its kind.
+    ``plant_noise.steps_of`` reads the step from a ``_t<n>_`` in the unit's
+    id, which a ``T/800`` unit of this search has no trailing part for, so
+    the step and the beat are the setting's."""
+    row = plant.edge_row(task)
+    per_cycle = steps(task[0])
+    row.update(kind="no source", level_dbc_hz="", realization="", steps=str(per_cycle),
+               beat_hz=f"{per_cycle * abs(1.0 / base.dut.FIXTURES['N'].t_cycle - float(row['carrier_hz'])):.0f}")
+    return row
+
+
+def spectrum_row(task: tuple) -> dict:
+    """The periodogram of the four sequences of one record from the carrier
+    to ``SPECTRUM_HZ``: one row per bin, with the setting of the record."""
+    unit, path, digest = task
+    found = sequences(path, digest)
+    period = found.pop("period")
+    spacing = 1.0 / (period * plant.PAD)
+    powers = {key: plant.band_powers(part, period)[1] for key, part in found.items()}
+    return {"unit": unit, "change": change(unit), "steps": str(steps(unit)), "spacing_hz": f"{spacing:.2f}",
+            "rows": [{"offset_hz": f"{k * spacing:.0f}", **{key: f"{decibels(values[k], period):.2f}" for key, values in powers.items()}}
+                     for k in range(math.floor(SPECTRUM_HZ / spacing) + 1)]}
+
+
+def spectrum_rows(task: tuple) -> list[dict]:
+    row = spectrum_row(task)
+    return [{key: value for key, value in row.items() if key != "rows"} | part for part in row["rows"]]
+
+
+def spectra() -> None:
+    """Write the periodograms of every collected record to stdout as CSV."""
+    recorded = base.recorded(RECORD) if RECORD.is_file() else {}
+    tasks = [(unit, path, recorded[unit]["jit_sha256"]) for unit, path in collected() if unit in recorded]
+    if not tasks:
+        raise SystemExit("no collected record has a row; run read first")
+    import csv
+    fields = ("unit", "change", "steps", "spacing_hz", "offset_hz", *plant.SEQUENCES)
+    writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
+    writer.writeheader()
+    for task in tasks:
+        writer.writerows(spectrum_rows(task))
+        sys.stdout.flush()
+
+
+def band_lines(task: tuple, band: tuple = plant.BANDS[0]) -> dict:
+    """The lowest band of one record read two ways: its level as the record's
+    table prints it, and its ``LINES`` strongest bins with the level of the
+    band once they are taken out."""
+    unit, path, digest = task
+    found = sequences(path, digest)
+    period = found.pop("period")
+    spacing = 1.0 / (period * plant.PAD)
+    out = {"unit": unit, "change": change(unit), "steps": steps(unit)}
+    for key in plant.SEQUENCES:
+        powers = plant.band_powers(found[key], period)[1]
+        bins = plant.bins_of(band, spacing)
+        level, _ = plant.band_level(powers, period, bins, edges.OFFSET_PERIODS, 1)
+        inside = list(range(bins.start, bins.stop))
+        top = sorted(inside, key=lambda k: powers[k], reverse=True)[:LINES]
+        rest = [powers[k] for k in inside if k not in top]
+        out[key] = {"dbc_hz": level, "bins": len(inside),
+                    "lines": [(round(k * spacing), decibels(powers[k], period)) for k in top],
+                    "share": sum(powers[k] for k in top) / sum(powers[k] for k in inside),
+                    "rest_dbc_hz": decibels(sum(rest) / len(rest), period) if rest else float("nan")}
+    return out
+
+
+def record(workers: int = 2) -> None:
+    """The rows of every sealed run as one table, in the order of the
+    settings: what ``solver-search-20261224.csv`` holds."""
+    tasks = []
+    for unit, path in collected():
+        report = json.loads((path.parent.parent / noise.KLT_SEALED_REPORT).read_text())
+        units = noise.collected_units(report, path.parent.parent, BUILD / unit / "decks")
+        tasks += [(name, found, 0.5 * base.dut.NOMINAL.vdd) for name, found in units.items()]
+    base.table(CAMPAIGN.reading, tasks, CAMPAIGN.fields, workers)
+
+
+def summary() -> None:
+    """Every collected record: its settling, its step counts, the band levels
+    of its four sequences, and its lowest band read two ways."""
+    if not RECORD.is_file():
+        raise SystemExit("no record; run read first")
+    rows, table = base.recorded(RECORD), base.recorded(EDGE) if EDGE.is_file() else {}
+    for unit, row in rows.items():
+        print(f"{unit}: {change(unit)}; T/{steps(unit)}; {json.dumps({key: row[key] for key in JITTER_KEYS})}")
+        if unit in table:
+            print("   bands: " + "   ".join(
+                f"{band:>5} " + " ".join(f"{key[:4]} {table[unit][f'band_{key}_{band}_dbc_hz']:>8}" for key in plant.SEQUENCES)
+                for band, _, _ in plant.BANDS))
+        found = band_lines((unit, BUILD / unit / "run" / unit / "jit.txt", row["jit_sha256"]))
+        for key in ("rising", "falling", "fundamental"):
+            cell = found[key]
+            print(f"   7 to 20 kHz, {key:11s} {cell['dbc_hz']:8.2f} dBc/Hz over {cell['bins']} bins; "
+                  f"strongest {LINES} at " + ", ".join(f"{hz} Hz {level:.2f}" for hz, level in cell["lines"])
+                  + f" ({100 * cell['share']:.0f} % of the band); rest {cell['rest_dbc_hz']:.2f}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["local"]:
+        local(sys.argv[2])
+    elif sys.argv[1:2] == ["record"]:
+        record(int(sys.argv[2]) if len(sys.argv) > 2 else 2)
+    elif sys.argv[1:2] == ["edges"]:
+        base.table(edge_row, edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
+    elif sys.argv[1:2] == ["spectra"]:
+        spectra()
+    else:
+        base.main(CAMPAIGN, summary, __doc__)

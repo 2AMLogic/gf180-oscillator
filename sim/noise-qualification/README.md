@@ -3285,3 +3285,81 @@ python3 "$record/amplitude_control.py" edges 2 > "$record/amplitude-control-edge
 python3 "$record/amplitude_control.py" summary
 cd sim/tests && python3 -m unittest test_noise.SourceScale test_noise.AmplitudeControl
 ```
+
+## 35. The solver search: the deck's own reading at +10 kHz is the truncation error of the step, and the `T/800` deck without a source stands under the candidate — 2026-12-24
+
+**The reading is the solver's truncation error, and the step sets it.** Section 34 left the deck's own reading at +10 kHz large and not one number: the source-free `T/400` deck read −134.54 dBc/Hz from 7 to 20 kHz in one window and −147.86 in the next, over the −151.4 dBc/Hz that section 31 computes for the candidate, and what moves it untried. It is the deck's slow period wander, the 0.16 ps RMS of raw periods that section 34 saw move block to block at a lag-1 autocorrelation of 0.9 to 0.99, and it falls with the step as a truncation error does: the same candidate at `T/800`, at the engine's default tolerance and every other card unchanged, wanders 0.0206 ps and reads **−163.55 dBc/Hz** in one window and **−156.24** in the next, 12.2 and 4.8 dB under the candidate's −151.4 and −158.5 over the two in power. The relative bound of the step (`reltol`) moves it much less: at `T/400` a tenth of the default (1e-4) reads −155.82 and then −140.36 in the next window, 5.9 dB under the reference's two in power and 8.2 dB above the candidate in the second; a hundredth (1e-5) reads −161.91 in one window. `trtol` 1/64 reads −145.86; Gear's method moves the operating point (swing 4.4622 V, 3.7 % under) and reads −137.49 with four times the wander; `traponly` runs the reference's own steps and exports its record byte for byte.
+
+**The line is the step's and none of the tolerances'.** In every record of this section the line of section 33 stands at the beat of the carrier with the deck's maximum step, `steps × (24 MHz − f)`: 172,848 Hz in the reference, 150,877 Hz at `reltol` 1e-4, 92,284 at 1e-5, 164,060 at `trtol` 1/64 and 716,255 under Gear, each the beat of that record's own carrier, and 67,383 Hz at `T/800`. Its level does not move with a tolerance: −104.56 to −104.99 dBc/Hz on the rising edge and −101.30 to −101.59 on the falling at `T/400`, against −120.78 to −121.15 and −117.82 to −118.08 at `T/800`. The band it falls in reads −120.93 to −121.32 dBc/Hz in every `T/400` deck of this section whatever its tolerance, and −147.45 to −148.17 in every `T/800` one. Two readings have two knobs: the step's truncation error at the lowest offsets, which the step and `reltol` set, and the beat of the carrier with the export grid, which only the step sets.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, with no source in it: section 26's deterministic `T/400` deck at `trtol` 1/16 (section 34's `dnone_t400`) with the solver's setting changed and nothing else, or section 26's `T/800` one. The settling rows are in [solver-search-20261224.csv](solver-search-20261224.csv), the two edges over the bands in [solver-edges-20261224.csv](solver-edges-20261224.csv) and the periodogram of every record to 200 kHz at every bin in [solver-spectra-20261224.csv](solver-spectra-20261224.csv); `solver_search.py summary` prints everything below from them.
+
+### The search
+
+`noise.solver_line` takes the integration rule of a deck's `solver` as `method` (`noise.SOLVER_METHODS`: `trap`, `gear` and `traponly`, the three ngspice-47 accepts; `gearonly`, `gearonly2` and `euler` are refused by the engine) and `reltol`, `abstol`, `vntol` and `maxord` beside `trtol` and `chgtol`. A deck that names no method is the deck it was: the eight recorded decks of sections 26 to 34 that a test holds to their digests are unchanged. `solver_search.py` composes each setting as a one-unit job and runs it on the host through `klt sim --backend local`, as section 34's `none` ran; the reference deck is held to section 34's `3247b09ee60d390f` and came back with its exports `d1261aac429db5b0` and `c8bb40be13e3b060` and its 8,024,331 accepted and 932,545 rejected steps: the engine runs the same deck alike on `loom-crew-8` and on `loom-crew-4`.
+
+Levels are the mean of the two edges of CLK_OUT (`fundamental`, the row's quantity) unless said; `rest` is the mean of the six bins of the band above its three strongest; raw RMS is that of the 10,000 adjacent periods before the measurement filter.
+
+| Unit | Setting | Window | Settled | Period change (ppm) | Swing (V) | Raw RMS (ps) | 7 to 20 kHz (dBc/Hz) | Rest | 20 to 60 kHz | 60 to 200 kHz | Run (s) | Deck / `jit.txt` (first 16) |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `sbase_t400` | the reference, `reltol` 1e-3, `trtol` 1/16 | 1 | yes | +0.094 | 4.631642 | 0.1616 | −134.54 | −147.56 | −157.76 | −121.32 | 557 | `3247b09ee60d390f` / `d1261aac429db5b0` |
+| `lnone_t400` (section 34) | the reference | 2 | yes | −0.287 | 4.632061 | 0.1618 | −147.86 | — | −162.03 | −121.26 | 669 | `1d34c99a81f4de14` / `76888e19d6f53a66` |
+| `straponly_t400` | `method=traponly` | 1 | yes | +0.094 | 4.631642 | 0.1616 | −134.54 | −147.56 | −157.76 | −121.32 | 523 | `3ad4fa8e5780812f` / `d1261aac429db5b0` |
+| `sgear_t400` | `method=gear` | 1 | yes | +0.429 | 4.462232 | 0.6603 | −137.49 | −152.76 | −158.69 | −171.62 | 659 | `42f413253f68faad` / `5d8cf9e38c14ddc1` |
+| `strtol64_t400` | `trtol` 1/64 | 1 | yes | +0.002 | 4.631724 | 0.1533 | −145.86 | −148.36 | −165.54 | −121.24 | 713 | `98364f59ba79abe8` / `b329d5aa7346ba99` |
+| `sreltol4_t400` | `reltol` 1e-4 | 1 | yes | −0.007 | 4.631964 | 0.1414 | −155.82 | −160.95 | −172.96 | −121.05 | 774 | `b3c6580e1816cff7` / `dfbc1d06ac376c41` |
+| `sreltol4_t400_later` | `reltol` 1e-4 | 2 | **no** | +1.454 | 4.632461 | 0.1419 | −140.36 | −143.98 | −157.57 | −120.97 | 1709 | `0115cc74bbd2bc01` / `aa0f1f44c97f29c4` |
+| `sreltol5_t400` | `reltol` 1e-5 | 1 | yes | +0.000 | 4.632189 | 0.0866 | −161.91 | −165.23 | −167.14 | −120.93 | 1439 | `1add1986305da70a` / `a1a2f4e285235939` |
+| `sbase_t800` | `T/800`, `reltol` 1e-3, `trtol` 1/16 | 1 | yes | +0.090 | 4.632130 | 0.0206 | −163.55 | −170.61 | −173.55 | −148.17 | 888 | `397a9daafe864bc6` / `545f145bccf174d8` |
+| `sbase_t800_later` | `T/800`, `reltol` 1e-3 | 2 | yes | +0.106 | 4.632669 | 0.0317 | −156.24 | −166.77 | −169.00 | −147.45 | 1763 | `37366b329e65dbf5` / `3be7d26eb1843a71` |
+| `sreltol4_t800` | `T/800`, `reltol` 1e-4 | 1 | yes | −0.050 | 4.632135 | 0.0119 | −170.83 | −183.04 | −185.95 | −148.04 | 1107 | `829baa4233454751` / `c5f4336b341be25b` |
+
+The later windows are the same deck enabled for twice the time, as `lnone_t400` is of the reference; a jitter record is the last 10,050 periods before EN falls, so the two windows of a deck are disjoint. Runs are on `loom-crew-4` at a load of 10 to 11; section 34's reference took 341 s on `loom-crew-8`.
+
+### What moves the reading
+
+1. **The step, most.** Halving the maximum step from `T/400` to `T/800` lowers the deck's period wander from 0.1616 to 0.0206 ps, 7.8 times, and its reading at 7 to 20 kHz from −134.54 and −147.86 to −163.55 and −156.24: 29.0 and 8.4 dB in the two windows, −158.5 over two against −137.4. A truncation error of a second-order rule goes with the square of the step, and the wander goes with a little more than that square; a deck's reading in one window goes with less, because one window is a poor reading of a red spectrum (item 4).
+2. **`reltol`, less at the same step.** At `T/400` a tenth of the default moves the wander from 0.1616 to 0.1414 ps, 1.14 times, for 1.5 times the steps; a hundredth moves it to 0.0866 ps, 1.9 times, for 2.5 times the steps. Over two windows the tenth reads −143.25 against the reference's −137.36: 5.9 dB. At `T/800` the tenth moves the wander from 0.0206 to 0.0119 ps and the one window from −163.55 to −170.83. `trtol` 1/64, which cuts the step at the edges alone, moves the wander to 0.1533 ps and one window to −145.86: the error is in the step over the whole cycle, not only at the clock's edges. The carrier moves with `reltol` as section 31 found it moves with the step: 23999568.9 Hz at the default, 23999621.3 at a tenth, 23999767.6 at a hundredth, and 23999915.2 at `T/800`.
+3. **Gear's method moves the operating point.** The swing falls from 4.6316 to 4.4622 V and the motional RMS current from 2.7383 to 2.6376 mA, 3.7 % each, the wander rises four times to 0.66 ps, and the reading is 3 dB under the reference's in one window. The other settings hold the candidate's state to within 0.03 % in swing and current: 4.6316 to 4.6327 V and 2.7383 to 2.7389 mA. `traponly` is the reference: the trapezoidal rule never switches to Gear in this deck.
+4. **One window is a poor reading of the reading.** The wander is red: in every record the three strongest bins of the band hold 63 to 98 % of its power, and `rest` stands 2 to 15 dB under the band. A bin of one segment has two degrees of freedom, so a deck's band level moves between its own windows by 7 to 16 dB: 13.3 for the reference, 15.5 for `reltol` 1e-4 and 7.3 at `T/800`, as much as many a setting of this section moves it in one window. The power mean of two windows is the reading to compare settings by, and the wander, which averages 10,000 periods, is the surer statistic: the two agree in order.
+5. **The deck's reading is not settled at `T/400`.** With `reltol` 1e-4 the second window fails the 1 ppm settling check at +1.454 ppm, where its own first window reads −0.007 and the reference's second −0.287: at that step and tolerance the deck's period still moves between adjacent 50 µs windows by more than the flow accepts of a settled record. At `T/800` both windows pass, +0.090 and +0.106 ppm.
+
+### What this makes of section 34's first item
+
+A deck whose own reading at +10 kHz stands under the candidate's −151.4 dBc/Hz by a margin is the source-free `T/800` deck: −163.55 and −156.24 in two disjoint windows, −158.5 in power over the two, and −170.83 with `reltol` 1e-4 in one. No `T/400` deck of this section is shown to do so over two windows. `reltol` 1e-3 (the reference) and 1e-4 read above the computed level in at least one of their two; `reltol` 1e-5 reads −161.91, 10.5 dB under it, but in one window only, its second not run, and by item 4 one window does not settle a deck's reading. On the reference deck, the one section 34's sixteen `T/400` phase records were to use, those records would read the deck. What the `T/800` reading leaves unshown is the size of the margin: two windows of a red spectrum put it between 4.8 and 12.2 dB under the computed level in the band, and the deck's reading at +10 kHz alone, the row's offset, is one bin of each.
+
+### Where the records came from
+
+No job was launched. The ten decks ran on this host (`loom-crew-4`, 16 cores at a load of 10 to 11) through `klt sim --backend local`, two at a time, from 09:16 to 11:03 UTC, 523 to 1763 s each. The host rule keeps a grid of `ngspice -b` off this host; each deck is one operating point through the harness's own path, as section 34's two were.
+
+### What remains
+
+This list replaces that of section 34.
+
+1. The PHASE-NOISE row at `T/800`: the eight every-source `T/800` phase records at the row's length, on the deck whose own reading stands under the candidate's. A `T/800` record ran 8200 to 8600 s as one unit (section 29), over the fleet's 7200 s ceiling: it needs the continuation of one transient across jobs, a longer ceiling, or a deck that costs less. The `T/400` phase records are not to be launched on the reference deck, which reads above the candidate there. The one cheaper candidate this section leaves open is `T/400` at `reltol` 1e-5 (1439 s for one window): its second window, `sreltol5_t400` enabled for twice the time, is to be run and to stand under −151.4 dBc/Hz and pass the settling check before any phase record is made on it.
+2. The margin of the `T/800` deck's own reading, from more than two windows or a longer source-free record: two windows put it 4.8 to 12.2 dB under the candidate's −151.4 dBc/Hz in the band, and the row reads one bin.
+3. What the sources leave in the mean of the two edges at +10 kHz beside the computed paths of section 31, on a deck whose own reading is under the candidate's.
+4. The line at the beat of the carrier with the step: 16 dB lower at `T/800` than `T/400` and in none of the tolerances, so it is the export grid's or the maximum step's; an export that resolves the crossing, or a carrier or a step that puts the beat where nothing is read, is untried.
+5. Section 33's items 4 and 5: the draft's planted control on the candidate to the ±1.5 dB of section 13 over four segments or more, and corners, supply and load for both rows; and section 34's item 5: the sources that follow the switching in the fifteen instances outside the output chain, and the independent calculation of the chain's jitter. Both rows stay `incomplete`.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/solver_search.py" local sbase_t400        # the reference, 557 s; two at a time on this host
+python3 "$record/solver_search.py" local straponly_t400    # 523 s; the reference's own export
+python3 "$record/solver_search.py" local sgear_t400        # 659 s
+python3 "$record/solver_search.py" local sreltol4_t400     # 774 s
+python3 "$record/solver_search.py" local strtol64_t400     # 713 s
+python3 "$record/solver_search.py" local sreltol5_t400     # 1439 s
+python3 "$record/solver_search.py" local sreltol4_t400_later  # 1709 s
+python3 "$record/solver_search.py" local sbase_t800        # 888 s
+python3 "$record/solver_search.py" local sreltol4_t800     # 1107 s
+python3 "$record/solver_search.py" local sbase_t800_later  # 1763 s
+python3 "$record/solver_search.py" record 2 > "$record/solver-search-20261224.csv"
+python3 "$record/solver_search.py" edges 2 > "$record/solver-edges-20261224.csv"
+python3 "$record/solver_search.py" spectra > "$record/solver-spectra-20261224.csv"
+python3 "$record/solver_search.py" summary
+cd sim/tests && python3 -m unittest test_noise.EdgeSteps.test_solver_options_change_the_tolerances_and_nothing_else test_noise.SolverSearch
+```
