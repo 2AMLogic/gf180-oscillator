@@ -880,6 +880,73 @@ def dangling_noise_lines(na: float, nt: float, source: str = "trnoise", stream: 
     return [card, "Rnrc nrc nrcf 1e3", "Cnrc nrcf 0 1e-9"]
 
 
+@dataclass(frozen=True)
+class Plant:
+    """A planted white voltage source in series with the motional branch of
+    the crystal, the ``plant`` of the DUT decks: ``psd`` is its one-sided
+    low-frequency PSD in V^2/Hz, on the held ``stream`` at the index
+    ``shift``. It is the source of the crystal's own ``Rm``
+    (:func:`crystal_noise_lines`) at a level of the record's choosing. Near
+    the carrier a current sideband of such a source is half amplitude and
+    half phase; the amplitude half is rejected by the oscillation and the
+    phase half is :func:`planted_phase_psd`, which needs the fixture and the
+    motional current alone."""
+
+    psd: float
+    stream: int = 0
+    shift: int = 0
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.psd) or self.psd <= 0.0:
+            raise ValueError(f"the plant needs a positive finite PSD, not {self.psd!r} V^2/Hz")
+        if not 0 <= self.stream < HELD_STREAMS or isinstance(self.stream, bool):
+            raise ValueError(f"stream {self.stream!r} is outside 0..{HELD_STREAMS - 1}")
+        if not isinstance(self.shift, int) or isinstance(self.shift, bool) or self.shift < 0:
+            raise ValueError("the plant's sequence shift must be a non-negative integer number of samples")
+
+
+def planted_phase_psd(psd: float, offset: float, fixture: dut.Fixture, i_peak: float) -> float:
+    """One-sided phase PSD in rad^2/Hz at ``offset`` from the carrier, of a
+    series voltage source of one-sided PSD ``psd`` (V^2/Hz) in the motional
+    branch of a crystal whose peak motional current is ``i_peak``. Beyond the
+    resonator's half-width the source drives the branch through the slope of
+    its reactance, ``4 pi f L_m``, and half of what it drives is quadrature:
+    ``S / (8 pi^2 f^2 L_m^2 I^2)``, white frequency noise, whose phase
+    spectrum falls as ``1 / f^2``. The crystal's own source is the ``Rm``
+    row of the record's section 31, and the AC bench there agrees with this
+    to 0.01 dB."""
+    if not offset > 0.0 or not math.isfinite(offset):
+        raise ValueError(f"the offset {offset!r} Hz must be positive and finite")
+    if not i_peak > 0.0 or not math.isfinite(i_peak):
+        raise ValueError(f"the peak motional current {i_peak!r} A must be positive and finite")
+    return psd / (8.0 * math.pi ** 2 * offset ** 2 * fixture.l_m ** 2 * i_peak ** 2)
+
+
+def plant_psd(s_phi: float, offset: float, fixture: dut.Fixture, i_peak: float) -> float:
+    """The series PSD of a :class:`Plant` whose phase PSD is ``s_phi`` at
+    ``offset`` (:func:`planted_phase_psd` inverted)."""
+    if not s_phi > 0.0 or not math.isfinite(s_phi):
+        raise ValueError(f"the planted phase PSD {s_phi!r} rad^2/Hz must be positive and finite")
+    return s_phi * 8.0 * math.pi ** 2 * offset ** 2 * fixture.l_m ** 2 * i_peak ** 2
+
+
+def plant_lines(crystal: list[str], plant: Plant, nt: float, t_end: float = 0.0) -> list[str]:
+    """The crystal lines of a deck with the plant in series with ``Rm``, as a
+    held white B-source across the new node ``npl``. ``nt`` is the hold of
+    the deck and ``t_end`` its stop time (:func:`held_noise_expression`)."""
+    out: list[str] = []
+    for line in crystal:
+        fields = line.split()
+        if fields[0] != "Rm":
+            out.append(line)
+            continue
+        noise = white_noise(trnoise_na(plant.psd, nt), nt, "held", plant.stream, plant.shift, t_end)
+        out += [f"Bplant {fields[1]} npl V = {noise}", f"Rm npl {' '.join(fields[2:])}"]
+    if sum(line.startswith("Bplant ") for line in out) != 1:
+        raise ValueError("the crystal lines need exactly one motional resistor to put the plant in series with")
+    return out
+
+
 def _control(extra: list[str], tran: str, exports: list[str], seed: int, digits: int = 10) -> list[str]:
     return [
         ".control", f"set numdgt={digits}", "set noaskquit", "set num_threads=1",
@@ -1081,7 +1148,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                       jitter_filter: str = "deck", injection: Injection | None = None,
                       jit_per_cycle: int | None = None, seed_a: float = dut.I_SEED,
                       shift: int = 0, save_exports: bool = False,
-                      solver: dict[str, float] | None = None) -> str:
+                      solver: dict[str, float] | None = None, plant: Plant | None = None) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -1123,7 +1190,11 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     vectors with every source, 40 GB for two milliseconds at ``T/200``.
     ``solver`` sets simulator tolerances (:data:`SOLVER_OPTIONS`) beside the
     integration method and prints the accepted and rejected step counts after
-    the run; without it the engine's defaults hold."""
+    the run; without it the engine's defaults hold. ``plant`` (:class:`Plant`)
+    puts a held white voltage source of a known PSD in series with the
+    crystal's ``Rm``: a phase noise of :func:`planted_phase_psd`, for the
+    planted control of the row on the candidate. It needs ``nt``, and the
+    deck's metadata line records it."""
     _check_filter(jitter_filter)
     if not math.isfinite(seed_a) or seed_a <= 0.0:
         raise ValueError(f"the seed current {seed_a!r} A must be positive and finite")
@@ -1137,6 +1208,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     check_export_grid(tstep, tmax)
     n_en = round(t_en_fall / tstep)
     first = n_en - dut.SS_CYCLES * per_cycle
+    if plant is not None and (nt is None or source != "held"):
+        raise ValueError("a plant is a held source and needs the deck's hold interval `nt` with source 'held'")
     if nt is None:
         crystal = dut.crystal_lines(fixture, seed_a)
         extra: list[str] = []
@@ -1146,6 +1219,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     else:
         crystal = crystal_noise_lines(fixture, condition.temp_c, nt, source, stream, seed_a, shift, t_end=t_end)
         extra = []
+    if plant is not None:
+        crystal = plant_lines(crystal, plant, nt, t_end)
     if nt is not None and source == "trnoise":
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_en_fall, t_en_fall + dut.T_RAMP, t_end])
     measures = [
@@ -1187,7 +1262,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         + ("" if jitter_filter == "deck" else f" jitter_filter={jitter_filter}")
         + ("" if seed_a == dut.I_SEED else f" seed={seed_a!r} uic")
         + ("" if jit_per_cycle is None else f" jit_per_cycle={per_cycle}")
-        + (f" source_shift={shift}" if shift else "") + sources,
+        + (f" source_shift={shift}" if shift else "")
+        + (f" plant_psd={plant.psd!r} plant_stream={plant.stream} plant_shift={plant.shift}" if plant is not None else "") + sources,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
         *(dut_lines if injection is None else injection.dut_lines),
