@@ -3450,3 +3450,94 @@ python3 "$record/solver_search.py" cost           # what an every-source phase r
 python3 "$record/solver_search.py" summary        # needs the ten records of section 35 beside these
 cd sim/tests && python3 -m unittest test_noise.SolverSearch
 ```
+
+## 37. The `T/800` reference in its fourth, fifth and sixth windows, and the same decks from another seed: the reading in the lowest band is the run's — 2026-12-24
+
+**The reference's reading does not rise over its run, and from another seed the same deck reads at the candidate's level.** Section 36 left the `T/800` reference's own reading rising over its three windows, −163.55, −156.24 and −153.61 dBc/Hz from 7 to 20 kHz, and asked what made it rise: the operating point's slow drift or the step pattern. It does not rise; it moves. Enabled for a fourth, a fifth and a sixth interval, the deck reads **−165.09, −166.30 and −156.05**, and over the six windows **−157.70 ± 2.23 dBc/Hz in power**, from 2.2 to 14.9 dB under the candidate's computed −151.4, with its swing within 5 ppm of its last value from the third window on. Started from section 23's seed instead of section 26's (the settled peak current without the factor 1.0118), the same deck reads **−150.40** in its first window, 13.2 dB above the reference's first and 0.8 dB above the candidate's computed level, and **−166.44** in its second, 10.2 dB under the reference's second; the `T/800` deck at `reltol` 1e-4 from that seed reads **−152.42** where the reference's start reads −170.83 (section 35), 18.4 dB.
+
+**What moves is a red departure of the edge, and it is the run's; the line and the cycle-to-cycle error are the setting's.** The seeded deck's line stands at the reference's level (−121.20 against −120.99 dBc/Hz on the rising edge, −117.89 against −118.05 on the falling) and its adjacent periods wander as the reference's do (0.0227 against 0.0206 ps in the first window, 0.0303 against 0.0317 in the second, and 0.0104 against 0.0119 at `reltol` 1e-4). What moves is everything under 6 kHz: the mean edge of the seeded deck's first window departs 0.587 ps RMS there, 13.8 times the reference's 0.0425 ps, and 0.499 ps against 0.0499 at `reltol` 1e-4; the three strongest bins of its lowest band hold 93 and 94 % of it, where the reference's first window holds 87 %. `reltol`, which halves the cycle-to-cycle error, leaves that departure where it is (0.499 against 0.587 ps, 1.4 dB) and the band with it (−152.42 against −150.40). Section 36's finding that `reltol` holds the margin at `T/800` is true of one start.
+
+**It follows the amplitude while that is off by tenths of a percent.** The seeded deck's swing is 0.97 % under the reference's at 100 µs (4.589090 V against 4.633880), 0.26 % under at the end of its first window (4.620052 V, 2.731403 mA) and 0.05 % under at the end of its second (4.630250 V), and its carrier stands 1.3 Hz over the reference's in the first window and 0.2 Hz over in the second; at `reltol` 1e-4 the same start gives the same offset, 1.2 Hz. So the carrier sits about 0.2 ppm per percent of amplitude high while the amplitude is low, and as the amplitude settles the carrier drifts: the swing grows 0.7 % from 100 µs to the end of the first window and 0.2 % more to the end of the second, and the departure falls five times between the two windows (0.587 to 0.116 ps) as the band falls 16 dB (−150.40 to −166.44). In the reference the departure does not follow the swing: it is 0.0425, 0.0602, 0.0286, 0.0153, 0.0104 and 0.0951 ps over the six windows while the swing changes less and less (378 ppm from 100 µs to the first window's end, then 116, 24, 4, 2 and −1), and the sixth window, in which the swing moves 1 ppm, departs more than any before it. Below a tenth of a percent the departure is 0.010 to 0.095 ps, its spectrum is not one shape from window to window, and the band moves 12.7 dB: the third window departs less than the second under 6 kHz and reads 2.6 dB above it in the band.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, with no source in it: section 26's deterministic `T/800` deck with the solver of its setting and nothing else changed, enabled for the window's intervals; a deck of the seed is the same deck with the inductor's `ic` at `noise.settled_seed()` and differs from its twin in that line and the header's record of it. The six new records' rows are appended to the three tables of section 35: the settling rows in [solver-search-20261224.csv](solver-search-20261224.csv), the two edges over the bands in [solver-edges-20261224.csv](solver-edges-20261224.csv) and the periodograms at every bin in [solver-spectra-20261224.csv](solver-spectra-20261224.csv). `solver_search.py collect` appends them, `points` prints what each window takes, `red` the table of red content below, and `summary` every deck over the windows the record holds of it.
+
+### The runs
+
+Levels are the mean of the two edges of CLK_OUT (`fundamental`, the row's quantity) unless said; `rest` is the mean of the six bins of the band above its three strongest; raw RMS is that of the 10,000 adjacent periods before the measurement filter. The setting is the change from section 35's reference (`T/400`, `trtol` 1/16); a window is the deck enabled for that many intervals.
+
+| Unit | Setting | Window | Settled | Period change (ppm) | Swing (V) | Raw RMS (ps) | 7 to 20 kHz (dBc/Hz) | Rest | 20 to 60 kHz | 60 to 200 kHz | Run (s) | Deck / `jit.txt` (first 16) |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `sbase_t800` (section 35) | `T/800, trtol 1/16` | 1 | yes | +0.090 | 4.632130 | 0.0206 | −163.55 | −170.61 | −173.55 | −148.17 | 888 | `397a9daafe864bc6` / `545f145bccf174d8` |
+| `sbase_t800_later` (section 35) | `T/800, trtol 1/16, the next window` | 2 | yes | +0.106 | 4.632669 | 0.0317 | −156.24 | −166.77 | −169.00 | −147.45 | 1763 | `37366b329e65dbf5` / `3be7d26eb1843a71` |
+| `sbase_t800_third` (section 36) | `T/800, trtol 1/16, the third window` | 3 | yes | −0.186 | 4.632781 | 0.0469 | −153.61 | −159.36 | −166.42 | −147.39 | 2485 | `b779cac5ae03da32` / `b4af5a48a62ae810` |
+| `sbase_t800_fourth` | `T/800, trtol 1/16, the fourth window` | 4 | yes | +0.007 | 4.632798 | 0.0483 | −165.09 | −169.03 | −170.95 | −147.72 | 3220 | `51eef2b75a7f514c` / `7621a03a9f23ef92` |
+| `sbase_t800_fifth` | `T/800, trtol 1/16, the fifth window` | 5 | yes | +0.140 | 4.632805 | 0.0464 | −166.30 | −168.09 | −170.43 | −147.42 | 4018 | `cc997aa59c47c936` / `d4310643e59a2c53` |
+| `sbase_t800_sixth` | `T/800, trtol 1/16, the sixth window` | 6 | yes | −0.117 | 4.632802 | 0.0486 | −156.05 | −162.63 | −169.55 | −147.18 | 4764 | `4a363a2c73226985` / `2238a05e340c95ca` |
+| `sseed_t800` | `T/800, trtol 1/16, the settled seed` | 1 | yes | +0.138 | 4.620052 | 0.0227 | −150.40 | −160.34 | −171.05 | −142.08 | 785 | `7d710af0fc1c7e72` / `46da01479461c2b2` |
+| `sseed_t800_later` | `T/800, trtol 1/16, the settled seed, the next window` | 2 | yes | +0.128 | 4.630250 | 0.0303 | −166.44 | −169.59 | −171.96 | −148.89 | 1665 | `84fc2234487cfe34` / `9b8ab2f377d89554` |
+| `sreltol4_t800` (section 35) | `T/800, reltol 1e-4` | 1 | yes | −0.050 | 4.632135 | 0.0119 | −170.83 | −183.04 | −185.95 | −148.04 | 1107 | `829baa4233454751` / `c5f4336b341be25b` |
+| `sseed4_t800` | `T/800, reltol 1e-4, the settled seed` | 1 | yes | +0.090 | 4.620057 | 0.0104 | −152.42 | −162.79 | −169.64 | −141.74 | 1097 | `29717adf6e253dde` / `0d6f1f644dc0b0d8` |
+
+The windows of one deck are disjoint: a jitter record is the last 10,050 periods before EN falls, from 0.131 to 0.550 ms in the first window and from 2.881 to 3.300 ms in the sixth. A phase record of the row (1.85 ms) is the first three. Runs are on `loom-crew-5` (16 cores at a load of 5 to 10) through `klt sim --backend local`, three or four at a time.
+
+### The red content
+
+`red` reads each window's committed periodogram of the mean edge three ways: the RMS departure of the edge in ps of every bin under 6 kHz, the lowest band's four lowest bins, and the share of the band its three strongest bins hold.
+
+| Unit | Window | Departure under 6 kHz (ps) | Bin 7324 Hz | Bin 8789 Hz | Bin 10254 Hz | Bin 11719 Hz | 7 to 20 kHz | Strongest three |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `sbase_t800` | 1 | 0.0425 | −155.54 | −167.82 | −163.09 | −168.41 | −163.55 | 87 % |
+| `sbase_t800_later` | 2 | 0.0602 | −148.16 | −153.87 | −166.75 | −161.30 | −156.24 | 94 % |
+| `sbase_t800_third` | 3 | 0.0286 | −147.53 | −150.39 | −152.61 | −156.78 | −153.61 | 82 % |
+| `sbase_t800_fourth` | 4 | 0.0153 | −158.72 | −177.95 | −168.28 | −169.37 | −165.09 | 73 % |
+| `sbase_t800_fifth` | 5 | 0.0104 | −168.14 | −167.24 | −163.17 | −163.48 | −166.30 | 56 % |
+| `sbase_t800_sixth` | 6 | 0.0951 | −148.84 | −153.05 | −166.89 | −162.37 | −156.05 | 85 % |
+| `sseed_t800` | 1 | 0.5870 | −141.98 | −149.42 | −157.68 | −157.59 | −150.40 | 93 % |
+| `sseed_t800_later` | 2 | 0.1157 | −175.04 | −179.73 | −166.24 | −169.46 | −166.44 | 68 % |
+| `sreltol4_t800` | 1 | 0.0499 | −162.08 | −192.64 | −171.17 | −182.12 | −170.83 | 96 % |
+| `sseed4_t800` | 1 | 0.4992 | −143.58 | −158.34 | −155.14 | −162.21 | −152.42 | 94 % |
+
+### What the windows say
+
+1. **The reference over six windows.** From 7 to 20 kHz it reads −163.55, −156.24, −153.61, −165.09, −166.30 and −156.05 dBc/Hz, and in the bin at +10.25 kHz −163.09, −166.75, −152.61, −168.28, −163.17 and −166.89. Every window is under the candidate's computed −151.4 in the band and in that bin: the third is the nearest, 2.2 dB under it in the band, and the fifth the farthest, 14.9 dB. In power over the six windows −157.70 ± 2.23; over the three section 36 recorded, −156.21 ± 2.97, as that section says. The rise of the first three windows is not a trend: the fourth and fifth are 11.5 and 12.7 dB under the third, and the sixth is back within 0.2 dB of the second. The swing settles through them, 4.632130, 4.632669, 4.632781, 4.632798, 4.632805 and 4.632802 V, and all six pass the settling check. In the fifth, and in the seeded deck's second, the centre of the pulse reads under its width (−165.26 and −160.59 dBc/Hz): the two edges are 2.6 dB apart and move against each other, as the edges of the every-source records do (section 33), so the row's quantity is the quieter of the three; in the other four windows, and in the other two records of the seed, the width reads under the centre. `SolverSearch` holds every record but these two and `sreltol5_t800` to a width under the centre.
+2. **Two starts, one setting.** Section 35 read the deck's own reading as the truncation error of the step, which the step and `reltol` set, and took the raw RMS for its surer statistic. The seed moves neither of the two errors the setting makes: the line stands at 67,383 Hz in both decks at the reference's level, and the raw RMS reads 0.0227 against 0.0206 ps and 0.0303 against 0.0317. What the seed moves is the reading at the lowest offsets: the red departure under 6 kHz by 13.8 times between the two starts in the first window, and the band by 18.4 dB at `reltol` 1e-4. It is that reading the row has at +10 kHz: the seeded deck's first window reads −157.68 dBc/Hz in that bin, 5.4 dB above the reference's first window and 9.1 above its second.
+3. **The raw RMS and the band are not one thing over a run.** The reference's adjacent periods wander 0.0206, 0.0317, 0.0469, 0.0483, 0.0464 and 0.0486 ps over its six windows, 2.4 times from the first to the sixth, and from the third on they are flat, 0.046 to 0.049 ps, while the band moves 12.7 dB between its highest and lowest windows and the departure under 6 kHz nine times (0.0104 to 0.0951 ps). Section 35's item 4 took the raw RMS for the surer statistic of a setting; from the third window on it does not track the band: it is the cycle-to-cycle error, and it does not carry the red departure.
+4. **The amplitude.** Between the two starts the swing is 0.26 % apart at the end of the first window and 0.05 % at the end of the second, the carrier 1.3 and 0.2 Hz apart, the departure under 6 kHz 13.8 and 1.9 times apart, and the band 13.2 dB above and 10.2 dB under. The carrier's offset is the same at `reltol` 1e-4, 1.2 Hz for the same 0.26 %: it is the amplitude's and not the solver's tolerance. As the seeded deck's amplitude comes to the limit cycle its reading comes under the reference's own second window; in the reference, its swing within 5 ppm of its last value from the third window on and within 2 ppm from the fourth, the departure is 0.010 to 0.095 ps and does not follow the swing: what is left there is not the amplitude's drift.
+5. **The step count.** The reference takes 13.66, 13.61, 13.51, 13.58, 13.61 and 13.41 M points in its six windows, 0.809, 0.792, 0.760, 0.779, 0.793 and 0.734 M of them rejected, and the seeded deck 13.72 and 13.63 M: the step pattern changes by 1.5 % from window to window, in neither direction, and does not order the band. The sixth window takes the fewest points of the run and departs the most, the third the second fewest and departs little. At `reltol` 1e-4 the two starts take 17.77 and 17.80 M. The step pattern of section 36's item 2 is not what moves the band.
+6. **The line.** It stands within a bin of the beat of the carrier with the step in every new record, 67,383 Hz for the five at the default tolerance and 64,453 Hz for the seeded deck at `reltol` 1e-4, at the level of its step and of no seed: −121.20 to −120.66 and −118.15 to −117.89 dBc/Hz on the two edges.
+
+### What this makes of the row's deck
+
+The eight every-source `T/800` records of section 29 (−146.53 ± 0.54 dBc/Hz) ran from the reference's start over 1.85 ms, the first three windows, where the source-free deck reads −156.21 ± 2.97 in power and −163.09, −166.75 and −152.61 in the bin at +10 kHz. If the sources leave the run's drift alone, the deck is 0.8 dB of their reading at most, as section 36 says. That is a statement about a run that starts as the reference does and is read where the reference's first three windows are; beyond them the deck's reading moves as much as in them (−165.09, −166.30 and −156.05; −157.70 ± 2.23 over the six), and a longer record would not be a quieter one. A start 0.26 % from the limit cycle reads at the candidate's level in its first window at either tolerance, and the deck's own reading is not read off its setting: a transient continued across jobs restarts the run and would carry a departure of its own. No record is to be made on a continued start, or on any other, until its own source-free windows are read; and whether the sources leave the drift alone is the amplitude control of section 34 at `T/800`, not yet run: from the reference's start the mean of the two edges is to fall to about −153.6 dBc/Hz with every source at a tenth of its PSD, 7 dB and not the 10 of the sources, if the deck's own −156.2 stays.
+
+### Where the records came from
+
+No job was launched. The six decks ran on this host (`loom-crew-5`, 16 cores at a load of 5 to 10) through `klt sim --backend local`, at most four at a time, from 16:35 to 17:59 UTC, 785 to 4764 s each. Each is one operating point through the harness's own path, as sections 35 and 36 ran theirs; the host rule keeps a grid of `ngspice -b` off this host.
+
+### What remains
+
+This list replaces that of section 36.
+
+1. The PHASE-NOISE row at `T/800`: twelve more records at the row's length from the reference's start, which the fleet's 7200 s unit ceiling refuses as one unit (8200 to 8600 s, section 29). Three ways are open, as before: fewer sources in the deck (the output chain's ten instances, the two resistors and the crystal, with the fifteen other instances bounded under their switching profiles first, item 5), a longer unit ceiling on the fleet, or the continuation of one transient across jobs, which restarts the run and is to be read in its own source-free windows before any record is made on it.
+2. Whether the sources leave the run's drift alone: the amplitude control of section 34 on the `T/800` deck, every source at a tenth of its PSD from the reference's start over its first window. The mean of the two edges is to fall to about −153.6 dBc/Hz if the deck's own reading stays; a fall of the full 10 dB would put the deck's own reading under the sources' tenth.
+3. The red departure at the reference's level, 0.010 to 0.095 ps under 6 kHz: it follows the amplitude by tenths of a percent, and at the reference's, where the swings of the last three windows lie within 2 ppm of one another, it moves nine times between windows and does not follow the swing. What sets it there is untried: the drift of the operating point's other slow nodes (the reference's carrier moves 0.1 Hz between windows), the step pattern, and a start within 0.01 % of the limit cycle (the seed from the later windows' own current).
+4. Section 36's items 3 to 5: what the sources leave in the mean of the two edges at +10 kHz beside the computed paths of section 31; the line at the beat of the carrier with the step; the draft's planted control on the candidate to the ±1.5 dB of section 13 over four segments or more; corners, supply and load for both rows; and the sources that follow the switching in the fifteen instances outside the output chain. Both rows stay `incomplete`.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/solver_search.py" local sseed_t800        # 785 s; at most four at a time on this host
+python3 "$record/solver_search.py" local sseed4_t800       # 1097 s
+python3 "$record/solver_search.py" local sseed_t800_later  # 1665 s
+python3 "$record/solver_search.py" local sbase_t800_fourth # 3220 s
+python3 "$record/solver_search.py" local sbase_t800_fifth  # 4018 s
+python3 "$record/solver_search.py" local sbase_t800_sixth  # 4764 s
+python3 "$record/solver_search.py" collect 2      # appends the six new records to the three tables of section 35
+python3 "$record/solver_search.py" table sbase_t800_fourth sbase_t800_fifth sbase_t800_sixth sseed_t800 sseed_t800_later sseed4_t800
+python3 "$record/solver_search.py" points         # what each window takes
+python3 "$record/solver_search.py" red            # the red content of every window, from the committed periodograms
+python3 "$record/solver_search.py" summary        # needs the ten records of section 35 beside these
+cd sim/tests && python3 -m unittest test_noise.SolverSearch
+```

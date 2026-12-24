@@ -510,6 +510,25 @@ ceilings at every setting that reads under the candidate. No deck of the
 search is both quiet and within the ceiling: the PHASE-NOISE row needs a deck
 with fewer sources, a transient continued across jobs, or a longer ceiling.
 
+The deck's own reading in the lowest band is the run's
+([section 37](noise-qualification/README.md#37-the-t800-reference-in-its-fourth-fifth-and-sixth-windows-and-the-same-decks-from-another-seed-the-reading-in-the-lowest-band-is-the-runs--2026-12-24)):
+the `T/800` reference does not rise over its run; it moves. Its fourth, fifth
+and sixth windows read −165.09, −166.30 and −156.05 dBc/Hz from 7 to 20 kHz
+against −163.55, −156.24 and −153.61 in its first three, −157.70 ± 2.23 in
+power over the six, every window and every bin at +10 kHz under the
+candidate's computed −151.4, with the swing settled to ppm. Started from
+section 23's seed instead of section 26's, the same deck reads −150.40 in its
+first window, at the candidate's level, and the deck at `reltol` 1e-4 reads
+−152.42 where the reference's start gives −170.83. The line and the adjacent
+periods are each twin's own; what moves is a red departure of the edge under
+6 kHz (0.587 against 0.0425 ps), which follows the amplitude while that is off
+by tenths of a percent and at the reference's level moves nine times between
+windows. A record carries the departure of its own start: the eight `T/800`
+records of section 29 ran from the reference's start over its first three
+windows, and no record is to be made on a continued or another start until its
+source-free windows are read. Whether the sources leave the drift alone is the
+amplitude control of section 34 at `T/800`, not yet run.
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request

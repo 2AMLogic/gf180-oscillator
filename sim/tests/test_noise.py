@@ -4969,7 +4969,8 @@ class SolverSearch(unittest.TestCase):
                 self.assertEqual(search.windows(unit), count)
             else:
                 self.assertEqual(search.windows(unit), 1)
-                self.assertEqual(search.unit_options()[unit], dict(recorded if steps == 400 else base.unit_options()["series_t800_det"], solver=solver))
+                seeded = {"seed_a": noise.settled_seed()} if unit in search.SEEDED else {}
+                self.assertEqual(search.unit_options()[unit], dict(recorded if steps == 400 else base.unit_options()["series_t800_det"], solver=solver, **seeded))
         for unit in ("sbase_t400", "sreltol4_t400", "sgear_t400", "straponly_t400", "strtol64_t400", "sreltol5_t400"):
             lines = search.deck(unit).splitlines()
             self.assertEqual([line for i, line in enumerate(lines) if i != k], [line for i, line in enumerate(reference) if i != k])
@@ -4982,21 +4983,35 @@ class SolverSearch(unittest.TestCase):
         self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 400!r} 0.0011000200000000002 0 ", search.deck("sreltol4_t400_later"))
         self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 800!r} 0.00165002 0 ", search.deck("sbase_t800_third"))
         self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 400!r} 0.0011000200000000002 0 ", search.deck("sreltol5_t400_later"))
+        self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 800!r} 0.00220002 0 ", search.deck("sbase_t800_fourth"))
+        self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 800!r} 0.00275002 0 ", search.deck("sbase_t800_fifth"))
+        self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 800!r} 0.00330002 0 ", search.deck("sbase_t800_sixth"))
         # A unit on the host gets one fleet unit, or half again the recorded
         # cost of the windows it runs where that is longer.
         self.assertEqual([search.local_timeout(u) for u in ("sbase_t400", "sreltol5_t800", "sreltol4_t800_later",
-                                                            "sreltol5_t400_later", "sbase_t800_third")],
-                         [base.UNIT_S, base.UNIT_S, base.UNIT_S, 4317.0, 3996.0])
+                                                            "sreltol5_t400_later", "sbase_t800_third", "sbase_t800_fourth",
+                                                            "sbase_t800_fifth", "sbase_t800_sixth", "sseed_t800_later")],
+                         [base.UNIT_S, base.UNIT_S, base.UNIT_S, 4317.0, 3996.0, 5328.0, 6660.0, 7992.0, base.UNIT_S])
         # A ``later`` deck is its own enabled for twice the time: the window
         # after the jitter record's.
         self.assertEqual(search.LATER_TIMES, 2.0)
         self.assertEqual(search.LATER, {"sreltol4_t400": "sreltol4_t400_later", "sbase_t800": "sbase_t800_later",
-                                        "sreltol5_t400": "sreltol5_t400_later", "sreltol4_t800": "sreltol4_t800_later"})
-        self.assertEqual(sorted(search.WINDOWS), sorted((*search.LATER.values(), "sbase_t800_third")))
-        # The units of section 36 are the windowed ones section 35 did not
-        # record and the tightest ``T/800`` deck.
+                                        "sreltol5_t400": "sreltol5_t400_later", "sreltol4_t800": "sreltol4_t800_later",
+                                        "sseed_t800": "sseed_t800_later"})
+        self.assertEqual(sorted(search.WINDOWS), sorted((*search.LATER.values(), "sbase_t800_third", "sbase_t800_fourth",
+                                                         "sbase_t800_fifth", "sbase_t800_sixth")))
+        # The units of section 36 are the windowed ones sections 35 and 37 do
+        # not hold and the tightest ``T/800`` deck; section 37's are the
+        # reference's fourth, fifth and sixth windows, the reference at
+        # section 23's seed in its first two and the ``T/800`` deck at
+        # ``reltol`` 1e-4 at that seed in its first.
         self.assertEqual(sorted(search.LATER_UNITS),
-                         sorted((set(search.WINDOWS) - {"sreltol4_t400_later", "sbase_t800_later"}) | {"sreltol5_t800"}))
+                         sorted((set(search.WINDOWS) - {"sreltol4_t400_later", "sbase_t800_later", *search.SECTION_37})
+                                | {"sreltol5_t800"}))
+        self.assertEqual(sorted(search.SECTION_37), sorted((*set(search.WINDOWS) & set(search.SECTION_37), "sseed_t800", "sseed4_t800")))
+        self.assertEqual(sorted(search.SEEDED), ["sseed4_t800", "sseed_t800"])
+        self.assertEqual(sorted(search.DECKS["T/800, reltol 1e-3, the settled seed"]), ["sseed_t800", "sseed_t800_later"])
+        self.assertEqual(sorted(search.DECKS["T/800, reltol 1e-4, the settled seed"]), ["sseed4_t800"])
         for later, (unit, count) in search.WINDOWS.items():
             self.assertEqual(search.unit_options()[later], dict(search.unit_options()[unit], t_en=count * base.T_SERIES_S))
             self.assertEqual(search.SETTINGS[later][:2], search.SETTINGS[unit][:2])
@@ -5044,11 +5059,15 @@ class SolverSearch(unittest.TestCase):
         # the two edges is each edge's own at every setting but Gear's.
         self.assertGreater(abs(band("sreltol4_t400") - band("sreltol4_t400_later")), 15.0)
         self.assertLess(abs(band("sbase_t800") - band("sbase_t800_later")), 8.0)
-        # One record is excepted, by name: ``sreltol5_t800``, whose two edges
-        # disagree at its very low level (section 36, item 7). The exception is
-        # held to what that item says of it, so it cannot outlive its reason.
+        # Three records are excepted, by name. ``sreltol5_t800``: its two
+        # edges disagree at its very low level (section 36, item 7).
         excepted = "sreltol5_t800"
-        for unit in sorted(set(rows) - {excepted}):
+        # ``sseed_t800_later`` and ``sbase_t800_fifth``: the centre of the
+        # pulse reads under its width, the two edges within 3 dB and moving
+        # against each other (section 37, item 1). Each exception is held to
+        # what its section says of it, so it cannot outlive its reason.
+        centres = ("sseed_t800_later", "sbase_t800_fifth")
+        for unit in sorted(set(rows) - {excepted, *centres}):
             self.assertLess(abs(band(unit, "rising") - band(unit, "falling")), 7.0, unit)
             self.assertLess(band(unit, "duty"), band(unit), unit)
         self.assertAlmostEqual(band(excepted, "falling") - band(excepted, "rising"), 7.79, delta=0.005)
@@ -5057,6 +5076,13 @@ class SolverSearch(unittest.TestCase):
         self.assertLess(band(excepted, "duty"), band(excepted, "falling"))
         for name in ("fundamental", "rising", "falling", "duty"):
             self.assertLess(band(excepted, name), -151.4)
+        for centre in centres:
+            for name in ("fundamental", "rising", "falling", "duty"):
+                self.assertLess(band(centre, name), -158.0, (centre, name))
+            self.assertLess(abs(band(centre, "rising") - band(centre, "falling")), 3.0, centre)
+            self.assertLess(band(centre), band(centre, "rising") - 4.0, centre)
+            self.assertLess(band(centre), band(centre, "duty"), centre)
+            self.assertLess(band(centre, "duty"), band(centre, "falling"), centre)
         # The line's band does not move with a tolerance or with the scale of
         # the source: it is the step's.
         for unit in ("sbase_t400", "sreltol4_t400", "sreltol5_t400", "strtol64_t400", "sreltol4_t400_later"):
@@ -5069,7 +5095,8 @@ class SolverSearch(unittest.TestCase):
         self.assertLess(raw("sbase_t800"), raw("sbase_t400") / 5.0)
         self.assertLess(raw("sreltol5_t400"), raw("sbase_t400") / 1.5)
         for unit in rows:
-            self.assertLess(abs(float(rows[unit]["irms_ma"]) - 2.7383), 0.0012 if unit != "sgear_t400" else 0.11)
+            if not search.seeded(unit):
+                self.assertLess(abs(float(rows[unit]["irms_ma"]) - 2.7383), 0.0012 if unit != "sgear_t400" else 0.11)
         self.assertEqual([rows[u]["settled"] for u in sorted(rows)], ["False" if u == "sreltol4_t400_later" else "True" for u in sorted(rows)])
         self.assertGreater(float(rows["sgear_t400"]["raw_rms_ps"]), 4.0 * raw("sbase_t400"))
 
@@ -5078,8 +5105,9 @@ class SolverSearch(unittest.TestCase):
         return [cell.strip() for cell in line.split("|")[1:-1]]
 
     def assert_table_quotes(self, section: str, units: tuple[str, ...]) -> None:
-        """A table of the record whose rows start with a unit's id in backticks
-        quotes, for every unit, the window, the settling row, the mean of the
+        """A table of the record whose rows start with a unit's id in backticks,
+        with or without the section it was recorded in, quotes, for every
+        unit, the window, the settling row, the mean of the
         two edges in the three lowest bands and the digests the record's tables
         hold, and ``Rest`` what the committed periodogram leaves of the lowest
         band above its three strongest bins (rounded to 0.01 dB)."""
@@ -5093,24 +5121,26 @@ class SolverSearch(unittest.TestCase):
             bins = plant.bins_of(plant.BANDS[0], float(mine[0]["spacing_hz"]))
             powers = sorted((10.0 ** (float(row["fundamental"]) / 10.0) for row in mine[bins]), reverse=True)
             rest = powers[search.LINES:]
-            (line,) = [line for line in section.splitlines() if len(self.cells(line)) == 13
-                       and self.cells(line)[0] in (f"`{unit}`", f"`{unit}` (section 35)")]
-            cells = self.cells(line)
+            lines = [line for line in section.splitlines() if len(self.cells(line)) == 13
+                     and re.fullmatch(rf"`{unit}`( \(section \d+\))?", self.cells(line)[0])]
+            self.assertTrue(lines, unit)
             row = rows[unit]
             ppm = float(row["period_change_ppm"])
-            self.assertEqual(cells[1], f"`{search.change(unit)}`")
-            self.assertEqual(cells[2], str(search.windows(unit)))
-            self.assertEqual(cells[3], "yes" if row["settled"] == "True" else "**no**")
-            self.assertEqual(cells[4], f"\u2212{abs(ppm):.3f}" if ppm < 0.0 else f"+{ppm:.3f}")
-            self.assertEqual((cells[5], cells[6], cells[11]), (row["swing_v"], row["raw_rms_ps"], f"{float(row['unit_s']):.0f}"))
-            for cell, key in zip((cells[7], cells[9], cells[10]), ("7k", "20k", "60k")):
-                self.assertAlmostEqual(level(cell), float(edges[unit][f"band_fundamental_{key}_dbc_hz"]), delta=1e-9, msg=(unit, key))
-            self.assertAlmostEqual(level(cells[8]), 10.0 * math.log10(sum(rest) / len(rest)), delta=0.015, msg=unit)
-            self.assertEqual(cells[12], f"`{row['deck_sha256']}` / `{row['jit_sha256']}`")
+            for line in lines:
+                cells = self.cells(line)
+                self.assertEqual(cells[1], f"`{search.change(unit)}`")
+                self.assertEqual(cells[2], str(search.windows(unit)))
+                self.assertEqual(cells[3], "yes" if row["settled"] == "True" else "**no**")
+                self.assertEqual(cells[4], f"\u2212{abs(ppm):.3f}" if ppm < 0.0 else f"+{ppm:.3f}")
+                self.assertEqual((cells[5], cells[6], cells[11]), (row["swing_v"], row["raw_rms_ps"], f"{float(row['unit_s']):.0f}"))
+                for cell, key in zip((cells[7], cells[9], cells[10]), ("7k", "20k", "60k")):
+                    self.assertAlmostEqual(level(cell), float(edges[unit][f"band_fundamental_{key}_dbc_hz"]), delta=1e-9, msg=(unit, key))
+                self.assertAlmostEqual(level(cells[8]), 10.0 * math.log10(sum(rest) / len(rest)), delta=0.015, msg=unit)
+                self.assertEqual(cells[12], f"`{row['deck_sha256']}` / `{row['jit_sha256']}`")
             # Where the unit's record is on this host, the row is the one
             # ``table`` prints from it.
             if search.BUILD.joinpath(unit, "run", unit, "jit.txt").is_file():
-                self.assertEqual([c.strip() for c in search.markdown(unit).split("|")[1:-1]], cells, unit)
+                self.assertEqual([c.strip() for c in search.markdown(unit).split("|")[1:-1]], self.cells(lines[0]), unit)
 
     def test_the_table_quotes_the_fundamental_rest_of_the_committed_spectra(self):
         search, plant = self.search, self.search.plant
@@ -5119,7 +5149,7 @@ class SolverSearch(unittest.TestCase):
         with search.SPECTRUM.open(newline="") as handle:
             spectra = list(csv.DictReader(handle))
         shares = []
-        for unit in sorted(set(search.JOBS) - set(search.LATER_UNITS)):
+        for unit in sorted(set(search.JOBS) - set(search.LATER_UNITS) - set(search.SECTION_37)):
             mine = [row for row in spectra if row["unit"] == unit]
             bins = plant.bins_of(plant.BANDS[0], float(mine[0]["spacing_hz"]))
             powers = sorted((10.0 ** (float(row["fundamental"]) / 10.0) for row in mine[bins]), reverse=True)
@@ -5178,14 +5208,19 @@ class SolverSearch(unittest.TestCase):
         # A deck's reading is the power mean of its windows'.
         decks = {row["deck"]: row for row in search.deck_rows()}
         self.assertEqual(list(decks), list(search.DECKS))
-        self.assertEqual([row["windows"] for row in decks.values()], [1, 2, 2, 3, 2, 1])
+        self.assertEqual([row["windows"] for row in decks.values()], [1, 2, 2, 6, 2, 1, 2, 1])
         for row in decks.values():
             mean, error = search.plant.power_mean(row["levels_dbc_hz"])
             self.assertAlmostEqual(row["mean_dbc_hz"], mean, delta=1e-9)
             self.assertAlmostEqual(row["scatter_db"], error, delta=1e-9)
         self.assertAlmostEqual(decks["T/400, reltol 1e-5"]["mean_dbc_hz"], -155.49, delta=0.006)
-        self.assertAlmostEqual(decks["T/800, reltol 1e-3"]["mean_dbc_hz"], -156.21, delta=0.006)
         self.assertAlmostEqual(decks["T/800, reltol 1e-4"]["mean_dbc_hz"], -173.25, delta=0.006)
+        # Over the three windows section 36 recorded of the ``T/800``
+        # reference, which section 37 extends to six.
+        third = decks["T/800, reltol 1e-3"]
+        self.assertEqual(third["units"][:3], list(search.REFERENCE))
+        mean, error = search.plant.power_mean(third["levels_dbc_hz"][:3])
+        self.assertEqual((round(mean, 2), round(error, 2)), (-156.21, 2.97))
         # The line stands within a bin of the beat of the carrier with the step
         # in every new record, at the level of its step and of no tolerance.
         for unit in search.LATER_UNITS:
@@ -5201,6 +5236,133 @@ class SolverSearch(unittest.TestCase):
         self.assertIn("## 36. ", text)
         for unit in self.search.JOBS:
             self.assertIn(f"`{unit}`", text)
+
+    def bin_at(self, unit: str, offset: float = 1e4) -> float:
+        """The level of the committed bin nearest ``offset`` in the mean of a
+        record's two edges."""
+        with self.search.SPECTRUM.open(newline="") as handle:
+            mine = [row for row in csv.DictReader(handle) if row["unit"] == unit]
+        nearest = min(mine, key=lambda row: abs(float(row["offset_hz"]) - offset))
+        return float(nearest["fundamental"].replace("\u2212", "-"))
+
+    def test_the_later_windows_and_the_other_seed_read_what_the_record_says(self):
+        search, base = self.search, self.search.base
+        rows, edges = base.recorded(search.RECORD), base.recorded(search.EDGE)
+        band = lambda unit, name="fundamental", tag="7k": float(edges[unit][f"band_{name}_{tag}_dbc_hz"])
+        raw = lambda unit: float(rows[unit]["raw_rms_ps"])
+        departure = lambda unit: search.red(unit)["wander_ps"]
+        carrier = lambda unit: float(edges[unit]["carrier_hz"])
+        reference = search.DECKS["T/800, reltol 1e-3"]
+        # A seeded deck is its setting's deck with another inductor current and
+        # nothing else, in every window it runs.
+        for own, other in (("sbase_t800", "sseed_t800"), ("sbase_t800_later", "sseed_t800_later"), ("sreltol4_t800", "sseed4_t800")):
+            a, b = search.deck(own).splitlines(), search.deck(other).splitlines()
+            self.assertEqual(len(a), len(b))
+            self.assertEqual([x.split()[0] for x, y in zip(a, b) if x != y], ["*", "Lm"])
+            self.assertIn(f"Lm xin n1 {dut.FIXTURES['N'].l_m!r} ic={noise.settled_seed()!r}", search.deck(other))
+            self.assertEqual(search.windows(other), search.windows(own))
+        self.assertTrue(all(search.seeded(u) for u in ("sseed_t800", "sseed_t800_later", "sseed4_t800")))
+        self.assertFalse(any(search.seeded(u) for u in reference))
+        self.assertEqual(reference, (*search.REFERENCE, "sbase_t800_fourth", "sbase_t800_fifth", "sbase_t800_sixth"))
+        self.assertEqual([search.windows(u) for u in reference], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(sorted(search.SECTION_37), sorted((*reference[3:], "sseed_t800", "sseed_t800_later", "sseed4_t800")))
+        # The reference's six windows are settled and read under the candidate's
+        # computed -151.4 dBc/Hz in the band and in the bin at +10 kHz. The
+        # reading does not rise over the run: it moves, the third window the
+        # nearest to the candidate, the fifth the farthest, and the sixth back
+        # within 0.2 dB of the second.
+        levels = [band(unit) for unit in reference]
+        self.assertEqual([rows[unit]["settled"] for unit in reference], ["True"] * 6)
+        self.assertEqual(levels, [-163.55, -156.24, -153.61, -165.09, -166.30, -156.05])
+        self.assertEqual([self.bin_at(unit) for unit in reference], [-163.09, -166.75, -152.61, -168.28, -163.17, -166.89])
+        self.assertTrue(all(x < -151.4 for x in levels))
+        self.assertEqual((levels.index(max(levels)), levels.index(min(levels))), (2, 4))
+        self.assertLess(max(levels[3:]), levels[2])
+        self.assertEqual(sorted(levels[:3]), levels[:3])
+        self.assertAlmostEqual(levels[5] - levels[1], 0.19, delta=0.006)
+        self.assertAlmostEqual(-151.4 - levels[2], 2.21, delta=0.006)
+        self.assertAlmostEqual(-151.4 - levels[4], 14.90, delta=0.006)
+        # Its red departure under 6 kHz is small, falls from the second window to the fifth as its swing
+        # settles, and is the run's largest in the sixth, where the swing moves 1 ppm.
+        departures = [departure(unit) for unit in reference]
+        self.assertEqual([round(x, 4) for x in departures], [0.0425, 0.0602, 0.0286, 0.0153, 0.0104, 0.0951])
+        self.assertEqual((departures.index(min(departures)), departures.index(max(departures))), (4, 5))
+        self.assertEqual(departures[1:5], sorted(departures[1:5], reverse=True))
+        self.assertGreater(departures[1], departures[0])
+        # The third window departs less than the second under 6 kHz and reads above it in the band: the
+        # departure's spectrum is not one shape from window to window.
+        self.assertGreater(band(reference[2]), band(reference[1]))
+        swings = [float(rows[unit]["swing_v"]) for unit in reference]
+        self.assertEqual(swings, [4.632130, 4.632669, 4.632781, 4.632798, 4.632805, 4.632802])
+        steps = [1e6 * (b - a) / a for a, b in zip(swings, swings[1:])]
+        self.assertEqual(steps, sorted(steps, reverse=True))
+        self.assertTrue(all(abs(x - swings[-1]) / x < 5e-6 for x in swings[2:]))
+        self.assertTrue(all(abs(x - swings[-1]) / x < 2e-6 for x in swings[3:]))
+        # The other start reads at the candidate's level in its first window at either tolerance, with the
+        # line and the adjacent periods of its twin and a red departure many times its twin's.
+        for own, other, factor in (("sbase_t800", "sseed_t800", 13.0), ("sreltol4_t800", "sseed4_t800", 9.0)):
+            self.assertTrue(-153.0 < band(other) < -150.0, other)
+            self.assertGreater(band(other) - band(own), 13.0)
+            self.assertGreater(departure(other), factor * departure(own))
+            self.assertLess(abs(raw(other) / raw(own) - 1.0), 0.15)
+            for key in ("line_rising_dbc_hz", "line_falling_dbc_hz"):
+                self.assertLess(abs(float(edges[other][key]) - float(edges[own][key])), 0.35)
+            self.assertLess(abs(float(edges[other]["line_rising_hz"]) - float(edges[own]["beat_hz"])), 1500.0)
+            self.assertEqual(rows[other]["settled"], "True")
+        self.assertEqual(band("sseed_t800"), -150.40)
+        self.assertEqual(band("sseed4_t800"), -152.42)
+        self.assertLess(band("sseed_t800_later"), band("sbase_t800_later") - 9.0)
+        self.assertLess(abs(raw("sseed_t800_later") / raw("sbase_t800_later") - 1.0), 0.15)
+        # It follows the amplitude: the seeded deck is 0.26 % under the limit cycle at the end of its first
+        # window and 0.05 % at the end of its second, and its carrier is 1.3 and 0.2 Hz over its twin's.
+        for unit, twin, share, hz in (("sseed_t800", "sbase_t800", 0.0026, 1.3), ("sseed_t800_later", "sbase_t800_later", 0.0005, 0.2)):
+            self.assertAlmostEqual(1.0 - float(rows[unit]["swing_v"]) / float(rows[twin]["swing_v"]), share, delta=0.0003)
+            self.assertAlmostEqual(carrier(unit) - carrier(twin), hz, delta=0.06)
+        self.assertAlmostEqual(carrier("sseed4_t800") - carrier("sreltol4_t800"), 1.2, delta=0.06)
+        self.assertAlmostEqual(1.0 - float(rows["sseed4_t800"]["swing_v"]) / float(rows["sreltol4_t800"]["swing_v"]), 0.0026, delta=0.0003)
+        # What each window takes: a window's points are the difference of two consecutive runs' counts, and
+        # the step pattern changes by a percent from window to window in neither direction.
+        taken = search.window_points(reference)
+        self.assertEqual([unit for unit, _, _ in taken], list(reference))
+        self.assertEqual(taken[-1][1], int(rows[reference[-1]]["accepted"]) - int(rows[reference[-2]]["accepted"]))
+        self.assertEqual(taken[0], (reference[0], int(rows[reference[0]]["accepted"]), int(rows[reference[0]]["rejected"])))
+        totals = [(a + r) / 1e6 for _, a, r in taken]
+        self.assertEqual([round(x, 3) for x in totals], [13.659, 13.605, 13.507, 13.577, 13.614, 13.412])
+        self.assertLess(max(totals) / min(totals), 1.02)
+        self.assertGreater(totals[3], totals[2])
+        self.assertEqual(sorted(totals)[:2], [totals[5], totals[2]])
+        self.assertLess(abs(sum(a + r for _, a, r in search.window_points(search.DECKS["T/800, reltol 1e-3, the settled seed"])) / 1e6 - 27.349), 0.002)
+        # A deck's reading is the power mean of its windows: the reference's over six, and over the three
+        # section 36 recorded.
+        decks = {row["deck"]: row for row in search.deck_rows()}
+        self.assertEqual([row["windows"] for row in decks.values()], [1, 2, 2, 6, 2, 1, 2, 1])
+        self.assertEqual(decks["T/800, reltol 1e-3"]["levels_dbc_hz"], levels)
+        mean, error = search.plant.power_mean(levels)
+        self.assertAlmostEqual(decks["T/800, reltol 1e-3"]["mean_dbc_hz"], mean, delta=1e-9)
+        self.assertAlmostEqual(decks["T/800, reltol 1e-3"]["scatter_db"], error, delta=1e-9)
+        self.assertEqual((round(mean, 2), round(error, 2)), (-157.70, 2.23))
+        self.assertEqual(decks["T/800, reltol 1e-4, the settled seed"]["levels_dbc_hz"], [band("sseed4_t800")])
+
+    def test_the_tables_of_section_37_quote_their_records(self):
+        search = self.search
+        text = (self.base.HERE / "README.md").read_text()
+        self.assertIn("## 37. ", text)
+        for unit in self.search.SECTION_37:
+            self.assertIn(f"`{unit}`", text)
+        section = text[text.index("## 37. "):]
+        quoted = (*search.SECTION_37, *search.REFERENCE, "sreltol4_t800")
+        self.assert_table_quotes(section, quoted)
+        # The table of red content quotes ``red`` of the same records: the departure under 6 kHz, the four
+        # lowest bins of the lowest band, the band and the share of its three strongest bins.
+        for unit in quoted:
+            row = search.red(unit)
+            (line,) = [line for line in section.splitlines() if len(self.cells(line)) == 9 and self.cells(line)[0] == f"`{unit}`"]
+            cells = self.cells(line)
+            self.assertEqual(cells[1], str(row["window"]))
+            self.assertEqual(cells[2], f"{row['wander_ps']:.4f}")
+            self.assertEqual(cells[3:7], [f"{value:.2f}".replace("-", "\u2212") for _, value in row["bins"]])
+            self.assertEqual(cells[7], f"{row['band_dbc_hz']:.2f}".replace("-", "\u2212"))
+            self.assertEqual(cells[8], f"{100 * row['share']:.0f} %")
 
     def test_a_missing_table_is_written_with_its_header_and_a_held_one_keeps_one(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -5222,7 +5384,7 @@ class SolverSearch(unittest.TestCase):
         text = (self.base.HERE / "README.md").read_text()
         section = text[text.index("## 36. "):]
         costs = search.phase_costs()
-        self.assertEqual(sorted(costs), sorted(set(search.JOBS) - set(search.WINDOWS)))
+        self.assertEqual(sorted(costs), sorted(set(search.JOBS) - set(search.WINDOWS) - set(search.SEEDED)))
         for unit, (per_ms, seconds) in costs.items():
             (line,) = [line for line in section.splitlines() if line.startswith(f"| `{unit}` |") and len(self.cells(line)) == 6]
             cells = self.cells(line)
