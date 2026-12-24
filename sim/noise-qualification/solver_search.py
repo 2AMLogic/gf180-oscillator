@@ -27,6 +27,12 @@ record stands beside that one at the same seed, export grid and length:
   ``reltol`` 1e-4 in a second window and at the default in a third
   (:data:`WINDOWS`: a later window is the same deck enabled for that many
   enabled intervals).
+* Section 37 (``SECTION_37``): the ``T/800`` reference in its fourth, fifth and
+  sixth windows, and the reference and the ``T/800`` deck at ``reltol`` 1e-4
+  started from section 23's seed instead of section 26's (:data:`SEEDED`:
+  ``noise.settled_seed`` without the factor ``base.SEED_FACTOR``), the
+  reference in its first two windows, to ask whether the reference's rising
+  reading follows its operating point's drift or its run.
 
 Each job holds one unit and runs on the host that composed the decks:
 
@@ -37,6 +43,8 @@ Each job holds one unit and runs on the host that composed the decks:
     ... solver_search.py collect [workers]
     ... solver_search.py table [unit ...]
     ... solver_search.py cost
+    ... solver_search.py points
+    ... solver_search.py red [unit ...]
     ... solver_search.py summary
 
 ``record`` writes the settling row of every sealed run as one table;
@@ -50,7 +58,9 @@ floor. ``collect`` appends the rows of the sealed runs the settling table
 does not hold yet to the three tables. ``table`` prints a record as the row
 of the record's table. ``cost`` is what an every-source phase record costs at
 every setting, from the points its source-free deck takes and the time per
-point of the every-source ``T/400`` phase records of section 28.
+point of the every-source ``T/400`` phase records of section 28. ``points``
+prints what each window of a deck takes, from the counts its runs end at,
+and ``red`` the red content of a window from its committed periodogram.
 """
 
 from __future__ import annotations
@@ -95,13 +105,28 @@ SETTINGS = {
 LATER_TIMES = 2.0
 WINDOWS = {"sreltol4_t400_later": ("sreltol4_t400", 2), "sbase_t800_later": ("sbase_t800", 2),
            "sreltol5_t400_later": ("sreltol5_t400", 2), "sreltol4_t800_later": ("sreltol4_t800", 2),
-           "sbase_t800_third": ("sbase_t800", 3)}
-LATER = {unit: later for later, (unit, windows) in WINDOWS.items() if windows == 2}
-ORDINALS = {2: "the next window", 3: "the third window"}
+           "sbase_t800_third": ("sbase_t800", 3), "sbase_t800_fourth": ("sbase_t800", 4),
+           "sbase_t800_fifth": ("sbase_t800", 5), "sbase_t800_sixth": ("sbase_t800", 6)}
+ORDINALS = {2: "the next window", 3: "the third window", 4: "the fourth window", 5: "the fifth window",
+            6: "the sixth window"}
 # The units of README section 36: the tightest ``T/400`` deck in its second
 # window, the tightest ``T/800`` deck, the ``T/800`` deck at ``reltol`` 1e-4 in
 # its second window and the ``T/800`` reference in its third.
 LATER_UNITS = ("sreltol5_t400_later", "sreltol5_t800", "sreltol4_t800_later", "sbase_t800_third")
+# The ``T/800`` reference and the ``T/800`` deck at ``reltol`` 1e-4 started from
+# section 23's seed (``noise.settled_seed``, the settled peak current) instead
+# of section 26's, which every other deck of the search starts from
+# (``base.SEED_FACTOR`` times that): the same decks at another amplitude over
+# their run (README section 37).
+SEEDED = {"sseed_t800": (800, {"trtol": TRTOL}, "T/800, trtol 1/16, the settled seed"),
+          "sseed4_t800": (800, {"trtol": TRTOL, "reltol": 1e-4}, "T/800, reltol 1e-4, the settled seed")}
+SETTINGS.update(SEEDED)
+WINDOWS["sseed_t800_later"] = ("sseed_t800", 2)
+LATER = {unit: later for later, (unit, windows) in WINDOWS.items() if windows == 2}
+# The units of README section 37: the reference's fourth, fifth and sixth
+# windows, section 23's seed in the first two windows of the reference's deck
+# and in the first window of the ``T/800`` deck at ``reltol`` 1e-4.
+SECTION_37 = ("sbase_t800_fourth", "sbase_t800_fifth", "sbase_t800_sixth", "sseed_t800", "sseed_t800_later", "sseed4_t800")
 # The recorded run of one window of a deck of section 35 on the host (s): a
 # unit that runs more than one window of it runs that many.
 RECORDED_S = {"sreltol5_t400": 1439.0, "sreltol4_t800": 1107.0, "sbase_t800": 888.0}
@@ -115,20 +140,27 @@ SPECTRUM_HZ = 200e3
 LINES = 3
 JITTER_KEYS = ("unit", "settled", "period_change_ppm", "swing_v", "irms_ma", "raw_rms_ps", "filtered_rms_ps",
                "accepted", "rejected", "deck_sha256", "jit_sha256")
+# The windows of the ``T/800`` reference that section 36 recorded, in order.
+REFERENCE = ("sbase_t800", "sbase_t800_later", "sbase_t800_third")
 # The decks of the search by the units that hold a window of each: a deck's
 # own reading at 7 to 20 kHz is the power mean of what its windows read.
 DECKS = {"T/400, reltol 1e-3": ("sbase_t400",), "T/400, reltol 1e-4": ("sreltol4_t400", "sreltol4_t400_later"),
          "T/400, reltol 1e-5": ("sreltol5_t400", "sreltol5_t400_later"),
-         "T/800, reltol 1e-3": ("sbase_t800", "sbase_t800_later", "sbase_t800_third"),
-         "T/800, reltol 1e-4": ("sreltol4_t800", "sreltol4_t800_later"), "T/800, reltol 1e-5": ("sreltol5_t800",)}
+         "T/800, reltol 1e-3": (*REFERENCE, "sbase_t800_fourth", "sbase_t800_fifth", "sbase_t800_sixth"),
+         "T/800, reltol 1e-4": ("sreltol4_t800", "sreltol4_t800_later"), "T/800, reltol 1e-5": ("sreltol5_t800",),
+         "T/800, reltol 1e-3, the settled seed": ("sseed_t800", "sseed_t800_later"),
+         "T/800, reltol 1e-4, the settled seed": ("sseed4_t800",)}
 
 
 def unit_options() -> dict[str, dict]:
     """The ``seeded_pair.deck`` arguments of every unit by id: section 26's
     deterministic deck at the unit's step with the solver of its setting, and
-    a unit of :data:`WINDOWS` over a later window of its run."""
+    a unit of :data:`WINDOWS` over a later window of its run. A deck of
+    :data:`SEEDED` starts from section 23's seed."""
     recorded = base.unit_options()
     units = {unit: dict(recorded[f"series_t{steps}_det"], solver=solver) for unit, (steps, solver, _) in SETTINGS.items()}
+    for unit in SEEDED:
+        units[unit]["seed_a"] = noise.settled_seed()
     for unit, (own, windows) in WINDOWS.items():
         units[unit] = dict(units[own], t_en=windows * base.T_SERIES_S)
     return units
@@ -138,6 +170,12 @@ def windows(unit_id: str) -> int:
     """The window a unit's record is read in: the first, or the one its deck
     runs reach after the jitter record's."""
     return WINDOWS[unit_id][1] if unit_id in WINDOWS else 1
+
+
+def seeded(unit_id: str) -> bool:
+    """Whether a unit runs a deck of :data:`SEEDED`, over the window it is
+    read in."""
+    return unit_id in SEEDED or WINDOWS.get(unit_id, (None,))[0] in SEEDED
 
 
 def deck(unit_id: str) -> str:
@@ -323,6 +361,34 @@ def deck_summary() -> None:
               + ", ".join(str(x) for x in row["settled"]))
 
 
+def window_points(units: tuple[str, ...]) -> list[tuple[str, int, int]]:
+    """The accepted and the rejected points each window of a deck's run takes,
+    from the counts its runs end at: a window's run is the same deck enabled
+    for that many intervals, so what a window takes is the difference of two
+    consecutive runs' counts, and the first window's is its own run's."""
+    rows = base.recorded(RECORD)
+    out, taken = [], (0, 0)
+    if [windows(unit) for unit in units] != list(range(1, len(units) + 1)):
+        raise ValueError(f"not the consecutive windows of a run from its first: {units}")
+    for unit in units:
+        here = (int(rows[unit]["accepted"]), int(rows[unit]["rejected"]))
+        out.append((unit, here[0] - taken[0], here[1] - taken[1]))
+        taken = here
+    return out
+
+
+def points_table() -> None:
+    """:func:`window_points` of every deck the record holds more than one
+    window of, one line per window."""
+    recorded = base.recorded(RECORD) if RECORD.is_file() else {}
+    for held in ([unit for unit in units if unit in recorded] for units in DECKS.values()):
+        if len(held) < 2:
+            continue
+        for unit, accepted, rejected in window_points(held):
+            print(f"{unit:18s} window {windows(unit)}: {accepted / 1e6:6.3f} M accepted, {rejected / 1e6:5.3f} M rejected, "
+                  f"{(accepted + rejected) / 1e6:6.3f} M points")
+
+
 def captured_table(table: Callable[[], None]) -> list[str]:
     """The lines ``table`` writes to stdout, its header first."""
     out, buffer = sys.stdout, io.StringIO()
@@ -382,7 +448,8 @@ def phase_costs() -> dict[str, tuple[float, float]]:
     """By unit: the points per millisecond its source-free deck takes and what
     an every-source phase record costs at its setting, the time per point of
     the eight ``T/400`` records of section 28 times those points over the
-    length of a phase record. A ``WINDOWS`` unit is its own deck's."""
+    length of a phase record. A ``WINDOWS`` unit is its own deck's; a deck of
+    :data:`SEEDED` is not a setting and is left out."""
     every = [row for row in base.recorded(EVERY_SOURCE).values() if row["unit"].startswith("phase_dense_t400_")]
     if not every:
         raise SystemExit("no every-source phase record; dense_steps.py read first")
@@ -391,7 +458,7 @@ def phase_costs() -> dict[str, tuple[float, float]]:
     per_point = sum(float(row["unit_s"]) / points(row) for row in every) / len(every)
     recorded = base.recorded(RECORD)
     return {unit: (points(recorded[unit]) / ms, per_point * points(recorded[unit]) / ms * PHASE_MS)
-            for unit in SETTINGS if unit not in WINDOWS and unit in recorded}
+            for unit in SETTINGS if unit not in WINDOWS and unit not in SEEDED and unit in recorded}
 
 
 def phase_cost() -> None:
@@ -442,6 +509,57 @@ def markdown(unit: str) -> str:
     return "| " + " | ".join(values) + " |"
 
 
+# The offset under which a record's red content is summed, and how many of the
+# lowest band's bins the record quotes beside it (README section 37).
+RED_HZ = 6e3
+QUOTED_BINS = 4
+
+
+def departure_ps(levels: list[float], spacing: float, carrier: float) -> float:
+    """The RMS time in ps that bins of ``levels`` dBc/Hz, ``spacing`` Hz apart,
+    hold of a clock of ``carrier`` Hz: the inverse of :func:`decibels`, whose
+    ``S`` is one-sided, so ``S = 2 * 10^(L / 10) / (2 pi carrier)^2``."""
+    variance = 2.0 * sum(10.0 ** (level / 10.0) for level in levels) * spacing
+    return math.sqrt(variance) / (2.0 * math.pi * carrier) * 1e12
+
+
+def red(unit: str) -> dict:
+    """The red content of one recorded window, from the committed periodogram
+    of the mean of its two edges: the RMS departure of the edge in ps of
+    everything under ``RED_HZ``, the levels of the ``QUOTED_BINS`` lowest bins
+    of the lowest band and the share of the band its three strongest bins
+    hold, beside the band's recorded level."""
+    with SPECTRUM.open(newline="") as handle:
+        mine = [row for row in csv.DictReader(handle) if row["unit"] == unit]
+    if not mine:
+        raise SystemExit(f"no committed spectrum for {unit}; run collect first")
+    spacing = float(mine[0]["spacing_hz"])
+    level = lambda row: float(row["fundamental"].replace("\u2212", "-"))
+    edge = base.recorded(EDGE)[unit]
+    carrier = float(edge["carrier_hz"])
+    bins = plant.bins_of(plant.BANDS[0], spacing)
+    powers = [10.0 ** (level(mine[k]) / 10.0) for k in range(bins.start, bins.stop)]
+    return {"unit": unit, "window": windows(unit), "wander_ps": departure_ps([level(row) for row in mine if float(row["offset_hz"]) < RED_HZ], spacing, carrier),
+            "bins": [(round((bins.start + k) * spacing), level(mine[bins.start + k])) for k in range(QUOTED_BINS)],
+            "band_dbc_hz": float(edge["band_fundamental_7k_dbc_hz"]),
+            "share": sum(sorted(powers, reverse=True)[:LINES]) / sum(powers)}
+
+
+def red_table(units: tuple[str, ...]) -> None:
+    """:func:`red` of every unit as the rows of the record's table of red
+    content."""
+    rows = [red(unit) for unit in units]
+    print("| Unit | Window | Departure under 6 kHz (ps) | " + " | ".join(f"Bin {hz} Hz" for hz, _ in rows[0]["bins"])
+          + " | 7 to 20 kHz | Strongest three |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for unit, row in zip(units, rows):
+        if [hz for hz, _ in row["bins"]] != [hz for hz, _ in rows[0]["bins"]]:
+            raise SystemExit(f"{unit} has other bin offsets than {units[0]}")
+        print(f"| `{unit}` | {row['window']} | {row['wander_ps']:.4f} | "
+              + " | ".join(minus(value) for _, value in row["bins"])
+              + f" | {minus(row['band_dbc_hz'])} | {100 * row['share']:.0f} % |")
+
+
 def summary() -> None:
     """Every collected record: its settling, its step counts, the band levels
     of its four sequences, its lowest band read two ways, and every deck over
@@ -475,6 +593,10 @@ if __name__ == "__main__":
         spectra()
     elif sys.argv[1:2] == ["cost"]:
         phase_cost()
+    elif sys.argv[1:2] == ["points"]:
+        points_table()
+    elif sys.argv[1:2] == ["red"]:
+        red_table(tuple(sys.argv[2:]) or SECTION_37)
     elif sys.argv[1:2] == ["collect"]:
         collect(int(sys.argv[2]) if len(sys.argv) > 2 else 2)
     elif sys.argv[1:2] == ["table"]:

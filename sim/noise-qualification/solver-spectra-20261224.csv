@@ -1917,3 +1917,825 @@ sreltol4_t800_later,"T/800, reltol 1e-4, the next window",800,1464.84,194824,-15
 sreltol4_t800_later,"T/800, reltol 1e-4, the next window",800,1464.84,196288,-149.19,-146.74,-157.11,-148.34
 sreltol4_t800_later,"T/800, reltol 1e-4, the next window",800,1464.84,197753,-149.89,-147.39,-157.83,-148.99
 sreltol4_t800_later,"T/800, reltol 1e-4, the next window",800,1464.84,199218,-155.16,-152.61,-163.16,-154.22
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,0,-115.17,-119.41,-117.03,-129.46
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,1465,-115.42,-119.81,-117.35,-129.35
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,2930,-117.15,-121.95,-119.24,-130.40
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,4395,-122.52,-128.08,-124.87,-134.95
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,5859,-137.18,-145.39,-140.51,-146.72
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,7324,-141.31,-142.56,-141.98,-158.52
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,8789,-148.37,-150.55,-149.42,-165.82
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,10254,-152.05,-177.48,-157.68,-158.48
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,11719,-158.85,-156.26,-157.59,-170.51
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,13184,-157.11,-158.70,-157.89,-176.20
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,14648,-159.16,-162.04,-160.69,-171.83
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,16113,-160.40,-163.26,-161.71,-177.48
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,17578,-175.12,-163.68,-167.99,-171.48
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,19043,-165.02,-160.90,-162.72,-175.31
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,20508,-165.05,-164.00,-165.43,-171.62
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,21973,-176.78,-163.20,-169.82,-168.37
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,23437,-171.11,-164.32,-172.68,-167.70
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,24902,-172.66,-165.50,-174.22,-168.85
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,26367,-169.86,-170.00,-190.69,-169.97
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,27832,-168.26,-174.33,-180.26,-170.78
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,29297,-167.74,-172.50,-172.55,-172.47
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,30762,-171.71,-169.60,-172.94,-174.24
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,32226,-181.92,-167.54,-172.17,-175.12
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,33691,-170.17,-166.15,-168.16,-177.82
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,35156,-169.39,-167.70,-168.65,-182.23
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,36621,-171.51,-172.03,-171.93,-186.01
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,38086,-174.14,-180.88,-178.51,-180.34
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,39551,-178.19,-168.59,-175.62,-173.07
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,41015,-179.85,-165.99,-171.82,-171.84
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,42480,-178.69,-167.83,-172.74,-174.46
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,43945,-175.25,-169.67,-174.95,-174.33
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,45410,-171.03,-171.71,-176.40,-172.99
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,46875,-171.36,-180.32,-181.12,-174.76
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,48340,-176.04,-172.46,-176.98,-176.83
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,49805,-179.25,-168.63,-172.78,-176.63
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,51269,-195.46,-165.65,-171.91,-171.43
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,52734,-177.29,-169.68,-172.98,-178.95
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,54199,-170.03,-169.12,-170.41,-176.99
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,55664,-166.81,-174.48,-170.87,-173.95
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,57129,-178.02,-191.78,-183.22,-184.62
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,58594,-160.50,-156.79,-162.86,-160.11
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,60058,-160.49,-163.65,-162.00,-175.07
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,61523,-151.53,-149.93,-154.79,-152.78
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,62988,-138.13,-143.53,-146.09,-141.28
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,64453,-126.41,-126.58,-134.18,-127.31
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,65918,-121.55,-119.75,-128.02,-121.42
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,67383,-121.20,-117.89,-126.39,-120.17
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,68847,-125.20,-120.31,-128.93,-123.11
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,70312,-135.21,-127.90,-136.69,-131.26
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,71777,-152.06,-147.84,-157.99,-150.11
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,73242,-155.92,-149.53,-157.29,-153.02
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,74707,-164.59,-169.12,-178.43,-166.56
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,76172,-182.39,-168.68,-174.35,-174.69
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,77636,-169.13,-163.87,-172.63,-166.75
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,79101,-174.05,-168.77,-181.35,-171.04
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,80566,-175.31,-166.71,-176.68,-170.01
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,82031,-178.34,-179.01,-180.19,-183.94
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,83496,-181.65,-181.33,-190.75,-182.03
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,84961,-178.38,-173.98,-182.85,-176.56
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,86425,-179.95,-185.47,-191.47,-182.39
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,87890,-178.92,-179.29,-179.34,-191.71
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,89355,-181.35,-178.48,-179.81,-194.92
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,90820,-179.03,-186.35,-182.12,-188.95
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,92285,-178.01,-189.45,-183.75,-183.71
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,93750,-176.50,-177.41,-178.80,-181.50
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,95215,-175.53,-172.74,-174.88,-180.92
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,96679,-176.22,-172.46,-174.24,-185.84
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,98144,-182.40,-173.01,-176.50,-182.59
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,99609,-208.39,-177.87,-183.68,-184.11
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,101074,-203.26,-180.69,-186.46,-186.92
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,102539,-208.15,-174.47,-180.62,-180.37
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,104004,-196.51,-178.14,-185.25,-183.19
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,105468,-186.74,-189.14,-195.82,-188.52
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,106933,-180.45,-185.99,-185.57,-185.24
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,108398,-176.40,-184.03,-180.11,-184.35
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,109863,-176.27,-178.71,-177.53,-190.72
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,111328,-179.42,-176.73,-178.01,-192.85
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,112793,-184.16,-177.43,-180.26,-188.15
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,114257,-189.47,-178.84,-182.86,-187.18
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,115722,-184.32,-177.81,-181.07,-186.36
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,117187,-177.55,-175.83,-176.65,-196.68
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,118652,-176.81,-172.86,-175.16,-182.36
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,120117,-180.87,-173.37,-176.94,-181.63
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,121582,-178.98,-184.52,-182.45,-186.20
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,123046,-176.57,-177.46,-200.25,-177.01
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,124511,-201.67,-177.53,-183.36,-183.71
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,125976,-178.41,-175.87,-182.60,-178.34
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,127441,-174.67,-193.41,-180.32,-180.97
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,128906,-164.91,-166.36,-186.68,-165.61
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,130371,-150.80,-160.01,-158.25,-155.01
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,131835,-142.98,-145.33,-148.16,-146.10
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,133300,-140.18,-138.84,-143.41,-141.70
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,134765,-141.59,-137.23,-142.53,-141.35
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,136230,-147.63,-139.91,-145.39,-145.12
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,137695,-160.63,-147.81,-152.89,-154.46
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,139160,-168.25,-166.24,-167.20,-184.93
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,140625,-175.92,-172.52,-175.47,-179.06
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,142089,-192.68,-181.28,-185.97,-188.34
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,143554,-179.17,-188.87,-184.35,-185.18
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,145019,-185.91,-176.54,-184.44,-180.56
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,146484,-188.64,-177.89,-184.17,-183.03
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,147949,-184.43,-175.97,-185.91,-179.25
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,149414,-180.10,-183.87,-191.86,-182.02
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,150878,-175.65,-188.35,-179.99,-183.65
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,152343,-172.48,-184.61,-177.10,-179.81
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,153808,-170.92,-183.28,-175.07,-179.34
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,155273,-171.00,-175.65,-173.15,-183.07
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,156738,-173.49,-172.74,-173.23,-188.33
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,158203,-178.36,-174.34,-176.15,-188.42
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,159667,-182.01,-180.31,-181.12,-200.71
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,161132,-181.25,-182.01,-181.75,-196.87
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,162597,-181.72,-176.84,-178.97,-189.90
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,164062,-186.43,-174.33,-178.45,-182.75
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,165527,-191.88,-175.53,-180.69,-182.38
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,166992,-187.46,-179.58,-183.01,-188.54
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,168456,-183.98,-181.64,-182.75,-199.25
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,169921,-184.43,-183.55,-184.00,-206.38
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,171386,-191.66,-181.11,-185.07,-189.59
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,172851,-187.71,-179.68,-184.26,-186.05
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,174316,-179.78,-180.93,-182.47,-184.40
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,175781,-177.12,-183.82,-180.81,-184.57
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,177245,-177.40,-184.13,-180.14,-188.70
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,178710,-179.80,-182.03,-181.01,-193.47
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,180175,-185.46,-187.30,-186.62,-197.61
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,181640,-196.43,-182.84,-188.36,-189.02
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,183105,-185.08,-174.58,-178.55,-182.99
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,184570,-182.04,-174.05,-177.26,-183.97
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,186035,-180.19,-177.11,-178.53,-193.20
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,187499,-179.66,-179.48,-179.83,-191.86
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,188964,-180.83,-183.63,-182.87,-189.46
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,190429,-178.43,-176.33,-182.02,-179.02
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,191894,-176.21,-174.98,-178.18,-178.98
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,193359,-180.82,-177.31,-178.96,-191.42
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,194824,-174.23,-194.91,-180.55,-179.90
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,196288,-165.10,-171.14,-168.90,-171.94
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,197753,-154.17,-170.05,-159.39,-160.89
+sseed_t800,"T/800, trtol 1/16, the settled seed",800,1464.84,199218,-148.79,-158.72,-152.43,-158.06
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,0,-128.58,-136.44,-131.65,-139.09
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,1465,-128.75,-136.26,-131.72,-139.51
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,2930,-130.22,-136.88,-132.93,-141.65
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,4395,-134.95,-140.08,-137.17,-147.62
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,5859,-146.39,-146.65,-146.97,-156.55
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,7324,-155.97,-154.23,-175.04,-155.06
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,8789,-157.78,-158.53,-179.73,-158.17
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,10254,-158.58,-160.98,-166.24,-160.68
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,11719,-160.72,-160.64,-169.46,-161.30
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,13184,-164.41,-157.44,-165.36,-161.02
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,14648,-167.58,-156.53,-161.45,-163.16
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,16113,-172.00,-160.05,-164.25,-168.26
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,17578,-191.12,-163.47,-169.21,-169.76
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,19043,-178.44,-163.53,-168.33,-170.85
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,20508,-166.61,-168.72,-167.77,-180.39
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,21973,-162.26,-175.79,-167.70,-168.53
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,23437,-163.53,-168.48,-173.11,-166.13
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,24902,-165.46,-163.60,-172.31,-165.20
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,26367,-162.86,-161.63,-169.32,-163.14
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,27832,-163.46,-161.29,-171.04,-162.86
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,29297,-166.74,-161.39,-170.82,-164.13
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,30762,-169.32,-163.16,-172.40,-166.16
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,32226,-171.38,-168.40,-183.75,-169.81
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,33691,-175.84,-172.71,-180.87,-175.00
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,35156,-180.81,-170.99,-179.06,-175.01
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,36621,-176.80,-170.74,-178.18,-174.27
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,38086,-174.24,-171.27,-173.43,-179.70
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,39551,-170.78,-172.76,-171.89,-184.64
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,41015,-169.93,-175.48,-174.03,-175.95
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,42480,-172.57,-172.67,-179.55,-173.60
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,43945,-182.32,-166.86,-172.80,-172.72
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,45410,-176.11,-164.19,-168.26,-172.72
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,46875,-174.98,-163.45,-167.49,-171.95
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,48340,-175.80,-164.35,-168.90,-171.69
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,49805,-169.29,-167.30,-171.48,-170.93
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,51269,-171.40,-169.67,-173.84,-173.10
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,52734,-172.37,-169.39,-176.13,-172.06
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,54199,-169.93,-168.13,-180.04,-169.29
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,55664,-171.76,-166.14,-178.51,-168.51
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,57129,-165.14,-160.59,-174.16,-162.59
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,58594,-170.60,-184.08,-175.17,-178.20
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,60058,-168.08,-167.10,-175.51,-168.32
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,61523,-153.26,-151.29,-170.29,-152.23
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,62988,-157.72,-157.94,-185.46,-157.84
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,64453,-131.99,-129.68,-148.18,-130.76
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,65918,-123.72,-121.06,-138.54,-122.29
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,67383,-120.90,-117.96,-134.72,-119.31
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,68847,-122.39,-119.16,-135.26,-120.63
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,70312,-128.71,-125.11,-140.41,-126.72
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,71777,-144.42,-139.80,-153.26,-141.82
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,73242,-151.86,-149.07,-166.25,-150.36
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,74707,-169.91,-164.90,-177.08,-167.14
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,76172,-165.68,-160.24,-172.45,-162.59
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,77636,-167.95,-168.46,-176.91,-168.83
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,79101,-171.11,-166.42,-174.19,-169.41
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,80566,-169.48,-179.81,-178.25,-173.31
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,82031,-171.40,-171.05,-176.62,-172.70
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,83496,-172.79,-168.09,-176.46,-170.90
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,84961,-170.90,-166.23,-178.79,-168.34
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,86425,-174.98,-166.43,-176.24,-169.75
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,87890,-180.42,-168.61,-174.57,-174.15
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,89355,-190.75,-165.98,-172.43,-171.57
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,90820,-182.10,-164.64,-171.69,-169.70
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,92285,-184.31,-165.78,-172.42,-171.16
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,93750,-181.20,-166.53,-173.78,-171.37
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,95215,-178.37,-168.71,-176.71,-172.74
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,96679,-177.25,-175.08,-181.49,-177.48
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,98144,-174.17,-186.28,-182.51,-178.33
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,99609,-174.21,-184.26,-179.54,-180.11
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,101074,-177.25,-176.91,-177.99,-184.28
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,102539,-176.60,-175.95,-177.63,-181.94
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,104004,-171.78,-178.35,-178.51,-175.78
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,105468,-169.37,-176.74,-179.48,-172.43
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,106933,-170.27,-179.45,-179.67,-173.78
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,108398,-174.05,-183.29,-181.75,-178.15
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,109863,-177.74,-188.09,-185.18,-182.10
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,111328,-179.27,-181.07,-180.13,-199.82
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,112793,-183.28,-173.31,-176.97,-182.49
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,114257,-183.81,-174.79,-178.73,-182.78
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,115722,-183.00,-194.03,-188.31,-189.12
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,117187,-184.60,-175.92,-181.75,-181.05
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,118652,-177.77,-178.09,-179.64,-182.80
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,120117,-175.92,-194.18,-182.59,-181.27
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,121582,-180.87,-187.57,-188.33,-184.56
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,123046,-175.33,-186.39,-183.79,-179.34
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,124511,-173.78,-171.09,-177.52,-173.75
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,125976,-177.30,-165.78,-173.39,-170.19
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,127441,-180.29,-163.51,-170.88,-168.36
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,128906,-175.89,-160.59,-165.36,-168.00
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,130371,-183.14,-164.00,-169.71,-170.25
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,131835,-152.85,-151.96,-152.39,-177.61
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,133300,-143.68,-141.41,-142.48,-159.59
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,134765,-140.23,-137.38,-138.70,-154.00
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,136230,-141.10,-137.76,-139.29,-153.28
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,137695,-146.59,-142.70,-144.45,-157.13
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,139160,-159.53,-154.92,-156.98,-167.85
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,140625,-174.42,-170.27,-172.10,-184.69
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,142089,-186.75,-187.70,-195.19,-187.95
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,143554,-175.39,-173.59,-174.45,-193.54
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,145019,-179.56,-183.42,-182.18,-187.58
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,146484,-176.85,-175.65,-178.33,-180.33
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,147949,-175.25,-177.82,-177.30,-183.42
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,149414,-178.68,-182.98,-181.33,-187.15
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,150878,-178.19,-174.84,-190.55,-176.36
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,152343,-175.20,-171.48,-185.07,-173.23
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,153808,-174.36,-173.36,-192.60,-173.89
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,155273,-175.04,-172.29,-178.27,-175.19
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,156738,-175.62,-171.57,-176.10,-176.20
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,158203,-174.40,-174.94,-177.99,-177.37
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,159667,-173.45,-179.76,-179.38,-177.86
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,161132,-175.27,-180.32,-178.19,-183.62
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,162597,-181.27,-174.47,-177.26,-185.55
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,164062,-193.47,-171.61,-177.00,-178.30
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,165527,-195.55,-170.60,-176.83,-176.39
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,166992,-190.82,-172.73,-178.92,-178.45
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,168456,-186.93,-184.69,-188.45,-188.92
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,169921,-186.45,-176.90,-185.78,-180.60
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,171386,-199.47,-172.54,-178.96,-178.18
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,172851,-189.55,-173.45,-178.29,-180.80
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,174316,-185.21,-178.40,-181.33,-188.65
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,175781,-181.43,-186.82,-186.77,-185.95
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,177245,-179.66,-181.53,-187.80,-181.39
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,178710,-178.62,-176.10,-180.85,-179.61
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,180175,-180.35,-172.24,-177.17,-178.17
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,181640,-190.75,-171.74,-177.56,-177.86
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,183105,-188.11,-177.55,-184.28,-182.34
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,184570,-182.25,-182.60,-185.67,-185.21
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,186035,-180.02,-172.92,-180.45,-176.68
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,187499,-179.30,-172.16,-182.95,-175.05
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,188964,-181.57,-173.85,-181.21,-177.81
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,190429,-186.11,-171.80,-176.83,-178.71
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,191894,-197.76,-169.57,-175.49,-175.68
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,193359,-191.90,-166.85,-172.76,-172.95
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,194824,-187.51,-164.88,-170.63,-171.14
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,196288,-178.46,-164.93,-172.60,-169.48
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,197753,-175.45,-167.98,-178.57,-170.97
+sseed_t800_later,"T/800, trtol 1/16, the settled seed, the next window",800,1464.84,199218,-163.18,-163.17,-180.87,-163.25
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,0,-116.23,-121.29,-118.39,-129.34
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,1465,-116.48,-121.74,-118.73,-129.28
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,2930,-118.25,-124.03,-120.69,-130.38
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,4395,-123.78,-130.49,-126.53,-135.02
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,5859,-139.59,-152.03,-143.79,-147.89
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,7324,-141.44,-146.31,-143.58,-154.22
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,8789,-154.22,-165.31,-158.34,-162.43
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,10254,-152.74,-157.13,-155.14,-162.47
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,11719,-162.44,-161.99,-162.21,-192.13
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,13184,-156.72,-161.99,-158.96,-169.56
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,14648,-180.92,-169.17,-173.85,-176.31
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,16113,-171.64,-164.30,-167.28,-174.86
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,17578,-160.51,-161.04,-160.81,-180.35
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,19043,-166.64,-166.19,-166.45,-186.28
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,20508,-176.66,-171.85,-174.08,-183.55
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,21973,-170.58,-171.43,-171.56,-180.05
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,23437,-173.79,-202.56,-180.01,-179.60
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,24902,-173.95,-171.60,-172.73,-188.59
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,26367,-173.55,-171.26,-172.35,-188.86
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,27832,-173.19,-171.20,-172.14,-190.96
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,29297,-178.91,-171.82,-174.86,-181.74
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,30762,-176.58,-169.49,-172.38,-180.27
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,32226,-172.70,-169.02,-170.67,-184.20
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,33691,-175.65,-172.35,-173.85,-188.37
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,35156,-176.29,-173.21,-174.63,-189.19
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,36621,-174.11,-172.59,-173.32,-193.94
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,38086,-173.41,-170.53,-171.89,-186.51
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,39551,-174.12,-168.23,-170.72,-180.06
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,41015,-176.15,-171.23,-173.53,-182.69
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,42480,-176.17,-175.71,-176.10,-190.21
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,43945,-175.96,-172.82,-174.47,-185.15
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,45410,-175.18,-172.07,-173.49,-188.25
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,46875,-174.90,-172.97,-174.37,-183.17
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,48340,-173.69,-172.69,-173.29,-188.69
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,49805,-177.38,-172.26,-175.32,-180.24
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,51269,-173.91,-175.65,-179.04,-176.68
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,52734,-177.82,-171.33,-174.04,-182.54
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,54199,-169.62,-169.68,-184.56,-169.80
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,55664,-165.66,-169.47,-169.75,-170.64
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,57129,-164.19,-158.00,-162.58,-163.66
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,58594,-152.19,-155.05,-159.15,-154.72
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,60058,-150.97,-152.39,-151.97,-162.74
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,61523,-131.27,-133.28,-139.63,-133.01
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,62988,-123.31,-122.45,-130.33,-123.71
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,64453,-120.66,-118.15,-126.41,-120.15
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,65918,-122.28,-118.30,-126.73,-120.84
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,67383,-128.71,-122.91,-131.49,-125.99
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,68847,-143.74,-134.29,-143.07,-138.01
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,70312,-152.06,-151.62,-159.05,-152.75
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,71777,-170.19,-155.76,-163.45,-160.35
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,73242,-163.33,-159.69,-167.26,-162.36
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,74707,-171.74,-177.96,-178.22,-175.78
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,76172,-174.92,-169.34,-177.47,-172.49
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,77636,-175.48,-172.81,-182.81,-174.55
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,79101,-191.94,-177.49,-184.69,-182.34
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,80566,-184.01,-179.54,-192.71,-181.55
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,82031,-177.58,-182.11,-180.82,-184.53
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,83496,-181.19,-177.86,-179.97,-187.18
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,84961,-183.41,-186.68,-193.68,-185.34
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,86425,-186.56,-199.51,-191.05,-194.27
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,87890,-186.02,-182.30,-187.47,-186.19
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,89355,-198.45,-189.41,-193.16,-197.92
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,90820,-208.03,-188.95,-195.80,-194.18
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,92285,-190.66,-181.78,-186.78,-187.82
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,93750,-185.05,-180.26,-182.36,-193.30
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,95215,-183.60,-181.13,-182.36,-196.40
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,96679,-189.25,-180.03,-183.65,-189.05
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,98144,-194.03,-183.72,-187.72,-192.00
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,99609,-210.75,-185.78,-191.52,-192.08
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,101074,-186.45,-180.80,-183.29,-192.21
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,102539,-181.15,-177.88,-179.36,-193.97
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,104004,-179.40,-174.93,-176.89,-188.77
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,105468,-178.18,-174.43,-176.11,-189.54
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,106933,-178.30,-176.42,-177.31,-196.63
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,108398,-180.78,-178.86,-179.79,-197.19
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,109863,-185.68,-183.03,-184.40,-196.66
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,111328,-195.23,-193.77,-194.50,-213.04
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,112793,-185.42,-185.07,-185.24,-217.86
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,114257,-180.47,-184.17,-182.16,-194.93
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,115722,-178.70,-179.63,-179.22,-196.35
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,117187,-179.84,-175.76,-177.58,-189.88
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,118652,-180.42,-178.35,-180.04,-187.11
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,120117,-180.64,-184.35,-182.35,-194.82
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,121582,-184.40,-174.28,-181.71,-178.62
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,123046,-169.80,-178.68,-176.03,-174.66
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,124511,-165.51,-168.62,-180.07,-167.00
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,125976,-151.70,-161.24,-158.23,-156.48
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,127441,-143.08,-145.11,-147.61,-146.44
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,128906,-139.90,-138.35,-142.62,-141.58
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,130371,-140.99,-136.53,-141.57,-140.90
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,131835,-146.63,-138.99,-144.32,-144.33
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,133300,-158.86,-146.67,-151.80,-153.18
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,134765,-171.08,-166.19,-168.30,-179.48
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,136230,-178.21,-166.74,-170.71,-175.45
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,137695,-174.98,-179.55,-177.16,-186.60
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,139160,-185.13,-187.15,-188.86,-189.21
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,140625,-188.52,-181.63,-184.42,-192.82
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,142089,-186.73,-186.72,-186.74,-210.73
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,143554,-186.20,-182.61,-184.27,-196.91
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,145019,-183.63,-181.81,-182.75,-198.05
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,146484,-184.10,-179.25,-181.47,-191.19
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,147949,-182.28,-176.85,-179.20,-188.97
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,149414,-180.75,-177.20,-178.80,-192.46
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,150878,-181.03,-178.98,-179.94,-198.53
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,152343,-181.36,-180.31,-180.89,-197.98
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,153808,-181.25,-182.86,-182.34,-193.04
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,155273,-182.46,-187.20,-184.82,-193.03
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,156738,-185.42,-191.33,-188.43,-194.37
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,158203,-188.71,-201.34,-195.38,-193.77
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,159667,-192.34,-199.64,-200.35,-195.95
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,161132,-194.17,-207.13,-200.93,-199.20
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,162597,-191.16,-191.11,-192.02,-198.51
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,164062,-188.89,-187.75,-188.82,-197.59
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,165527,-190.59,-187.91,-189.67,-197.78
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,166992,-195.28,-190.23,-192.57,-201.60
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,168456,-197.77,-202.59,-199.92,-210.28
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,169921,-187.47,-184.66,-186.24,-196.44
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,171386,-182.37,-178.94,-180.55,-193.30
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,172851,-180.97,-177.47,-179.05,-192.88
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,174316,-182.32,-178.60,-180.27,-193.62
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,175781,-186.58,-181.99,-184.02,-195.22
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,177245,-191.55,-187.35,-189.20,-201.69
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,178710,-192.98,-192.32,-193.17,-202.06
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,180175,-190.27,-199.29,-195.97,-195.59
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,181640,-189.64,-196.47,-192.54,-200.08
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,183105,-193.30,-198.25,-199.74,-196.94
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,184570,-189.55,-191.85,-200.96,-190.96
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,186035,-186.94,-198.88,-191.00,-195.49
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,187499,-181.32,-182.70,-190.12,-182.67
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,188964,-173.09,-185.68,-178.47,-179.33
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,190429,-162.01,-179.65,-167.52,-168.45
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,191894,-153.13,-161.12,-156.34,-163.03
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,193359,-149.45,-151.03,-150.41,-162.97
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,194824,-150.00,-147.08,-148.68,-159.04
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,196288,-154.72,-147.51,-150.79,-156.56
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,197753,-163.73,-152.39,-157.20,-159.24
+sseed4_t800,"T/800, reltol 1e-4, the settled seed",800,1464.84,199218,-173.04,-163.50,-169.52,-168.66
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,0,-147.10,-148.19,-147.62,-171.67
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,1465,-148.90,-148.81,-149.16,-160.53
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,2930,-157.14,-153.74,-156.38,-161.09
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,4395,-157.47,-166.69,-161.18,-166.20
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,5859,-153.12,-154.76,-154.31,-163.98
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,7324,-158.17,-157.85,-158.72,-166.22
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,8789,-173.14,-167.97,-177.95,-170.56
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,10254,-167.78,-166.64,-168.28,-173.65
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,11719,-171.74,-167.15,-169.37,-178.43
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,13184,-163.11,-164.83,-164.23,-175.04
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,14648,-166.07,-165.35,-166.74,-172.40
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,16113,-165.94,-169.71,-176.41,-168.02
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,17578,-160.18,-175.73,-166.29,-165.89
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,19043,-160.42,-172.78,-164.97,-167.91
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,20508,-164.26,-173.93,-167.82,-173.71
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,21973,-171.29,-175.01,-173.61,-180.28
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,23437,-174.98,-172.86,-173.92,-189.14
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,24902,-168.70,-174.53,-171.22,-180.16
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,26367,-169.81,-178.48,-174.16,-176.78
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,27832,-175.32,-175.48,-189.88,-175.56
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,29297,-172.33,-170.63,-172.75,-177.12
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,30762,-167.85,-163.73,-165.84,-174.77
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,32226,-166.46,-162.40,-164.45,-173.79
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,33691,-168.16,-164.06,-166.30,-174.17
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,35156,-171.73,-166.08,-169.71,-173.02
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,36621,-173.40,-168.32,-173.60,-172.77
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,38086,-173.87,-173.23,-178.29,-175.30
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,39551,-172.32,-177.85,-176.21,-178.68
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,41015,-170.87,-174.46,-172.77,-182.23
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,42480,-172.00,-175.86,-173.72,-186.87
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,43945,-176.29,-185.75,-180.84,-183.17
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,45410,-179.09,-174.26,-177.21,-182.29
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,46875,-171.67,-168.79,-170.51,-179.48
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,48340,-165.58,-164.92,-167.62,-168.99
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,49805,-163.03,-161.87,-167.37,-164.08
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,51269,-167.01,-164.77,-170.72,-167.40
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,52734,-178.15,-173.83,-178.24,-178.74
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,54199,-175.18,-171.54,-180.30,-173.88
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,55664,-176.37,-185.76,-184.07,-180.48
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,57129,-169.51,-166.23,-180.25,-167.81
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,58594,-167.07,-167.11,-176.85,-167.57
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,60058,-164.16,-160.29,-172.76,-162.17
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,61523,-153.82,-152.69,-168.01,-153.36
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,62988,-177.53,-163.44,-168.05,-171.05
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,64453,-133.37,-130.31,-145.07,-131.78
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,65918,-124.27,-121.34,-136.20,-122.75
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,67383,-120.95,-118.04,-132.92,-119.45
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,68847,-121.96,-119.06,-133.96,-120.47
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,70312,-127.65,-124.77,-139.69,-126.16
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,71777,-141.46,-138.70,-153.48,-140.06
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,73242,-153.02,-150.22,-166.76,-151.52
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,74707,-165.68,-168.69,-182.38,-167.06
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,76172,-162.62,-157.49,-169.26,-159.81
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,77636,-177.78,-177.47,-179.01,-183.25
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,79101,-176.72,-182.93,-185.86,-179.75
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,80566,-169.95,-166.78,-181.41,-168.29
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,82031,-175.94,-172.41,-180.69,-174.82
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,83496,-183.32,-174.53,-178.76,-181.79
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,84961,-178.96,-175.65,-177.54,-186.30
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,86425,-184.60,-178.32,-180.99,-189.47
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,87890,-179.94,-182.55,-189.83,-181.67
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,89355,-180.72,-179.78,-180.42,-193.88
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,90820,-180.31,-172.90,-175.84,-183.70
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,92285,-176.37,-172.15,-174.36,-182.66
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,93750,-178.37,-168.61,-172.87,-176.12
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,95215,-186.71,-167.08,-172.74,-173.38
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,96679,-190.93,-167.56,-174.12,-173.07
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,98144,-187.13,-167.16,-173.40,-172.89
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,99609,-181.06,-168.23,-172.84,-175.68
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,101074,-178.33,-171.32,-174.13,-182.46
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,102539,-176.32,-173.44,-175.45,-182.39
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,104004,-174.21,-173.68,-175.89,-178.34
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,105468,-173.77,-177.11,-177.87,-178.42
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,106933,-174.14,-184.00,-181.76,-178.35
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,108398,-174.91,-182.44,-185.67,-177.89
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,109863,-178.06,-185.53,-186.71,-181.50
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,111328,-177.67,-196.28,-183.85,-183.42
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,112793,-174.50,-184.10,-183.11,-178.30
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,114257,-175.34,-178.96,-184.65,-177.56
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,115722,-179.98,-180.68,-191.85,-180.63
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,117187,-177.19,-182.17,-189.65,-179.39
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,118652,-175.95,-179.10,-192.24,-177.38
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,120117,-178.26,-176.93,-187.33,-178.03
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,121582,-177.76,-175.25,-182.50,-177.52
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,123046,-175.41,-172.26,-175.91,-177.33
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,124511,-171.00,-169.48,-170.56,-180.89
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,125976,-171.38,-170.61,-171.25,-183.13
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,127441,-178.96,-173.19,-176.76,-180.34
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,128906,-175.78,-184.84,-179.67,-183.91
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,130371,-177.09,-184.66,-183.48,-181.55
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,131835,-156.09,-153.04,-154.63,-165.70
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,133300,-145.02,-142.32,-143.82,-154.55
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,134765,-140.48,-137.85,-139.33,-149.93
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,136230,-140.37,-137.80,-139.26,-149.81
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,137695,-144.66,-142.20,-143.63,-154.11
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,139160,-155.16,-153.20,-154.49,-164.45
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,140625,-187.93,-173.44,-178.03,-181.13
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,142089,-187.40,-196.91,-192.56,-193.41
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,143554,-173.08,-169.26,-170.96,-184.26
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,145019,-177.82,-173.98,-175.72,-188.35
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,146484,-182.55,-188.78,-185.15,-194.11
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,147949,-178.41,-188.63,-183.17,-185.11
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,149414,-180.46,-194.06,-187.56,-185.32
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,150878,-195.72,-183.26,-191.64,-187.43
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,152343,-189.39,-179.29,-183.08,-188.12
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,153808,-182.22,-177.70,-179.90,-188.99
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,155273,-177.08,-176.85,-177.32,-187.99
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,156738,-174.21,-175.45,-175.47,-183.13
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,158203,-174.03,-175.24,-175.56,-181.59
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,159667,-178.58,-179.34,-180.37,-184.48
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,161132,-190.45,-184.52,-186.99,-196.63
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,162597,-178.10,-180.92,-179.64,-190.28
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,164062,-178.12,-177.58,-179.16,-183.66
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,165527,-182.27,-173.56,-177.71,-180.94
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,166992,-185.70,-173.03,-177.33,-181.12
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,168456,-188.32,-177.05,-180.98,-185.81
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,169921,-201.94,-182.68,-188.64,-188.66
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,171386,-185.30,-180.58,-186.28,-184.57
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,172851,-178.38,-181.42,-181.14,-184.99
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,174316,-176.18,-179.68,-177.86,-189.71
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,175781,-176.19,-179.52,-177.73,-191.18
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,177245,-175.74,-184.94,-179.51,-184.29
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,178710,-175.92,-195.40,-182.21,-181.60
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,180175,-179.04,-185.21,-185.64,-182.99
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,181640,-186.45,-178.63,-183.36,-184.72
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,183105,-196.47,-176.53,-181.85,-183.28
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,184570,-194.53,-179.41,-184.29,-186.62
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,186034,-187.23,-192.25,-190.22,-195.33
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,187499,-177.77,-179.42,-178.64,-193.92
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,188964,-174.10,-174.31,-174.31,-190.40
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,190429,-175.12,-174.90,-175.13,-190.63
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,191894,-180.61,-186.44,-183.37,-190.56
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,193359,-191.62,-182.27,-186.16,-190.51
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,194824,-183.10,-180.24,-182.38,-188.53
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,196288,-196.61,-182.70,-190.22,-187.34
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,197753,-175.97,-174.49,-187.60,-175.42
+sbase_t800_fourth,"T/800, trtol 1/16, the fourth window",800,1464.84,199218,-171.54,-173.92,-174.20,-177.60
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,0,-181.78,-147.28,-153.14,-153.47
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,1465,-169.48,-147.34,-153.30,-153.37
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,2930,-162.65,-147.74,-154.12,-153.17
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,4395,-158.92,-149.32,-156.22,-153.87
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,5859,-159.64,-153.29,-160.57,-156.97
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,7324,-164.78,-161.93,-168.14,-164.77
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,8789,-168.96,-165.71,-167.24,-180.36
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,10254,-164.08,-160.05,-163.17,-166.81
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,11719,-160.43,-160.56,-163.48,-163.52
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,13184,-159.06,-164.29,-166.01,-162.54
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,14648,-159.04,-168.89,-167.14,-163.05
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,16113,-160.03,-173.35,-168.03,-164.41
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,17578,-161.78,-176.37,-168.77,-166.76
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,19043,-165.59,-173.03,-169.75,-172.43
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,20508,-171.00,-173.59,-172.20,-188.75
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,21973,-172.65,-177.44,-176.90,-178.01
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,23437,-177.73,-175.33,-193.68,-176.45
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,24902,-194.89,-169.33,-175.82,-174.90
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,26367,-179.28,-168.44,-176.44,-172.61
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,27832,-175.74,-171.48,-179.19,-174.34
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,29297,-168.25,-166.71,-167.50,-184.50
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,30762,-162.54,-163.54,-163.07,-181.55
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,32226,-161.79,-164.97,-163.33,-175.75
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,33691,-166.36,-172.97,-169.31,-176.28
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,35156,-177.69,-177.19,-182.53,-179.03
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,36621,-174.57,-169.20,-171.65,-180.40
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,38086,-177.26,-170.55,-173.27,-181.94
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,39551,-185.23,-178.38,-181.15,-189.65
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,41015,-173.86,-175.24,-174.52,-196.49
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,42480,-168.11,-180.06,-172.42,-176.04
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,43945,-167.63,-182.56,-174.25,-172.89
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,45410,-170.97,-177.50,-182.22,-173.67
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,46875,-177.31,-169.71,-177.78,-173.36
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,48340,-169.64,-166.11,-168.69,-173.81
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,49805,-165.09,-166.23,-166.49,-173.06
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,51269,-167.73,-167.45,-167.93,-178.80
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,52734,-171.11,-170.61,-171.42,-179.95
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,54199,-166.67,-169.05,-173.18,-169.14
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,55664,-170.24,-172.42,-172.32,-177.61
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,57129,-170.62,-164.63,-173.85,-167.59
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,58594,-167.76,-168.74,-175.49,-169.12
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,60058,-162.25,-160.69,-170.05,-162.04
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,61523,-156.25,-151.85,-165.72,-153.78
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,62988,-163.97,-162.30,-164.03,-170.03
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,64453,-133.23,-130.42,-144.79,-131.82
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,65918,-124.29,-121.32,-135.87,-122.76
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,67383,-121.00,-117.98,-132.55,-119.44
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,68847,-122.02,-118.96,-133.55,-120.43
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,70312,-127.73,-124.63,-139.29,-126.11
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,71777,-141.71,-138.59,-153.91,-140.05
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,73242,-152.73,-149.11,-161.18,-150.95
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,74707,-167.95,-161.44,-170.79,-164.49
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,76172,-162.16,-160.41,-176.37,-161.34
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,77636,-174.39,-171.92,-187.65,-173.13
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,79101,-168.44,-168.23,-181.86,-168.53
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,80566,-173.76,-174.73,-182.41,-174.93
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,82031,-170.56,-175.31,-183.95,-172.63
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,83496,-170.08,-174.07,-180.69,-172.21
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,84961,-177.65,-175.67,-176.71,-190.84
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,86425,-180.66,-170.44,-174.25,-179.23
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,87890,-177.88,-174.43,-175.99,-190.02
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,89355,-187.58,-172.85,-177.41,-180.61
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,90820,-180.50,-172.76,-177.08,-179.45
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,92285,-185.48,-188.01,-186.81,-199.08
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,93750,-182.74,-175.33,-178.64,-184.39
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,95215,-180.97,-171.88,-175.77,-180.04
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,96679,-192.27,-173.07,-179.82,-178.37
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,98144,-175.55,-178.32,-188.63,-177.01
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,99609,-172.43,-183.30,-177.12,-179.40
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,101074,-172.26,-178.44,-175.17,-181.92
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,102539,-173.73,-183.23,-177.61,-182.04
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,104004,-176.91,-194.55,-183.76,-182.11
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,105468,-187.76,-182.98,-196.42,-185.05
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,106933,-181.52,-179.40,-180.53,-193.90
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,108398,-176.38,-180.81,-178.35,-189.88
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,109863,-176.53,-184.85,-180.02,-185.54
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,111328,-177.96,-185.79,-181.31,-187.16
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,112793,-175.29,-198.75,-180.90,-181.71
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,114257,-172.57,-193.09,-179.07,-178.09
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,115722,-173.20,-185.71,-178.35,-179.72
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,117187,-177.50,-184.09,-181.67,-183.95
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,118652,-182.68,-195.69,-187.38,-189.98
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,120117,-181.58,-179.42,-180.61,-192.98
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,121582,-181.03,-177.36,-179.10,-190.99
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,123046,-179.54,-177.68,-178.58,-196.86
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,124511,-174.06,-179.74,-176.49,-186.00
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,125976,-171.74,-175.64,-174.21,-180.37
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,127441,-172.46,-171.96,-172.64,-182.35
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,128906,-172.08,-171.41,-172.68,-178.83
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,130371,-178.58,-165.80,-170.95,-172.37
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,131835,-155.43,-155.42,-155.81,-166.09
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,133300,-144.79,-142.78,-144.08,-154.15
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,134765,-140.37,-137.95,-139.41,-149.38
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,136230,-140.30,-137.73,-139.25,-149.15
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,137695,-144.64,-141.92,-143.52,-153.16
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,139160,-155.63,-152.17,-154.16,-162.45
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,140625,-172.45,-179.95,-177.74,-177.78
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,142089,-172.85,-188.97,-180.33,-177.61
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,143554,-182.95,-170.71,-175.98,-177.05
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,145019,-191.06,-176.33,-183.76,-181.06
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,146484,-175.71,-178.84,-178.09,-183.56
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,147949,-173.03,-174.50,-174.12,-184.13
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,149414,-174.17,-182.20,-178.55,-180.87
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,150878,-178.15,-176.42,-192.66,-177.33
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,152343,-182.14,-175.70,-183.47,-179.21
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,153808,-184.37,-180.98,-182.78,-192.59
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,155273,-182.97,-183.92,-197.49,-183.59
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,156738,-173.39,-179.92,-176.76,-181.61
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,158203,-169.91,-172.84,-171.25,-186.72
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,159667,-169.87,-172.31,-171.17,-183.49
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,161132,-171.96,-176.17,-174.47,-180.86
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,162597,-175.29,-180.95,-179.00,-182.05
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,164062,-179.13,-181.87,-182.85,-183.79
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,165527,-182.55,-183.27,-186.69,-185.24
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,166992,-183.73,-179.74,-184.94,-183.74
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,168456,-190.97,-176.44,-183.92,-181.14
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,169921,-185.82,-174.81,-179.22,-182.32
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,171386,-182.42,-172.49,-176.14,-181.71
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,172851,-191.74,-172.53,-177.92,-179.17
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,174316,-178.79,-176.02,-186.26,-177.76
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,175781,-173.06,-185.46,-180.89,-177.45
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,177245,-172.14,-189.81,-177.58,-178.66
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,178710,-174.68,-184.89,-179.44,-181.40
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,180175,-177.88,-192.76,-185.39,-182.58
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,181640,-175.69,-180.72,-180.92,-180.15
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,183105,-175.24,-174.43,-177.89,-177.77
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,184570,-178.99,-174.05,-178.59,-179.16
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,186034,-185.15,-187.02,-186.41,-196.29
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,187499,-182.42,-174.77,-185.37,-177.79
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,188964,-180.92,-170.20,-178.75,-174.14
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,190429,-182.08,-170.60,-178.68,-174.80
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,191894,-188.67,-171.74,-179.09,-176.61
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,193359,-194.34,-170.96,-176.66,-177.28
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,194824,-187.52,-170.71,-175.91,-177.53
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,196288,-201.48,-175.93,-182.17,-181.72
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,197753,-182.42,-190.49,-192.71,-185.57
+sbase_t800_fifth,"T/800, trtol 1/16, the fifth window",800,1464.84,199218,-168.75,-167.45,-177.11,-168.62
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,0,-133.03,-132.68,-132.85,-166.82
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,1465,-133.09,-133.06,-133.07,-177.83
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,2930,-134.62,-135.32,-134.97,-162.12
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,4395,-140.17,-142.74,-141.40,-156.52
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,5859,-155.67,-154.63,-164.39,-155.67
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,7324,-151.00,-146.68,-148.84,-157.81
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,8789,-154.09,-151.63,-153.05,-163.67
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,10254,-165.68,-166.41,-166.89,-173.48
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,11719,-162.80,-161.31,-162.37,-172.73
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,13184,-163.08,-159.95,-161.64,-171.78
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,14648,-168.48,-158.76,-162.71,-166.98
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,16113,-170.55,-155.92,-160.60,-163.45
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,17578,-163.81,-155.29,-159.67,-162.16
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,19043,-163.01,-159.41,-163.99,-163.73
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,20508,-164.21,-168.17,-177.57,-166.05
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,21973,-166.40,-167.06,-174.88,-167.44
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,23437,-172.02,-172.30,-190.31,-172.22
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,24902,-177.98,-170.05,-174.32,-176.90
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,26367,-172.23,-169.27,-170.77,-182.75
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,27832,-167.81,-169.37,-168.60,-185.72
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,29297,-165.28,-166.16,-165.81,-181.54
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,30762,-163.73,-165.24,-164.47,-183.83
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,32226,-163.69,-167.31,-165.32,-178.81
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,33691,-165.60,-169.82,-167.53,-178.85
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,35156,-168.36,-168.55,-168.61,-182.86
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,36621,-169.22,-167.87,-168.56,-187.04
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,38086,-168.02,-171.12,-169.45,-183.95
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,39551,-167.88,-175.70,-170.95,-178.39
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,41015,-169.52,-173.86,-171.76,-180.11
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,42480,-172.26,-176.14,-174.15,-184.64
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,43945,-175.39,-177.49,-179.02,-179.65
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,45410,-176.43,-171.18,-182.34,-173.60
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,46875,-178.02,-165.03,-173.26,-169.30
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,48340,-181.55,-162.46,-167.92,-169.00
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,49805,-170.45,-162.65,-166.55,-170.21
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,51269,-175.38,-163.86,-167.95,-172.25
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,52734,-174.32,-165.31,-170.71,-170.92
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,54199,-176.85,-167.59,-171.50,-175.74
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,55664,-178.01,-164.15,-170.70,-169.39
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,57129,-165.93,-159.80,-170.64,-162.48
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,58594,-176.29,-167.23,-170.70,-176.73
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,60058,-166.51,-160.77,-169.41,-163.81
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,61523,-155.02,-152.93,-168.79,-153.99
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,62988,-168.56,-166.69,-174.13,-168.60
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,64453,-134.07,-130.94,-145.16,-132.46
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,65918,-124.62,-121.57,-135.83,-123.06
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,67383,-121.06,-118.03,-132.32,-119.51
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,68847,-121.84,-118.83,-133.13,-120.30
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,70312,-127.25,-124.24,-138.55,-125.71
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,71777,-140.39,-137.42,-151.66,-138.88
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,73242,-153.69,-150.94,-165.45,-152.30
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,74707,-167.13,-168.45,-177.15,-168.27
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,76172,-161.28,-156.84,-170.67,-158.79
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,77636,-175.73,-182.08,-180.67,-181.02
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,79101,-170.92,-175.83,-182.88,-173.16
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,80566,-175.42,-165.02,-173.73,-168.89
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,82031,-186.14,-167.93,-175.09,-172.94
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,83496,-174.55,-174.44,-174.50,-214.33
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,84961,-173.40,-169.48,-172.26,-177.01
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,86425,-172.29,-168.29,-171.13,-175.76
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,87890,-173.26,-168.15,-170.40,-180.51
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,89355,-175.70,-167.52,-170.87,-176.96
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,90820,-177.30,-168.95,-172.52,-177.70
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,92285,-177.60,-170.40,-173.29,-181.30
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,93750,-173.20,-170.05,-171.62,-183.47
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,95215,-169.07,-170.68,-170.06,-182.10
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,96679,-168.50,-171.43,-170.20,-179.59
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,98144,-169.77,-173.22,-172.13,-178.16
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,99609,-170.62,-173.99,-175.04,-174.96
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,101074,-171.02,-170.83,-177.38,-172.04
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,102539,-171.99,-167.71,-176.29,-170.32
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,104004,-172.10,-166.17,-173.76,-169.60
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,105468,-171.78,-166.49,-174.36,-169.63
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,106933,-174.05,-168.72,-179.33,-171.24
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,108398,-177.44,-173.28,-184.32,-175.41
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,109863,-175.83,-181.10,-178.45,-185.77
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,111328,-173.24,-178.38,-176.25,-181.41
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,112793,-173.68,-184.19,-177.83,-181.64
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,114257,-177.29,-180.52,-179.08,-188.49
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,115722,-178.56,-180.52,-179.52,-196.67
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,117187,-176.77,-189.90,-181.69,-183.70
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,118652,-177.79,-181.14,-186.35,-180.07
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,120117,-180.66,-178.59,-189.73,-179.94
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,121582,-180.44,-177.52,-185.46,-179.78
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,123046,-183.82,-178.11,-186.66,-181.17
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,124511,-186.73,-174.65,-178.74,-183.15
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,125976,-177.42,-170.40,-173.82,-178.82
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,127441,-173.39,-171.57,-173.43,-179.07
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,128906,-171.13,-169.55,-171.69,-175.80
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,130371,-169.49,-165.30,-168.58,-171.87
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,131835,-158.54,-157.13,-157.96,-171.79
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,133300,-145.80,-143.39,-144.81,-155.19
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,134765,-140.65,-138.06,-139.59,-149.50
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,136230,-140.10,-137.45,-139.02,-148.74
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,137695,-143.98,-141.35,-142.92,-152.57
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,139160,-154.35,-151.99,-153.41,-163.52
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,140625,-172.42,-167.06,-170.44,-174.37
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,142089,-169.61,-167.14,-169.75,-173.44
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,143554,-176.31,-180.50,-179.35,-183.43
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,145019,-179.55,-175.70,-178.50,-183.14
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,146484,-181.87,-178.08,-181.68,-183.73
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,147949,-180.09,-180.27,-180.42,-192.88
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,149414,-183.24,-181.73,-182.45,-203.08
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,150878,-178.54,-180.64,-179.53,-197.78
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,152343,-178.48,-183.61,-182.04,-185.20
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,153808,-180.45,-176.17,-187.94,-178.24
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,155273,-181.02,-171.52,-180.62,-175.15
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,156738,-181.30,-169.92,-176.07,-175.23
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,158203,-179.79,-171.33,-175.24,-179.16
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,159667,-180.20,-182.23,-181.25,-195.59
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,161132,-182.68,-175.48,-185.39,-178.55
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,162597,-182.60,-170.00,-178.33,-174.19
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,164062,-179.10,-169.47,-178.03,-173.29
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,165527,-177.53,-171.90,-180.03,-175.06
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,166992,-180.30,-178.27,-185.30,-180.38
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,168456,-184.74,-203.22,-190.47,-190.95
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,169921,-178.01,-177.77,-177.91,-200.90
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,171386,-175.41,-172.28,-173.77,-186.96
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,172851,-175.27,-171.36,-173.32,-183.12
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,174316,-176.74,-173.80,-175.40,-185.90
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,175781,-182.26,-174.72,-177.73,-185.29
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,177245,-198.23,-171.71,-178.12,-177.36
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,178710,-183.60,-172.54,-180.46,-176.77
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,180175,-182.41,-179.21,-185.37,-182.25
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,181640,-180.21,-187.27,-183.61,-188.69
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,183105,-174.47,-177.01,-185.66,-176.00
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,184570,-170.62,-171.81,-193.98,-171.20
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,186034,-169.50,-171.02,-184.50,-170.36
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,187499,-170.72,-174.33,-182.55,-172.58
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,188964,-172.77,-179.97,-183.77,-175.65
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,190429,-172.96,-177.01,-180.14,-175.92
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,191894,-171.99,-173.21,-175.28,-175.88
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,193359,-172.73,-172.72,-174.16,-178.25
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,194824,-176.05,-177.63,-178.90,-180.88
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,196288,-180.16,-180.98,-182.74,-184.57
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,197753,-190.97,-171.62,-176.98,-178.31
+sbase_t800_sixth,"T/800, trtol 1/16, the sixth window",800,1464.84,199218,-169.35,-165.41,-171.78,-168.68
