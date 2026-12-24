@@ -2927,10 +2927,10 @@ The white floor is the formula on the group's raw period RMS, 1.8626, 1.8671 and
 | `menn` | -213.27 | -253.24 |
 | `mtail` | -216.63 | -256.62 |
 | the ten instances of the output chain, the highest `mb1n` | -259.18 | -299.17 |
-| both resistors' terminal resistors and `Rm` | -200.80 | -240.79 |
+| both resistors' terminal resistors and `Rm` | -200.79 | -240.79 |
 | **the whole candidate** | **-181.21** | **-221.16** |
 
-The rows are in [sustaining-noise-20261223.csv](sustaining-noise-20261223.csv), for both carriers and at +10, 30, 100, 300, 1000 and 3000 kHz.
+The rows are in [sustaining-noise-20261223.csv](sustaining-noise-20261223.csv), for both carriers and at +10, 30, 100, 300, 1000 and 3000 kHz. The chain's row is the highest of its ten instances, and the resistors' row is what is left of the whole when the twenty-five instances are summed in power, the remainder `sustaining_noise.summary` prints.
 
 1. The bias network leads: `mnm`, `miref`, `mnbd` and `mpbd` are within a quarter of a decibel of one another and 4 dB over the pair. The pair's own noise, `mdp1` and `mdp2`, is at −192.5 and −192.7 and the mirror load 5 dB under that. The instances that are off at the operating point and the ten of the output chain are 78 dB or more under the whole. The twenty-five instances make 98.9 % of the whole's power at +10 kHz; the rest is the resistors' terminals and `Rm`.
 2. The prediction does not follow the step: the two carriers, 14.4 ppm apart, give the same level to 0.03 dB at every offset, because the noise peaks wherever the carrier is.
@@ -2997,7 +2997,7 @@ with `S` the series PSD in V²/Hz and `I` the peak motional current: white frequ
 | 23999569 | −0.0105 / −0.0011 / −0.0001 / −0.0018 | `850ac70e565f616f` |
 | 23999915 | −0.0353 / −0.0039 / −0.0004 / −0.0019 | `24aaf4e41f944485` |
 
-The gain from a volt of plant to the motional current is `1 / (4 π f L_m)²` to one per cent at every offset (`test_noise.PlantBench`). At the crystal's own temperature the closed form is −200.81 dBc/Hz at +10 kHz, which is the `Rm` row of section 31 (−200.80) to 0.01 dB: that row is this source and nothing else. The −120 plant is `S = 3.965e-11 V²/Hz`, 1.2e8 times the crystal's own, 178 mV per held sample across a branch whose resistive voltage is 77 mV peak; it moves the frequency by 1.6 Hz RMS per 12 kHz of band, and its in-phase half, integrated from the resonator's half-width up, is 9e-4 of the motional current in RMS. It is in the linear range.
+The gain from a volt of plant to the motional current is `1 / (4 π f L_m)²` to one per cent at every offset (`test_noise.PlantBench`). At the crystal's own temperature the closed form is −200.81 dBc/Hz at +10 kHz, which is the `Rm` row of section 31 (−200.79) to 0.012 dB before either is rounded: that row is this source and nothing else. The −120 plant is `S = 3.965e-11 V²/Hz`, 1.2e8 times the crystal's own, 178 mV per held sample across a branch whose resistive voltage is 77 mV peak; it moves the frequency by 1.6 Hz RMS per 12 kHz of band, and its in-phase half, integrated from the resonator's half-width up, is 9e-4 of the motional current in RMS. It is in the linear range.
 
 A dense stream's level at one offset is a property of its window (section 27). Every planted record is therefore predicted from the plant's own samples over the window the estimator reads, put through the estimator's own detrend, Hann window and bin (`plant_noise.planted_reading`): the frequency noise of the closed form, integrated and sampled at the rising edges. For the two records below that prediction stands 0.74 and 1.05 dB above the nominal plant at +10 kHz, and it does not move by 0.01 dB when the window is shifted by a sample or a period.
 

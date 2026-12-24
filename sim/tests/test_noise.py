@@ -103,6 +103,15 @@ def _phased_clock(f0: float, s_phi: float, t_end: float, vdd: float, seed: int,
     return t, y
 
 
+def _printed(case: unittest.TestCase, cell: str, value: float, where: str = "") -> None:
+    """A cell of a recorded table holds ``value`` to half of the last digit it
+    prints."""
+    mantissa, _, exponent = cell.partition("e")
+    places = len(mantissa.partition(".")[2])
+    case.assertAlmostEqual(float(cell), value, delta=1.001 * 0.5 * 10.0 ** (int(exponent or 0) - places),
+                           msg=f"{where}: {cell} for {value}")
+
+
 class TrnoiseCalibration(unittest.TestCase):
     def test_roundtrip_and_thermal_psd(self):
         self.assertAlmostEqual(noise.thermal_psd(20.0, 25.0), 3.29312e-19, delta=2e-23)
@@ -3304,23 +3313,16 @@ class DriverNoise(unittest.TestCase):
         sources = {d["name"]: d for d in json.loads((driver.base.HERE / "switching-sources.json").read_text())["devices"]}
         blocks = lambda unit: [float(v) for v in rows[unit]["block_period_ps"].split()]
 
-        def printed(cell, value):
-            # Equal to half of the last digit the cell prints.
-            mantissa, _, exponent = cell.partition("e")
-            places = len(mantissa.partition(".")[2])
-            half = 0.5 * 10.0 ** (int(exponent or 0) - places)
-            self.assertAlmostEqual(float(cell), value, delta=1.001 * half, msg=f"{name}: {cell} for {value}")
-
         for name, cells in table.items():
             found = driver.sensitivity(blocks("driver_ref"), blocks(driver.unit(name, 1)),
                                        blocks(driver.unit(name, -1)), driver.current(name))
-            printed(cells[3], found["k_hz_per_a"])
-            printed(cells[4], found["k_error_hz_per_a"])
-            printed(cells[5], found["even_hz_per_a"])
+            _printed(self, cells[3], found["k_hz_per_a"], name)
+            _printed(self, cells[4], found["k_error_hz_per_a"], name)
+            _printed(self, cells[5], found["even_hz_per_a"], name)
             for cell, value in zip(cells[6].split(" / "), found["blocks_hz"]):
-                printed(cell, value)
+                _printed(self, cell, value, name)
             if cells[8] != "not resolved":
-                printed(cells[8], driver.phase_noise(found["k_hz_per_a"], sources[name]["flicker_at_offset"]))
+                _printed(self, cells[8], driver.phase_noise(found["k_hz_per_a"], sources[name]["flicker_at_offset"]), name)
 
 
 class KltDeckList(unittest.TestCase):
@@ -3848,22 +3850,50 @@ class SustainingNoise(unittest.TestCase):
         self.assertEqual(len(table), 12)
         self.assertEqual(set(cells), set(table))
 
-        def printed(cell, value):
-            mantissa, _, exponent = cell.partition("e")
-            places = len(mantissa.partition(".")[2])
-            self.assertAlmostEqual(float(cell), value, delta=1.001 * 0.5 * 10.0 ** (int(exponent or 0) - places))
-
         for key, values in cells.items():
-            row = table[key]
+            row, where = table[key], f"{key[0]} {key[1]:g} Hz"
             self.assertEqual(values[0], "8")
-            printed(values[1], row["floor_db"])
-            printed(values[2], row["read_dbc_hz"])
-            printed(values[3], row["read_error_db"])
+            _printed(self, values[1], row["floor_db"], where)
+            _printed(self, values[2], row["read_dbc_hz"], where)
+            _printed(self, values[3], row["read_error_db"], where)
             if values[4] != "under the floor":
-                printed(values[4], row["above_dbc_hz"])
+                _printed(self, values[4], row["above_dbc_hz"], where)
             else:
                 self.assertTrue(math.isinf(row["above_dbc_hz"]))
-            printed(values[5], row["ac_dbc_hz"])
+            _printed(self, values[5], row["ac_dbc_hz"], where)
+
+    def test_the_per_instance_table_of_section_31_prints_the_record(self):
+        sustaining = self.sustaining
+        text = (sustaining.base.HERE / "README.md").read_text().split("\n## 31. ", 1)[1].split("\n## ", 1)[0]
+        lines = text.splitlines()
+        header = "| Part of the candidate | L(+10 kHz) (dBc/Hz) | L(+1 MHz) (dBc/Hz) |"
+        self.assertEqual(lines.count(header), 1)
+        offsets = (noise.OFFSET, 1e6)
+        table = {}
+        for line in lines[lines.index(header) + 2:]:
+            if not line.startswith("|"):
+                break
+            label, *values = [cell.strip().strip("*").replace("\u2212", "-") for cell in line.strip("|").split("|")]
+            table[label] = values
+        found = sustaining.recorded()[sustaining.CARRIERS[400]]
+        levels = {offset: {name: part["l_dbc_hz"] for name, part in found[offset].items()} for offset in offsets}
+        highest = {offset: max(noise.BUFFER_DEVICES, key=levels[offset].get) for offset in offsets}
+        self.assertEqual(len(noise.BUFFER_DEVICES), 10)
+        self.assertEqual(len(set(highest.values())), 1)
+        rows = {f"`{name}`": {offset: levels[offset][name] for offset in offsets}
+                for name in ("mnm", "miref", "mnbd", "mpbd", "mref", "mdp1", "mdp2", "mlr", "mlm", "menn", "mtail")}
+        rows[f"the ten instances of the output chain, the highest `{highest[noise.OFFSET]}`"] = {
+            offset: max(levels[offset][name] for name in noise.BUFFER_DEVICES) for offset in offsets}
+        rows["both resistors' terminal resistors and `Rm`"] = {
+            offset: sustaining.excess(levels[offset][sustaining.TOTAL], 10 * math.log10(sum(
+                10 ** (level / 10) for name, level in levels[offset].items() if name != sustaining.TOTAL)))
+            for offset in offsets}
+        rows["the whole candidate"] = {offset: levels[offset][sustaining.TOTAL] for offset in offsets}
+        self.assertEqual(set(table), set(rows))
+        for label, values in table.items():
+            self.assertEqual(len(values), len(offsets))
+            for cell, offset in zip(values, offsets):
+                _printed(self, cell, rows[label][offset], f"{label} {offset:g} Hz")
 
 
 def _pdk_root() -> str | None:
@@ -3943,10 +3973,25 @@ class PlantNoise(unittest.TestCase):
     def test_the_closed_form_is_the_crystal_s_own_noise_and_the_draft_s_plant(self):
         fixture, offset = dut.FIXTURES["N"], noise.OFFSET
         i_peak = math.sqrt(2.0) * self.plant.sustaining.IRMS_A
-        # The ``Rm`` row of section 31, which its AC bench leaves as the
-        # remainder of the whole candidate: -200.80 dBc/Hz.
+        # The closed form of the crystal's own source, -200.81 dBc/Hz. The
+        # ``Rm`` row of section 31 is the AC bench's figure for the same source,
+        # left as the remainder of the whole candidate: -200.79 dBc/Hz.
         own = noise.planted_phase_psd(noise.thermal_psd(fixture.r_m, 25.0), offset, fixture, i_peak)
-        self.assertAlmostEqual(10 * math.log10(own / 2.0), -200.80, delta=0.01)
+        closed = 10 * math.log10(own / 2.0)
+        sustaining = self.plant.sustaining
+        levels = {name: part["l_dbc_hz"]
+                  for name, part in sustaining.recorded()[sustaining.CARRIERS[400]][offset].items()}
+        row = sustaining.excess(levels[sustaining.TOTAL], 10 * math.log10(sum(
+            10 ** (level / 10) for name, level in levels.items() if name != sustaining.TOTAL)))
+        self.assertAlmostEqual(closed, row, delta=0.012)
+        # Section 32 quotes both.
+        text = (sustaining.base.HERE / "README.md").read_text().split("\n## 32. ", 1)[1].split("\n## ", 1)[0]
+        quoted = re.findall(r"the closed form is \u2212([\d.]+) dBc/Hz at \+10 kHz, which is the `Rm` row of "
+                            r"section 31 \(\u2212([\d.]+)\) to ([\d.]+) dB", text)
+        self.assertEqual(len(quoted), 1)
+        _printed(self, "-" + quoted[0][0], closed, "the closed form")
+        _printed(self, "-" + quoted[0][1], row, "the `Rm` row")
+        self.assertLessEqual(abs(closed - row), float(quoted[0][2]))
         # The draft's planted control: S_phi of 2e-12 rad^2/Hz at +10 kHz.
         psd = self.plant.series_psd(-120.0)
         self.assertAlmostEqual(noise.planted_phase_psd(psd, offset, fixture, i_peak), noise.PHASE_PLANT, delta=1e-20)
