@@ -3363,3 +3363,90 @@ python3 "$record/solver_search.py" spectra > "$record/solver-spectra-20261224.cs
 python3 "$record/solver_search.py" summary
 cd sim/tests && python3 -m unittest test_noise.EdgeSteps.test_solver_options_change_the_tolerances_and_nothing_else test_noise.SolverSearch
 ```
+
+## 36. The tightest `T/400` deck in its second window, the `T/800` decks at `reltol` 1e-5 and in later windows, and what an every-source phase record costs — 2026-12-24
+
+**`T/400` at `reltol` 1e-5 stands under the candidate in both of its windows, the second by 1.6 dB.** Section 35 left one `T/400` deck open: at `reltol` 1e-5 the candidate without a source read −161.91 dBc/Hz from 7 to 20 kHz in one window, and its second window was to be run and to stand under the −151.4 that section 31 computes for the candidate. Enabled for twice the time, the deck passes the settling check (+0.004 ppm) and reads **−153.01**, 1.6 dB under the candidate; over the two windows −155.49 in power, 8.9 dB from one window to the other. Its raw periods wander 0.0880 ps in the second window against 0.0866 in the first. At +10 kHz alone the second window's bin reads −150.58 dBc/Hz, 0.8 dB above the candidate's computed level, where the six `T/800` windows of this record read 1.2 to 32.1 dB under it, the reference's third window the least. The deck is under the candidate in the band and not shown to be under it at the row's offset.
+
+**At `T/800` the reading falls with `reltol`, and the reference's third window is −153.61.** In a third window of the reference the deck reads **−153.61 dBc/Hz** from 7 to 20 kHz against −163.55 and −156.24 in the first two, and its raw periods wander 0.0469 ps against 0.0206 and 0.0317: over the three windows −156.21 ± 2.97 in power, and in the third alone 1.6 dB under the candidate in the band and 1.2 dB under it in the bin at +10 kHz. The margin of the `T/800` reference does not hold over its run. `reltol` holds it: at `T/800` a tenth reads −170.83 and then **−179.19** in its second window, −173.25 in power over the two, and a hundredth −172.40 in one window, with raw wander of 0.0084 ps. Every deck that holds a margin over its windows costs 1.7 to 2.3 ceilings with every source.
+
+**No setting of the search that reads under the candidate fits the fleet's ceiling with every source.** An every-source phase record at the reference took 5770 to 6225 s on the fleet for 28.4 to 30.3 M points (section 28), 0.85 of the `simlong` ceiling of 7200 s. The cost of a deck is its points: the source-free decks of this search cost 55 to 65 ns a point at every setting. By the points each setting takes, an every-source phase record at `T/400` costs 9,600 s at `reltol` 1e-4 and 15,600 s at 1e-5, and at `T/800` 9,400 s at the default, 12,200 s at `reltol` 1e-4 and 16,800 s at 1e-5: 1.3 to 2.3 ceilings, where the recorded `T/800` ones ran 8200 to 8600 s and were killed (section 29). The row's records are therefore not to be made on any deck of this search as the fleet is configured.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, with no source in it: section 26's deterministic deck at the unit's step with the solver of its setting and nothing else changed. The four new records' rows are appended to the three tables of section 35: the settling rows in [solver-search-20261224.csv](solver-search-20261224.csv), the two edges over the bands in [solver-edges-20261224.csv](solver-edges-20261224.csv) and the periodograms at every bin in [solver-spectra-20261224.csv](solver-spectra-20261224.csv). `solver_search.py collect` appends them, `cost` prints the cost table below, `table` the rows of this section's table, and `summary` every deck over the windows the record holds of it.
+
+### The runs
+
+Levels are the mean of the two edges of CLK_OUT (`fundamental`, the row's quantity) unless said; `rest` is the mean of the six bins of the band above its three strongest; raw RMS is that of the 10,000 adjacent periods before the measurement filter. The setting is the change from the reference of section 35 (`T/400`, `trtol` 1/16).
+
+| Unit | Setting | Window | Settled | Period change (ppm) | Swing (V) | Raw RMS (ps) | 7 to 20 kHz (dBc/Hz) | Rest | 20 to 60 kHz | 60 to 200 kHz | Run (s) | Deck / `jit.txt` (first 16) |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `sreltol5_t400` (section 35) | `reltol 1e-5` | 1 | yes | +0.000 | 4.632189 | 0.0866 | −161.91 | −165.23 | −167.14 | −120.93 | 1439 | `1add1986305da70a` / `a1a2f4e285235939` |
+| `sreltol5_t400_later` | `reltol 1e-5, the next window` | 2 | yes | +0.004 | 4.632744 | 0.0880 | −153.01 | −157.71 | −165.39 | −120.84 | 2785 | `fb6851f663782371` / `341e1c7df68909b5` |
+| `sreltol5_t800` | `T/800, reltol 1e-5` | 1 | yes | −0.016 | 4.632182 | 0.0084 | −172.40 | −179.79 | −143.62 | −153.93 | 1577 | `13cf73205b47026e` / `88ab2c63040c6d13` |
+| `sbase_t800` (section 35) | `T/800, trtol 1/16` | 1 | yes | +0.090 | 4.632130 | 0.0206 | −163.55 | −170.61 | −173.55 | −148.17 | 888 | `397a9daafe864bc6` / `545f145bccf174d8` |
+| `sbase_t800_later` (section 35) | `T/800, trtol 1/16, the next window` | 2 | yes | +0.106 | 4.632669 | 0.0317 | −156.24 | −166.77 | −169.00 | −147.45 | 1763 | `37366b329e65dbf5` / `3be7d26eb1843a71` |
+| `sbase_t800_third` | `T/800, trtol 1/16, the third window` | 3 | yes | −0.186 | 4.632781 | 0.0469 | −153.61 | −159.36 | −166.42 | −147.39 | 2485 | `b779cac5ae03da32` / `b4af5a48a62ae810` |
+| `sreltol4_t800` (section 35) | `T/800, reltol 1e-4` | 1 | yes | −0.050 | 4.632135 | 0.0119 | −170.83 | −183.04 | −185.95 | −148.04 | 1107 | `829baa4233454751` / `c5f4336b341be25b` |
+| `sreltol4_t800_later` | `T/800, reltol 1e-4, the next window` | 2 | yes | +0.023 | 4.632675 | 0.0227 | −179.19 | −184.79 | −184.33 | −147.66 | 2034 | `26af3d51f58f5d3e` / `77b2b1d6c12d9058` |
+
+The −172.40 of `sreltol5_t800` is the one level of the three tables whose two edges disagree widely: read it with item 7.
+
+The windows of one deck are disjoint: a jitter record is the last 10,050 periods before EN falls, so a later window is the same deck enabled for that many intervals. The second window is the one after the jitter record's and the third the one after that. Runs are on `loom-crew-4` at a load of 8 to 30, two at a time, through `klt sim --backend local`.
+
+### What the windows say
+
+1. **`T/400` at `reltol` 1e-5`: under the candidate in the band in both windows, narrowly in the second.** The deck reads −161.91 and −153.01 dBc/Hz from 7 to 20 kHz, −155.49 in power over the two with a scatter of 4.45 dB, against the reference's −134.54 and −147.86 (−137.4) and `reltol` 1e-4's −155.82 and −140.36 (−143.25, the second window unsettled). Both of its windows pass the settling check, +0.000 and +0.004 ppm, and hold the candidate's state: swing 4.6322 and 4.6327 V, motional RMS current 2.7386 and 2.7389 mA. It is the first `T/400` deck of the search that stands under −151.4 in two windows, and the second window stands 1.6 dB under it where one record's band carries a standard error of 2.27 dB.
+2. **Its wander does not move between the windows; the band level does.** The raw periods wander 0.0866 and 0.0880 ps in the two windows, the surer statistic of section 35, where the band level moves 8.9 dB. In both windows the two edges read together, 1.02 and 0.03 dB apart: the deck's wander is a period wander, the same on both edges, and so in the row's quantity and not in the pulse width, which reads −169.06 and −186.90 dBc/Hz, 7 and 34 dB under the band's level. What moves between the windows is the level of the band's lowest bins, where the wander is red: the bin at 7.3 kHz reads −157.37 dBc/Hz in the first window and −147.92 in the second, and the three strongest bins hold 69 % and 77 % of the band.
+3. **At the row's offset the second window reads at the candidate's level.** The bin at +10.25 kHz reads −171.70 dBc/Hz in the first window and −150.58 in the second, 0.8 dB above −151.4; the three strongest bins of the band (7.3, 8.8 and 10.3 kHz) read −147.92, −150.03 and −150.58 and hold 77 % of its power. The six `T/800` windows read −163.09, −166.75, −152.61, −171.17, −183.51 and −173.44 in that bin. By the wander the `T/400` deck at `reltol` 1e-5 is 4.2 times the `T/800` reference's in the first window and 2.8 times in the second; by the bin the row reads its second window is 12.5 dB above the `T/800` reference's first and 16.2 dB above its second.
+4. **At `T/800` the reading falls with `reltol` and the wander with it.** From 7 to 20 kHz the reference reads −163.55, −156.24 and −153.61 in its three windows and `reltol` 1e-4 −170.83 and −179.19 in its two; over its windows −156.21 ± 2.97 and −173.25 ± 4.18 in power, 4.8 and 21.9 dB under the candidate. In the bin at +10.25 kHz the reference's windows read −163.09, −166.75 and −152.61, 11.7, 15.4 and 1.2 dB under −151.4; `reltol` 1e-4's read −171.17 and −183.51 and `reltol` 1e-5's −173.44. The reference deck is the one the eight every-source `T/800` phase records of section 29 were made on, at −146.53 ± 0.54 dBc/Hz: that reading stands 7.1 dB over the deck's own third window and 9.7 over its three in power, so if the two add in power the deck is 0.8 dB of it at most and 0.4 dB by the three windows' mean. The eight `T/400` records of section 28, at −141.66 ± 1.36 on a deck that reads −134.54 and −147.86, have no such separation.
+5. **The step buys more wander per point than `reltol` does.** The `T/800` reference takes 24.8 M points per millisecond and wanders 0.0206 ps; the `T/400` deck at `reltol` 1e-4 takes 25.5 M and wanders 0.1414 ps: at the same cost, 6.9 times the wander from the tolerance as from the step. A tenth of `reltol` at `T/400` costs 1.6 times the reference's points for 1.14 times less wander; a hundredth 2.5 times the points for 1.9 times less; halving the step 1.5 times the points for 7.8 times less. The only knob that makes the deck quiet makes it cost what the ceiling cannot hold.
+6. **The line's frequency follows the carrier alone and its level the step alone.** In `sreltol5_t800` the carrier is 23999933.3 Hz and the line stands at 52,734 Hz, the bin of the beat with the 800th harmonic of the step (53,360 Hz), in the band from 20 to 60 kHz: −130.99 dBc/Hz on the rising edge and −128.05 on the falling, where the other `T/800` records read −166 to −186 in that band. Its level is the reference's: −121.00 and −118.09 against −120.99 and −118.05 in `sbase_t800` and −121.15 and −118.08 in its next window, at `reltol` 1e-3; `reltol` 1e-4 reads −120.78 and −117.82. In `sreltol5_t400_later` the line stands at 92,284 Hz, where it stood in the first window, at −104.79 and −101.39 against −104.70 and −101.30. In every record of this section the line's level is its step's: −104.70 to −104.99 and −101.30 to −101.59 dBc/Hz on the two edges at `T/400`, −120.73 to −121.18 and −117.79 to −118.09 at `T/800`.
+7. **The two edges of `sreltol5_t800` disagree, and its −172.40 is not an edge's level.** From 7 to 20 kHz its rising edge reads −173.45 dBc/Hz and its falling edge −165.66, 7.79 dB apart; the mean of the two edges, −172.40, lies between them, and the pulse width, −169.97, is above that mean. Every other record in [solver-edges-20261224.csv](solver-edges-20261224.csv) has its two edges within 7 dB and its pulse width under the mean of them. So the −172.40 is what is common to two edges that partly do not move together, in one window: it does not say what either edge reads, and it is not to be compared to a decibel with the other decks. That this deck is under the candidate's −151.4 does not rest on it: each edge alone is, the nearer by 14.3 dB, and so is the pulse width. Whether this is the deck's numerical floor is not established here. `SolverSearch` in `sim/tests` holds every other record to both checks (edges within 7 dB, pulse width under the mean) and excepts this one by name.
+
+### What an every-source phase record costs
+
+A phase record is the jitter record's deck with a longer enabled interval (1.85 ms for one spectrum of 993 Hz ENBW), and its cost is the points it takes. The points per millisecond are those of the setting's source-free jitter record, 0.55 ms of enabled interval. The eight every-source `T/400` phase records of section 28 (`phase_dense_t400_r01` to `r08`) took 5770 to 6225 s each for 28.4 to 30.3 M points: 204 ns a point on the fleet's instances. The source-free decks of this search take 55 to 65 ns a point on this host at every setting, so a setting's points per millisecond, read from its source-free record, scale that cost. `solver_search.py cost` prints the table from the two records.
+
+| Unit | Setting | Points per ms | An every-source phase record (s) | Of the 7200 s ceiling | 7 to 20 kHz, source-free (dBc/Hz) |
+|---|---|---:|---:|---:|---|
+| `sbase_t400` | the reference, `T/400` | 16.3 | 6,148 (5,770 to 6,225 recorded) | 0.85 | −134.54 and −147.86: above the candidate |
+| `straponly_t400` | `T/400`, the trapezoidal rule only | 16.3 | 6,148 | 0.85 | the reference's own record |
+| `sgear_t400` | `T/400`, Gear's method | 19.5 | 7,371 | 1.02 | −137.49: above |
+| `strtol64_t400` | `T/400`, `trtol` 1/64 | 21.2 | 8,006 | 1.11 | −145.86: above |
+| `sbase_t800` | `T/800`, `reltol` 1e-3 | 24.8 | 9,376 (8,200 to 8,600 recorded, section 29) | 1.30 | −163.55, −156.24, −153.61: under, the third by 1.6 dB |
+| `sreltol4_t400` | `T/400`, `reltol` 1e-4 | 25.5 | 9,646 | 1.34 | −155.82, −140.36: above in the second, unsettled |
+| `sreltol4_t800` | `T/800`, `reltol` 1e-4 | 32.3 | 12,199 | 1.69 | −170.83, −179.19: under |
+| `sreltol5_t400` | `T/400`, `reltol` 1e-5 | 41.4 | 15,620 | 2.17 | −161.91, −153.01: under in the band, at the candidate's level in the +10 kHz bin |
+| `sreltol5_t800` | `T/800`, `reltol` 1e-5 | 44.4 | 16,760 | 2.33 | −172.40: under |
+
+The reference is the one setting that fits the ceiling, and it reads the deck. Every setting that reads under the candidate takes more than one ceiling as one unit; the cheapest of them, the `T/800` reference at 8,200 to 8,600 s recorded, is 1.0 to 1.4 thousand seconds over it, and it is the one whose margin does not hold over its run.
+
+### Where the records came from
+
+No job was launched. The four new decks ran on this host (`loom-crew-4`, 16 cores at a load of 8 to 30) through `klt sim --backend local`, two at a time, from 13:53 to 15:20 UTC, 1577 to 2785 s each. `sreltol5_t400_later` is the deck of section 35's `sreltol5_t400` enabled for twice the time, and its 45.7 M accepted and rejected points are twice that record's 22.8 M.
+
+### What remains
+
+This list replaces that of section 35.
+
+1. The PHASE-NOISE row needs a deck whose own reading stands under the candidate's and whose every-source record fits the fleet's 7200 s unit ceiling. No setting of this search is both: the reference fits and reads above the candidate; every setting that reads under takes 1.3 to 2.3 ceilings with every source, and the one that costs least, the `T/800` reference, does not hold its margin over its run. Three ways are open. A deck with fewer sources in it: the output chain's ten instances, the two resistors and the crystal, with the fifteen other instances left to the computed paths of section 31, which needs their bound under the switching profiles first (item 5) and then a record at `T/400` read against the eight every-source ones of section 28 in the jitter and in the bands where the reference deck's own reading is under the sources'. The continuation of one transient across jobs. Or a longer unit ceiling on the fleet.
+2. The margin of the `T/800` deck's own reading: the reference's three windows put its own reading 12.2, 4.8 and 1.6 dB under the candidate's −151.4 dBc/Hz in the band, −156.21 ± 2.97 in power, and the third window's bin at +10 kHz 1.2 dB under it; the wander grows from window to window, 0.0206, 0.0317 and 0.0469 ps, as `reltol` 1e-4's does, 0.0119 and 0.0227 ps, while its band level falls. What makes the reference's reading rise over its run is untried: a fourth window, the operating point's slow drift (swing 4.6321 to 4.6328 V over the three) and the step pattern are the candidates.
+3. What the sources leave in the mean of the two edges at +10 kHz beside the computed paths of section 31, on a deck whose own reading is under the candidate's.
+4. The line at the beat of the carrier with the step: its frequency follows the carrier and its level the step at every tolerance of this search; an export that resolves the crossing, or a carrier or a step that puts the beat where nothing is read, is untried.
+5. Section 33's items 4 and 5: the draft's planted control on the candidate to the ±1.5 dB of section 13 over four segments or more, and corners, supply and load for both rows; and section 34's item 5: the sources that follow the switching in the fifteen instances outside the output chain, and the independent calculation of the chain's jitter. Both rows stay `incomplete`.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/solver_search.py" local sreltol5_t400_later  # 2785 s; two at a time on this host
+python3 "$record/solver_search.py" local sreltol5_t800       # 1577 s
+python3 "$record/solver_search.py" local sbase_t800_third   # 2485 s
+python3 "$record/solver_search.py" local sreltol4_t800_later  # 2034 s
+python3 "$record/solver_search.py" collect 2      # appends the four new records to the three tables of section 35
+python3 "$record/solver_search.py" table          # the rows of this section's table
+python3 "$record/solver_search.py" cost           # what an every-source phase record costs at every setting
+python3 "$record/solver_search.py" summary        # needs the ten records of section 35 beside these
+cd sim/tests && python3 -m unittest test_noise.SolverSearch
+```

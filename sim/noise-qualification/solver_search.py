@@ -22,6 +22,11 @@ record stands beside that one at the same seed, export grid and length:
 * ``trtol``: ``trtol`` at a quarter of the reference's (1/64).
 * ``*-later``: ``reltol`` and ``base-800`` over the window after the jitter
   record's, as section 34's ``lnone_t400`` is of the reference at ``T/400``.
+* Section 36 (``LATER_UNITS``): the tightest ``T/400`` deck in its second
+  window, the ``T/800`` deck at ``reltol`` 1e-5, and the ``T/800`` decks at
+  ``reltol`` 1e-4 in a second window and at the default in a third
+  (:data:`WINDOWS`: a later window is the same deck enabled for that many
+  enabled intervals).
 
 Each job holds one unit and runs on the host that composed the decks:
 
@@ -29,6 +34,9 @@ Each job holds one unit and runs on the host that composed the decks:
     ... solver_search.py record [workers] > solver-search-20261224.csv
     ... solver_search.py edges [workers] > solver-edges-20261224.csv
     ... solver_search.py spectra > solver-spectra-20261224.csv
+    ... solver_search.py collect [workers]
+    ... solver_search.py table [unit ...]
+    ... solver_search.py cost
     ... solver_search.py summary
 
 ``record`` writes the settling row of every sealed run as one table;
@@ -38,14 +46,21 @@ periodogram of the same four sequences from the carrier to 200 kHz at every
 bin, and ``summary`` reads each record's lowest band two ways: as its level
 and as its strongest lines over what is left of the band when they are taken
 out, to tell a deck whose reading is a few lines from one whose reading is a
-floor.
+floor. ``collect`` appends the rows of the sealed runs the settling table
+does not hold yet to the three tables. ``table`` prints a record as the row
+of the record's table. ``cost`` is what an every-source phase record costs at
+every setting, from the points its source-free deck takes and the time per
+point of the every-source ``T/400`` phase records of section 28.
 """
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 import sys
+from typing import Callable
 
 import dense_steps as dense
 import edge_steps as edges
@@ -70,32 +85,59 @@ SETTINGS = {
     "sbase_t800": (800, {"trtol": TRTOL}, "T/800, trtol 1/16"),
     "sreltol4_t800": (800, {"trtol": TRTOL, "reltol": 1e-4}, "T/800, reltol 1e-4"),
     "sreltol5_t400": (400, {"trtol": TRTOL, "reltol": 1e-5}, "reltol 1e-5"),
+    "sreltol5_t800": (800, {"trtol": TRTOL, "reltol": 1e-5}, "T/800, reltol 1e-5"),
 }
-# The decks read over the window after the jitter record's, as section 34's
-# ``lnone_t400`` is: the same deck enabled for twice the time.
+# The decks read over a later window of their run than the jitter record's:
+# the same deck enabled for that many enabled intervals, as section 34's
+# ``lnone_t400`` is of the reference at ``T/400``. The second window is the one
+# after the jitter record's and the third the one after that; the windows of
+# one deck are disjoint.
 LATER_TIMES = 2.0
-LATER = {"sreltol4_t400": "sreltol4_t400_later", "sbase_t800": "sbase_t800_later"}
+WINDOWS = {"sreltol4_t400_later": ("sreltol4_t400", 2), "sbase_t800_later": ("sbase_t800", 2),
+           "sreltol5_t400_later": ("sreltol5_t400", 2), "sreltol4_t800_later": ("sreltol4_t800", 2),
+           "sbase_t800_third": ("sbase_t800", 3)}
+LATER = {unit: later for later, (unit, windows) in WINDOWS.items() if windows == 2}
+ORDINALS = {2: "the next window", 3: "the third window"}
+# The units of README section 36: the tightest ``T/400`` deck in its second
+# window, the tightest ``T/800`` deck, the ``T/800`` deck at ``reltol`` 1e-4 in
+# its second window and the ``T/800`` reference in its third.
+LATER_UNITS = ("sreltol5_t400_later", "sreltol5_t800", "sreltol4_t800_later", "sbase_t800_third")
+# The recorded run of one window of a deck of section 35 on the host (s): a
+# unit that runs more than one window of it runs that many.
+RECORDED_S = {"sreltol5_t400": 1439.0, "sreltol4_t800": 1107.0, "sbase_t800": 888.0}
 for _unit, (_steps, _solver, _change) in list(SETTINGS.items()):
-    if _unit in LATER:
-        SETTINGS[LATER[_unit]] = (_steps, _solver, _change + ", the next window")
+    for _later, (_base, _windows) in WINDOWS.items():
+        if _base == _unit:
+            SETTINGS[_later] = (_steps, _solver, _change + ", " + ORDINALS[_windows])
 JOBS = {unit: (unit,) for unit in SETTINGS}
 # The offsets the spectra run to, and the strongest lines a band is read by.
 SPECTRUM_HZ = 200e3
 LINES = 3
 JITTER_KEYS = ("unit", "settled", "period_change_ppm", "swing_v", "irms_ma", "raw_rms_ps", "filtered_rms_ps",
                "accepted", "rejected", "deck_sha256", "jit_sha256")
+# The decks of the search by the units that hold a window of each: a deck's
+# own reading at 7 to 20 kHz is the power mean of what its windows read.
+DECKS = {"T/400, reltol 1e-3": ("sbase_t400",), "T/400, reltol 1e-4": ("sreltol4_t400", "sreltol4_t400_later"),
+         "T/400, reltol 1e-5": ("sreltol5_t400", "sreltol5_t400_later"),
+         "T/800, reltol 1e-3": ("sbase_t800", "sbase_t800_later", "sbase_t800_third"),
+         "T/800, reltol 1e-4": ("sreltol4_t800", "sreltol4_t800_later"), "T/800, reltol 1e-5": ("sreltol5_t800",)}
 
 
 def unit_options() -> dict[str, dict]:
     """The ``seeded_pair.deck`` arguments of every unit by id: section 26's
     deterministic deck at the unit's step with the solver of its setting, and
-    a ``later`` unit over the window after the jitter record's."""
+    a unit of :data:`WINDOWS` over a later window of its run."""
     recorded = base.unit_options()
     units = {unit: dict(recorded[f"series_t{steps}_det"], solver=solver) for unit, (steps, solver, _) in SETTINGS.items()}
-    for unit in units:
-        if unit.endswith("_later"):
-            units[unit] = dict(units[unit], t_en=LATER_TIMES * base.T_SERIES_S)
+    for unit, (own, windows) in WINDOWS.items():
+        units[unit] = dict(units[own], t_en=windows * base.T_SERIES_S)
     return units
+
+
+def windows(unit_id: str) -> int:
+    """The window a unit's record is read in: the first, or the one its deck
+    runs reach after the jitter record's."""
+    return WINDOWS[unit_id][1] if unit_id in WINDOWS else 1
 
 
 def deck(unit_id: str) -> str:
@@ -119,6 +161,14 @@ def collected() -> list[tuple[str, object]]:
             if (BUILD / unit / "run" / noise.KLT_SEALED_REPORT).is_file()]
 
 
+def local_timeout(job: str) -> float:
+    """The timeout of job ``job`` on the host: one fleet unit, or half again
+    the recorded cost of the windows its deck runs where that is longer
+    (:data:`RECORDED_S`)."""
+    own = WINDOWS[job][0] if job in WINDOWS else job
+    return max(base.UNIT_S, 1.5 * windows(job) * RECORDED_S.get(own, 0.0))
+
+
 def local(job: str) -> None:
     """Run the deck of job ``job`` on this host through the ``local`` backend
     and seal its run (:func:`harness.noise.klt_sim`), as ``amplitude_control.local``
@@ -132,7 +182,7 @@ def local(job: str) -> None:
     out = BUILD / job
     request = out / "decks" / "local.json"
     if not request.is_file():
-        units = noise.compose(out / "decks", {job: (text, base.UNIT_S)})
+        units = noise.compose(out / "decks", {job: (text, local_timeout(job))})
         request.write_text(json.dumps(noise.klt_request(units, backend="local"), indent=1) + "\n")
     report = noise.klt_sim(request, out / "run", "--backend", "local")
     for unit in report.get("units", []):
@@ -204,7 +254,6 @@ def spectra() -> None:
     tasks = [(unit, path, recorded[unit]["jit_sha256"]) for unit, path in collected() if unit in recorded]
     if not tasks:
         raise SystemExit("no collected record has a row; run read first")
-    import csv
     fields = ("unit", "change", "steps", "spacing_hz", "offset_hz", *plant.SEQUENCES)
     writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
     writer.writeheader()
@@ -247,9 +296,156 @@ def record(workers: int = 2) -> None:
     base.table(CAMPAIGN.reading, tasks, CAMPAIGN.fields, workers)
 
 
+def deck_rows() -> list[dict]:
+    """The decks of :data:`DECKS` over the windows the record holds of each:
+    the power mean of their reading at 7 to 20 kHz with the scatter of its
+    windows in dB, and the raw wander of each window."""
+    rows, table = base.recorded(RECORD), base.recorded(EDGE)
+    out = []
+    for name, units in DECKS.items():
+        held = [unit for unit in units if unit in rows and unit in table]
+        if not held:
+            continue
+        levels = [float(table[unit]["band_fundamental_7k_dbc_hz"]) for unit in held]
+        mean, error = plant.power_mean(levels)
+        out.append({"deck": name, "windows": len(held), "units": held, "mean_dbc_hz": mean, "scatter_db": error,
+                    "levels_dbc_hz": levels, "raw_rms_ps": [float(rows[unit]["raw_rms_ps"]) for unit in held],
+                    "settled": [rows[unit]["settled"] == "True" for unit in held]})
+    return out
+
+
+def deck_summary() -> None:
+    """:func:`deck_rows` as one line per deck."""
+    for row in deck_rows():
+        print(f"{row['deck']}: {row['windows']} window(s), 7 to 20 kHz {row['mean_dbc_hz']:.2f} dBc/Hz in power "
+              f"({row['scatter_db']:.2f} dB scatter); by window " + ", ".join(f"{x:.2f}" for x in row["levels_dbc_hz"])
+              + "; raw wander " + ", ".join(f"{x:.4f}" for x in row["raw_rms_ps"]) + " ps; settled "
+              + ", ".join(str(x) for x in row["settled"]))
+
+
+def captured_table(table: Callable[[], None]) -> list[str]:
+    """The lines ``table`` writes to stdout, its header first."""
+    out, buffer = sys.stdout, io.StringIO()
+    sys.stdout = buffer
+    try:
+        table()
+    finally:
+        sys.stdout = out
+    return buffer.getvalue().splitlines()
+
+
+def appended(path: Path, lines: list[str]) -> None:
+    """Add ``lines`` to the table at ``path``, its header once."""
+    held = path.read_text().splitlines() if path.is_file() else []
+    path.write_text("\n".join([*held, *(line for line in lines if line not in held[:1])]) + "\n")
+
+
+def collect(workers: int = 2) -> None:
+    """Add to the three tables of the record the rows of every sealed run the
+    settling table does not hold yet: the search of section 35 was recorded
+    before the windows of section 36 ran, and a row is written once. What was
+    added is printed."""
+    recorded = base.recorded(RECORD) if RECORD.is_file() else {}
+    fresh = [(unit, path) for unit, path in collected() if unit not in recorded]
+    if not fresh:
+        raise SystemExit("nothing to collect: every sealed run has its row")
+    tasks = []
+    for unit, path in fresh:
+        report = json.loads((path.parent.parent / noise.KLT_SEALED_REPORT).read_text())
+        units = noise.collected_units(report, path.parent.parent, BUILD / unit / "decks")
+        tasks += [(name, found, 0.5 * base.dut.NOMINAL.vdd) for name, found in units.items()]
+    appended(RECORD, captured_table(lambda: base.table(CAMPAIGN.reading, tasks, CAMPAIGN.fields, workers)))
+    rows = base.recorded(RECORD)
+    held = [(unit, path) for unit, path in fresh if unit in rows]
+    appended(EDGE, captured_table(lambda: base.table(
+        edge_row, [(unit, path, None, 0.0, rows[unit]["jit_sha256"]) for unit, path in held], plant.EDGE_FIELDS, workers)))
+
+    def spectra_of_fresh() -> None:
+        writer = csv.DictWriter(sys.stdout, ("unit", "change", "steps", "spacing_hz", "offset_hz", *plant.SEQUENCES), lineterminator="\n")
+        for unit, path in held:
+            writer.writerows(spectrum_rows((unit, path, rows[unit]["jit_sha256"])))
+
+    appended(SPECTRUM, captured_table(spectra_of_fresh))
+    print("collected", *(unit for unit, _ in held))
+
+
+# The every-source phase records of section 28 at ``T/400`` on the dense
+# streams (``dense_steps.py``'s ``phase_dense_t400_r01`` to ``r08``): the time
+# they took per point is what the row's deck costs on the fleet, and the deck
+# of a phase record is the jitter record's with a longer enabled interval.
+EVERY_SOURCE = dense.RECORD
+PHASE_MS = 1e3 * (base.T_PHASE_S + 2 * base.dut.T_RAMP)
+CEILING_S = noise.KLT_SIMLONG_JOB_S
+
+
+def phase_costs() -> dict[str, tuple[float, float]]:
+    """By unit: the points per millisecond its source-free deck takes and what
+    an every-source phase record costs at its setting, the time per point of
+    the eight ``T/400`` records of section 28 times those points over the
+    length of a phase record. A ``WINDOWS`` unit is its own deck's."""
+    every = [row for row in base.recorded(EVERY_SOURCE).values() if row["unit"].startswith("phase_dense_t400_")]
+    if not every:
+        raise SystemExit("no every-source phase record; dense_steps.py read first")
+    points = lambda row: int(row["accepted"]) + int(row["rejected"])
+    ms = 1e3 * (base.T_SERIES_S + 2 * base.dut.T_RAMP)
+    per_point = sum(float(row["unit_s"]) / points(row) for row in every) / len(every)
+    recorded = base.recorded(RECORD)
+    return {unit: (points(recorded[unit]) / ms, per_point * points(recorded[unit]) / ms * PHASE_MS)
+            for unit in SETTINGS if unit not in WINDOWS and unit in recorded}
+
+
+def phase_cost() -> None:
+    """:func:`phase_costs` as the record's cost table: the time per point of
+    the eight ``T/400`` records of section 28 times the points a source-free
+    deck of each setting takes per millisecond, over the length of a phase
+    record, and its share of the fleet's ``simlong`` ceiling."""
+    for unit, (per_ms, seconds) in phase_costs().items():
+        print(f"{unit:16s} {change(unit):22s} T/{steps(unit)}: {per_ms / 1e6:5.2f} M points per ms, "
+              f"an every-source phase record {seconds:6.0f} s ({seconds / CEILING_S:.2f} of the ceiling)")
+
+
+TABLE_FIELDS = ("unit", "change", "window", "settled", "period_change_ppm", "swing_v", "raw_rms_ps", "band_7k", "rest",
+                "band_20k", "band_60k", "unit_s", "deck_sha256", "jit_sha256")
+
+
+def table_row(unit: str) -> dict:
+    """One record as the table of sections 35 and 36 prints it: its setting,
+    its window, its settling row, the mean of its two edges in the three
+    lowest bands and the level of the lowest once its three strongest bins are
+    taken out."""
+    rows, table = base.recorded(RECORD), base.recorded(EDGE)
+    row, edge = rows[unit], table[unit]
+    cell = band_lines((unit, BUILD / unit / "run" / unit / "jit.txt", row["jit_sha256"]))["fundamental"]
+    ppm = float(row["period_change_ppm"])
+    return {"unit": unit, "change": change(unit), "window": str(windows(unit)), "settled": row["settled"],
+            "period_change_ppm": f"\u2212{abs(ppm):.3f}" if ppm < 0.0 else f"+{ppm:.3f}", "swing_v": f"{float(row['swing_v']):.6f}",
+            "raw_rms_ps": f"{float(row['raw_rms_ps']):.4f}", "band_7k": edge["band_fundamental_7k_dbc_hz"],
+            "rest": f"{cell['rest_dbc_hz']:.2f}", "band_20k": edge["band_fundamental_20k_dbc_hz"],
+            "band_60k": edge["band_fundamental_60k_dbc_hz"], "unit_s": f"{float(row['unit_s']):.0f}",
+            "deck_sha256": row["deck_sha256"], "jit_sha256": row["jit_sha256"]}
+
+
+def minus(value: float) -> str:
+    """``value`` in the record's decimals with its sign as the minus sign the
+    record prints."""
+    return f"\u2212{abs(value):.2f}" if value < 0.0 else f"{value:.2f}"
+
+
+def markdown(unit: str) -> str:
+    """:func:`table_row` as the line of the record's table; the unit's record
+    is read for its ``Rest`` cell, so the unit must have run on this host."""
+    row = table_row(unit)
+    values = [f"`{row['unit']}`", f"`{row['change']}`", row["window"], "yes" if row["settled"] == "True" else "**no**",
+              row["period_change_ppm"], row["swing_v"], row["raw_rms_ps"],
+              *(minus(float(row[key])) for key in ("band_7k", "rest", "band_20k", "band_60k")), row["unit_s"],
+              f"`{row['deck_sha256']}` / `{row['jit_sha256']}`"]
+    return "| " + " | ".join(values) + " |"
+
+
 def summary() -> None:
     """Every collected record: its settling, its step counts, the band levels
-    of its four sequences, and its lowest band read two ways."""
+    of its four sequences, its lowest band read two ways, and every deck over
+    the windows the record holds of it."""
     if not RECORD.is_file():
         raise SystemExit("no record; run read first")
     rows, table = base.recorded(RECORD), base.recorded(EDGE) if EDGE.is_file() else {}
@@ -265,6 +461,7 @@ def summary() -> None:
             print(f"   7 to 20 kHz, {key:11s} {cell['dbc_hz']:8.2f} dBc/Hz over {cell['bins']} bins; "
                   f"strongest {LINES} at " + ", ".join(f"{hz} Hz {level:.2f}" for hz, level in cell["lines"])
                   + f" ({100 * cell['share']:.0f} % of the band); rest {cell['rest_dbc_hz']:.2f}")
+    deck_summary()
 
 
 if __name__ == "__main__":
@@ -276,5 +473,11 @@ if __name__ == "__main__":
         base.table(edge_row, edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
     elif sys.argv[1:2] == ["spectra"]:
         spectra()
+    elif sys.argv[1:2] == ["cost"]:
+        phase_cost()
+    elif sys.argv[1:2] == ["collect"]:
+        collect(int(sys.argv[2]) if len(sys.argv) > 2 else 2)
+    elif sys.argv[1:2] == ["table"]:
+        print("\n".join(markdown(unit) for unit in (sys.argv[2:] or LATER_UNITS) if unit in dict(collected())))
     else:
         base.main(CAMPAIGN, summary, __doc__)
