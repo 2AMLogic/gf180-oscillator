@@ -10,8 +10,19 @@ _None yet._
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #89**: feat(noise): put every source at a tenth of its PSD and read what does not fall
+- **PR #88**: feat(noise): read the clock's two edges apart and find the step-grid line
+- **PR #87**: feat(noise): read a planted phase noise in the crystal on the DUT
+- **PR #84**: feat(noise): read the sustaining stage's thermal noise at the carrier
+
 ### 2026-12-23
 
+- **PR #83**: feat(noise): read the crystal driver's carrier shift under a constant current
+- **PR #81**: feat(noise): collect the dense T/800 corner and read the killed jobs
+- **PR #80**: feat(noise): read the phase noise on the dense streams at T/400 and separate the solver from the streams
+- **Issue #82** (closed): File the klayout-tools friction issue for an --attach that collected every unit but refused the report
 - **PR #78**: fix(noise): refuse held dense streams past the engine's turn count
 - **PR #76**: feat(noise): find why the clock edges alternate and repeat the jitter pair over eight noise sequences
 - **PR #75**: feat(noise): settled jitter pair, phase-noise realizations and an AC check of the sources
