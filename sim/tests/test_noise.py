@@ -3973,10 +3973,25 @@ class PlantNoise(unittest.TestCase):
     def test_the_closed_form_is_the_crystal_s_own_noise_and_the_draft_s_plant(self):
         fixture, offset = dut.FIXTURES["N"], noise.OFFSET
         i_peak = math.sqrt(2.0) * self.plant.sustaining.IRMS_A
-        # The ``Rm`` row of section 31, which its AC bench leaves as the
-        # remainder of the whole candidate: -200.80 dBc/Hz.
+        # The closed form of the crystal's own source, -200.81 dBc/Hz. The
+        # ``Rm`` row of section 31 is the AC bench's figure for the same source,
+        # left as the remainder of the whole candidate: -200.79 dBc/Hz.
         own = noise.planted_phase_psd(noise.thermal_psd(fixture.r_m, 25.0), offset, fixture, i_peak)
-        self.assertAlmostEqual(10 * math.log10(own / 2.0), -200.80, delta=0.01)
+        closed = 10 * math.log10(own / 2.0)
+        sustaining = self.plant.sustaining
+        levels = {name: part["l_dbc_hz"]
+                  for name, part in sustaining.recorded()[sustaining.CARRIERS[400]][offset].items()}
+        row = sustaining.excess(levels[sustaining.TOTAL], 10 * math.log10(sum(
+            10 ** (level / 10) for name, level in levels.items() if name != sustaining.TOTAL)))
+        self.assertAlmostEqual(closed, row, delta=0.012)
+        # Section 32 quotes both.
+        text = (sustaining.base.HERE / "README.md").read_text().split("\n## 32. ", 1)[1].split("\n## ", 1)[0]
+        quoted = re.findall(r"the closed form is \u2212([\d.]+) dBc/Hz at \+10 kHz, which is the `Rm` row of "
+                            r"section 31 \(\u2212([\d.]+)\) to ([\d.]+) dB", text)
+        self.assertEqual(len(quoted), 1)
+        _printed(self, "-" + quoted[0][0], closed, "the closed form")
+        _printed(self, "-" + quoted[0][1], row, "the `Rm` row")
+        self.assertLessEqual(abs(closed - row), float(quoted[0][2]))
         # The draft's planted control: S_phi of 2e-12 rad^2/Hz at +10 kHz.
         psd = self.plant.series_psd(-120.0)
         self.assertAlmostEqual(noise.planted_phase_psd(psd, offset, fixture, i_peak), noise.PHASE_PLANT, delta=1e-20)
