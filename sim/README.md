@@ -529,6 +529,30 @@ windows, and no record is to be made on a continued or another start until its
 source-free windows are read. Whether the sources leave the drift alone is the
 amplitude control of section 34 at `T/800`, not yet run.
 
+They do not leave it, because it is not there to be left
+([section 38](noise-qualification/README.md#38-the-amplitude-control-at-t800-the-rows-quantity-falls-by-the-full-scale-and-the-decks-own-reading-is-not-in-it--2026-12-24)):
+the amplitude control at `T/800` (`amplitude_control.py`'s `tenth-800-a` and
+`tenth-800-b`, the twins of section 29's `split-800` with every source at a
+tenth of its PSD, two pools of four on the `simlong` profile) reads the mean
+of the two edges at −156.30 ± 0.50 dBc/Hz from 7 to 20 kHz against −146.53 ±
+0.54 at the measured level, a fall of 9.77 ± 0.73 dB where the scale is 10,
+record by record −9.73 ± 0.47 dB, and in the bin at +10 kHz a fall of 10.82 ±
+1.55 dB. What does not fall is −168.75 dBc/Hz by the control and −163.5 at one
+standard error: the departure the deck shows without a source (−163.55 in this
+window) is not resolved in the every-source deck, so the `T/800` reading at
++10 kHz is the sources' to within a tenth of a decibel, 4.8 dB above the decks'
+computed content of section 31. The period jitter falls from 1.8889 ± 0.0059 to
+0.5981 ± 0.0018 ps, where the sources alone give 0.5973. Under 6 kHz the
+departure does not fall with the sources (0.033 to 0.344 ps at a tenth against
+0.090 to 0.377 at the measured level and 0.0600 without a source): it is the
+deck's own, below the row's offset. `amplitude_control.py` takes the step in
+`STEPS` (`tenth_unit(r, steps)`), reads the control at either step beside the
+twins of that step (`amplitude`, `jitter`, `bands` and `summary`; `bare` and
+`kept` for what the control says the deck reads by itself), appends sealed runs
+to its four tables once each (`collect`, `reading_tasks`) and writes the red
+departure of every record to `amplitude-control-red-20261224.csv` (`red`, with
+`red_content`, `red_tasks` and `red_table`).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
