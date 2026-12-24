@@ -1127,16 +1127,28 @@ def settled_seed() -> float:
 # The tolerances the ``solver`` of a DUT deck can set: ``trtol``, the factor
 # (7 by default) by which ngspice lets a step exceed its truncation-error
 # estimate, and ``chgtol``, the charge under which that estimate stops being
-# relative to the charge (1e-14 C by default, 3 fF at 3.3 V).
-SOLVER_OPTIONS = ("chgtol", "trtol")
+# relative to the charge (1e-14 C by default, 3 fF at 3.3 V); ``reltol``,
+# ``abstol`` and ``vntol``, the relative bound of every step (1e-3 by default)
+# and its floors in A (1e-12) and in V (1e-6); and ``maxord``, the order of
+# the Gear method (2 by default).
+SOLVER_OPTIONS = ("chgtol", "trtol", "reltol", "abstol", "vntol", "maxord")
+# The integration rules ngspice-47 accepts in ``method``: the trapezoidal rule
+# (the default), Gear's method of order up to ``maxord``, and the trapezoidal
+# rule without its switch to Gear.
+SOLVER_METHODS = ("trap", "gear", "traponly")
 
 
 def solver_line(solver: dict[str, float] | None) -> str:
-    """The ``.options`` line of a DUT deck: the trapezoidal rule, exports
+    """The ``.options`` line of a DUT deck: the integration method of
+    ``solver`` (the trapezoidal rule unless it says otherwise), exports
     interpolated onto the output grid, and the tolerances of ``solver``."""
-    if unknown := set(solver or {}) - set(SOLVER_OPTIONS):
-        raise ValueError(f"unknown solver options {sorted(unknown)}; expected {SOLVER_OPTIONS}")
-    return ".options method=trap interp" + "".join(f" {name}={value!r}" for name, value in (solver or {}).items())
+    if unknown := set(solver or {}) - {*SOLVER_OPTIONS, "method"}:
+        raise ValueError(f"unknown solver options {sorted(unknown)}; expected {(*SOLVER_OPTIONS, 'method')}")
+    method = (solver or {}).get("method", "trap")
+    if method not in SOLVER_METHODS:
+        raise ValueError(f"unknown integration method {method!r}; expected one of {SOLVER_METHODS}")
+    return (f".options method={method} interp"
+            + "".join(f" {name}={value!r}" for name, value in (solver or {}).items() if name != "method"))
 
 
 # What the exports and measurements of a settling deck read.

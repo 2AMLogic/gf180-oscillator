@@ -2485,7 +2485,21 @@ class EdgeSteps(unittest.TestCase):
         self.assertTrue(tight[account - 1].startswith("tran "))
         self.assertEqual(tight[:k] + plain[k:k + 1] + tight[k + 1:account] + tight[account + 1:], plain)
         with self.assertRaisesRegex(ValueError, "unknown solver options"):
-            deck(solver={"method": 1.0})
+            deck(solver={"gmin": 1e-9})
+        with self.assertRaisesRegex(ValueError, "unknown solver options"):
+            deck(solver={"method": 1.0, "gmin": 1e-9})
+        # The method is the first card of the line and the defaults are the
+        # trapezoidal rule's: a deck that names it is otherwise the plain one's.
+        self.assertEqual(noise.SOLVER_METHODS, ("trap", "gear", "traponly"))
+        for method in noise.SOLVER_METHODS:
+            geared = deck(solver={"method": method, "trtol": 0.25}).splitlines()
+            self.assertEqual(geared[k], f".options method={method} interp trtol=0.25")
+            account = geared.index("rusage all")
+            self.assertEqual(geared[:k] + plain[k:k + 1] + geared[k + 1:account] + geared[account + 1:], plain)
+            self.assertEqual(noise.solver_line({"trtol": 0.25, "method": method}), noise.solver_line({"method": method, "trtol": 0.25}))
+        for other in ("gearonly", "euler", "Gear", None):
+            with self.assertRaisesRegex(ValueError, "unknown integration method"):
+                deck(solver={"method": other})
 
     def test_the_pair_halves_every_step_and_doubles_the_bandwidth(self):
         coarse, fine = (self.edges.unit_options()[self.edges.pair_unit(steps, 3)] for steps in (200, 400))
@@ -4863,6 +4877,136 @@ class AmplitudeControl(unittest.TestCase):
         self.assertIn("## 34. ", text)
         for job in self.control.JOBS:
             self.assertIn(f"`{job}`", text)
+
+
+class SolverSearch(unittest.TestCase):
+    """The solver search of the noise record's section 35: the candidate
+    without a source at other settings of the solver, beside section 34's
+    reference deck."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("solver_search", directory / "solver_search.py")
+            cls.search = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.search)
+        cls.plant, cls.base = cls.search.plant, cls.search.base
+
+    def test_every_deck_is_the_reference_with_its_setting_changed_and_nothing_else(self):
+        search, base = self.search, self.search.base
+        recorded = base.unit_options()["series_t400_det"]
+        self.assertEqual(search.deck("sbase_t400"), base.seeded_pair.deck(**dict(recorded, solver={"trtol": search.TRTOL})))
+        self.assertEqual(search.REFERENCES, {"sbase_t400": "3247b09ee60d390f"})
+        # Section 34's next window of the reference, ``lnone_t400``, is the
+        # reference enabled for twice the time.
+        later = base.seeded_pair.deck(**dict(recorded, solver={"trtol": search.TRTOL}, t_en=2.0 * base.T_SERIES_S))
+        self.assertEqual(noise.hashlib.sha256(later.encode()).hexdigest()[:16], "1d34c99a81f4de14")
+        for unit, expected in search.REFERENCES.items():
+            self.assertEqual(noise.hashlib.sha256(search.deck(unit).encode()).hexdigest()[:16], expected)
+        # Every setting at T/400 changes the ``.options`` line of the
+        # reference and nothing else; the ``T/800`` decks change their step,
+        # their hold and their export with it, from section 26's ``T/800`` deck.
+        reference = search.deck("sbase_t400").splitlines()
+        k = reference.index(".options method=trap interp trtol=0.0625")
+        for unit, (steps, solver, change) in search.SETTINGS.items():
+            text = search.deck(unit)
+            lines = text.splitlines()
+            self.assertEqual(lines[k], noise.solver_line(solver))
+            self.assertEqual(search.change(unit), change)
+            self.assertEqual((noise.source_psd_scale(text), noise.deck_sources(text)), (1.0, ()))
+            self.assertEqual(noise._row_excitation(text), (False, False))
+            self.assertEqual((search.unit_options()[unit]["steps"], search.steps(unit)), (steps, steps))
+            self.assertEqual(int(re.search(r"jit_per_cycle=(\d+)", text)[1]), steps)
+            if unit.endswith("_later"):
+                self.assertEqual(search.unit_options()[unit], dict(search.unit_options()[unit.removesuffix("_later")],
+                                                                   t_en=search.LATER_TIMES * base.T_SERIES_S))
+            else:
+                self.assertEqual(search.unit_options()[unit], dict(recorded if steps == 400 else base.unit_options()["series_t800_det"], solver=solver))
+        for unit in ("sbase_t400", "sreltol4_t400", "sgear_t400", "straponly_t400", "strtol64_t400", "sreltol5_t400"):
+            lines = search.deck(unit).splitlines()
+            self.assertEqual([line for i, line in enumerate(lines) if i != k], [line for i, line in enumerate(reference) if i != k])
+            self.assertIn("tran 1.0416666666666667e-10 0.00055002 0 ", "\n".join(lines))
+        self.assertEqual([search.deck(u).splitlines()[k] for u in ("straponly_t400", "sgear_t400", "sreltol4_t400", "sreltol5_t400", "strtol64_t400")],
+                         [".options method=traponly interp trtol=0.0625", ".options method=gear interp trtol=0.0625",
+                          ".options method=trap interp trtol=0.0625 reltol=0.0001", ".options method=trap interp trtol=0.0625 reltol=1e-05",
+                          ".options method=trap interp trtol=0.015625"])
+        self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 800!r} 0.00055002 0 ", search.deck("sreltol4_t800"))
+        self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 400!r} 0.0011000200000000002 0 ", search.deck("sreltol4_t400_later"))
+        # A ``later`` deck is its own enabled for twice the time: the window
+        # after the jitter record's.
+        self.assertEqual(search.LATER_TIMES, 2.0)
+        self.assertEqual(search.LATER, {"sreltol4_t400": "sreltol4_t400_later", "sbase_t800": "sbase_t800_later"})
+        for unit, later in search.LATER.items():
+            self.assertEqual(search.unit_options()[later], dict(search.unit_options()[unit], t_en=search.LATER_TIMES * base.T_SERIES_S))
+            a, b = search.deck(unit).splitlines(), search.deck(later).splitlines()
+            moved = ("VEN ", "tran ", "meas tran", "let ")
+            self.assertEqual([line for line in b if not line.startswith(moved)], [line for line in a if not line.startswith(moved)])
+        self.assertEqual(sorted(search.JOBS), sorted(search.SETTINGS))
+        self.assertTrue(all(len(units) == 1 for units in search.JOBS.values()))
+        self.assertEqual(search.CAMPAIGN.build, search.dense.BUILD.with_name("solver"))
+        self.assertIs(search.CAMPAIGN.reading, base.reading)
+
+    def test_the_recorded_decks_read_what_the_record_says(self):
+        search, base = self.search, self.search.base
+        rows = base.recorded(search.RECORD)
+        edges = base.recorded(search.EDGE)
+        self.assertEqual(sorted(rows), sorted(search.JOBS))
+        for unit, row in rows.items():
+            self.assertEqual(row["status"], "pass")
+            self.assertEqual(row["deck_sha256"], noise.hashlib.sha256(search.deck(unit).encode()).hexdigest()[:16])
+            self.assertEqual(edges[unit]["jit_sha256"], row["jit_sha256"])
+            self.assertEqual(edges[unit]["kind"], "no source")
+            self.assertEqual(edges[unit]["steps"], str(search.steps(unit)))
+        # The reference is section 34's record, byte for byte, and so is its
+        # next window; ``traponly`` runs the reference's own steps.
+        unit, (deck, export, accepted) = "sbase_t400", ("3247b09ee60d390f", "d1261aac429db5b0", "8024331")
+        self.assertEqual((rows[unit]["deck_sha256"], rows[unit]["jit_sha256"], rows[unit]["accepted"], rows[unit]["ss_sha256"]),
+                         (deck, export, accepted, "c8bb40be13e3b060"))
+        self.assertEqual(rows["straponly_t400"]["jit_sha256"], rows["sbase_t400"]["jit_sha256"])
+        self.assertEqual(rows["straponly_t400"]["accepted"], rows["sbase_t400"]["accepted"])
+        band = lambda unit, name="fundamental", tag="7k": float(edges[unit][f"band_{name}_{tag}_dbc_hz"])
+        # At T/400 the deck reads above the candidate's computed -151.4 dBc/Hz
+        # in every window but one, whichever tolerance is set.
+        for unit in ("sbase_t400", "sreltol4_t400_later", "strtol64_t400", "sgear_t400"):
+            self.assertGreater(band(unit), -151.4)
+        # Section 34's second window of the reference reads above it too.
+        self.assertEqual(float(base.recorded(base.HERE / "amplitude-control-edges-20261224.csv")["lnone_t400"]["band_fundamental_7k_dbc_hz"]),
+                         -147.86)
+        self.assertLess(band("sreltol4_t400"), -151.4)
+        self.assertLess(band("sreltol5_t400"), -151.4)
+        # The T/800 deck reads under it in both of its windows.
+        for unit in ("sbase_t800", "sbase_t800_later", "sreltol4_t800"):
+            self.assertLess(band(unit), -151.4)
+        self.assertLess(band("sbase_t800_later", "rising"), -151.4)
+        # The reading moves between the windows of one deck, and the mean of
+        # the two edges is each edge's own at every setting but Gear's.
+        self.assertGreater(abs(band("sreltol4_t400") - band("sreltol4_t400_later")), 15.0)
+        self.assertLess(abs(band("sbase_t800") - band("sbase_t800_later")), 8.0)
+        for unit in rows:
+            self.assertLess(abs(band(unit, "rising") - band(unit, "falling")), 7.0)
+            self.assertLess(band(unit, "duty"), band(unit))
+        # The line's band does not move with a tolerance or with the scale of
+        # the source: it is the step's.
+        for unit in ("sbase_t400", "sreltol4_t400", "sreltol5_t400", "strtol64_t400", "sreltol4_t400_later"):
+            self.assertLess(abs(band(unit, tag="60k") + 121.0), 0.5)
+        for unit in ("sbase_t800", "sreltol4_t800", "sbase_t800_later"):
+            self.assertLess(abs(band(unit, tag="60k") + 148.0), 0.7)
+        # The period wander of the deck falls with the step and with reltol:
+        # the candidate's state does not.
+        raw = lambda unit: float(rows[unit]["raw_rms_ps"])
+        self.assertLess(raw("sbase_t800"), raw("sbase_t400") / 5.0)
+        self.assertLess(raw("sreltol5_t400"), raw("sbase_t400") / 1.5)
+        for unit in rows:
+            self.assertLess(abs(float(rows[unit]["irms_ma"]) - 2.7383), 0.0012 if unit != "sgear_t400" else 0.11)
+        self.assertEqual([rows[u]["settled"] for u in sorted(rows)], ["False" if u == "sreltol4_t400_later" else "True" for u in sorted(rows)])
+        self.assertGreater(float(rows["sgear_t400"]["raw_rms_ps"]), 4.0 * raw("sbase_t400"))
+
+    def test_the_record_names_the_search(self):
+        text = (self.base.HERE / "README.md").read_text()
+        self.assertIn("## 35. ", text)
+        for unit in self.search.JOBS:
+            self.assertIn(f"`{unit}`", text)
 
 
 if __name__ == "__main__":

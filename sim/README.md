@@ -481,6 +481,20 @@ candidate with no source in it reads −134.54 dBc/Hz there in one window and
 rows remain `incomplete`
 ([section 34](noise-qualification/README.md#34-the-amplitude-control-every-source-at-a-tenth-of-its-psd-and-the-candidate-with-no-source--2026-12-24)).
 
+That reading is the solver's truncation error, and the step sets it
+([section 35](noise-qualification/README.md#35-the-solver-search-the-decks-own-reading-at-10-khz-is-the-truncation-error-of-the-step-and-the-t800-deck-without-a-source-stands-under-the-candidate--2026-12-24)).
+The same source-free candidate at `T/800` reads −163.55 dBc/Hz from 7 to
+20 kHz in one window and −156.24 in the next, against −134.54 and −147.86 at
+`T/400`, and its raw periods wander 0.0206 ps against 0.1616: `T/800` is the
+deck whose own reading stands under the candidate's computed −151.4. `reltol`
+moves it less (`solver={"reltol": 1e-4}`, with `method` for `trap`, `gear` or
+`traponly`, are the other cards `noise.solver_line` takes): at `T/400` a tenth
+of the default reads −155.82 and then −140.36 in the next window, which also
+fails the settling check. The line of section 33 stands at the beat of the
+carrier with the maximum step in every record and in none of the tolerances.
+The `T/400` phase records would read the deck, not the candidate; the row's
+records are the `T/800` ones.
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
