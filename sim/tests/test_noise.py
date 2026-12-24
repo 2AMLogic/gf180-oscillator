@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import math
+import os
 import random
 import re
 import shutil
@@ -3863,6 +3864,324 @@ class SustainingNoise(unittest.TestCase):
             else:
                 self.assertTrue(math.isinf(row["above_dbc_hz"]))
             printed(values[5], row["ac_dbc_hz"])
+
+
+def _pdk_root() -> str | None:
+    """The installed gf180mcuD the candidate's benches need, or None."""
+    root = os.environ.get("PDK_ROOT", str(Path.home() / ".ciel"))
+    return root if (Path(root) / "gf180mcuD" / "SOURCES").is_file() else None
+
+
+class PlantNoise(unittest.TestCase):
+    """The PHASE-NOISE flow on the candidate against a plant in the crystal:
+    the noise record's section 32."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("plant_noise", directory / "plant_noise.py")
+            cls.plant = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.plant)
+
+    def test_the_plant_is_in_series_with_the_motional_resistor(self):
+        fixture = dut.FIXTURES["N"]
+        plant = noise.Plant(4e-11, 5, 7)
+        lines = noise.plant_lines(dut.crystal_lines(fixture), plant, 0.625e-9, 0.8e-3)
+        crystal = dut.crystal_lines(fixture)
+        k = [line.split()[0] for line in crystal].index("Rm")
+        self.assertEqual(lines[:k], crystal[:k])
+        self.assertEqual(lines[k + 2:], crystal[k + 1:])
+        # The source sits between Cm's node and Rm, as the crystal's own
+        # source does (``crystal_noise_lines``), with the hold of the deck.
+        rms = noise.trnoise_na(4e-11, 0.625e-9)
+        self.assertEqual(lines[k].split()[1:3], [crystal[k].split()[1], "npl"])
+        self.assertEqual(lines[k], f"Bplant n2 npl V = {noise.white_noise(rms, 0.625e-9, 'held', 5, 7, 0.8e-3)}")
+        self.assertEqual(lines[k + 1], "Rm npl xout 20.0")
+        self.assertEqual(lines[k + 1].split()[1:], ["npl", *crystal[k].split()[2:]])
+        self.assertAlmostEqual(noise.trnoise_psd(rms, 0.625e-9), 4e-11)
+        with self.assertRaises(ValueError):
+            noise.plant_lines([*crystal, crystal[k]], plant, 0.625e-9)
+        with self.assertRaises(ValueError):
+            noise.plant_lines([line for line in crystal if line.split()[0] != "Rm"], plant, 0.625e-9)
+
+    def test_a_plant_refuses_what_a_held_source_refuses(self):
+        for bad in (0.0, -1e-11, math.inf, math.nan):
+            with self.assertRaises(ValueError):
+                noise.Plant(bad)
+        with self.assertRaises(ValueError):
+            noise.Plant(1e-11, 5, -1)
+        with self.assertRaises(ValueError):
+            noise.Plant(1e-11, 5, 1.5)
+        with self.assertRaises(ValueError):
+            noise.Plant(1e-11, noise.HELD_STREAMS)
+        # A dense stream past the engine's turn count at the record's end.
+        with self.assertRaises(ValueError):
+            noise.plant_lines(dut.crystal_lines(dut.FIXTURES["N"]), noise.Plant(1e-11, 5, 1_400_000_000), 0.625e-9, 0.8e-3)
+
+    def test_the_plant_needs_the_hold_and_the_held_source(self):
+        seeded = self.plant.base.seeded_pair
+        options = dict(hold=0.625e-9, shift=3, dense=True, plant=noise.Plant(4e-11, 5, 3), t_en=30e-6, tail=0.12e-3,
+                       window=5e-6, jit_cycles=600)
+        with self.assertRaises(ValueError):
+            seeded.deck(400, None, **options)
+        plant = options["plant"]
+        for bad in ({"nt": None}, {"nt": 0.625e-9, "source": "trnoise"}):
+            with self.assertRaises(ValueError):
+                noise.dut_settling_deck(dut.NOMINAL, dut.FIXTURES["N"], dut.load_dut(), 30e-6, 30e-6 + 0.12e-3, [],
+                                        jit_cycles=600, plant=plant, **bad)
+        text = seeded.deck(400, "crystal", **options)
+        header = next(line for line in text.splitlines() if line.startswith("* dut="))
+        self.assertIn(" nt=6.25e-10 source=held ", header)
+        self.assertIn(f" plant_psd={4e-11!r} plant_stream=5 plant_shift=3", header)
+        self.assertIn("Bplant nrm npl V = ", text)
+        self.assertTrue(noise.noise_enabled(text))
+        bare = seeded.deck(400, "crystal", **{k: v for k, v in options.items() if k != "plant"})
+        self.assertNotIn("plant_psd", bare)
+        self.assertNotIn("Bplant", bare)
+
+    def test_the_closed_form_is_the_crystal_s_own_noise_and_the_draft_s_plant(self):
+        fixture, offset = dut.FIXTURES["N"], noise.OFFSET
+        i_peak = math.sqrt(2.0) * self.plant.sustaining.IRMS_A
+        # The ``Rm`` row of section 31, which its AC bench leaves as the
+        # remainder of the whole candidate: -200.80 dBc/Hz.
+        own = noise.planted_phase_psd(noise.thermal_psd(fixture.r_m, 25.0), offset, fixture, i_peak)
+        self.assertAlmostEqual(10 * math.log10(own / 2.0), -200.80, delta=0.01)
+        # The draft's planted control: S_phi of 2e-12 rad^2/Hz at +10 kHz.
+        psd = self.plant.series_psd(-120.0)
+        self.assertAlmostEqual(noise.planted_phase_psd(psd, offset, fixture, i_peak), noise.PHASE_PLANT, delta=1e-20)
+        self.assertAlmostEqual(noise.plant_psd(noise.PHASE_PLANT, offset, fixture, i_peak), psd)
+        # White frequency noise: the phase spectrum falls by 20 dB per decade.
+        for coarse, fine in ((1e4, 1e5), (1e5, 1e6), (3e4, 3e5)):
+            self.assertAlmostEqual(10 * math.log10(noise.planted_phase_psd(psd, fine, fixture, i_peak)
+                                                   / noise.planted_phase_psd(psd, coarse, fixture, i_peak)), -20.0, places=9)
+        # Twice the motional current, a quarter of the phase noise; the slope
+        # of the resonator's reactance is 2 L_m per rad/s, not L_m.
+        self.assertAlmostEqual(10 * math.log10(noise.planted_phase_psd(psd, offset, fixture, 2 * i_peak) / noise.PHASE_PLANT),
+                               -10 * math.log10(4.0), places=9)
+        half = dut.Fixture("half", 10e-12, 20.0, 1.2e-12, 3.4e-15, 23996358.0, 2e-12)
+        self.assertAlmostEqual(noise.planted_phase_psd(psd, offset, half, i_peak) / noise.PHASE_PLANT, 1.0, delta=1e-12)
+        with self.assertRaises(ValueError):
+            noise.planted_phase_psd(psd, 0.0, fixture, i_peak)
+        with self.assertRaises(ValueError):
+            noise.plant_psd(0.0, offset, fixture, i_peak)
+
+    def test_the_planted_decks_differ_from_their_twins_by_the_plant_alone(self):
+        plant, seeded = self.plant, self.plant.base.seeded_pair
+        quiet = plant.unit_options()[plant.plant_unit(-120.0, 3)]
+        twins = {plant.plant_unit(-120.0, 3): seeded.deck(400, "crystal", **{k: v for k, v in quiet.items() if k not in ("plant", "steps", "sources")}),
+                 plant.all_unit(-120.0, 3): plant.dense.deck(plant.dense.split_unit(400, 3)),
+                 plant.all_unit(-140.0, 2): plant.dense.deck(plant.dense.split_unit(400, 2))}
+
+        def body(lines):
+            return [line for line in lines if not line.startswith(("* dut=", "Rm ", "Bplant "))]
+
+        for unit, twin in twins.items():
+            new, old = plant.deck(unit).splitlines(), twin.splitlines()
+            self.assertEqual(body(new), body(old))
+            self.assertEqual(len([line for line in new if line.startswith("Bplant ")]), 1)
+            self.assertIn("Rm npl xout 20.0", new)
+            self.assertNotIn("Rm npl xout 20.0", old)
+            self.assertIn("Rm nrm xout 20.0", old)
+            header = [line for line in new if line.startswith("* dut=")]
+            self.assertEqual(len(header), 1)
+            token = re.search(r" plant_psd=\S+ plant_stream=\d+ plant_shift=\d+", header[0])[0]
+            self.assertEqual(header[0].replace(token, ""), next(line for line in old if line.startswith("* dut=")))
+            source = plant.plant_of(unit)
+            self.assertEqual(token, f" plant_psd={source.psd!r} plant_stream={plant.STREAM} plant_shift={source.shift}")
+            planted = next(line for line in new if line.startswith("Bplant "))
+            self.assertEqual(planted.split()[1:3], ["nrm", "npl"])
+            self.assertEqual(planted, f"Bplant nrm npl V = {noise.white_noise(noise.trnoise_na(source.psd, plant.HOLD), plant.HOLD, 'held', plant.STREAM, source.shift)}")
+        # The candidate without a source is the section 26 deck at this
+        # tolerance, with the crystal noiseless.
+        det = plant.deck(plant.det_unit(1))
+        self.assertNotIn("plant_psd", det)
+        self.assertIn("Rm n2 xout 20.0", det)
+        self.assertNotIn("Bnrm", det)
+        self.assertIn(" trtol=0.0625", det)
+        for unit in (plant.plant_unit(-150.0, 8), plant.all_unit(-140.0, 1)):
+            header = next(line for line in plant.deck(unit).splitlines() if line.startswith("* dut="))
+            self.assertIn(" nt=6.25e-10 ", header)
+            self.assertIn(" jit_per_cycle=400 ", header)
+            self.assertEqual(" held_streams=dense" in header, unit.startswith("all_"))
+            self.assertEqual(" sources=" in header, unit.startswith("all_"))
+        self.assertNotEqual(plant.deck(plant.plant_unit(-120.0, 1)), plant.deck(plant.plant_unit(-120.0, 2)))
+
+    def test_the_jobs_are_pools_of_eight_at_the_setting_of_the_dense_records(self):
+        plant = self.plant
+        units = [u for members in plant.JOBS.values() for u in members]
+        self.assertEqual(len(units), len(set(units)))
+        self.assertTrue(all(0 < len(members) <= plant.base.POOL for members in plant.JOBS.values()))
+        self.assertEqual(plant.CAMPAIGN.long, ())
+        self.assertEqual(set(plant.CAMPAIGN.jobs), {"plant-a", "plant-b", "plant-all"})
+        self.assertTrue(set(units) <= set(plant.unit_options()))
+        self.assertEqual(plant.STEPS, 400)
+        self.assertEqual(plant.TRTOL, plant.dense.TRTOL)
+        self.assertEqual((plant.HOLD, plant.STREAM), (plant.base.HOLD_S[400], noise.DENSE_STREAMS + 1))
+        # Every planted level is in a job, the plant alone in four realizations
+        # or more, and beside every source in two.
+        for level in plant.LEVELS:
+            self.assertEqual(sum(u in units for u in (plant.plant_unit(level, r) for r in plant.REALIZATIONS)), 4 if level in (-140.0, -150.0) else 2 if level == -130.0 else 5)
+        for level in (-120.0, -140.0):
+            self.assertEqual([u for u in units if u.startswith(f"all_m{abs(level):.0f}_")], [plant.all_unit(level, 1), plant.all_unit(level, 2)])
+        self.assertEqual([u for u in units if u.startswith("plant_det")], ["plant_det"])
+
+    def test_the_prediction_carries_the_stream_s_own_level_in_its_window(self):
+        plant = self.plant
+        carrier, i_peak = 23999569.0, math.sqrt(2.0) * 2.7386e-3
+        rising = [k / carrier for k in range(plant.edges.OFFSET_PERIODS)]
+        planted = plant.plant_of(plant.plant_unit(-120.0, 1))
+        # Stream 5's window of realization 1 is 4.2 dB under its nominal
+        # level at +10 kHz; the prediction is the closed form at that level.
+        self.assertEqual({k: round(v, 2) for k, v in plant.planted_reading(planted, plant.HOLD, rising, carrier, i_peak).items()},
+                         {1e4: -124.25, 3e4: -131.74, 1e5: -144.98, 1e6: -166.29})
+        self.assertEqual({k: round(v, 2) for k, v in plant.nominal_level(planted, i_peak).items()},
+                         {1e4: -120.0, 3e4: -129.54, 1e5: -140.0, 1e6: -160.0})
+        # Linear in the plant: a tenth of the PSD reads 10 dB lower.
+        tenth = noise.Plant(planted.psd / 10.0, planted.stream, planted.shift)
+        for offset, value in plant.planted_reading(planted, plant.HOLD, rising, carrier, i_peak).items():
+            self.assertAlmostEqual(plant.planted_reading(tenth, plant.HOLD, rising, carrier, i_peak)[offset] - value, -10.0, places=9)
+        self.assertNotEqual(plant.plant_of(plant.plant_unit(-120.0, 1)).shift, plant.plant_of(plant.plant_unit(-120.0, 2)).shift)
+        # The shift is in turns of the carrier over the integral of the
+        # frequency noise, and it vanishes with the plant.
+        (only,) = plant.planted_times(planted, plant.HOLD, 0.0, [rising[0]], carrier, i_peak)
+        self.assertLess(abs(only), 1e-12)
+
+    def test_the_groups_read_the_plant_and_what_is_above_it(self):
+        plant = self.plant
+        row = {"status": "pass", "settled": "True", "phase_10k_dbc_hz": "-118.00", "planted_10k_dbc_hz": "-120.00",
+               "phase_30k_dbc_hz": "-129.00", "planted_30k_dbc_hz": "-129.54", "phase_100k_dbc_hz": "-140.40",
+               "planted_100k_dbc_hz": "-140.00", "phase_1000k_dbc_hz": "-160.00", "planted_1000k_dbc_hz": "-160.00"}
+        loud = dict(row, **{"phase_10k_dbc_hz": "-116.00"})
+        low = dict(row, **{"phase_10k_dbc_hz": "-120.00"})
+        found = plant.group({plant.plant_unit(-120.0, 1): loud, plant.plant_unit(-120.0, 2): low,
+                             plant.plant_unit(-120.0, 3): dict(row, status="fail"), plant.plant_unit(-120.0, 4): dict(row, status="missing")},
+                            tuple(plant.plant_unit(-120.0, r) for r in plant.REALIZATIONS))
+        self.assertEqual((found["records"], found["settled"]), (2, 2))
+        at = found["offsets"][1e4]
+        self.assertAlmostEqual(at["read_dbc_hz"], 10 * math.log10((10 ** (-11.6) + 10 ** (-12.0)) / 2.0))
+        self.assertAlmostEqual(at["planted_dbc_hz"], -120.0)
+        self.assertAlmostEqual(at["excess_db"], 2.0)
+        self.assertAlmostEqual(at["excess_error_db"], 2.0)
+        self.assertFalse(at["calibrated"])
+        self.assertTrue(found["offsets"][1e6]["calibrated"])
+        self.assertEqual((found["offsets"][1e6]["excess_db"], found["offsets"][1e6]["excess_error_db"]), (0.0, 0.0))
+        self.assertIsNone(plant.group({}, ("plant_det",)))
+        bare = {k: v for k, v in row.items() if not k.startswith("planted_")}
+        self.assertNotIn("planted_dbc_hz", plant.group({"plant_det": bare}, ("plant_det",))["offsets"][1e4])
+        self.assertAlmostEqual(plant.additive(-140.0, -140.0), -136.99, places=2)
+        self.assertAlmostEqual(plant.additive(-120.0, -141.7), -119.97, places=2)
+        unplanted = plant.unplanted_level()
+        if unplanted is not None:
+            self.assertAlmostEqual(unplanted, -141.7, delta=0.05)
+
+
+    def test_the_record_holds_the_two_local_units_of_section_32(self):
+        plant = self.plant
+        with (plant.base.HERE / plant.RECORD.name).open() as handle:
+            reader = csv.DictReader(handle)
+            rows = {row["unit"]: row for row in reader}
+            self.assertEqual(reader.fieldnames, list(plant.FIELDS))
+        self.assertEqual(set(rows), {"plant_m140_r01", "plant_m120_r08"})
+        fixture = dut.FIXTURES["N"]
+        for unit, row in rows.items():
+            # The closed form at the record's own motional current.
+            i_peak = math.sqrt(2.0) * float(row["irms_ma"]) * 1e-3
+            self.assertEqual((row["status"], row["settled"], row["near_segments"]), ("pass", "True", "1"))
+            self.assertEqual(row["deck_sha256"], hashlib.sha256(plant.deck(unit).encode()).hexdigest()[:16])
+            self.assertEqual(row["nominal_10k_dbc_hz"], {"plant_m140_r01": "-140.00", "plant_m120_r08": "-119.99"}[unit])
+            for offset in plant.edges.OFFSETS_HZ:
+                closed = 10 * math.log10(noise.planted_phase_psd(plant.plant_of(unit).psd, offset, fixture, i_peak) / 2.0)
+                self.assertAlmostEqual(float(row[f"nominal_{offset / 1e3:.0f}k_dbc_hz"]), closed, places=2)
+            self.assertLess(float(row["filtered_rms_ps"]), 0.20)
+        low, loud = rows["plant_m140_r01"], rows["plant_m120_r08"]
+        # At -140 the fundamental reads its prediction and the two edges agree.
+        self.assertAlmostEqual(float(low["phase_10k_dbc_hz"]) - float(low["planted_10k_dbc_hz"]), -0.22, places=2)
+        self.assertAlmostEqual(float(low["phase_10k_dbc_hz"]) - float(low["rising_10k_dbc_hz"]), -0.18, places=2)
+        self.assertAlmostEqual(float(low["duty_10k_dbc_hz"]) - float(low["rising_10k_dbc_hz"]), -21.60, places=2)
+        # At -120 the rising edge reads and the fundamental is 2.7 dB under the plant.
+        self.assertAlmostEqual(float(loud["rising_10k_dbc_hz"]) - float(loud["planted_10k_dbc_hz"]), -0.65, places=2)
+        self.assertAlmostEqual(float(loud["phase_10k_dbc_hz"]) - float(loud["rising_10k_dbc_hz"]), -3.09, places=2)
+        self.assertAlmostEqual(float(loud["phase_10k_dbc_hz"]) - float(loud["nominal_10k_dbc_hz"]), -2.69, places=2)
+        self.assertAlmostEqual(float(loud["duty_10k_dbc_hz"]) - float(loud["rising_10k_dbc_hz"]), -9.58, places=2)
+        levels = tuple(plant.plant_unit(-140.0, r) for r in plant.REALIZATIONS), tuple(plant.plant_unit(-120.0, r) for r in plant.REALIZATIONS)
+        self.assertTrue(plant.group(rows, levels[0])["offsets"][1e4]["calibrated"])
+        self.assertFalse(plant.group(rows, levels[1])["offsets"][1e4]["calibrated"])
+        # The tables of the section are this record.
+        text = (plant.base.HERE / "README.md").read_text().split("\n## 32. ", 1)[1].split("\n## ", 1)[0].replace("\u2212", "-")
+        for row in rows.values():
+            for key in ("phase", "rising", "duty", "planted", "nominal"):
+                self.assertIn(" / ".join(row[f"{key}_{o}k_dbc_hz"] for o in ("10", "30", "100", "1000")), text)
+            for key in ("deck_sha256", "jit_sha256", "ss_sha256"):
+                self.assertIn(row[key], text)
+        for job in ("klt-sim-e520b525fd14", "klt-sim-7d100655c00e", "klt-sim-42c3260ed100"):
+            self.assertIn(job, text)
+
+
+@unittest.skipUnless(shutil.which(spice.NGSPICE) and _pdk_root(), "ngspice or gf180mcuD is not installed")
+class PlantBench(unittest.TestCase):
+    """The closed form of the plant against the AC analysis of the candidate
+    at its operating point, and the committed bench record."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("plant_noise", directory / "plant_noise.py")
+            cls.plant = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.plant)
+        cls.env = patch.dict(os.environ, PDK_ROOT=_pdk_root())
+        cls.env.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.env.stop()
+
+    def test_the_bench_is_the_candidate_with_the_plant_as_its_input(self):
+        plant = self.plant
+        lines = plant.bench(plant.sustaining.CARRIERS[400]).splitlines()
+        self.assertEqual(lines[2:7], dut.model_lines(dut.NOMINAL))
+        self.assertEqual(lines[lines.index("Vsen xin x1 DC 0") + 2], "Vplant n2 npl DC 0 AC 1")
+        self.assertEqual(lines[lines.index("Vsen xin x1 DC 0") + 3], "Rm npl xout 20.0")
+        self.assertEqual(lines[lines.index("Vsen xin x1 DC 0") + 1], "Hm mson 0 Vsen 1")
+        self.assertEqual(lines[lines.index("Vsen xin x1 DC 0") - 1], "Cm n1 n2 3.4e-15")
+        self.assertNotIn("AC 1", "\n".join(line for line in lines if line.startswith("VDD")))
+        control = lines[lines.index(".control") + 1:]
+        self.assertEqual(control[:5], ["set numdgt=10", "set noaskquit", "set num_threads=1", "set wr_singlescale", "op"])
+        self.assertEqual(control[5], f"ac lin 3 {23999569 - 1e4!r} {23999569 + 1e4!r}")
+        self.assertEqual(control[6], "wrdata m10k.txt v(mson)")
+        self.assertEqual(control[-4:], [f"ac lin 3 {23999569 - 1e6!r} {23999569 + 1e6!r}", "wrdata m1000k.txt v(mson)", ".endc", ".end"])
+
+    def test_the_ac_analysis_of_the_candidate_is_the_closed_form(self):
+        plant = self.plant
+        with tempfile.TemporaryDirectory() as work:
+            out = Path(work)
+            plant.ac(out / "ac", out / "record.csv")
+            with (out / "record.csv").open() as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual(len(rows), 2 * len(plant.edges.OFFSETS_HZ))
+            for row in rows:
+                self.assertLess(abs(float(row["difference_db"])), 0.05)
+                self.assertEqual(row["deck_sha256"], hashlib.sha256(plant.bench(int(row["carrier_hz"])).encode()).hexdigest()[:16])
+
+    def test_the_committed_bench_agrees_with_the_closed_form(self):
+        plant = self.plant
+        with (plant.base.HERE / plant.AC.name).open() as handle:
+            reader = csv.DictReader(handle)
+            rows = list(reader)
+            self.assertEqual(reader.fieldnames, list(plant.AC_FIELDS))
+        self.assertEqual({(int(r["carrier_hz"]), float(r["offset_hz"])) for r in rows},
+                         {(carrier, offset) for carrier in plant.sustaining.CARRIERS.values() for offset in plant.edges.OFFSETS_HZ})
+        for row in rows:
+            self.assertLess(abs(float(row["difference_db"])), 0.05)
+            self.assertEqual(row["deck_sha256"], hashlib.sha256(plant.bench(int(row["carrier_hz"])).encode()).hexdigest()[:16])
+            upper, lower = float(row["gain_upper"]), float(row["gain_lower"])
+            self.assertAlmostEqual(10 * math.log10(plant.series_psd(-120.0) * (upper + lower) / (2 * 2 * plant.sustaining.IRMS_A ** 2)),
+                                   float(row["l_ac_dbc_hz"]), delta=1e-3)
+            self.assertGreater(upper, 0.0)
+            # The slope of the resonator's reactance, 4 pi f L_m, to the per cent.
+            offset, fixture = float(row["offset_hz"]), dut.FIXTURES["N"]
+            self.assertAlmostEqual((upper + lower) / 2.0 * (4 * math.pi * offset * fixture.l_m) ** 2, 1.0, delta=0.01)
 
 
 if __name__ == "__main__":

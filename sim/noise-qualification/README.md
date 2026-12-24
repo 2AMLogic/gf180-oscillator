@@ -2977,3 +2977,77 @@ python3 "$record/sustaining_noise.py" probe      # the two AC benches on this ho
 python3 "$record/sustaining_noise.py" summary    # both tables above, from the CSVs
 cd sim/tests && python3 -m unittest test_noise.SustainingNoise
 ```
+
+## 32. A plant in the crystal: the flow reads it at the level of the reading, and under-reads the draft's planted level on the falling edge — 2026-12-24
+
+**At the level of the every-source reading the flow reads a known phase noise on the candidate, and at the draft's planted level it does not.** A held white voltage source in series with the crystal's `Rm` has a closed-form phase noise, and the AC analysis of the whole candidate agrees with it to 0.04 dB. Planted at −140 dBc/Hz at +10 kHz, at the step, tolerance, streams and length of the dense records, it reads **−139.48 dBc/Hz against −139.26 predicted** from its own samples, with nothing above it. Planted at −120, the draft's `Sφ = 2e-12 rad²/Hz`, the rising edge of CLK_OUT reads −119.59 against −118.94, but the fundamental, the mean of the two edges that the row sees, reads **−122.68: 2.7 dB under the plant**, because the falling edge does not carry it. An under-reading is the direction that matters for a limit. Until the falling edge is traced, the flow is qualified on the candidate at −140 and not at −120.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. The fleet refused the three pools of this section three times, so the evidence is two single units run on this host through `klt sim`'s local backend. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/400`, `trtol` 1/16, the hold 0.625 ns, 400 exported samples per period and the dense streams: the setting of the dense records of sections 28 and 29. The readings are in [plant-records-20261224.csv](plant-records-20261224.csv) and the AC benches in [plant-ac-20261224.csv](plant-ac-20261224.csv).
+
+### The plant and its closed form
+
+The crystal's own noise is a held white voltage source in series with `Rm` (`noise.crystal_noise_lines`). `noise.Plant` adds a second one at a level of the record's choosing. Beyond the resonator's half-width (123 Hz at `Q` 97,300) such a source drives the motional branch through the slope of its reactance, `4 π f L_m`: a series resonator's reactance rises by `2 L_m` per radian per second, not `L_m`. Half of what it drives is quadrature, which the oscillation does not control, so
+
+> `Sφ(f) = S / (8 π² f² L_m² I²)` and `L(f) = S / (16 π² f² L_m² I²)`,
+
+with `S` the series PSD in V²/Hz and `I` the peak motional current: white frequency noise, a phase spectrum in `1 / f²` that needs the fixture and the current alone, and no device model. `plant_noise.py ac` runs the candidate at its enabled operating point with the crystal complete and the plant as the AC input, at both carriers of section 31:
+
+| Carrier (Hz) | AC − closed form at +10 / 30 / 100 / 1000 kHz (dB) | Deck SHA-256 (first 16) |
+|---:|---|---|
+| 23999569 | −0.0105 / −0.0011 / −0.0001 / −0.0018 | `850ac70e565f616f` |
+| 23999915 | −0.0353 / −0.0039 / −0.0004 / −0.0019 | `24aaf4e41f944485` |
+
+The gain from a volt of plant to the motional current is `1 / (4 π f L_m)²` to one per cent at every offset (`test_noise.PlantBench`). At the crystal's own temperature the closed form is −200.81 dBc/Hz at +10 kHz, which is the `Rm` row of section 31 (−200.80) to 0.01 dB: that row is this source and nothing else. The −120 plant is `S = 3.965e-11 V²/Hz`, 1.2e8 times the crystal's own, 178 mV per held sample across a branch whose resistive voltage is 77 mV peak; it moves the frequency by 1.6 Hz RMS per 12 kHz of band, and its in-phase half, integrated from the resonator's half-width up, is 9e-4 of the motional current in RMS. It is in the linear range.
+
+A dense stream's level at one offset is a property of its window (section 27). Every planted record is therefore predicted from the plant's own samples over the window the estimator reads, put through the estimator's own detrend, Hann window and bin (`plant_noise.planted_reading`): the frequency noise of the closed form, integrated and sampled at the rising edges. For the two records below that prediction stands 0.74 and 1.05 dB above the nominal plant at +10 kHz, and it does not move by 0.01 dB when the window is shifted by a sample or a period.
+
+### Two units on this host
+
+Each is the last 10,050 CLK_OUT periods of 0.55 ms, EN held, the settled start, read with the edge spectrum of `edge_steps.near_carrier` (3.6 kHz ENBW, one segment of 10,000 cycles). The plant-only decks carry the crystal's own source too, 47 dB under the lowest plant. ngspice-47 through `klt sim --backend local`, 553 and 620 s each, two at a time on a host at a load of 9 to 15.
+
+| Unit | Plant at +10 kHz (dBc/Hz) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw / filtered RMS (ps) | Steps accepted / rejected | SHA-256 deck / `jit.txt` / `ss.txt` (first 16) |
+|---|---:|---|---:|---:|---:|---|---|---|
+| `plant_m140_r01` | −140 | yes | 0.067 | 4.631414 | 2.738139 | 0.1620 / 0.0575 | 8,055,759 / 945,355 | `6b5bb933b3800173` / `7458179bf68122b9` / `ed6843e179f0b2c5` |
+| `plant_m120_r08` | −120 | yes | 0.084 | 4.627146 | 2.735597 | 0.1839 / 0.1031 | 8,020,138 / 924,154 | `5665fa7e4b33e92a` / `9af16edd6968be28` / `9db8312beb2b20f1` |
+
+Levels in dBc/Hz at +10 / 30 / 100 / 1000 kHz. *Planted* is the prediction for the record's window, *nominal* the closed form at the stream's nominal level, *fundamental* the mean of the two edges of each cycle, *rising* the rising edge alone, *duty* half their distance.
+
+| Unit | Planted | Nominal | Fundamental | Fundamental − planted | Rising | Rising − planted | Duty |
+|---|---|---|---|---:|---|---:|---|
+| `plant_m140_r01` | −139.26 / −147.06 / −163.07 / −177.42 | −140.00 / −149.54 / −160.00 / −180.00 | −139.48 / −147.89 / −162.77 / −180.05 | −0.22 / −0.83 / +0.30 / −2.63 | −139.30 / −147.65 / −162.21 / −179.73 | −0.04 / −0.59 / +0.86 / −2.31 | −160.90 / −179.15 / −173.02 / −179.43 |
+| `plant_m120_r08` | −118.94 / −137.13 / −141.70 / −163.26 | −119.99 / −129.53 / −139.99 / −159.99 | −122.68 / −135.53 / −140.75 / −156.20 | −3.74 / +1.60 / +0.95 / +7.06 | −119.59 / −133.90 / −143.75 / −154.54 | −0.65 / +3.23 / −2.05 / +8.72 | −129.17 / −142.01 / −150.79 / −165.80 |
+
+1. **At the level of the reading, the flow is right.** The −140 plant reads its prediction to 0.22 dB at +10 kHz, 0.83 dB at +30 kHz and 0.30 dB at +100 kHz, and the two edges read alike: their mean is 0.18 dB under the rising edge and their half-distance 21.6 dB under it. Nothing stands above the plant. One held source in the motional branch at the level of the every-source reading leaves no excess at this step and tolerance, so the part of that reading above everything the decks inject (section 31) is not the flow's response to a noise in the crystal, and it does not come from the solver's step and a held source alone. It comes with the 47 sources in the devices' nodes, or it is their noise by a path that is not computed.
+2. **At the draft's planted level the fundamental is under-read.** The rising edge of the −120 plant reads 0.65 dB under its prediction at +10 kHz, inside the ±1.5 dB tolerance of section 13. The two-edge mean reads 3.09 dB under the rising edge and 2.7 dB under the nominal plant, outside it: the two edges no longer read alike, their half-distance being 9.6 dB under the rising edge where it is 21.6 dB at −140. The draft's control, `Sφ = 2e-12 rad²/Hz` at −120 dBc/Hz rejected by the row check, was shown on an ideal clock (sections 8, 13 and 25). On the candidate, by the quantity the row sees, it is not yet shown.
+3. Beyond +10 kHz the single-bin readings of the −120 record stand up to 8.7 dB from their predictions, in both directions. The plant's own window there is under its nominal level, by 7.6 dB at +30 kHz, 1.7 dB at +100 kHz and 3.3 dB at +1 MHz, so at those offsets the plant is less above what else the record holds, and the comparison says less. At +10 kHz, the offset of the row, the plant's window stands 0.74 and 1.05 dB above nominal in the two records and the comparison is clean.
+4. What separates the two records is the level of the plant and its window together: −140 in the window of realization 1 and −120 in the window of realization 8. Whether the falling edge follows the level or the window is not known. A first form of the closed form had the reactance rising by `L_m` per radian per second and read 6 dB high; the AC bench caught it before any transient ran.
+5. The filtered period RMS of the two records is 0.058 and 0.103 ps, where a white period jitter alone would read −140 dBc/Hz at 0.66 ps and −120 at 6.6 ps. The plant is near the carrier, as its law says, and little of the pattern the solver leaves is left after the digital filter: the candidate without a source reads 0.20 ps filtered at this step and the default tolerance (section 26).
+
+### Fleet
+
+`plant-a` was submitted three times with a capacity wait of 600 s, at 02:57:12 UTC as `klt-sim-e520b525fd14`, at 03:09:21 as `klt-sim-7d100655c00e` and at 03:30:39 as `klt-sim-42c3260ed100`, and refused before any launch each time: `batch_no_capacity` after 6 launch attempts, 192 to 480 vCPU in flight against the 224 vCPU budget with 16 to 32 vCPU running. `klt sim --list-jobs` showed 16 vCPU free at 02:21 UTC, none at 02:56, 48 at 03:07:09 and none again at 03:08:07; the first submission's wait ran out at 03:07:31 and another job launched at 03:07:55. At 03:05 thirteen launch reservations held 416 vCPU, the oldest 20 h 45 min old, and refused every launch. `plant-b` and `plant-all` were not submitted. Nothing of this record is in flight or queued.
+
+### What remains
+
+This list replaces that of section 31.
+
+1. The falling edge at the −120 plant: the −120 plant in the window of realization 1 and the −140 plant in the window of realization 8, two more units of ten minutes each on this host, and the two edges of the every-source records of sections 28 and 29 read apart. `edge_steps.near_carrier` reads their mean alone; `plant_noise.edge_spectrum` reads one edge.
+2. The pools `plant-a`, `plant-b` and `plant-all`: composed, dry-run valid, refused three times. Five realizations at −120, two at −130, four each at −140 and −150 and the candidate without a source, beside every source with the plant at −120 and at −140, two realizations each. They need a launch when the budget has room.
+3. The amplitude control of section 31 for the every-source reading, not run.
+4. The PHASE-NOISE row: the other sixteen `T/400` records, two steps that agree at the row's length, and the 1/f noise of the fifteen instances with the switching profiles. Corners, supply and load for both rows.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/plant_noise.py" ac          # the two AC benches on this host, under a second each
+python3 "$record/plant_noise.py" compose     # the three pools, dry-run valid; nothing is submitted
+klt sim "$record/_build/fleet/plant/plant-a/decks/batch.json" --backend batch --submit-only \
+    --wait-for-capacity 600 -o "$record/_build/fleet/plant/plant-a/receipt"   # one job after another
+python3 "$record/plant_noise.py" read plant-a <job-id>          # rows of plant-records-20261224.csv
+python3 "$record/plant_noise.py" probe plant_m140_r01           # one unit on this host, about ten minutes
+python3 "$record/plant_noise.py" probe plant_m120_r08
+python3 "$record/plant_noise.py" summary
+cd sim/tests && python3 -m unittest test_noise.PlantNoise test_noise.PlantBench
+```
