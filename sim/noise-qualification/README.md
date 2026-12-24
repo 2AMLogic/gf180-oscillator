@@ -3158,3 +3158,130 @@ python3 "$record/plant_noise.py" edges 2 > "$record/plant-edges-20261224.csv"
 python3 "$record/plant_noise.py" summary
 cd sim/tests && python3 -m unittest test_noise.PlantEdges test_noise.PlantNoise
 ```
+
+## 34. The amplitude control: every source at a tenth of its PSD, and the candidate with no source — 2026-12-24
+
+**At +10 kHz these decks read themselves.** Section 31 put the reading at +10 kHz 7 to 11 dB over everything the decks inject and left the solver's step as the one candidate with its size and its shape. The test is an amplitude control: the same deck with every source at a tenth of its PSD. A reading that is the sources' falls by 10 dB in power and its period jitter by the square root of the scale; the deck's own reading does not fall. The control is section 28's eight every-source `T/400` jitter records with nothing changed but the amplitude of their 48 held sources, the crystal's among them, beside the same candidate with no source at all at the step, tolerance, export and length of the others. From 7 to 20 kHz the pulse width of CLK_OUT falls by 9.93 ± 1.24 dB, and record by record, over pairs that share one noise sequence, by 9.87 ± 0.11 dB with a correlation of 0.99. The mean of the two edges, which is what the PHASE-NOISE row reads, does not fall: +1.30 ± 2.75 dB, and record by record −0.14 ± 3.11 dB with a correlation of −0.33. Each edge alone falls by 7.4 dB, to what the candidate reads with no source in it.
+
+**The PERIOD-JITTER reading is the sources'.** The filtered period RMS pools to 1.820 ± 0.006 ps at the measured level and 0.5781 ± 0.0020 ps at a tenth of every source, where the sources alone give 0.5757 ps: 99.9 % of its variance falls with the sources. The candidate with no source reads 0.0576 and 0.0531 ps in two windows, a thousandth of the variance. The part of the reading that section 31 found beyond the chain's computed jitter, 0.6 to 0.8 ps RMS, falls with the rest: it is in what the decks inject and not in the solver.
+
+**A deck with nothing in it reads −134.54 dBc/Hz at 7 to 20 kHz.** In the first window of its run the source-free candidate reads −134.54 dBc/Hz in the mean of its two edges, 7 dB over the eight every-source records, and in the next window −147.86. The deck's own reading at +10 kHz is therefore not one number, and in both windows it stands above the −151.4 dBc/Hz that section 31 computes for the candidate there. The row's reading of −141.66 ± 1.36 dBc/Hz is an upper bound on the candidate at +10 kHz, as section 31 said, and a deck of this kind cannot lower it: what the sources put on CLK_OUT there is pulse width, −130.00 ± 0.90 dBc/Hz, and what they leave in the mean of the edges is not resolved from zero by records whose own reading is of that size.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, at `T/400` with `trtol` 1/16 on the dense streams. The readings are in [amplitude-control-20261224.csv](amplitude-control-20261224.csv), the raw periods in blocks of 1000 in [amplitude-control-states-20261224.csv](amplitude-control-states-20261224.csv), the single bins around the carrier in [amplitude-control-offsets-20261224.csv](amplitude-control-offsets-20261224.csv) and the two edges over the bands in [amplitude-control-edges-20261224.csv](amplitude-control-edges-20261224.csv). `amplitude_control.py summary` prints everything below from them and from the records of sections 28 and 33.
+
+### The control
+
+`noise.dut_settling_deck(..., psd_scale=0.1)` renders a deck whose 28 white sources, the 25 devices', the crystal's and the two resistors', carry √0.1 of their amplitude and whose 1/f networks √0.1 of their output gain: a tenth of the one-sided PSD, white and 1/f alike. Streams, shifts, hold, step, tolerance, export grid, seed and every other card are those of the twin at the measured level. The header says `source_psd_scale=0.1` (`noise.source_psd_scale`), a deck whose injection was built at another scale is refused (`Injection.check_scale`), and a test holds each of the eight decks to its twin card by card. A deck at another than the measured scale is a control and never a row.
+
+A reading of power `full` is a part that falls with the sources and the deck's own: at a tenth the first is a tenth and the second is what it was, so `tenth = scale × sources + solver` (`amplitude_control.split`). The two parts add to the reading and neither is bounded. A sources' part under zero is one the records do not resolve.
+
+Both groups are settled at one operating point: swing 4.6315 to 4.6317 V, motional RMS current 2.7382 to 2.7383 mA, adjacent-window period change −0.455 to +0.698 ppm at the measured level and −0.124 to +0.454 ppm at a tenth, no block of 1000 raw periods alternating. Each twin accepted steps within 2.6 % of the other, so the deck costs what its twin does.
+
+### The period jitter
+
+Filtered period RMS over 10,000 adjacent periods of the rising half-supply crossings of CLK_OUT, after the 200 MHz measurement filter. The measured level is section 28's `split-400`.
+
+| Realization | Measured level (ps) | Every source at a tenth (ps) | Ratio | Over 1/√10 | Deck, tenth (first 16) | `jit.txt`, tenth (first 16) | Run (s) |
+|---:|---:|---:|---:|---:|---|---|---:|
+| 1 | 1.7992 | 0.5703 | 0.3170 | +0.24 % | `f64c62271b3b3c5f` | `65e4e0b44501226e` | 2317 |
+| 2 | 1.7973 | 0.5718 | 0.3181 | +0.61 % | `a8f9b66db3a1fe63` | `c211d86637af5b37` | 2424 |
+| 3 | 1.8243 | 0.5780 | 0.3168 | +0.19 % | `3cfd62df506827be` | `c1f6716375df8b66` | 2276 |
+| 4 | 1.8276 | 0.5806 | 0.3177 | +0.46 % | `0964297c9a9716e1` | `83633d93c87c1e9a` | 2416 |
+| 5 | 1.8386 | 0.5832 | 0.3172 | +0.31 % | `6fca1f4dde780dc5` | `11513aacfd765f39` | 2441 |
+| 6 | 1.8228 | 0.5799 | 0.3181 | +0.60 % | `bd81cdc843854738` | `47177a601c9f5de5` | 2316 |
+| 7 | 1.8474 | 0.5870 | 0.3177 | +0.48 % | `a75cfd81291b73e2` | `c4aed156b13f09f7` | 2339 |
+| 8 | 1.8064 | 0.5741 | 0.3178 | +0.50 % | `6b4fec43ce5eb178` | `714ccaa07a358506` | 2502 |
+
+1. **The reading falls by the square root of the scale.** Pooled over the eight realizations, 1.8205 ± 0.0064 ps at the measured level and 0.5781 ± 0.0020 ps at a tenth; the sources alone give 1.8205 × √0.1 = 0.5757 ps. The control reads 0.4 % above that and no twin more than 0.6 % above. The variance that does not fall is 0.09 % of the reading.
+2. **The candidate without a source is a thousandth of the reading.** `dnone_t400` reads 0.0576 ps and `lnone_t400` 0.0531 ps, 0.10 % and 0.09 % of the variance at the measured level: the part the control leaves to the deck. Their raw periods move block to block with a lag-1 autocorrelation of 0.90 to 0.99 at 0.16 to 0.17 ps, a slow wander of the deck that the measurement filter removes; the records with sources read −0.27 to −0.50 at either level.
+3. **What this settles for the PERIOD-JITTER row.** Section 31's part of the reading beyond the chain's computed jitter, 0.6 to 0.8 ps RMS at `T/400` and `T/800`, falls with the sources like the rest of it: it is in the injected sources, whose transfer the calculation under-counts, and not in the solver. With sections 28 and 29 the row's reading at nominal N is settled, 3.6 % between `T/400` and `T/800` over eight sequences at each, and the sources' to a thousandth. It is kept `incomplete` with the flow, whose coverage the last list names.
+
+### The two edges over the bands
+
+The bands and the four sequences are those of section 33: the rising edge, the falling edge, their mean (`fundamental`, the row's quantity) and half their distance (`duty`). `full` is the power mean of section 28's eight records at the measured level and `tenth` that of the control's eight, each with the standard error of its mean; `change` is the second less the first, with both errors in quadrature; `sources` and `solver` are the two shares of the reading at the measured level; `twins` is the change record by record over the eight pairs, with the correlation of the two levels; `none` is the power mean of the two source-free records and `above none` what the control adds over it. Levels in dBc/Hz.
+
+```
+   7k  rising      full  -129.76 +- 0.95   tenth  -137.21 +- 0.66   change  -7.46 +- 1.15   sources   0.91   solver   0.09   twins  -7.23 +- 1.42   rho -0.56   none  -137.22   above none  +0.00
+   7k  falling     full  -129.66 +- 0.93   tenth  -137.03 +- 0.70   change  -7.37 +- 1.17   sources   0.91   solver   0.09   twins  -7.12 +- 0.92   rho +0.40   none  -137.45   above none  +0.42
+   7k  fundamental full  -141.66 +- 1.36   tenth  -140.35 +- 2.38   change  +1.30 +- 2.75   sources  -0.39   solver   1.39   twins  -0.14 +- 3.11   rho -0.33   none  -137.35   above none  -3.00
+   7k  duty        full  -130.00 +- 0.90   tenth  -139.93 +- 0.85   change  -9.93 +- 1.24   sources   1.00   solver   0.00   twins  -9.87 +- 0.11   rho +0.99   none  -161.63   above none +21.70
+  20k  rising      full  -135.25 +- 0.34   tenth  -145.36 +- 0.31   change -10.11 +- 0.46   sources   1.00   solver   0.00   twins -10.09 +- 0.07   rho +0.98   none  -159.49   above none +14.13
+  20k  falling     full  -133.39 +- 0.18   tenth  -143.13 +- 0.27   change  -9.75 +- 0.32   sources   0.99   solver   0.01   twins  -9.78 +- 0.12   rho +0.92   none  -158.49   above none +15.36
+  20k  fundamental full  -147.63 +- 0.34   tenth  -155.86 +- 0.45   change  -8.24 +- 0.57   sources   0.94   solver   0.06   twins  -8.32 +- 0.60   rho -0.15   none  -159.39   above none  +3.53
+  20k  duty        full  -134.42 +- 0.26   tenth  -144.40 +- 0.28   change  -9.98 +- 0.39   sources   1.00   solver   0.00   twins  -9.99 +- 0.04   rho +0.99   none  -169.27   above none +24.87
+  60k  rising      full  -120.35 +- 0.04   tenth  -120.42 +- 0.02   change  -0.08 +- 0.05   sources   0.02   solver   0.98   twins  -0.07 +- 0.03   rho +0.96   none  -120.46   above none  +0.04
+  60k  falling     full  -117.02 +- 0.04   tenth  -117.04 +- 0.01   change  -0.02 +- 0.05   sources   0.00   solver   1.00   twins  -0.01 +- 0.03   rho +0.97   none  -117.04   above none  +0.01
+  60k  fundamental full  -121.26 +- 0.08   tenth  -121.29 +- 0.03   change  -0.03 +- 0.08   sources   0.01   solver   0.99   twins  -0.03 +- 0.05   rho +0.98   none  -121.29   above none  +0.00
+  60k  duty        full  -121.51 +- 0.11   tenth  -121.55 +- 0.04   change  -0.04 +- 0.12   sources   0.01   solver   0.99   twins  -0.03 +- 0.07   rho +0.97   none  -121.59   above none  +0.04
+ 200k  rising      full  -139.11 +- 0.10   tenth  -141.13 +- 0.04   change  -2.01 +- 0.11   sources   0.41   solver   0.59   twins  -2.01 +- 0.10   rho +0.18   none  -141.42   above none  +0.29
+ 200k  falling     full  -135.90 +- 0.12   tenth  -137.33 +- 0.04   change  -1.44 +- 0.13   sources   0.31   solver   0.69   twins  -1.43 +- 0.10   rho +0.63   none  -137.50   above none  +0.17
+ 200k  fundamental full  -146.60 +- 0.15   tenth  -149.42 +- 0.07   change  -2.82 +- 0.16   sources   0.53   solver   0.47   twins  -2.80 +- 0.13   rho +0.46   none  -149.85   above none  +0.44
+ 200k  duty        full  -137.75 +- 0.10   tenth  -139.23 +- 0.04   change  -1.48 +- 0.10   sources   0.32   solver   0.68   twins  -1.47 +- 0.09   rho +0.33   none  -139.41   above none  +0.18
+ 600k  rising      full  -144.42 +- 0.12   tenth  -153.67 +- 0.13   change  -9.25 +- 0.18   sources   0.98   solver   0.02   twins  -9.26 +- 0.06   rho +0.88   none  -161.83   above none  +8.16
+ 600k  falling     full  -142.43 +- 0.10   tenth  -151.77 +- 0.07   change  -9.34 +- 0.12   sources   0.98   solver   0.02   twins  -9.33 +- 0.09   rho +0.42   none  -159.51   above none  +7.74
+ 600k  fundamental full  -149.71 +- 0.13   tenth  -157.81 +- 0.10   change  -8.10 +- 0.16   sources   0.94   solver   0.06   twins  -8.10 +- 0.14   rho +0.29   none  -161.63   above none  +3.83
+ 600k  duty        full  -144.45 +- 0.07   tenth  -154.18 +- 0.08   change  -9.74 +- 0.11   sources   0.99   solver   0.01   twins  -9.74 +- 0.05   rho +0.75   none  -166.98   above none +12.80
+```
+
+1. **Pulse width is the sources'.** Half the distance of the two edges falls by 9.93 ± 1.24 dB from 7 to 20 kHz, by 9.98 ± 0.39 from 20 to 60 kHz and by 9.74 ± 0.11 from 600 kHz to 1.8 MHz; record by record by 9.87 ± 0.11, 9.99 ± 0.04 and 9.74 ± 0.05 dB, with correlations of 0.99, 0.99 and 0.75. Each twin repeats its noise sequence at the lower level. The last band falls a quarter of a decibel short of the scale, and the same quarter record by record: the source-free deck reads 12.8 dB under the control there, and the deck's reading at that distance raises the control by 0.22 dB. In the first band the source-free deck reads −161.63 dBc/Hz, 21.7 dB under the control.
+2. **In the row's band each edge alone falls to the level of the source-free deck.** The rising edge falls by 7.46 ± 1.15 dB from 7 to 20 kHz and the falling edge by 7.37 ± 1.17, to −137.21 ± 0.66 and −137.03 ± 0.70 dBc/Hz; the source-free deck reads −137.22 and −137.45 over its two windows, 0.00 and 0.42 dB away. Ninety-one hundredths of each edge's power at the measured level is the sources' and nine the deck's own; at a tenth the two are of a size, so the edge falls by neither 10 dB nor nothing. Record by record the change is −7.23 ± 1.42 dB with a correlation of −0.56 on the rising edge and −7.12 ± 0.92 with 0.40 on the falling: at a tenth the deck's own reading is as large as the sources' and the pairs stop following one sequence. From 20 to 60 kHz each edge falls by 10 dB and stands 14 to 15 dB over the source-free deck, record by record by 10.09 ± 0.07 and 9.78 ± 0.12 dB with correlations of 0.98 and 0.92.
+3. **The row's quantity does not fall at +10 kHz, and does from +30 kHz up.** The mean of the two edges changes by +1.30 ± 2.75 dB from 7 to 20 kHz and record by record by −0.14 ± 3.11 dB with a correlation of −0.33, where the same records' pulse width follows its sequence at 0.99. Its sources' share is −0.39: the records do not resolve it from zero. At a tenth it reads −140.35 ± 2.38 dBc/Hz, 3.00 dB under the source-free deck's −137.35. In one bin at +10 kHz it reads −141.73 ± 1.62 at the measured level and −141.81 ± 3.61 at a tenth, a change of −0.08 ± 3.95 dB whose sources' share, 0.02, is within its error of zero; at +30 kHz the change is −6.48 ± 2.86 dB, at +100 kHz −9.49 ± 3.21 and at +1 MHz −9.68 ± 1.80. Over the bands the mean falls by 8.24 ± 0.57 dB from 20 to 60 kHz and by 8.10 ± 0.16 dB from 600 kHz to 1.8 MHz. From +30 kHz up the row's quantity is the sources'; in the row's band it is not shown to be.
+4. **The line is the deck's.** The line of section 33 is in every record of the control at the level it has with every source at its measured level: −104.46 to −104.98 dBc/Hz on the rising edge and −101.11 to −101.52 on the falling at a tenth, −104.73 and −101.32 in `dnone_t400` and −105.05 and −101.62 in `lnone_t400`, against −104.39 to −104.93 and −101.11 to −101.72 in section 33's twenty records. It stands at 172,848 Hz in all of them but `lnone_t400`, whose carrier, 23999566.3 Hz, is a few hertz under the others' and puts the beat at 173,466 Hz and the line in the next bin, 174,313 Hz. In its band, 60 to 200 kHz, every sequence stands within 0.15 dB of its level at a tenth and within 0.1 dB of the source-free deck. Its harmonics stand at twice and three times its offset, 344.8 and 517.3 kHz in `dnone_t400`, at −132.4 and −133.1 dBc/Hz in the mean of the edges and at −121.7 and −132.0 on the rising edge alone; in the control's first realization, at the same two offsets, at −132.5 and −132.8 and at −121.7 and −131.5. They are the two highest bins of the band from 200 to 600 kHz, where the control stands 0.17 to 0.44 dB over the source-free deck and every sequence falls by 1.4 to 2.8 dB.
+5. **Section 33's question.** It asked why the mean of the edges falls by 7 dB from `T/400` to `T/800` where the edges fall by 2.7 dB. The mean at +10 kHz is the deck's reading, and that moves with the step (section 31: the solver moves the carrier by 14.4 ppm between the two); the edges are the sources', and a source's level does not.
+
+### The candidate without a source
+
+`none` and `none-later` run section 26's deterministic `T/400` deck at the control's tolerance, export and length: the every-source deck with no card of noise in it and the crystal's resistor back on `Rm`. `none-later` is the same deck enabled for twice the time, so that its window is the one after `none`'s. The level is the mean of the two edges, in dBc/Hz.
+
+| Unit | Window | Filtered RMS (ps) | Raw RMS (ps) | +10 kHz, one bin | 7 to 20 kHz | 20 to 60 kHz | 60 to 200 kHz | 200 to 600 kHz | 600 kHz to 1.8 MHz | Run (s) | Deck / `jit.txt` (first 16) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `dnone_t400` | 1 | 0.0576 | 0.1616 | -133.45 | -134.54 | -157.76 | -121.32 | -149.90 | -161.74 | 341 | `3247b09ee60d390f` / `d1261aac429db5b0` |
+| `lnone_t400` | 2 | 0.0531 | 0.1618 | -156.67 | -147.86 | -162.03 | -121.26 | -149.81 | -161.53 | 669 | `1d34c99a81f4de14` / `76888e19d6f53a66` |
+
+Both records are settled: period change +0.094 and −0.287 ppm, swing 4.6316 and 4.6321 V, motional RMS 2.7383 and 2.7385 mA.
+
+1. **The deck's own reading at +10 kHz is large and is not one number.** It moves 13.3 dB between two windows of one run. The eight every-source records read −141.66 ± 1.36 dBc/Hz between the two and the eight at a tenth −140.35 ± 2.38. Whether the sources lower the deck's own reading there, or the two windows are two draws of a wide scatter, two windows do not say: a jitter record holds 3.7 independent bins in that band (section 33).
+2. **Away from the line the deck reads under the control.** From 20 to 60 kHz the source-free deck reads −157.76 and −162.03 dBc/Hz against the control's −155.86 ± 0.45 at a tenth, and from 600 kHz to 1.8 MHz −161.7 and −161.5 against −157.81 ± 0.10; the band of the line and the band of its harmonics are the deck's at every scale. In the row's band it stands 16.8 dB and 3.5 dB above the −151.38 dBc/Hz that section 31 computes for the candidate, and the every-source records 9.7 dB above it.
+3. **What this makes of the PHASE-NOISE row.** The row's estimate from decks of this kind, −141.66 ± 1.36 dBc/Hz from 7 to 20 kHz and −140.78 ± 1.41 at +10 kHz alone over the eight phase records (section 28), is the deck's own reading as far as these records can tell. It is under the draft's −130 dBc/Hz and it is not a measurement of the candidate. The row stays `incomplete`, and the estimate stays an upper bound on the candidate at +10 kHz.
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Launched (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `tenth-a` | `klt-sim-e63392469c0f` | `sim` | m6i.4xlarge | 4 | 01:18:26 | 2457 |
+| `tenth-b` | `klt-sim-fdeda143d5ff` | `sim` | m6i.4xlarge | 4 | 01:31:12 | 2515 |
+
+1. `tenth-b`'s first ask, `klt-sim-4e4ead3bf539` (01:18:54 UTC), was refused `batch_no_capacity` at every attempt of its 600 s wait: 64 vCPU running and 160 to 256 vCPU in flight against the 224 vCPU budget. `tenth-a` was admitted after three refusals and the second `tenth-b` after one. The units took 2276 to 2502 s each on the m6i.4xlarge, where their twins at the measured level took 1541 to 1604 s on a c7i.4xlarge (section 28). All eight `pass`.
+2. `tenth-local` is the first realization under its own name, `ltenth_t400_r01`, started on this host (`loom-crew-8`) through `klt sim --backend local` at 01:17:24 UTC while the fleet's first asks were being refused; it ended at 01:40:42 UTC, 1397 s. The fleet's `dtenth_t400_r01` is the same deck `f64c62271b3b3c5f` with the same exports, `ss.txt` `6c28dbd554d08cd8` and `jit.txt` `65e4e0b44501226e`, and the same 8,068,264 accepted and 955,906 rejected steps. Its row is the fleet's.
+3. `none` and `none-later` ran on the same host the same way, 07:12 to 07:32 UTC.
+
+### What remains
+
+This list replaces that of section 33.
+
+1. A deck whose own reading at +10 kHz stands under the candidate's −151.4 dBc/Hz by a margin. The source-free deck reads −134.54 dBc/Hz in one window and −147.86 in the next. What moves it is untried: the solver's tolerances, its method, a finer step and an export that resolves the crossing. The harness's `solver` sets `trtol` and `chgtol` today. A source-free deck at `T/400` costs 341 s on this host, so the search needs no source in a deck and no fleet job.
+2. What the sources leave in the mean of the two edges at +10 kHz, beside the computed paths of section 31. It needs the first item.
+3. The other sixteen `T/400` phase records and the `T/800` ones at the row's length (sections 28, 29 and 33), to launch once the first item is met: before that they measure the deck.
+4. Section 33's items 1, 4 and 5: the line's origin in the solver, the draft's planted control on the candidate to the ±1.5 dB of section 13 over four segments or more, and corners, supply and load for both rows.
+5. The sources that follow the switching in the fifteen instances outside the output chain (criterion 3), the coverage the flow still lacks for both rows; and the independent calculation of the chain's jitter, which section 31 puts 0.6 to 0.8 ps under a reading now shown to fall with the injected sources.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/amplitude_control.py" compose tenth-a tenth-b
+python3 "$record/amplitude_control.py" read tenth-a klt-sim-e63392469c0f   # attaches a finished job; nothing is launched
+python3 "$record/amplitude_control.py" read tenth-b klt-sim-fdeda143d5ff   # the same
+python3 "$record/amplitude_control.py" local tenth-local     # one deck on this host, 1397 s
+python3 "$record/amplitude_control.py" local none            # 341 s
+python3 "$record/amplitude_control.py" local none-later      # 669 s
+python3 "$record/amplitude_control.py" read tenth-local local   # the three sealed runs of this host; the id is not read
+python3 "$record/amplitude_control.py" read none local
+python3 "$record/amplitude_control.py" read none-later local
+python3 "$record/amplitude_control.py" states > "$record/amplitude-control-states-20261224.csv"
+python3 "$record/amplitude_control.py" offsets > "$record/amplitude-control-offsets-20261224.csv"
+python3 "$record/amplitude_control.py" edges 2 > "$record/amplitude-control-edges-20261224.csv"
+python3 "$record/amplitude_control.py" summary
+cd sim/tests && python3 -m unittest test_noise.SourceScale test_noise.AmplitudeControl
+```

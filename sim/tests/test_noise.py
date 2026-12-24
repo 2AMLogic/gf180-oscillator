@@ -4317,5 +4317,548 @@ class PlantBench(unittest.TestCase):
             self.assertAlmostEqual((upper + lower) / 2.0 * (4 * math.pi * offset * fixture.l_m) ** 2, 1.0, delta=0.01)
 
 
+class SourceScale(unittest.TestCase):
+    """Every noise source of a deck at a fraction of its measured one-sided
+    PSD (``psd_scale``): the amplitude control of the noise record's section
+    34. The sequences, streams, shifts and holds stay; the amplitude of every
+    white source and of every 1/f network follows the square root of the
+    scale."""
+
+    NT = 2.5e-9
+    RESISTANCES = {"xrbias": 87768.778854, "xrf": 1030678.919}
+
+    def summary(self) -> list[dict]:
+        """A switching summary with a distinct level per instance; every
+        third instance has no 1/f noise to speak of."""
+        devices = noise.dut_devices("\n".join([*dut.load_dut(), noise.X1_CARD]))
+        return [{"name": dev["name"], "thermal_psd": 1e-23 * (k + 1),
+                 "flicker_at_offset": 1e-21 if k % 3 else 1e-30 * (k + 1),
+                 "flicker_fit": {"a": 1e-16 * (k + 1) if k % 3 else 1e-40, "alpha": 0.95, "log_residual": 0.0}}
+                for k, dev in enumerate(devices)]
+
+    def injection(self, **options) -> noise.Injection:
+        return noise.dut_injection(self.summary(), dut.load_dut(), self.RESISTANCES, 25.0, self.NT, summer="native",
+                                   poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET, **options)
+
+    @staticmethod
+    def amplitude(line: str) -> tuple[str, float, str]:
+        """``(cards, amplitude, the rest)`` of a held source: what stands
+        before the amplitude, the amplitude, and the sequence it scales."""
+        cards, _, value = line.partition(" = ")
+        amplitude, _, rest = value.partition("*")
+        return cards, float(amplitude), rest
+
+    def test_the_crystal_source_scales_in_amplitude(self):
+        fixture = dut.FIXTURES["N"]
+        na = noise.trnoise_na(noise.thermal_psd(fixture.r_m, 25.0), self.NT)
+        args = fixture, 25.0, self.NT, "held", 4, noise.settled_seed(), 7
+        full, tenth = (noise.crystal_noise_lines(*args, t_end=1e-3, psd_scale=scale) for scale in (1.0, 0.1))
+        self.assertEqual(noise.crystal_noise_lines(*args, t_end=1e-3), full)
+        self.assertEqual(tenth[:2] + tenth[3:], full[:2] + full[3:])
+        (a, value, rest), (b, scaled, same) = map(self.amplitude, (full[2], tenth[2]))
+        self.assertEqual((a, rest), ("Bnrm n2 nrm V", noise.held_noise_expression(self.NT, 4, 7, 1e-3)))
+        self.assertEqual((b, same), (a, rest))
+        self.assertAlmostEqual(value, na, places=20)
+        self.assertAlmostEqual(scaled / value, math.sqrt(0.1), places=12)
+        trnoise = noise.crystal_noise_lines(fixture, 25.0, self.NT, psd_scale=0.1)[2]
+        self.assertEqual(trnoise, f"Vnrm n2 nrm DC 0 TRNOISE({noise.trnoise_na(0.1 * noise.thermal_psd(fixture.r_m, 25.0), self.NT)!r} "
+                                  f"{self.NT!r} 0 0)")
+        for bad in (0.0, -1.0, math.nan, math.inf):
+            with self.assertRaisesRegex(ValueError, "scale"):
+                noise.crystal_noise_lines(fixture, 25.0, self.NT, psd_scale=bad)
+
+    def test_every_injected_source_scales_in_psd(self):
+        full, tenth = self.injection(), self.injection(psd_scale=0.1)
+        self.assertEqual((full.psd_scale, tenth.psd_scale), (1.0, 0.1))
+        self.assertEqual([s["device"] for s in tenth.sources], [s["device"] for s in full.sources])
+        # Every source keeps its kind, stream and shift, and the instances
+        # that keep a 1/f network are the same: the share a 1/f source has of
+        # its instance's thermal noise does not depend on the scale.
+        for a, b in zip(full.sources, tenth.sources):
+            self.assertEqual({k: v for k, v in a.items() if k not in ("psd", "a")},
+                             {k: v for k, v in b.items() if k not in ("psd", "a")})
+            self.assertAlmostEqual(b["psd"], 0.1 * a["psd"], delta=1e-6 * a["psd"])
+            if a["kind"] == "flicker":
+                self.assertAlmostEqual(b["a"], 0.1 * a["a"], delta=1e-6 * a["a"])
+        self.assertEqual(len(tenth.sources), 25 + sum(k % 3 > 0 for k in range(25)) + 2)
+        whites = lambda inj: [self.amplitude(line) for line in inj.lines if line.startswith("Bw")]  # noqa: E731
+        resistors = lambda inj: [self.amplitude(line) for line in inj.dut_lines if line.startswith("Bn")]  # noqa: E731
+        self.assertEqual((len(whites(tenth)), len(resistors(tenth))), (25, 2))
+        for a, b in zip(whites(full) + resistors(full), whites(tenth) + resistors(tenth)):
+            self.assertEqual((a[0], a[2]), (b[0], b[2]))
+            self.assertAlmostEqual(b[1] / a[1], math.sqrt(0.1), places=12)
+        gains = lambda inj: [float(line.split()[-1]) for line in inj.lines if line.startswith("G")]  # noqa: E731
+        self.assertEqual(len(gains(tenth)), 23 * sum(k % 3 > 0 for k in range(25)))
+        for a, b in zip(gains(full), gains(tenth)):
+            self.assertAlmostEqual(b / a, math.sqrt(0.1), places=12)
+        # The input sequences, the sections and every other card are the same.
+        same = ("Bw", "G")
+        self.assertEqual([line for line in full.lines if not line.startswith(same)],
+                         [line for line in tenth.lines if not line.startswith(same)])
+        self.assertEqual([line for line in full.dut_lines if not line.startswith("Bn")],
+                         [line for line in tenth.dut_lines if not line.startswith("Bn")])
+        for bad in (0.0, -1.0, math.nan, math.inf):
+            with self.assertRaisesRegex(ValueError, "scale"):
+                self.injection(psd_scale=bad)
+            resistor = noise.dut_resistors(dut.load_dut())[0]
+            with self.assertRaisesRegex(ValueError, "scale"):
+                noise.resistor_noise_lines(resistor, 87768.778854, 25.0, self.NT, 1, 7, psd_scale=bad)
+
+    def test_a_scaled_deck_declares_its_scale_and_stays_ineligible(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        nt = 2.5e-9
+        # The quiet 1/f sections need a hold that is a whole number of steps.
+        args = dut.NOMINAL, fixture, lines, 6e-3, 6.12e-3, []
+        common = dict(nt=nt, source="held", tmax_per_cycle=100, seed_a=noise.settled_seed())
+        deck = noise.dut_settling_deck(*args, **common, injection=self.injection(psd_scale=0.1, shift=3),
+                                       psd_scale=0.1, shift=3)
+        header = deck.split("* dut=")[1].split("\n")[0]
+        self.assertTrue(header.endswith(f" seed={noise.settled_seed()!r} uic source_shift=3 source_psd_scale=0.1 "
+                                         "injection_source=held "
+                                         f"injection_nt={nt!r} flicker_summer=native "
+                                         "flicker_poles_per_octave=1 flicker_level=1e-09 sources=crystal,devices,resistors"), header)
+        self.assertEqual(noise.source_psd_scale(deck), 0.1)
+        self.assertEqual(noise.deck_sources(deck), ("crystal", "devices", "resistors"))
+        self.assertIn(f"Bnrm n2 nrm V = {noise.trnoise_na(0.1 * noise.thermal_psd(fixture.r_m, 25.0), nt)!r}*", deck)
+        # The control is noise-enabled and is not a row of the candidate.
+        self.assertEqual(noise._row_excitation(deck), (True, False))
+        plain = noise.dut_settling_deck(*args, **common, injection=self.injection(shift=3), shift=3)
+        self.assertNotIn("source_psd_scale", plain)
+        self.assertEqual(noise.source_psd_scale(plain), 1.0)
+        self.assertEqual(plain.split("\n", 3)[1], "* dut=" + header.replace(" source_psd_scale=0.1", ""))
+        crystal = noise.dut_settling_deck(*args, **common, psd_scale=0.1)
+        self.assertTrue(crystal.split("* dut=")[1].split("\n")[0].endswith(" source_psd_scale=0.1"))
+        self.assertEqual((noise.source_psd_scale(crystal), noise.deck_sources(crystal)), (0.1, ()))
+        self.assertEqual(noise._row_excitation(crystal), (True, False))
+        self.assertEqual(noise.source_psd_scale("* pierce_osc settling N tt\n* no sources here"), 1.0)
+
+    def test_the_scale_is_refused_where_it_does_not_hold(self):
+        fixture, lines = dut.FIXTURES["N"], dut.load_dut()
+        nt = 2.5e-9
+        args = dut.NOMINAL, fixture, lines, 6e-3, 6.12e-3, []
+        scaled, unscaled = self.injection(psd_scale=0.1), self.injection()
+        # The injection and the deck scale the sources together, or not at all.
+        with self.assertRaisesRegex(ValueError, "rebuild the injection"):
+            noise.dut_settling_deck(*args, nt=nt, source="held", injection=scaled)
+        with self.assertRaisesRegex(ValueError, "rebuild the injection"):
+            noise.dut_settling_deck(*args, nt=nt, source="held", injection=unscaled, psd_scale=0.1)
+        # A deck without the crystal's source has nothing for the scale.
+        for options in ({}, {"nt": nt, "source": "held", "dangling": True}):
+            with self.assertRaisesRegex(ValueError, "crystal"):
+                noise.dut_settling_deck(*args, **options, psd_scale=0.1)
+        for bad in (0.0, -1.0, math.nan, math.inf):
+            with self.assertRaisesRegex(ValueError, "scale"):
+                noise.dut_settling_deck(*args, nt=nt, source="held", psd_scale=bad)
+        self.assertIn("dangling", noise.dut_settling_deck(*args, nt=nt, source="held", dangling=True))
+
+
+class AmplitudeControl(unittest.TestCase):
+    """The amplitude control of the noise record's section 34: the jitter
+    record of the dense streams at ``T/400`` with every source at a tenth of
+    its PSD, beside the eight records of section 28 at the measured level and
+    the candidate without a source."""
+
+    amplitude = staticmethod(SourceScale.amplitude)
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("amplitude_control", directory / "amplitude_control.py")
+            cls.control = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.control)
+        cls.plant = cls.control.plant
+
+    def test_the_tenth_decks_are_the_t400_records_with_every_source_scaled(self):
+        control, dense = self.control, self.control.dense
+        self.assertEqual(control.SCALE, 0.1)
+        for r in (1, 8):
+            full, tenth = (deck.splitlines() for deck in (dense.deck(dense.split_unit(400, r)), control.deck(control.tenth_unit(r))))
+            self.assertEqual(len(full), len(tenth))
+            changed = {"header": 0, "white": 0, "gain": 0}
+            for a, b in zip(full, tenth):
+                if a == b:
+                    continue
+                if a.startswith("* dut="):
+                    # The deck's own token stands before the injection's, and
+                    # the injection's metadata says what it said.
+                    at = a.index(" injection_source=held")
+                    self.assertEqual(b, a[:at] + " source_psd_scale=0.1" + a[at:])
+                    changed["header"] += 1
+                elif a.startswith(("Bw", "Bnrm", "Bnrbias", "Bnrf")):
+                    (cards, value, rest), (other, scaled, same) = self.amplitude(a), self.amplitude(b)
+                    self.assertEqual((cards, rest), (other, same))
+                    self.assertAlmostEqual(scaled / value, math.sqrt(0.1), places=12)
+                    changed["white"] += 1
+                elif a.startswith("Gf"):
+                    self.assertEqual(a.split()[:-1], b.split()[:-1])
+                    self.assertAlmostEqual(float(b.split()[-1]) / float(a.split()[-1]), math.sqrt(0.1), places=12)
+                    changed["gain"] += 1
+                else:
+                    self.fail(f"a card of realization {r} differs in another way: {a}")
+            # The header, the 25 device sources, the crystal's, the two
+            # resistors' and every section of every 1/f network: the input
+            # sequences of those networks are among the cards that stand.
+            networks = sum(line.startswith("Gf") for line in full) // 23
+            self.assertEqual(changed, {"header": 1, "white": 28, "gain": 23 * networks})
+            self.assertEqual(sum(line.startswith("Bf") for line in tenth), networks)
+            self.assertTrue(all(line in tenth for line in full if line.startswith("Bf")))
+        self.assertEqual(noise.source_psd_scale(control.deck(control.tenth_unit(1))), 0.1)
+        self.assertEqual(noise.deck_sources(control.deck(control.tenth_unit(1))), ("crystal", "devices", "resistors"))
+        self.assertEqual(noise.source_psd_scale(dense.deck(dense.split_unit(400, 1))), 1.0)
+
+    def test_two_pools_of_four_take_the_sim_profile_with_a_local_unit_and_two_without_a_source(self):
+        control, base, dense = self.control, self.control.base, self.control.dense
+        self.assertEqual((control.LOCAL, control.NONE, control.LATER), ("tenth-local", "none", "none-later"))
+        self.assertEqual(list(control.JOBS), ["tenth-a", "tenth-b", "tenth-local", "none", "none-later"])
+        self.assertEqual([name for job in control.JOBS.values() for name in job],
+                         [*(control.tenth_unit(r) for r in range(1, 9)), control.local_unit(1), control.NONE_UNIT, control.LATER_UNIT])
+        self.assertEqual(sorted(control.unit_options()), sorted([*(control.tenth_unit(r) for r in range(1, 9)),
+                                                                  control.local_unit(1), control.NONE_UNIT, control.LATER_UNIT]))
+        # The local unit is the fleet's first realization under its own name.
+        self.assertEqual(control.deck(control.local_unit(1)), control.deck(control.tenth_unit(1)))
+        self.assertEqual((control.tenth_unit(8), control.local_unit(1)), ("dtenth_t400_r08", "ltenth_t400_r01"))
+        self.assertEqual(control.CAMPAIGN.long, ())
+        self.assertLessEqual(base.UNIT_S + noise.KLT_RESERVE_S, base.JOB_S)
+        self.assertLessEqual(base.JOB_S, noise.KLT_PROFILE_JOB_S["sim"])
+        self.assertIs(control.CAMPAIGN.reading, base.reading)
+        self.assertEqual(control.CAMPAIGN.build, dense.BUILD.with_name("amplitude"))
+        for r in range(1, 9):
+            twin = dict(dense.unit_options()[dense.split_unit(400, r)])
+            self.assertEqual(control.unit_options()[control.tenth_unit(r)], dict(twin, psd_scale=0.1))
+            self.assertEqual(twin["t_en"], base.T_SERIES_S)
+        self.assertEqual(control.unit_options()[control.tenth_unit(4)]["shift"], 4 * noise.REALIZATION_STRIDE)
+        # The candidate without a source is section 26's deterministic deck at
+        # the step and tolerance of the twins, over its own window and over the
+        # next one after it: nothing in either scales, and neither is a row.
+        bare = dict(base.unit_options()["series_t400_det"], solver={"trtol": dense.TRTOL})
+        self.assertEqual(control.unit_options()[control.NONE_UNIT], bare)
+        self.assertEqual(control.unit_options()[control.LATER_UNIT], dict(bare, t_en=2.0 * base.T_SERIES_S))
+        self.assertEqual(control.LATER_TIMES, 2.0)
+        for unit in (control.NONE_UNIT, control.LATER_UNIT):
+            self.assertEqual((noise.source_psd_scale(control.deck(unit)), noise.deck_sources(control.deck(unit))), (1.0, ()))
+            self.assertEqual(noise._row_excitation(control.deck(unit)), (False, False))
+        full = dense.deck(dense.split_unit(400, 1)).splitlines()
+        bare_lines, later = (control.deck(u).splitlines() for u in (control.NONE_UNIT, control.LATER_UNIT))
+        # Every card of the source-free deck is the every-source deck's own but
+        # its header and the crystal's resistor, which the noise source rewires.
+        self.assertEqual([line for line in bare_lines if line not in full][1:], ["Rm n2 xout 20.0"])
+        self.assertTrue(all(line.startswith(("* dut=", "Rm ")) for line in bare_lines if line not in full))
+        self.assertNotIn("source=", [line for line in bare_lines if line.startswith("* dut=")][0])
+        # The later window is the same deck enabled for twice the time: its
+        # transient and its enable move with it, its settling windows run on
+        # at the same spacing to the later fall, the vectors of its last
+        # window are at twice the index, and its jitter record is the same
+        # length of cycles ending at the later fall, the window after the
+        # bare deck's own and disjoint from it.
+        moved = ("VEN ", "tran ", "meas tran", "let ")
+        self.assertEqual([line for line in later if not line.startswith(moved)], [line for line in bare_lines if not line.startswith(moved)])
+        ven = [line for line in later if line.startswith("VEN ")]
+        self.assertEqual(len(ven), 1)
+        self.assertTrue(2.0 * base.T_SERIES_S >= float(ven[0].split()[7]) > base.T_SERIES_S)
+        self.assertIn(f"tran {dut.FIXTURES['N'].t_cycle / 400!r} {2.0 * base.T_SERIES_S + 2 * dut.T_RAMP!r} 0 ", "\n".join(later))
+        fx, step = dut.FIXTURES["N"], control.unit_options()[control.NONE_UNIT]["window"]
+        for lines, enabled in ((bare_lines, base.T_SERIES_S), (later, 2.0 * base.T_SERIES_S)):
+            windows = noise.settling_windows(enabled, step, fx)
+            measures = [line for line in lines if line.startswith("meas tran")]
+            self.assertEqual(measures, [f"meas tran {name}_{k} {what} {vector} from={a!r} to={b!r}"
+                                        for k, (a, b) in enumerate(windows)
+                                        for name, what, vector in (("vmax", "MAX", "vd"), ("vmin", "MIN", "vd"), ("irms", "RMS", "im"))])
+        self.assertEqual(len(later), len(bare_lines) + 33)
+        bare_lets, later_lets = ([line for line in lines if line.startswith("let ")] for lines in (bare_lines, later))
+        self.assertEqual(bare_lets[:2], later_lets[:2])
+        self.assertEqual([line.split()[1] for line in bare_lets], [line.split()[1] for line in later_lets])
+        self.assertEqual(len(bare_lets), 9)
+        for a, b in zip(bare_lets[2:], later_lets[2:]):
+            self.assertEqual(a.split(" = ")[0], b.split(" = ")[0])
+            self.assertEqual(a.split(" = ")[1].split("[")[0], b.split(" = ")[1].split("[")[0])
+            first, last = (int(x) for x in re.findall(r"\d+", a))
+            # Every vector keeps its width and ends at the later fall.
+            self.assertEqual([int(x) for x in re.findall(r"\d+", b)], [first + last, 2 * last])
+        # The jitter record of the later deck begins after the bare deck's
+        # record ends: the window after it.
+        first, last = (int(x) for x in re.findall(r"\d+", bare_lets[7]))
+        self.assertLess(last, first + last)
+
+    def test_the_change_splits_the_reading_between_the_sources_and_the_solver(self):
+        control = self.control
+        split = control.split
+        # The sources' part falls by the scale in power and the solver's does not.
+        self.assertAlmostEqual(split(1.0, 0.1)[0] + split(1.0, 0.1)[1], 1.0, places=15)
+        sources, solver = split(1.0, 0.1)
+        self.assertAlmostEqual(solver, 0.0, places=15)
+        self.assertAlmostEqual(sources, 1.0, places=15)
+        sources, solver = split(1.0, 1.0)
+        self.assertAlmostEqual(solver, 1.0, places=15)
+        self.assertAlmostEqual(sources, 0.0, places=15)
+        shares = control.shares(-142.0, -152.0)
+        self.assertAlmostEqual(shares["sources"], 1.0, places=12)
+        self.assertAlmostEqual(shares["solver"], 0.0, places=12)
+        shares = control.shares(-142.0, -142.0)
+        self.assertAlmostEqual(shares["solver"], 1.0, places=12)
+        # A reading that falls to 0.55 of its power is half the sources' and half the solver's.
+        shares = control.shares(-142.0, -144.60)
+        self.assertAlmostEqual(shares["solver"], 0.5, places=2)
+        self.assertAlmostEqual(shares["sources"], 0.5, places=2)
+        with self.assertRaises(ValueError):
+            control.split(1.0, 0.1, 1.0)
+
+    @staticmethod
+    def power_mean(levels) -> float:
+        return 10.0 * math.log10(sum(10.0 ** (level / 10.0) for level in levels) / len(levels))
+
+    def test_the_control_compares_the_two_groups_record_by_record(self):
+        control, dense = self.control, self.control.dense
+        recorded = (-136.4, -143.8, -142.7, -146.8, -142.0, -152.4, -141.8, -142.6)
+        full = {dense.split_unit(400, r): {"carrier_hz": "23999569.0", "phase_10k_dbc_hz": f"{level}"}
+                for r, level in zip(range(1, 9), recorded)}
+        # The first record is the one that falls; the other seven stand.
+        tenth = {control.tenth_unit(r): {"carrier_hz": "23999569.0", "phase_10k_dbc_hz": f"{level}"}
+                 for r, level in zip(range(1, 9), (-142.0, *recorded[1:]))}
+        found = control.amplitude(full, tenth)
+        self.assertEqual((found["full"]["records"], found["tenth"]["records"]), (8, 8))
+        self.assertAlmostEqual(found["full"]["dbc_hz"]["phase_10k_dbc_hz"], self.power_mean(recorded), places=12)
+        self.assertAlmostEqual(found["change_db"]["phase_10k_dbc_hz"], self.power_mean((-142.0, *recorded[1:]))
+                               - self.power_mean(recorded), places=12)
+        full_power, tenth_power = (10.0 ** (found[k]["dbc_hz"]["phase_10k_dbc_hz"] / 10.0) for k in ("full", "tenth"))
+        self.assertAlmostEqual(found["shares"]["phase_10k_dbc_hz"]["solver"], (tenth_power - 0.1 * full_power) / (0.9 * full_power),
+                               places=12)
+        self.assertAlmostEqual(found["change_error_db"]["phase_10k_dbc_hz"],
+                               math.hypot(found["full"]["standard_error_db"]["phase_10k_dbc_hz"],
+                                          found["tenth"]["standard_error_db"]["phase_10k_dbc_hz"]), places=12)
+        self.assertGreater(found["change_error_db"]["phase_10k_dbc_hz"], 1.0)
+        # One record alone has no scatter: its standard error is zero.
+        one = control.amplitude({dense.split_unit(400, 1): full[dense.split_unit(400, 1)]},
+                                {control.tenth_unit(1): tenth[control.tenth_unit(1)]})
+        self.assertEqual((one["full"]["records"], one["tenth"]["records"]), (1, 1))
+        self.assertEqual(one["change_error_db"]["phase_10k_dbc_hz"], 0.0)
+        self.assertAlmostEqual(one["change_db"]["phase_10k_dbc_hz"], -142.0 + 136.4, places=12)
+        self.assertIsNone(control.amplitude(full, {}))
+        self.assertIsNone(control.amplitude({}, tenth))
+
+    def test_the_jitter_control_compares_pooled_rms_and_names_the_sources_expectation(self):
+        control, dense = self.control, self.control.dense
+        rms = (1.80, 1.80, 1.82, 1.82, 1.83, 1.84, 1.85, 1.86)
+        rows = {dense.split_unit(400, r): {"settled": "True", "filtered_rms_ps": f"{value}"}
+                for r, value in zip(range(1, 9), rms)}
+        # Every source's jitter scales with the square root of its PSD: a
+        # reading at 0.6 of the full record's stands above that expectation.
+        tenth = {control.tenth_unit(r): {"settled": "True", "filtered_rms_ps": f"{0.6 * value:.12f}"}
+                 for r, value in zip(range(1, 9), rms)}
+        found = control.jitter(rows, tenth)
+        pooled = math.sqrt(sum(value * value for value in rms) / 8.0)
+        self.assertAlmostEqual(found["full"]["rms_ps"], pooled, places=12)
+        self.assertAlmostEqual(found["tenth"]["rms_ps"], 0.6 * pooled, places=10)
+        # What the sources alone read at a tenth of their PSD.
+        self.assertAlmostEqual(found["expected_rms_ps"], pooled / math.sqrt(10.0), places=12)
+        self.assertAlmostEqual(found["change_fraction"], -0.4, places=10)
+        # The solver's part of the variance does not scale with the sources.
+        solver = (0.6 ** 2 - control.SCALE) / (1.0 - control.SCALE)
+        self.assertAlmostEqual(found["shares"]["solver"], solver, places=10)
+        self.assertAlmostEqual(found["shares"]["sources"], 1.0 - solver, places=10)
+        self.assertTrue(found["settled"])
+        at_sources = {control.tenth_unit(r): {"settled": "True", "filtered_rms_ps": f"{value / math.sqrt(10.0):.15f}"}
+                      for r, value in zip(range(1, 9), rms)}
+        self.assertAlmostEqual(control.jitter(rows, at_sources)["shares"]["sources"], 1.0, places=9)
+        unscaled = {control.tenth_unit(r): row for r, row in zip(range(1, 9), rows.values())}
+        self.assertAlmostEqual(control.jitter(rows, unscaled)["shares"]["solver"], 1.0, places=9)
+        rows[dense.split_unit(400, 3)]["settled"] = "False"
+        self.assertFalse(control.jitter(rows, tenth)["settled"])
+        self.assertIsNone(control.jitter(rows, {}))
+        # The local unit alone is its own pool, with no scatter to report.
+        one = control.jitter(rows, {control.local_unit(1): {"settled": "True", "filtered_rms_ps": "0.57"}}, unit=control.local_unit)
+        self.assertEqual((one["tenth"]["records"], one["tenth"]["standard_error_ps"], one["tenth"]["range_ps"]), (1, 0.0, [0.57, 0.57]))
+        self.assertAlmostEqual(one["change_fraction"], 0.57 / pooled - 1.0, places=12)
+        self.assertIsNone(control.jitter(rows, tenth, unit=control.local_unit))
+
+    @staticmethod
+    def rows(level: float, unit, count: int = 8) -> dict[str, dict]:
+        """``count`` two-edge rows at ``level`` dBc/Hz in every band of every
+        sequence, keyed by ``unit`` of their number."""
+        plant = AmplitudeControl.plant
+        return {unit(r): {"kind": "row", **{f"band_{key}_{band}_dbc_hz": f"{level}" for band, _, _ in plant.BANDS
+                                            for key in plant.SEQUENCES}} for r in range(1, count + 1)}
+
+    def test_the_band_control_pools_every_sequence_of_the_two_edges(self):
+        control, dense, plant = self.control, self.control.dense, self.control.plant
+        full = self.rows(-130.0, lambda r: dense.split_unit(400, r))
+        tenth = self.rows(-140.0, control.tenth_unit)
+        found = control.bands(full, tenth)
+        self.assertEqual(list(found), [band for band, _, _ in plant.BANDS])
+        for cells in found.values():
+            self.assertEqual(list(cells), list(plant.SEQUENCES))
+            for cell in cells.values():
+                self.assertEqual((cell["full"], cell["tenth"], cell["change_db"], cell["change_error_db"]),
+                                 ((-130.0, 0.0), (-140.0, 0.0), -10.0, 0.0))
+                # What falls by the scale in power is all the sources'.
+                self.assertAlmostEqual(cell["shares"]["sources"], 1.0, places=12)
+                self.assertAlmostEqual(cell["shares"]["solver"], 0.0, places=12)
+                self.assertNotIn("none", cell)
+                # Record by record the twins differ by the scale in power;
+                # levels that do not vary have no correlation to speak of.
+                pair = cell["twins"]
+                self.assertEqual((pair["records"], pair["change_db"], pair["change_error_db"]), (8, -10.0, 0.0))
+                self.assertTrue(math.isnan(pair["correlation"]))
+        # The rows of the second group are found by their own names: the
+        # local unit's alone stands for its group.
+        local = control.bands(full, self.rows(-140.0, control.local_unit, 1), unit=control.local_unit)
+        self.assertEqual((local["7k"]["duty"]["tenth"], local["7k"]["duty"]["change_error_db"]), ((-140.0, 0.0), 0.0))
+        self.assertEqual(control.bands(full, {}), {})
+        # A sequence one side does not report is left out of its band; a record
+        # that lacks it is pooled without.
+        del tenth[control.tenth_unit(3)]["band_rising_600k_dbc_hz"]
+        self.assertEqual(list(control.bands(full, tenth)["600k"]), list(plant.SEQUENCES))
+        for row in tenth.values():
+            row.pop("band_rising_600k_dbc_hz", None)
+        self.assertEqual(list(control.bands(full, tenth)["600k"]), ["falling", "fundamental", "duty"])
+        # The scatter of each group is the standard error of its mean, and the
+        # change carries both in quadrature. A tenth that reads the level of
+        # the full records is none of the sources', as in the record's lowest band.
+        for r, level in zip(range(1, 9), (-138.85, -147.20, -138.47, -147.24, -138.77, -146.25, -144.47, -143.61)):
+            full[dense.split_unit(400, r)]["band_fundamental_7k_dbc_hz"] = f"{level}"
+        for r, level in zip(range(1, 9), ("-155.96", "-141.10", "-144.17", "-150.34", "-140.86", "-135.60", "-139.18", "-138.81")):
+            tenth[control.tenth_unit(r)]["band_fundamental_7k_dbc_hz"] = level
+        cell = control.bands(full, tenth)["7k"]["fundamental"]
+        self.assertAlmostEqual(cell["full"][0], -141.66, places=2)
+        self.assertAlmostEqual(cell["full"][1], 1.36, places=2)
+        self.assertAlmostEqual(cell["tenth"][0], -140.35, places=2)
+        self.assertAlmostEqual(cell["change_db"], 1.30, places=2)
+        self.assertAlmostEqual(cell["change_error_db"], 2.75, places=2)
+        self.assertAlmostEqual(cell["change_error_db"], math.hypot(cell["full"][1], cell["tenth"][1]), places=12)
+        self.assertAlmostEqual(cell["shares"]["solver"], 1.39, places=2)
+        self.assertAlmostEqual(cell["shares"]["sources"], -0.39, places=2)
+        # The fundamental of the record's lowest band: the twins share one
+        # noise sequence at two levels, and their readings do not follow it.
+        pair = control.bands(full, tenth)["7k"]["fundamental"]["twins"]
+        self.assertEqual(pair["records"], 8)
+        self.assertAlmostEqual(pair["change_db"], -0.14, places=2)
+        self.assertAlmostEqual(pair["change_error_db"], 3.11, places=2)
+        self.assertAlmostEqual(pair["correlation"], -0.33, places=2)
+        # One pair alone has no scatter and no correlation.
+        pair = control.bands({dense.split_unit(400, 1): full[dense.split_unit(400, 1)]},
+                             {control.tenth_unit(1): tenth[control.tenth_unit(1)]})["20k"]["duty"]["twins"]
+        self.assertEqual((pair["records"], pair["change_error_db"]), (1, 0.0))
+        self.assertTrue(math.isnan(pair["correlation"]))
+        # Two records without a source pool like the others where they report
+        # a sequence, and the control stands against their mean.
+        none = {"dnone_t400_w1": {"band_rising_7k_dbc_hz": "-155.0"}, "dnone_t400_w2": {"band_rising_7k_dbc_hz": "-145.0"}}
+        found = control.bands(full, tenth, none)
+        cell = found["7k"]["rising"]
+        self.assertAlmostEqual(cell["none"][0], 10.0 * math.log10((10.0 ** -15.5 + 10.0 ** -14.5) / 2.0), places=12)
+        self.assertAlmostEqual(cell["none"][1], plant.power_mean([-155.0, -145.0])[1], places=12)
+        self.assertAlmostEqual(cell["above_none_db"], -140.0 - cell["none"][0], places=12)
+        self.assertNotIn("none", found["7k"]["falling"])
+        self.assertNotIn("none", found["20k"]["rising"])
+        table = control.band_table(found).split("\n")
+        self.assertEqual(len(table), 4 * len(plant.BANDS) - 1)
+        fund = found["7k"]["fundamental"]
+        line = (f"   7k  fundamental full {fund['full'][0]:8.2f} +- {fund['full'][1]:4.2f}   tenth {fund['tenth'][0]:8.2f} "
+                f"+- {fund['tenth'][1]:4.2f}   change {fund['change_db']:+6.2f} +- {fund['change_error_db']:4.2f}   "
+                f"sources {fund['shares']['sources']:6.2f}   solver {fund['shares']['solver']:6.2f}   "
+                f"twins {fund['twins']['change_db']:+6.2f} +- {fund['twins']['change_error_db']:4.2f}   "
+                f"rho {fund['twins']['correlation']:+5.2f}")
+        self.assertEqual([part for part in table if " fundamental " in part and part.startswith("   7k")], [line])
+        self.assertTrue(table[0].endswith(f"   none {cell['none'][0]:8.2f}   above none {cell['above_none_db']:+6.2f}"))
+        self.assertTrue(table[0].startswith("   7k  rising      full  -130.00 +- 0.00   tenth  -140.00 +- 0.00   change -10.00 +- 0.00"
+                                            "   sources   1.00   solver   0.00"))
+        self.assertTrue(all(" none " not in part for part in table[1:]))
+
+    def test_the_edges_table_is_bound_to_the_records_and_the_section(self):
+        control, plant, base = self.control, self.control.plant, self.control.base
+        with control.EDGE.open() as handle:
+            reader = csv.DictReader(handle)
+            rows = {row["unit"]: row for row in reader}
+            self.assertEqual(reader.fieldnames, list(plant.EDGE_FIELDS))
+        recorded = base.recorded(control.RECORD)
+        self.assertEqual(set(rows), set(recorded))
+        self.assertEqual(len(rows), 11)
+        text = (base.HERE / "README.md").read_text().split("\n## 34. ", 1)[1].split("\n## ", 1)[0].replace("\u2212", "-")
+        bare = control.JOBS[control.NONE] + control.JOBS[control.LATER]
+        for name, row in rows.items():
+            self.assertEqual(row["kind"], "no source" if name in bare else control.TENTH_KIND)
+            self.assertEqual((row["jit_sha256"], row["segments"], row["steps"]), (recorded[name]["jit_sha256"], "1", "400"))
+            # The line of every record is the beat of its carrier with the deck's maximum step, whatever the sources: in the
+            # bin of the beat or in the one next to it, 1465 Hz away. The later window's carrier is 23999566.3 Hz, a few
+            # hertz under the others', and its line moves a bin with it.
+            beat, hz = float(row["beat_hz"]), float(row["line_rising_hz"])
+            self.assertEqual(row["line_falling_hz"], row["line_rising_hz"])
+            self.assertLessEqual(abs(hz - beat), 1465.0)
+            self.assertEqual(hz, 174313.0 if name == control.LATER_UNIT else 172848.0)
+        # The local unit is the fleet's first realization: the same export and the same row.
+        local, twin = (dict(rows[u], unit="") for u in (control.local_unit(1), control.tenth_unit(1)))
+        self.assertEqual(local, twin)
+        self.assertEqual(recorded[control.local_unit(1)]["deck_sha256"], recorded[control.tenth_unit(1)]["deck_sha256"])
+        # The record's table of the bands is this record: recomputed from the
+        # two-edge rows of section 33 and of the control.
+        found = control.bands(base.recorded(plant.EDGES), rows, {u: r for u, r in rows.items() if r["kind"] == "no source"})
+        table = control.band_table(found).split("\n")
+        self.assertEqual((len(table), len(found)), (20, 5))
+        for line in table:
+            self.assertIn(line, text)
+        period = control.jitter(base.recorded(control.dense.RECORD), recorded)
+        self.assertGreater(period["shares"]["sources"], 0.99)
+        self.assertLess(abs(period["tenth"]["rms_ps"] - period["expected_rms_ps"]), 0.005)
+        self.assertTrue(period["settled"])
+        self.assertEqual((period["full"]["records"], period["tenth"]["records"]), (8, 8))
+        cells = found["7k"]
+        # The pulse width of the clock is the sources': it falls by the scale
+        # in power in the row's band and beyond it, within the record's errors.
+        # In the last band it is a quarter of a decibel short, two standard
+        # errors and the same quarter record by record: the source-free deck
+        # reads 12.8 dB under the control there, and the deck's reading at
+        # that distance raises the control by all but a fortieth of the
+        # quarter.
+        for band, error in (("7k", 1.3), ("20k", 0.4), ("600k", 0.3)):
+            self.assertLess(abs(found[band]["duty"]["change_db"] + 10.0), error)
+            self.assertGreater(found[band]["duty"]["shares"]["sources"], 0.99)
+        rise = 10.0 * math.log10(1.0 + 10.0 ** (-found["600k"]["duty"]["above_none_db"] / 10.0))
+        self.assertLess(abs(found["600k"]["duty"]["change_db"] + 10.0 - rise), 0.06)
+        # Record by record the twins, which share one noise sequence, put the
+        # pulse width 10 dB down to a tenth of a decibel: it follows the sequence
+        # (a correlation of 0.99) where the line does too (0.96 to 0.98).
+        for band in ("7k", "20k", "600k"):
+            pair = found[band]["duty"]["twins"]
+            self.assertEqual(pair["records"], 8)
+            self.assertLess(abs(pair["change_db"] + 10.0), 0.3)
+            self.assertLess(pair["change_error_db"], 0.15)
+            self.assertGreater(pair["correlation"], 0.7)
+        for key in plant.SEQUENCES:
+            self.assertGreater(found["60k"][key]["twins"]["correlation"], 0.9)
+            self.assertLess(abs(found["60k"][key]["twins"]["change_db"]), 0.1)
+        for key in ("rising", "falling", "duty"):
+            self.assertGreater(found["20k"][key]["twins"]["correlation"], 0.9)
+            self.assertLess(abs(found["20k"][key]["twins"]["change_db"] + 10.0), 0.25)
+        # The mean of the two edges does not fall in the row's band and does not
+        # follow the sequence; each edge alone at a tenth reads what the deck
+        # reads without a source, and the mean of the two reads under it.
+        fund = cells["fundamental"]
+        self.assertLess(abs(fund["change_db"]), fund["change_error_db"])
+        self.assertGreater(fund["shares"]["solver"], 1.0)
+        self.assertLess(abs(fund["twins"]["change_db"]), fund["twins"]["change_error_db"])
+        self.assertGreater(fund["twins"]["change_error_db"], 2.0)
+        self.assertLess(abs(fund["twins"]["correlation"]), 0.6)
+        self.assertLess(fund["above_none_db"], -2.0)
+        for key in ("rising", "falling"):
+            self.assertLess(abs(cells[key]["above_none_db"]), 0.5)
+        self.assertGreater(cells["duty"]["above_none_db"], 15.0)
+        self.assertEqual({u: float(r["band_fundamental_7k_dbc_hz"]) for u, r in rows.items() if r["kind"] == "no source"},
+                         {"dnone_t400": -134.54, "lnone_t400": -147.86})
+        # The line is the deck's: it stands at the same level with a tenth of
+        # the sources and with none, in the band it falls in and in the band of its harmonics.
+        for key in plant.SEQUENCES:
+            self.assertLess(abs(found["60k"][key]["change_db"]), 0.15)
+            self.assertLess(abs(found["60k"][key]["above_none_db"]), 0.1)
+            self.assertLess(abs(found["200k"][key]["above_none_db"]), 0.6)
+        for unit in bare:
+            self.assertEqual(recorded[unit]["settled"], "True")
+            self.assertLess(float(recorded[unit]["filtered_rms_ps"]), 0.1)
+
+    def test_the_record_names_the_control(self):
+        text = (self.control.base.HERE / "README.md").read_text()
+        self.assertIn("## 34. ", text)
+        for job in self.control.JOBS:
+            self.assertIn(f"`{job}`", text)
+
+
 if __name__ == "__main__":
     unittest.main()
