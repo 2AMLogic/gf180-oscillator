@@ -337,7 +337,7 @@ def captured_table(table: Callable[[], None]) -> list[str]:
 def appended(path: Path, lines: list[str]) -> None:
     """Add ``lines`` to the table at ``path``, its header once."""
     held = path.read_text().splitlines() if path.is_file() else []
-    path.write_text("\n".join([*held, *(line for line in lines if line != held[0])]) + "\n")
+    path.write_text("\n".join([*held, *(line for line in lines if line not in held[:1])]) + "\n")
 
 
 def collect(workers: int = 2) -> None:

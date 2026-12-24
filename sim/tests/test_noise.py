@@ -5044,9 +5044,19 @@ class SolverSearch(unittest.TestCase):
         # the two edges is each edge's own at every setting but Gear's.
         self.assertGreater(abs(band("sreltol4_t400") - band("sreltol4_t400_later")), 15.0)
         self.assertLess(abs(band("sbase_t800") - band("sbase_t800_later")), 8.0)
-        for unit in sorted(set(rows) - set(search.LATER_UNITS)):
-            self.assertLess(abs(band(unit, "rising") - band(unit, "falling")), 7.0)
-            self.assertLess(band(unit, "duty"), band(unit))
+        # One record is excepted, by name: ``sreltol5_t800``, whose two edges
+        # disagree at its very low level (section 36, item 7). The exception is
+        # held to what that item says of it, so it cannot outlive its reason.
+        excepted = "sreltol5_t800"
+        for unit in sorted(set(rows) - {excepted}):
+            self.assertLess(abs(band(unit, "rising") - band(unit, "falling")), 7.0, unit)
+            self.assertLess(band(unit, "duty"), band(unit), unit)
+        self.assertAlmostEqual(band(excepted, "falling") - band(excepted, "rising"), 7.79, delta=0.005)
+        self.assertLess(band(excepted, "rising"), band(excepted))
+        self.assertLess(band(excepted), band(excepted, "duty"))
+        self.assertLess(band(excepted, "duty"), band(excepted, "falling"))
+        for name in ("fundamental", "rising", "falling", "duty"):
+            self.assertLess(band(excepted, name), -151.4)
         # The line's band does not move with a tolerance or with the scale of
         # the source: it is the step's.
         for unit in ("sbase_t400", "sreltol4_t400", "sreltol5_t400", "strtol64_t400", "sreltol4_t400_later"):
@@ -5191,6 +5201,14 @@ class SolverSearch(unittest.TestCase):
         self.assertIn("## 36. ", text)
         for unit in self.search.JOBS:
             self.assertIn(f"`{unit}`", text)
+
+    def test_a_missing_table_is_written_with_its_header_and_a_held_one_keeps_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "table.csv"
+            self.search.appended(path, ["unit,x", "a,1"])
+            self.assertEqual(path.read_text(), "unit,x\na,1\n")
+            self.search.appended(path, ["unit,x", "b,2"])
+            self.assertEqual(path.read_text(), "unit,x\na,1\nb,2\n")
 
     def test_the_table_of_section_36_quotes_its_records(self):
         text = (self.base.HERE / "README.md").read_text()
