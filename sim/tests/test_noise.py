@@ -4446,6 +4446,11 @@ class SourceScale(unittest.TestCase):
         for options in ({}, {"nt": nt, "source": "held", "dangling": True}):
             with self.assertRaisesRegex(ValueError, "crystal"):
                 noise.dut_settling_deck(*args, **options, psd_scale=0.1)
+        # A planted source would stand at its full level under a scaled header.
+        planted = {"nt": nt, "source": "held", "plant": noise.Plant(1e-11, 5, 0)}
+        with self.assertRaisesRegex(ValueError, "planted source"):
+            noise.dut_settling_deck(*args, **planted, psd_scale=0.1)
+        self.assertIn("Bplant", noise.dut_settling_deck(*args, **planted))
         for bad in (0.0, -1.0, math.nan, math.inf):
             with self.assertRaisesRegex(ValueError, "scale"):
                 noise.dut_settling_deck(*args, nt=nt, source="held", psd_scale=bad)

@@ -339,7 +339,8 @@ def summary() -> None:
         if row["unit"] in JOBS[NONE] + JOBS[LATER]:
             print(f"the period jitter without a source: {json.dumps({key: row[key] for key in JITTER_KEYS})}")
     if found := bands(full_edges, table, {unit: row for unit, row in table.items() if row["kind"] == "no source"}):
-        print(f"the bands, {len(table)} records at a tenth and {sum(row['kind'] == 'no source' for row in table.values())} "
+        bare = sum(row["kind"] == "no source" for row in table.values())
+        print(f"the bands, {len(table) - bare} records at a tenth and {bare} "
               "without a source; levels in dBc/Hz, shares of the reading at the measured level")
         print(band_table(found))
 

@@ -1203,11 +1203,14 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     one (:func:`dut_injection` builds the injection at the same scale, or the
     deck is refused), and the header records it (:func:`source_psd_scale`):
     the same deck at a fraction of its sources' level is the amplitude
-    control of a reading, and never a row."""
+    control of a reading, and never a row. A ``plant`` is a known source the
+    scale does not reach, so the two together are refused."""
     _check_filter(jitter_filter)
     _check_psd_scale(psd_scale)
     if psd_scale != 1.0 and (nt is None or dangling):
         raise ValueError("the source PSD scale needs the crystal's source in the deck")
+    if psd_scale != 1.0 and plant is not None:
+        raise ValueError("the source PSD scale does not reach a planted source; a deck carries one or the other")
     if not math.isfinite(seed_a) or seed_a <= 0.0:
         raise ValueError(f"the seed current {seed_a!r} A must be positive and finite")
     if jit_per_cycle is not None and jit_cycles <= 0:
