@@ -53,13 +53,24 @@ runs the AC bench at both carriers of section 31 and writes
 runs one unit through ``klt sim``'s local backend, a debug probe of one deck
 where the fleet refuses the pool, and prints its row; a unit whose local run
 is sealed is read back without running again.
+
+and
+
+    ... plant_noise.py edges [workers]
+
+writes ``plant-edges-20261224.csv``: every collected record's two edges read
+apart over bands (:func:`edge_row`), the local runs of the planted units and,
+where their jobs are attached, the every-source records of sections 28 and
+29; ``summary`` prints both tables.
 """
 
 from __future__ import annotations
 
+import cmath
 import csv
 import json
 import math
+import re
 import sys
 from array import array
 from pathlib import Path
@@ -359,6 +370,8 @@ def summary(path: Path = RECORD) -> None:
                 if unplanted is not None and name.startswith("every source"):
                     line += f"  planted + unplanted reading {additive(entry['planted_dbc_hz'], unplanted):8.2f}"
             print(line)
+    if EDGES.is_file():
+        edge_summary()
 
 
 def unplanted_level() -> float | None:
@@ -371,6 +384,220 @@ def unplanted_level() -> float | None:
     found = [near[dense.split_unit(STEPS, r)][f"phase_{noise.OFFSET / 1e3:.0f}k_dbc_hz"]
              for r in REALIZATIONS if dense.split_unit(STEPS, r) in near]
     return power_mean([float(x) for x in found])[0] if found else None
+
+
+# The two edges over bands (README section 33). One bin of one segment has two
+# degrees of freedom: its 16th to 84th percentile runs from -6.9 to +3.3 dB
+# about its mean. A band pools every bin it holds instead. The bands are a
+# third of a decade wide from where a 10,000-cycle segment resolves the
+# carrier.
+PAD = 16_384
+BANDS = (("7k", 6.7e3, 20e3), ("20k", 20e3, 60e3), ("60k", 60e3, 200e3), ("200k", 200e3, 600e3),
+         ("600k", 600e3, 1.8e6))
+# The offsets a record's strongest line is looked for between: from where the
+# carrier is resolved to the cycle rate of a decimated record.
+LINE = (20e3, 2e6)
+# The equivalent noise bandwidth of the Hann window in bins of a segment of
+# ``samples`` cycles: a band's bins are correlated over it, and zero-padding
+# to ``PAD`` points oversamples them by ``PAD / samples``, so a band of ``n``
+# bins holds ``n / ENBW_BINS * samples / PAD`` independent ones.
+ENBW_BINS = 1.5
+SEGMENTS = 4
+EDGES = base.HERE / "plant-edges-20261224.csv"
+TWIDDLES = tuple(cmath.exp(-2j * math.pi * k / PAD) for k in range(PAD // 2))
+SEQUENCES = ("rising", "falling", "fundamental", "duty")
+EDGE_FIELDS = ("unit", "kind", "level_dbc_hz", "realization", "segments", "cycles", "jit_sha256", "carrier_hz",
+               "steps", "beat_hz", *(f"line_{name}_{suffix}" for name in ("rising", "falling")
+                                     for suffix in ("hz", "dbc_hz", "excess_db")),
+               *(f"band_{name}_{band}_dbc_hz" for band, _, _ in BANDS for name in (*SEQUENCES, "planted")),
+               *(f"band_{name}_{band}_se_db" for band, _, _ in BANDS for name in SEQUENCES))
+
+
+def fft(values: list[complex]) -> list[complex]:
+    """The discrete Fourier transform of ``PAD`` values, in place (iterative
+    radix 2): ``fft(values)[k]`` is the sum of ``values[n] e**(-2j pi k n /
+    PAD)``, what :func:`noise._segment_psd` evaluates at one ``k``."""
+    n = len(values)
+    j = 0
+    for i in range(1, n):
+        bit = n >> 1
+        while j & bit:
+            j ^= bit
+            bit >>= 1
+        j |= bit
+        if i < j:
+            values[i], values[j] = values[j], values[i]
+    length = 2
+    while length <= n:
+        half, span = length // 2, n // length
+        for first in range(0, n, length):
+            for k in range(first, first + half):
+                a = values[k]
+                b = values[k + half] * TWIDDLES[(k - first) * span]
+                values[k] = a + b
+                values[k + half] = a - b
+        length <<= 1
+    return values
+
+
+def band_powers(part: list[float], clock: float | None = None) -> tuple[float, list[float], list[complex]]:
+    """The Hann periodogram of one segment of a clock-edge sequence, detrended
+    as the estimator detrends it, at the ``PAD / 2 + 1`` bins from zero to the
+    cycle rate: the bin spacing in Hz, ``S / 2`` of the time in s^2/Hz at each
+    (the single bin of :func:`noise._segment_psd` at that frequency), and the
+    coefficients they are the squared magnitudes of. The samples are a cycle
+    apart: ``clock`` is the clock's period, which a sequence that is not an
+    edge's own times (half the distance of the two) cannot give."""
+    count = len(part)
+    period = clock if clock is not None else (part[-1] - part[0]) / (count - 1)
+    window = noise._hann(count)
+    padded = [v * w for v, w in zip(noise._detrend(part), window)] + [0.0] * (PAD - count)
+    root = math.sqrt(2.0 * period / sum(w * w for w in window))
+    fourier = [root * z for z in fft([complex(v) for v in padded])[: PAD // 2 + 1]]
+    return 1.0 / (period * PAD), [abs(z) ** 2 for z in fourier], fourier
+
+
+def bins_of(band: tuple[str, float, float], spacing: float) -> slice:
+    """The bins from the lower to the upper offset of ``band``."""
+    return slice(math.ceil(band[1] / spacing), math.floor(band[2] / spacing) + 1)
+
+
+def independent(bins: slice, samples: int, segments: int) -> float:
+    """The independent bins of a band in ``segments`` pooled records of
+    ``samples`` cycles each."""
+    return segments * (bins.stop - bins.start) * samples / (ENBW_BINS * PAD)
+
+
+def band_level(powers: list[float], period: float, bins: slice, samples: int, segments: int) -> tuple[float, float]:
+    """The mean ``S / 2`` of a band in dBc/Hz, of a clock of ``period`` whose
+    spectra ``powers`` are the mean over ``segments`` records, and the
+    standard error in dB of that mean from the independent bins it holds."""
+    mean = sum(powers[bins]) / (bins.stop - bins.start)
+    return (10.0 * math.log10((2.0 * math.pi / period) ** 2 / 2.0 * mean),
+            4.343 / math.sqrt(independent(bins, samples, segments)))
+
+
+def planted_unit(name: str) -> tuple[float, int] | None:
+    """The level at +10 kHz in dBc/Hz and the realization in the id of a
+    planted unit, or none for any other unit."""
+    found = re.fullmatch(r"plant_m(\d+)_r(\d+)", name)
+    return (-float(found[1]), int(found[2])) if found else None
+
+
+def steps_of(name: str) -> int:
+    """The maximum steps per cycle of a unit's deck from its id; the planted
+    units' decks are ``T/400``."""
+    found = re.search(r"_t(\d+)_", name)
+    return int(found[1]) if found else STEPS
+
+
+def line(powers: list[float], period: float, spacing: float) -> tuple[float, float, float]:
+    """The strongest bin of a spectrum between the offsets of ``LINE``: its
+    frequency, its ``S / 2`` in dBc/Hz, and how far it stands over the median
+    of the forty bins around it."""
+    def decibels(power: float) -> float:
+        return 10.0 * math.log10((2.0 * math.pi / period) ** 2 / 2.0 * power)
+
+    first, last = math.ceil(LINE[0] / spacing), math.floor(LINE[1] / spacing)
+    top = max(range(first, last + 1), key=lambda k: powers[k])
+    near = sorted(decibels(powers[k]) for k in range(max(1, top - 20), top + 21))
+    return top * spacing, decibels(powers[top]), decibels(powers[top]) - near[len(near) // 2]
+
+
+def edge_row(task: tuple[str, Path, noise.Plant | None, float, str]) -> dict:
+    """The two-edge row of one collected record: the strongest line of each
+    edge of CLK_OUT beside the beat of the carrier with the deck's maximum
+    step (``steps / t_cycle - f``), and the band level of each edge, of the
+    mean of the two (``fundamental``, what the row reads) and of half their
+    distance (``duty``); for a planted record, what the plant alone should
+    read in the same bins. The file is held to the digest its record's table
+    carries."""
+    name, record, plant, irms_a, digest = task
+    if noise._sha256(record)[:16] != digest:
+        raise ValueError(f"unit {name!r}: {record.name} is not the recorded export {digest}")
+    half = 0.5 * dut.NOMINAL.vdd
+    rising, falling = (base.grid_edges(record, half, rising=r) for r in (True, False))
+    pairs = list(zip(rising, falling[falling[0] < rising[0]:]))
+    count = edges.OFFSET_PERIODS
+    starts = range(0, len(pairs) - count + 1, count)[:SEGMENTS]
+    keys = (*SEQUENCES, "planted") if plant is not None else SEQUENCES
+    total = {key: [0.0] * (PAD // 2 + 1) for key in keys}
+    period = spacing = 0.0
+    for start in starts:
+        rise = [pair[0] for pair in pairs[start:start + count]]
+        fall = [pair[1] for pair in pairs[start:start + count]]
+        period = (rise[-1] - rise[0]) / (count - 1)
+        parts = {"rising": rise, "falling": fall, "fundamental": [(a + b) / 2.0 for a, b in zip(rise, fall)],
+                 "duty": [(b - a) / 2.0 for a, b in zip(rise, fall)]}
+        if plant is not None:
+            parts["planted"] = planted_times(plant, HOLD, rise[0], rise, 1.0 / period, math.sqrt(2.0) * irms_a)
+        spacing = 1.0 / (period * PAD)
+        for key, part in parts.items():
+            total[key] = [a + b for a, b in zip(total[key], band_powers(part, period)[1])]
+    total = {key: [v / len(starts) for v in values] for key, values in total.items()}
+    kind = "planted" if plant is not None else ("no source" if name == det_unit(1) else "every source")
+    carrier, steps = 1.0 / period, steps_of(name)
+    row = {"unit": name, "kind": kind, "segments": len(starts), "cycles": len(pairs), "jit_sha256": digest,
+           "carrier_hz": f"{carrier:.1f}", "steps": steps,
+           "beat_hz": f"{steps * abs(1.0 / dut.FIXTURES['N'].t_cycle - carrier):.0f}"}
+    if (found := planted_unit(name)) is not None:
+        row.update(level_dbc_hz=f"{found[0]:.0f}", realization=found[1])
+    for edge in ("rising", "falling"):
+        hz, level, excess = line(total[edge], period, spacing)
+        row.update({f"line_{edge}_hz": f"{hz:.0f}", f"line_{edge}_dbc_hz": f"{level:.2f}",
+                    f"line_{edge}_excess_db": f"{excess:.2f}"})
+    for band in BANDS:
+        bins, tag = bins_of(band, spacing), band[0]
+        for key in keys:
+            level, error = band_level(total[key], period, bins, count, len(starts))
+            row[f"band_{key}_{tag}_dbc_hz"] = f"{level:.2f}"
+            if key in SEQUENCES:
+                row[f"band_{key}_{tag}_se_db"] = f"{error:.2f}"
+    return row
+
+
+def edge_tasks() -> list[tuple]:
+    """Every collected record with the digest its table carries: the local
+    runs of the planted units beside their rows in ``RECORD``, and the
+    every-source records of sections 28 and 29 where their fleet jobs are
+    attached under ``dense_steps.py``'s build."""
+    planted, recorded = base.recorded(RECORD), base.recorded(dense.RECORD)
+    tasks = [(unit, path, plant_of(unit), 1e-3 * float(planted[unit]["irms_ma"]), planted[unit]["jit_sha256"])
+             for unit in unit_options() if unit in planted and (path := BUILD / unit / "run" / unit / "jit.txt").is_file()]
+    tasks += [(unit, path, None, 0.0, recorded[unit]["jit_sha256"])
+              for job, units in dense.JOBS.items() for unit in units
+              if unit in recorded and (path := dense.BUILD / job / "run" / unit / "jit.txt").is_file()]
+    return tasks
+
+
+def edge_summary(path: Path = EDGES) -> None:
+    """The two-edge rows of ``path``: the line of every record against its
+    beat, every planted record's levels against its plant's in every band,
+    and the every-source records of each fleet job pooled."""
+    rows = base.recorded(path)
+    for name, row in rows.items():
+        print(f"{name}: carrier {row['carrier_hz']} Hz, T/{row['steps']}, beat {row['beat_hz']} Hz; line of the rising "
+              f"edge {row['line_rising_hz']} Hz at {row['line_rising_dbc_hz']} dBc/Hz (+{row['line_rising_excess_db']} dB), "
+              f"of the falling edge {row['line_falling_hz']} Hz at {row['line_falling_dbc_hz']} "
+              f"(+{row['line_falling_excess_db']} dB)")
+        if row["kind"] != "planted":
+            continue
+        print(f"   plant {float(row['level_dbc_hz']):.0f} dBc/Hz at +10 kHz, realization {row['realization']}, "
+              f"{row['segments']} segment(s); level minus the plant's own [standard error]")
+        for band, _, _ in BANDS:
+            plant = float(row[f"band_planted_{band}_dbc_hz"])
+            print(f"     {band:>5}  plant {plant:8.2f}  " + "   ".join(
+                f"{key} {float(row[f'band_{key}_{band}_dbc_hz']) - plant:+6.2f} [{row[f'band_{key}_{band}_se_db']}]"
+                for key in SEQUENCES))
+    for job, units in dense.JOBS.items():
+        found = [rows[unit] for unit in units if unit in rows]
+        if not found:
+            continue
+        print(f"every source, {job}: {len(found)} records, {sum(int(r['segments']) for r in found)} segments")
+        for band, _, _ in BANDS:
+            print(f"  {band:>5}  " + "   ".join(
+                f"{key} {mean:8.2f} +- {error:4.2f}" for key in SEQUENCES
+                for mean, error in (power_mean([float(r[f"band_{key}_{band}_dbc_hz"]) for r in found]),)))
 
 
 def probe(unit_id: str) -> None:
@@ -393,5 +620,7 @@ if __name__ == "__main__":
         probe(sys.argv[2])
     elif sys.argv[1:2] == ["ac"]:
         ac()
+    elif sys.argv[1:2] == ["edges"]:
+        base.table(edge_row, edge_tasks(), EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
     else:
         base.main(CAMPAIGN, summary, __doc__)
