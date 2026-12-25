@@ -10,8 +10,18 @@ _None yet._
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #96**: feat(noise): read the draft's planted control on the candidate at the row's length and find the plant's window in its sidebands
+
 ### 2026-12-24
 
+- **PR #95**: feat(noise): run the amplitude control at T/800 and find the row's quantity the sources'
+- **PR #94**: feat(noise): read the T/800 reference in its fourth to sixth windows and the same decks from another seed
+- **PR #93**: feat(noise): read the tightest T/400 deck in its second window and price an every-source phase record at every setting
+- **PR #92**: feat(noise): search the solver's settings and find the step sets the deck's own reading
+- **PR #91**: docs(noise): correct one cell of section 31's per-instance table and bind the table to the record
+- **Issue #85** (closed): Bind section 31's per-instance table to the record, as section 30's table is (one cell has drifted)
 - **PR #89**: feat(noise): put every source at a tenth of its PSD and read what does not fall
 - **PR #88**: feat(noise): read the clock's two edges apart and find the step-grid line
 - **PR #87**: feat(noise): read a planted phase noise in the crystal on the DUT
