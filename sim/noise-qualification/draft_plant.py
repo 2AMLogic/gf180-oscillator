@@ -187,6 +187,8 @@ FINE_REALIZATIONS = range(1, noise.MIN_SPECTRA + 1)
 FINE_POOL = 5
 FINE_POOLS = {f"draft-800-{letter}": tuple(range(1 + i * FINE_POOL, 1 + (i + 1) * FINE_POOL))
               for i, letter in enumerate("abcd"[:len(FINE_REALIZATIONS) // FINE_POOL])}
+# A realization without a pool would never be submitted.
+assert [r for members in FINE_POOLS.values() for r in members] == list(FINE_REALIZATIONS)
 FINE_RECORD = base.HERE / "draft-plant-800-20261225.csv"
 FINE_EDGE = base.HERE / "draft-plant-800-edges-20261225.csv"
 FINE_ROW = (*(f"nominal_{offset / 1e3:.0f}k_dbc_hz" for offset in edges.OFFSETS_HZ), "nominal_dbc_hz", "row_minus_nominal_db", "limit_rejects")

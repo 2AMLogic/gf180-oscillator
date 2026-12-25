@@ -6374,6 +6374,30 @@ class DraftPlantFine(unittest.TestCase):
             self.assertLess(abs(beat - int(row["beat_hz"])), 45.0)
             self.assertLess(abs(beat - int(row["line_falling_hz"])), 2400.0)
 
+    def test_the_line_s_bins_and_levels_in_the_record_are_the_table_s(self):
+        rows, text = self.recorded(self.draft.FINE_EDGE), self.section()
+        beats = [int(row["beat_hz"]) for row in rows.values()]
+        self.assertIn(f"the six beats are {min(beats):,} to {max(beats):,} Hz", text)
+        common, other, stray = "phase_plant800_m120_r01", "phase_plant800_m120_r11", "phase_plant800_m120_r15"
+        at = {edge: {unit: int(row[f"line_{edge}_hz"]) for unit, row in rows.items()} for edge in ("rising", "falling")}
+        usual, second, away = at["falling"][common], at["falling"][other], at["rising"][stray]
+        # Which record stands in which bin, edge by edge.
+        self.assertEqual(at["falling"], {unit: second if unit == other else usual for unit in rows})
+        self.assertEqual(at["rising"], {unit: {other: second, stray: away}.get(unit, usual) for unit in rows})
+        span = lambda values: f"{max(values):.2f} to {min(values):.2f}"  # noqa: E731
+        falling = span([float(row["line_falling_dbc_hz"]) for row in rows.values()])
+        on_line = [row for unit, row in rows.items() if unit != stray]
+        rising = span([float(row["line_rising_dbc_hz"]) for row in on_line])
+        excess = [float(row["line_rising_excess_db"]) for row in on_line]
+        self.assertIn(f"the line's bin is {usual:,} Hz in five records and {second:,} Hz in realization 11, at {falling} dBc/Hz", text)
+        self.assertIn(f"it is {usual:,} Hz in four records and {second:,} Hz in realization 11, at {rising} dBc/Hz "
+                      f"({min(excess):.1f} to {max(excess):.1f} dB over its neighbourhood)", text)
+        self.assertIn(f"another, {away:,} Hz at {float(rows[stray]['line_rising_dbc_hz']):.2f} dBc/Hz, "
+                      f"{float(rows[stray]['line_rising_excess_db']):.1f} dB over its own", text)
+        # The margin of the source-free deck at T/800 under what it reads at T/400.
+        margin = -136.59 - -156.21
+        self.assertIn(f"35 dB under the plant and {margin:.0f} dB under the -136.59", text)
+
 
 if __name__ == "__main__":
     unittest.main()
