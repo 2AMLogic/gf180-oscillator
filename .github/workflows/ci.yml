@@ -33,6 +33,9 @@ name: CI
 #                  layout/run_checks.py runs them on a host that holds the
 #                  PDK and commits their reports. The record check validates the
 #                  archived predecessors in layout/reports-r2 and layout/reports.
+#                  It also regrades signoff/block-manifest.json with the pinned
+#                  `klt signoff` and fails if the committed verdict or the bytes
+#                  of a cited report have drifted (signoff/run_signoff.py).
 #   netlist-agreement  python3 only: the committed `klt netlist` export of
 #                  design/xschem/pierce_osc_v3.sch must equal the committed
 #                  reference design/netlist/pierce_osc_v3.spice device for
@@ -125,6 +128,10 @@ jobs:
           klt extract --check layout/reports-r3/pierce_osc_v3.extract.json
       - name: GDS, netlist, reports, extracted netlist and area record describe one revision
         run: python3 layout/run_checks.py --check-record
+      - name: T1 signoff verdict reproduces (klt signoff, no PDK)
+        run: python3 signoff/run_signoff.py --check
+      - name: signoff negative controls (one-byte changes fail the check)
+        run: python3 -m unittest discover -s signoff -p "test_signoff.py" -v
 
   netlist-agreement:
     name: design/xschem export vs design/netlist reference

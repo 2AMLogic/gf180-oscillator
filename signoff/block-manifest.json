@@ -1,0 +1,14 @@
+{
+  "block": "pierce_osc_v3",
+  "kind": "analog",
+  "evidence": {
+    "3": {
+      "file": "layout/reports-r3/pierce_osc_v3.drc.json",
+      "content_hash": "sha256:988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859"
+    },
+    "4": {
+      "file": "layout/reports-r3/pierce_osc_v3.lvs.json",
+      "content_hash": "sha256:988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859"
+    }
+  }
+}
