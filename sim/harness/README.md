@@ -28,7 +28,7 @@ re-derive it.
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
 | `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together. |
 | `bvd.py` | **Block-specific** (`gf180-oscillator`). The Butterworth-Van Dyke crystal (`Bvd`), the behavioural Pierce sustaining stage (`PierceStage`), the Vittoz closed forms and the exact natural frequencies of the linearised loop. |
-| `measure.py` | **Block-specific.** Waveform and sweep extractors (interpolated crossings, whole-cycle RMS, growth rate, clock frequency and duty, drive power, `-R_neg`, `C_eff`, resonances) and the checks that return a `Verdict`. |
+| `measure.py` | **Block-specific.** Waveform and sweep extractors (interpolated crossings, whole-cycle RMS, growth rate, clock frequency and duty, drive power, `-R_neg`, `C_eff`, resonances). |
 | `spice.py` | **Block-specific.** PDK-free behavioural decks and the `wrdata` reader; shares the core's ngspice invocation rules. |
 | `dut.py` | **Block-specific** (issue #3). The transistor-level candidate's benches on gf180mcuD: the fixtures and grid of the spec draft, the motional-plane AC deck, the physical-Q enable transient with its per-cycle records, the `klt sim` deck-list request, the extractors that turn a unit's evidence into measured values and verdicts against the proposed limits, and the append-only feasibility record (`python3 -m harness.dut compose` / `analyze`). |
 

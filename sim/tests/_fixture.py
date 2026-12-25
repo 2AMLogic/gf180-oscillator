@@ -40,7 +40,7 @@ V_DD = 3.3
 V_LIN = 0.05
 P_MAX = 3e-5
 #: Small-signal margins over ``g_m,crit`` the benches run at. The nominal
-#: point clears the 3.0 start-up margin of ``measure.check_startup``.
+#: point clears the 3.0 start-up margin the tests assert.
 NOMINAL = 3.5
 UNDER_GAIN = 0.5
 OVER_DRIVE = 10.0

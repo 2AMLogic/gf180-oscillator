@@ -13,10 +13,11 @@ holds the extractors of ``measure.py`` against the references of
   from those two transients;
 * the steady state of the saturating stage: clock frequency and duty cycle,
   ``I_m,rms``, ``P_xtal`` against the exact power balance of the same
-  waveform, and the drive-level / clipping / duty checks;
+  waveform, and the extracted drive level, clipping and duty against their
+  limits;
 * the negative controls through the same path: under-critical gain, excessive
   ESR (both must refuse to start, in AC and in transient) and the
-  over-driven stage (flagged by drive level and clipping).
+  over-driven stage (over the drive-level limit, and clipping).
 
 The benches are skipped when ngspice is absent; ``OSC_REQUIRE_NGSPICE=1``
 turns that skip into a failure, which is how CI runs them.
@@ -156,7 +157,7 @@ class AcSweepBenches(BenchCase):
             self.assertTrue(fx.within(f_l, bvd.f_load_form(fx.XTAL, fx.C_LOAD), TOL))
             self.assertTrue(fx.within(r_eff, bvd.r_eff_form(fx.XTAL, fx.C_LOAD), TOL))
             self.assertTrue(fx.within(r_neg / r_eff, margin, TOL), (r_neg / r_eff, margin))
-            self.assertEqual(measure.check_startup("startup", r_neg, r_eff).ok, margin >= 3.0)
+            self.assertEqual(r_neg / r_eff >= 3.0, margin >= 3.0)
 
 
 class StartUpBenches(BenchCase):
@@ -174,8 +175,8 @@ class StartUpBenches(BenchCase):
         self.assertTrue(fx.within(sigma_fit, sigma_ref, TOL), (margin, sigma_fit, sigma_ref))
         self.assertTrue(fx.within(sigma_fit, sigma_exact, TOL), (margin, sigma_fit, sigma_exact))
         self.assertTrue(fx.within(1.0 / sigma_fit, 1.0 / sigma_ref, TOL))
-        self.assertEqual(measure.check_growth("growth", sigma_fit).ok, margin > 1.0)
-        self.assertEqual(measure.check_startup("startup", r_neg, r_eff).ok, margin >= 3.0)
+        self.assertEqual(sigma_fit > 0.0, margin > 1.0)
+        self.assertEqual(r_neg / r_eff >= 3.0, margin >= 3.0)
 
     def test_growth_and_decay_match_ac_and_closed_form(self):
         self.check_point(self.growth, fx.NOMINAL, fx.XTAL)
@@ -194,12 +195,12 @@ class StartUpBenches(BenchCase):
         stage, sigma_fit = self.startup(fx.NOMINAL, XTAL_HIGH_ESR, 110e-6)
         _, r_eff, r_neg, _ = ac_measurements(XTAL_HIGH_ESR, stage, self.work.name)
         self.assertLess(r_neg, r_eff)
-        self.assertFalse(measure.check_startup("startup", r_neg, r_eff).ok)
+        self.assertLess(r_neg / r_eff, 3.0)
         self.assertTrue(
             fx.within(sigma_fit, bvd.growth_rate_form(r_neg, XTAL_HIGH_ESR, fx.C_LOAD), TOL),
             (sigma_fit, bvd.growth_rate_form(r_neg, XTAL_HIGH_ESR, fx.C_LOAD)),
         )
-        self.assertFalse(measure.check_growth("growth", sigma_fit).ok)
+        self.assertLessEqual(sigma_fit, 0.0)
 
 
 class SteadyStateBenches(BenchCase):
@@ -212,7 +213,8 @@ class SteadyStateBenches(BenchCase):
     def test_clock_frequency_and_duty(self):
         self.assertTrue(fx.within(self.nominal["f_clk"], fx.F_L, TOL))
         self.assertTrue(fx.within(self.nominal["duty"], 0.5, TOL), self.nominal["duty"])
-        self.assertTrue(measure.check_duty(self.nominal["duty"], 0.45, 0.55).ok)
+        self.assertGreaterEqual(self.nominal["duty"], 0.45)
+        self.assertLessEqual(self.nominal["duty"], 0.55)
 
     def test_drive_power_satisfies_the_power_balance(self):
         for state in (self.nominal, self.over_driven):
@@ -221,22 +223,20 @@ class SteadyStateBenches(BenchCase):
                 (state["p_xtal"], state["p_balance"]),
             )
 
-    def test_nominal_point_passes_the_checks(self):
-        self.assertTrue(measure.check_drive_level(self.nominal["p_xtal"], fx.P_MAX).ok)
-        self.assertTrue(
-            measure.check_swing(
-                "swing", self.nominal["t"], self.nominal["v_in"], -fx.V_WIN, fx.V_WIN
-            ).ok
+    def test_nominal_point_meets_its_limits(self):
+        self.assertLessEqual(self.nominal["p_xtal"], fx.P_MAX)
+        outside = measure.outside_fraction(
+            self.nominal["t"], self.nominal["v_in"], -fx.V_WIN, fx.V_WIN
         )
+        self.assertLessEqual(outside, 0.0)
 
     def test_over_drive_is_flagged(self):
         self.assertGreater(self.over_driven["p_xtal"], self.nominal["p_xtal"])
-        self.assertFalse(measure.check_drive_level(self.over_driven["p_xtal"], fx.P_MAX).ok)
-        self.assertFalse(
-            measure.check_swing(
-                "swing", self.over_driven["t"], self.over_driven["v_in"], -fx.V_WIN, fx.V_WIN
-            ).ok
+        self.assertGreater(self.over_driven["p_xtal"], fx.P_MAX)
+        outside = measure.outside_fraction(
+            self.over_driven["t"], self.over_driven["v_in"], -fx.V_WIN, fx.V_WIN
         )
+        self.assertGreater(outside, 0.0)
 
 
 class ForcedKnownAnswers(BenchCase):

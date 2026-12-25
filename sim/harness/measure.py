@@ -29,9 +29,6 @@ floats and ``y`` the matching samples. The conventions they implement:
   frequencies where ``Im(Z)`` crosses zero; ``resonances`` classifies them by
   the reactance slope: rising is a series resonance (impedance minimum),
   falling a parallel resonance (impedance maximum).
-
-Checks return a :class:`Verdict`; a planted fault must turn the matching
-verdict red, which is what the negative controls assert.
 """
 
 from __future__ import annotations
@@ -39,20 +36,9 @@ from __future__ import annotations
 import math
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
-from dataclasses import dataclass
 from itertools import pairwise
 
 TAU = 2.0 * math.pi
-
-
-@dataclass(frozen=True)
-class Verdict:
-    """One check's outcome: ``ok`` plus a ``detail`` carrying the measured
-    value, so a failure names what was measured."""
-
-    name: str
-    ok: bool
-    detail: str
 
 
 def _crossing_points(t: list[float], y: list[float], level: float) -> Iterator[tuple[float, bool]]:
@@ -324,46 +310,3 @@ def peak_neg_resistance(freqs: list[float], zs: list[complex]) -> tuple[float, f
     """``(f, R_neg)`` at the sweep's largest ``-Re(Z)``."""
     best = max(range(len(freqs)), key=lambda i: neg_resistance(zs[i]))
     return freqs[best], neg_resistance(zs[best])
-
-
-def check_startup(name: str, r_neg: float, r_eff: float, margin: float = 3.0) -> Verdict:
-    """Small-signal start-up: ``R_neg`` at the loaded resonance must reach
-    ``margin`` times the loaded crystal resistance."""
-    ok = r_neg >= margin * r_eff
-    return Verdict(
-        name,
-        ok,
-        f"R_neg/R_eff={r_neg / r_eff:.2f} "
-        f"(R_neg={r_neg:.3f} ohm, R_eff={r_eff:.3f} ohm, required >= {margin:g})",
-    )
-
-
-def check_growth(name: str, sigma: float) -> Verdict:
-    """Transient start-up: the measured growth rate must be positive."""
-    tau = math.inf if sigma == 0.0 else 1.0 / sigma
-    return Verdict(name, sigma > 0.0, f"sigma={sigma:.1f} 1/s (e-folding time {tau:.3e} s)")
-
-
-def check_drive_level(p_xtal: float, p_max: float) -> Verdict:
-    """Steady-state crystal drive ``P_xtal <= p_max`` watts."""
-    return Verdict("drive_level", p_xtal <= p_max, f"P_xtal={p_xtal:.3e} W vs max {p_max:.3e} W")
-
-
-def check_swing(
-    name: str, t: list[float], y: list[float], lo: float, hi: float, max_fraction: float = 0.0
-) -> Verdict:
-    """Clipping: the waveform must stay inside ``[lo, hi]`` for all but
-    ``max_fraction`` of the time."""
-    fraction = outside_fraction(t, y, lo, hi)
-    return Verdict(
-        name,
-        fraction <= max_fraction,
-        f"{100 * fraction:.2f}% of the time outside [{lo:g}, {hi:g}] (max {100 * max_fraction:.2f}%)",
-    )
-
-
-def check_duty(duty: float, lo: float, hi: float) -> Verdict:
-    """Output clock duty cycle inside ``[lo, hi]`` (fraction)."""
-    return Verdict(
-        "duty", lo <= duty <= hi, f"duty={100 * duty:.3f}% (allowed {100 * lo:g}% to {100 * hi:g}%)"
-    )
