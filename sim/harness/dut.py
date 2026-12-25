@@ -356,10 +356,24 @@ def tran_deck(condition: Condition, fixture: Fixture, dut: str, dut_lines: list[
     return "\n".join(netlist)
 
 
-def load_dut(name: str = "pierce_osc_v1") -> list[str]:
-    """The candidate subcircuit as netlist lines (composed into each deck)."""
-    path = DESIGN_DIR / f"{name}.spice"
-    return [line.rstrip("\n") for line in path.read_text().splitlines()]
+def load_dut(name: str = "pierce_osc_v1", netlist: str | Path | None = None) -> list[str]:
+    """The candidate subcircuit as netlist lines (composed into each deck).
+
+    ``netlist`` reads them from another file, taken relative to the repository
+    root, that defines the same subcircuit ``name`` (a parasitic extraction).
+    The default is the schematic netlist ``design/netlist/<name>.spice``.
+    Such a file is refused unless it defines ``.SUBCKT <name>`` with the
+    schematic's pins, ``VSS`` among them: the decks instantiate it by position
+    with node 0 in the ``VSS`` place."""
+    path = DESIGN_DIR / f"{name}.spice" if netlist is None else REPO_ROOT / netlist
+    lines = [line.rstrip("\n") for line in path.read_text().splitlines()]
+    if netlist is not None:
+        pins = [words[2:] for words in (line.lower().split() for line in lines)
+                if words[:2] == [".subckt", name.lower()]]
+        expected = ["vdd", "vss", "xin", "xout", "en", "clkout"]
+        if pins != [expected]:
+            raise ValueError(f"{netlist} must define .SUBCKT {name} {' '.join(expected).upper()} exactly once")
+    return lines
 
 
 def tran_timeout(enabled_s: float, step_divisor: int) -> int:
@@ -369,11 +383,11 @@ def tran_timeout(enabled_s: float, step_divisor: int) -> int:
 
 def compose(directory: Path, conditions: list[Condition], fixtures: dict[str, Fixture], dut: str,
             enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE,
-            samples_per_cycle: int = SAMPLES_PER_CYCLE) -> list[dict]:
+            samples_per_cycle: int = SAMPLES_PER_CYCLE, netlist: str | None = None) -> list[dict]:
     """Write the AC and transient decks of every condition x fixture; return
     the deck-list units for ``klt_request``."""
     directory.mkdir(parents=True, exist_ok=True)
-    dut_lines = load_dut(dut)
+    dut_lines = load_dut(dut, netlist)
     units = []
     for fixture in fixtures.values():
         for condition in conditions:
@@ -396,10 +410,10 @@ def compose(directory: Path, conditions: list[Condition], fixtures: dict[str, Fi
 
 def compose_esr_control(directory: Path, ac_bundle: Path, dut: str,
                         enabled_s: float = T_EN_FALL, step_divisor: int = TMAX_PER_CYCLE,
-                        samples_per_cycle: int = SAMPLES_PER_CYCLE) -> dict:
+                        samples_per_cycle: int = SAMPLES_PER_CYCLE, netlist: str | None = None) -> dict:
     """Plant twice the largest positive R_neg seen over the recorded AC sweeps."""
     metadata = json.loads((ac_bundle / "record.json").read_text())
-    candidate_sha = hashlib.sha256(("\n".join(load_dut(dut)) + "\n").encode()).hexdigest()
+    candidate_sha = hashlib.sha256(("\n".join(load_dut(dut, netlist)) + "\n").encode()).hexdigest()
     if metadata.get("dut_sha256") != candidate_sha:
         raise ValueError("ESR control AC evidence must come from the same candidate")
     sweeps = []
@@ -422,7 +436,7 @@ def compose_esr_control(directory: Path, ac_bundle: Path, dut: str,
     end = start + 10 * tau
     if end >= enabled_s:
         raise ValueError("ESR control needs a longer enabled record")
-    deck = tran_deck(condition, control, dut, load_dut(dut), enabled_s, step_divisor, samples_per_cycle)
+    deck = tran_deck(condition, control, dut, load_dut(dut, netlist), enabled_s, step_divisor, samples_per_cycle)
     deck = deck.replace(".endc", f"meas tran control_clk_min MIN v(clk) from={start!r} to={end!r}\n"
                         f"meas tran control_clk_max MAX v(clk) from={start!r} to={end!r}\n.endc")
     unit_id = f"control_esr_{fixture.name}_{condition.id}"
@@ -1454,6 +1468,22 @@ def replay_lines(record_id: str, backend: str) -> list[str]:
     return lines
 
 
+def netlist_source_lines(record: dict) -> list[str]:
+    """What a run of a netlist other than the schematic export states about
+    its DUT and its coverage."""
+    return [
+        "## Netlist under test and scope",
+        "",
+        f"- DUT netlist: `{record['dut_netlist']}`, sha256 `{record['dut_sha256']}`. It replaces",
+        f"  `design/netlist/{record['dut']}.spice` in the same decks. `VSS` is on node 0.",
+        *([f"- Layout: `{record['gds']}`, sha256 `{record['gds_sha256']}`."] if record.get("gds") else []),
+        "- **Not covered:** MIM capacitor corners, device mismatch and noise.",
+        "- **No specification row is claimed.** The verdict columns are the harness's comparison",
+        "  with the proposed limits and do not sign off any row.",
+        "",
+    ]
+
+
 def render_markdown(record: dict) -> str:
     points = record["points"]
     timings = record.get("transient_settings", [{"enabled_s": T_EN_FALL, "step_divisor": TMAX_PER_CYCLE}])
@@ -1520,6 +1550,8 @@ def render_markdown(record: dict) -> str:
         "| Fixture | R_m (ohm) | C_0 (pF) | C_m (fF) | f_s (Hz) | L_m (H) | Q | rated C_L (pF) | C_ext/leg (pF) | pad/leg (pF) | leg to ground (pF) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
+    if record.get("dut_netlist"):
+        lines[lines.index("## Method"):lines.index("## Method")] = netlist_source_lines(record)
     if record.get("supersedes"):
         lines[lines.index("## Method"):lines.index("## Method")] = [
             f"Supersedes record `{record['supersedes']}`.",
@@ -1574,6 +1606,12 @@ def render_markdown(record: dict) -> str:
                 f"{_fmt(p['i_off_uA'], '.1f', 1e3)} | {_fmt(p['clk_off_max_v'], '.3f')} | {stability_label} | {marks} |"
             )
         lines.append("")
+    failed = [f"- {p['fixture']} {p['condition']['id']} {kind}: {message or 'no reason reported'}"
+              for p in points for kind, status, message in
+              (("AC", p["ac"].get("status"), p["ac"].get("message")),
+               ("transient", p["tran_status"], p["tran_message"]))
+              if status in (None, "error")]
+    lines += ["## Units without a result", "", *(failed or ["None."]), ""]
     stability_passes = sum(p["stability_ok"] is True for p in points)
     lines += [
         f"Stability: {stability_passes}/{len(points)} points meet the adjacent-window check.",
@@ -1810,7 +1848,7 @@ def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fix
                  backend: str, pdk_version: str, ngspice: str, toolchain_summary: dict,
                  *, decks: dict[str, bytes], supersedes: str = "", supersession_reason: str = "",
                  report: dict | None = None, candidate: bytes | None = None,
-                 backend_source: str = "report") -> Path:
+                 backend_source: str = "report", netlist_source: dict | None = None) -> Path:
     """Append-only record: reserve an id, copy the kept evidence into the
     bundle, write the Markdown exclusively, finalize the bundle. An
     unsupported backend is refused before an id is reserved."""
@@ -1851,6 +1889,7 @@ def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fix
         "date": _dt.datetime.now(_dt.timezone.utc).isoformat(),
         "dut": dut,
         "dut_sha256": hashlib.sha256(candidate).hexdigest(),
+        **(netlist_source or {}),
         "transient_settings": [dict(enabled_s=t, step_divisor=d, samples_per_cycle=n) for t, d, n in sorted({
             (u.get("enabled_s", T_EN_FALL), u.get("step_divisor", TMAX_PER_CYCLE),
              u.get("samples_per_cycle", SAMPLES_PER_CYCLE))
@@ -1876,7 +1915,7 @@ def write_record(results: list[dict], units: list[dict], fixtures: dict[str, Fix
     for filename, data in decks.items():
         (bundle / filename).write_bytes(data)
     if "units.json" not in decks:
-        (bundle / "units.json").write_text(json.dumps({"dut": dut, "units": units}, indent=1) + "\n")
+        (bundle / "units.json").write_text(json.dumps({"dut": dut, **(netlist_source or {}), "units": units}, indent=1) + "\n")
     if "request.json" not in decks:
         # Older hand-composed runs may supply only the unit manifest.
         request = klt_request(units, backend=backend)
@@ -1906,6 +1945,14 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("compose", help="write the decks and the klt sim deck-list request")
     p.add_argument("--out", default=str(EXPERIMENT_DIR / "_build"))
     p.add_argument("--dut", default="pierce_osc_v1")
+    p.add_argument("--dut-netlist",
+                   help="read the --dut subcircuit from this file (relative to the repository root) "
+                        "instead of design/netlist/, e.g. a parasitic extraction")
+    p.add_argument("--gds", help="layout the --dut-netlist was extracted from, recorded by path and sha256")
+    p.add_argument("--tran-timeout-s", type=int, help="per-deck timeout of the transient units (default: scaled from the timing)")
+    p.add_argument("--max-units-per-job", type=int, help="split a batch request into jobs of at most this many decks")
+    p.add_argument("--job-timeout-s", type=int,
+                   help="stated wall bound of one batch job, whose decks run concurrently")
     p.add_argument("--enabled-ms", type=float, default=T_EN_FALL * 1e3, help="time from enable ramp start to falling ramp start (ms)")
     p.add_argument("--samples-per-cycle", type=int, default=SAMPLES_PER_CYCLE, help="samples per nominal period on the export grid")
     p.add_argument("--step-divisor", type=int, default=TMAX_PER_CYCLE, help="maximum integration step is one nominal period divided by this value")
@@ -1926,6 +1973,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="the backend the run used, read only when the report names none "
                         "(default: the backend field of the request under --decks)")
     a.add_argument("--allow-toolchain-drift", action="store_true")
+    a.add_argument("--refused-report", type=Path,
+                   help="KLT report of a submission that was refused; it gives the failure reason of the "
+                        "units that --report does not hold")
     a.add_argument("--supersedes", default="")
     a.add_argument("--supersession-reason", default="")
     args = parser.parse_args(argv)
@@ -1947,24 +1997,42 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(str(exc))
         timing = (enabled_s, args.step_divisor, args.samples_per_cycle)
+        netlist = args.dut_netlist
+        if args.gds and not netlist:
+            parser.error("--gds records the source of a --dut-netlist")
+        source = {}
+        if netlist:
+            source["dut_netlist"] = netlist
+            if args.gds:
+                source.update(gds=args.gds, gds_sha256=hashlib.sha256((REPO_ROOT / args.gds).read_bytes()).hexdigest())
         if not args.full_grid and "H" in fixtures:
-            units = compose(out, conditions, {"N": fixtures["N"]}, args.dut, *timing) if "N" in fixtures else []
-            units += compose(out, [NOMINAL], {"H": fixtures["H"]}, args.dut, *timing)
+            units = (compose(out, conditions, {"N": fixtures["N"]}, args.dut, *timing, netlist=netlist)
+                     if "N" in fixtures else [])
+            units += compose(out, [NOMINAL], {"H": fixtures["H"]}, args.dut, *timing, netlist=netlist)
         else:
-            units = compose(out, conditions, fixtures, args.dut, *timing)
+            units = compose(out, conditions, fixtures, args.dut, *timing, netlist=netlist)
         if args.esr_from:
-            units.append(compose_esr_control(out, args.esr_from, args.dut, *timing))
+            units.append(compose_esr_control(out, args.esr_from, args.dut, *timing, netlist=netlist))
+        if args.tran_timeout_s:
+            for unit in units:
+                if unit["kind"] != "ac":
+                    unit["timeout_s"] = args.tran_timeout_s
         request = klt_request(units, backend=args.backend, max_workers=args.max_workers,
                               image_profile=args.image_profile)
+        if args.max_units_per_job:
+            request.setdefault("batch", {})["max_units_per_job"] = args.max_units_per_job
+        if args.job_timeout_s:
+            request.setdefault("batch", {})["job_timeout_s"] = args.job_timeout_s
         request_path = out / "request.json"
         request_path.write_text(json.dumps(request, indent=1) + "\n")
-        (out / "units.json").write_text(json.dumps({"dut": args.dut, "units": units}, indent=1) + "\n")
+        (out / "units.json").write_text(json.dumps({"dut": args.dut, **source, "units": units}, indent=1) + "\n")
         print(f"wrote {len(units)} decks and {request_path}")
         return 0
     build = Path(args.decks)
     manifest_bytes = (build / "units.json").read_bytes()
     manifest = json.loads(manifest_bytes)
     units, dut = manifest["units"], manifest["dut"]
+    source = {key: manifest[key] for key in ("dut_netlist", "gds", "gds_sha256") if key in manifest}
     names = sorted({u["fixture"] for u in units})
     fixtures = {n: FIXTURES[n] for n in names}
     if bool(args.supersedes) != bool(args.supersession_reason):
@@ -1997,7 +2065,11 @@ def main(argv: list[str] | None = None) -> int:
     decks = {"units.json": manifest_bytes, "klt-report.json": report_bytes}
     if request_bytes is not None:
         decks["request.json"] = request_bytes
-    candidate = ("\n".join(load_dut(dut)) + "\n").encode()
+    candidate = ("\n".join(load_dut(dut, source.get("dut_netlist"))) + "\n").encode()
+    refused = {}
+    if args.refused_report:
+        decks["klt-report-refused.json"] = args.refused_report.read_bytes()
+        refused = {u["id"]: u for u in json.loads(decks["klt-report-refused.json"]).get("units", [])}
     for unit in units:
         sim = sim_units.get(unit["id"])
         udir = Path(args.outdir) / unit["id"]
@@ -2015,7 +2087,7 @@ def main(argv: list[str] | None = None) -> int:
         decks[unit["deck"]] = deck
         if sim is None or sim.get("status") != "pass":
             result = {"unit": unit["id"], "status": "error",
-                      "message": f"KLT unit status: {sim.get('status') if sim else 'missing'}"}
+                      "message": unit_failure(sim or refused.get(unit["id"]))}
             keep = []
         else:
             try:
@@ -2030,9 +2102,18 @@ def main(argv: list[str] | None = None) -> int:
     path = write_record(results, units, fixtures, dut, backend=backend, pdk_version=stamp,
                         ngspice=ngspice, toolchain_summary=tc, supersedes=args.supersedes,
                         supersession_reason=args.supersession_reason, report=report, decks=decks, candidate=candidate,
-                        backend_source=backend_source)
+                        backend_source=backend_source, netlist_source=source)
     print(f"wrote {path}")
     return 0
+
+
+def unit_failure(sim: dict | None) -> str:
+    """Why a unit of a KLT report has no result, with its first diagnostic."""
+    if sim is None:
+        return "KLT unit status: missing"
+    found = (sim.get("diagnostics") or [None])[0]
+    reason = f": {found.get('code')}: {' '.join(str(found.get('message')).split())[:300]}" if found else ""
+    return f"KLT unit status: {sim.get('status')}{reason}"
 
 
 def worker_pdk_stamp(pdk: dict) -> str:
@@ -2063,10 +2144,18 @@ def reported_toolchain(report: dict, backend: str) -> tuple[str, str]:
     the executed models is reported as ``unknown``, which the pin check
     refuses as drift."""
     env = report.get("environment", {})
-    worker = (env.get("remote") or {}).get("worker_environment") or {}
+    remote = env.get("remote") or {}
     local = backend in ("local", "local-parallel")
-    pdk = worker.get("pdk") or {}
-    stamp = worker_pdk_stamp(pdk) or (pdk_stamp() if local and not pdk else "unknown")
+    # A deck list split over several jobs reports one worker per shard. They
+    # establish a revision only when every shard establishes the same one.
+    # Host sharding (``remote.fleet[]``) is deliberately not read: such a
+    # report yields "unknown", which the pin check refuses.
+    workers = [(shard.get("remote") or {}).get("worker_environment") or {}
+               for shard in remote.get("shards") or []] or [remote.get("worker_environment") or {}]
+    pdks = [worker.get("pdk") or {} for worker in workers]
+    stamps = {worker_pdk_stamp(pdk) for pdk in pdks}
+    stamp = ((stamps.pop() if len(stamps) == 1 else "")
+             or (pdk_stamp() if local and not any(pdks) else "unknown"))
     version = env.get("engine_version") or (ngspice_version_safe() if local else "unknown")
     return str(stamp), str(version)
 

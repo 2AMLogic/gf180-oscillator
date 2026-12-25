@@ -1,0 +1,28 @@
+{
+ "backend": "local",
+ "models": {
+  "pdk": "gf180mcuD"
+ },
+ "decks": [
+  {
+   "id": "ac_N_tt_25c_3.30v",
+   "deck": "ac_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  },
+  {
+   "id": "ac_H_ss_-40c_2.97v",
+   "deck": "ac_H_ss_-40c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800
+  }
+ ],
+ "options": {
+  "max_workers": 4,
+  "timeout_s": 1800
+ }
+}

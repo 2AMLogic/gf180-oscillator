@@ -1,0 +1,28 @@
+{
+ "dut": "pierce_osc_v3",
+ "dut_netlist": "design/netlist/pierce_osc_v3.spice",
+ "units": [
+  {
+   "id": "ac_N_tt_25c_3.30v",
+   "deck": "ac_N_tt_25c_3.30v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800,
+   "kind": "ac",
+   "fixture": "N",
+   "condition": "tt_25c_3.30v"
+  },
+  {
+   "id": "ac_H_ss_-40c_2.97v",
+   "deck": "ac_H_ss_-40c_2.97v.spice",
+   "outputs": [
+    "out.txt"
+   ],
+   "timeout_s": 1800,
+   "kind": "ac",
+   "fixture": "H",
+   "condition": "ss_-40c_2.97v"
+  }
+ ]
+}
