@@ -4,8 +4,8 @@ No simulator: every waveform and sweep is SYNTHETIC, generated here from the
 Vittoz closed forms of ``sim/harness/bvd.py``, so the extractors in
 ``measure.py`` are checked against answers that did not come from the
 extraction path. Each measured quantity must land within 1% of its reference,
-and every planted fault must turn the matching check red through the same
-extractors that pass it at the nominal operating point.
+and every planted fault must fail its limit through the same extractors
+that pass it at the nominal operating point.
 """
 
 from __future__ import annotations
@@ -306,38 +306,42 @@ class SwingTests(unittest.TestCase):
             with self.subTest(y=y):
                 self.assertAlmostEqual(measure.outside_fraction([0, 1], y, -1, 1), expected)
 
-    def test_swing_verdict_for_ramps_through_both_limits(self):
+    def test_swing_limit_for_ramps_through_both_limits(self):
         for y in ([-2, 2], [2, -2]):
             with self.subTest(y=y):
-                self.assertTrue(measure.check_swing("swing", [0, 1], y, -1, 1, 0.6).ok)
-                self.assertFalse(measure.check_swing("swing", [0, 1], y, -1, 1, 0.4).ok)
+                fraction = measure.outside_fraction([0, 1], y, -1, 1)
+                self.assertLessEqual(fraction, 0.6)
+                self.assertGreater(fraction, 0.4)
 
 
 class PlantedNegativeControls(unittest.TestCase):
-    """Each fault through the same extractors, expecting the matching red."""
+    """Each fault through the same extractors, expecting the extracted value
+    to fail its limit."""
 
-    def startup_verdict(self, margin: float, xtal: bvd.Bvd):
+    def startup_margin(self, margin: float, xtal: bvd.Bvd) -> float:
+        """``R_neg / R_eff`` at the loaded resonance."""
         stage = bvd.PierceStage(margin * fx.GM_CRIT, fx.C_1, fx.C_2)
         _, r_eff, r_neg = measured_loaded_resonance(xtal, stage)
-        return measure.check_startup("startup", r_neg, r_eff)
+        return r_neg / r_eff
 
-    def growth_verdict(self, margin: float, xtal: bvd.Bvd):
+    def growth_rate(self, margin: float, xtal: bvd.Bvd) -> float:
+        """The fitted growth rate of the synthetic start-up."""
         sigma = fx.sigma_ref(margin, xtal)
         t, y = growing_sine(sigma, fx.F_L, cycles=800 if sigma > 0 else 1000)
-        return measure.check_growth("growth", measure.growth_rate(t, y, t_start=t[-1] * 0.05))
+        return measure.growth_rate(t, y, t_start=t[-1] * 0.05)
 
     def test_nominal_point_passes(self):
-        self.assertTrue(self.startup_verdict(fx.NOMINAL, fx.XTAL).ok)
-        self.assertTrue(self.growth_verdict(fx.NOMINAL, fx.XTAL).ok)
+        self.assertGreaterEqual(self.startup_margin(fx.NOMINAL, fx.XTAL), 3.0)
+        self.assertGreater(self.growth_rate(fx.NOMINAL, fx.XTAL), 0.0)
 
     def test_under_critical_gain_is_rejected(self):
-        self.assertFalse(self.startup_verdict(fx.UNDER_GAIN, fx.XTAL).ok)
-        self.assertFalse(self.growth_verdict(fx.UNDER_GAIN, fx.XTAL).ok)
+        self.assertLess(self.startup_margin(fx.UNDER_GAIN, fx.XTAL), 3.0)
+        self.assertLessEqual(self.growth_rate(fx.UNDER_GAIN, fx.XTAL), 0.0)
 
     def test_excessive_esr_is_rejected(self):
         high = bvd.Bvd(HIGH_ESR * fx.R_M, fx.L_M, fx.C_M, fx.C_0, r_p=fx.XTAL_PORT.r_p)
-        self.assertFalse(self.startup_verdict(fx.NOMINAL, high).ok)
-        self.assertFalse(self.growth_verdict(fx.NOMINAL, high).ok)
+        self.assertLess(self.startup_margin(fx.NOMINAL, high), 3.0)
+        self.assertLessEqual(self.growth_rate(fx.NOMINAL, high), 0.0)
 
     def test_over_drive_fails_drive_level_and_swing(self):
         for margin, clipped in ((fx.NOMINAL, False), (fx.OVER_DRIVE, True)):
@@ -345,14 +349,15 @@ class PlantedNegativeControls(unittest.TestCase):
             t, i_m = growing_sine(0.0, fx.F_L, cycles=20, amplitude=fx.i_peak(margin), phase=0.0)
             p_xtal = measure.drive_power(measure.rms_over_cycles(t, i_m), fx.R_M)
             t, v_in = growing_sine(0.0, fx.F_L, cycles=20, amplitude=swing, phase=0.0)
-            self.assertEqual(measure.check_drive_level(p_xtal, fx.P_MAX).ok, not clipped)
-            self.assertEqual(
-                measure.check_swing("swing", t, v_in, -fx.V_WIN, fx.V_WIN).ok, not clipped
-            )
+            outside = measure.outside_fraction(t, v_in, -fx.V_WIN, fx.V_WIN)
+            self.assertEqual(p_xtal <= fx.P_MAX, not clipped)
+            self.assertEqual(outside <= 0.0, not clipped)
 
     def test_duty_window(self):
-        self.assertTrue(measure.check_duty(0.5, 0.45, 0.55).ok)
-        self.assertFalse(measure.check_duty(1.0 - math.acos(0.25) / math.pi, 0.45, 0.55).ok)
+        duty = measure.clock_duty(*clocked_sine(1.0, 0.0, fx.V_DD, fx.F_L), fx.V_DD)
+        self.assertTrue(0.45 <= duty <= 0.55, duty)
+        duty = measure.clock_duty(*clocked_sine(1.0, -0.25, fx.V_DD, fx.F_L), fx.V_DD)
+        self.assertFalse(0.45 <= duty <= 0.55, duty)
 
 
 if __name__ == "__main__":
