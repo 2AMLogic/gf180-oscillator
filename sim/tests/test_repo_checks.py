@@ -105,6 +105,7 @@ class ToolchainPinTests(unittest.TestCase):
         self.assertIn("gen", pin["klt_required_commands"])
         self.assertIn("netlist", pin["klt_required_commands"])
         self.assertIn("lvs", pin["klt_required_commands"])
+        self.assertIn("erc", pin["klt_required_commands"])
         self.assertIn("signoff", pin["klt_required_commands"])
         self.assertIn("extract", pin["klt_required_commands"])
         self.assertIn("deck", pin["klt_required_commands"])
@@ -122,7 +123,7 @@ class ToolchainPinTests(unittest.TestCase):
         result = self.run_check(PIN_PATH, identity)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(
-            "exposes drc, gen, netlist, lvs, cell-hash, signoff, version, pdk, extract, deck",
+            "exposes drc, gen, netlist, lvs, erc, cell-hash, signoff, version, pdk, extract, deck",
             result.stdout,
         )
 
@@ -137,6 +138,7 @@ class ToolchainPinTests(unittest.TestCase):
                     "gen",
                     "netlist",
                     "lvs",
+                    "erc",
                     "cell-hash",
                     "signoff",
                     "version",

@@ -20,12 +20,13 @@ name: CI
 #                  required commands, signoff), runs the synthetic GDS
 #                  physical acceptance tests and the pierce_osc_v3 build
 #                  checks with its KLayout Python package, and re-hashes the
-#                  committed DRC, LVS and extraction reports of the record
-#                  layout/reports-r3 against the committed GDS and netlist
-#                  (klt drc/lvs/extract --check). It then holds that whole
-#                  record against the committed files (layout/run_checks.py
-#                  --check-record): the GDS, the reference netlist, the DRC
-#                  and LVS reports, the extracted netlist, the instance
+#                  committed DRC, LVS, extraction and supply-ERC reports of
+#                  the record layout/reports-r4 against the committed GDS,
+#                  netlist, supply spec and deck (klt drc/lvs/erc/extract
+#                  --check). It then holds that whole record against the
+#                  committed files (layout/run_checks.py --check-record): the
+#                  GDS, the reference netlist, the supply spec, the DRC, LVS
+#                  and ERC reports, the extracted netlist, the instance
 #                  selection and the area record must describe one revision,
 #                  and the area record must be the measurement of that GDS.
 #                  The GF180 PDK is not installed, so the DRC, LVS and
@@ -123,10 +124,14 @@ jobs:
         run: python3 -m unittest discover -s layout -p "test_pierce_osc_v3.py" -v
       - name: Committed DRC, LVS and extraction reports bind to the committed GDS and netlist
         run: |
-          klt drc --check layout/reports-r3/pierce_osc_v3.drc.json
-          klt lvs --check layout/reports-r3/pierce_osc_v3.lvs.json
-          klt extract --check layout/reports-r3/pierce_osc_v3.extract.json
-      - name: GDS, netlist, reports, extracted netlist and area record describe one revision
+          klt drc --check layout/reports-r4/pierce_osc_v3.drc.json
+          klt lvs --check layout/reports-r4/pierce_osc_v3.lvs.json
+          klt extract --check layout/reports-r4/pierce_osc_v3.extract.json
+      # klt erc --check takes no input path and reads the layout and the spec
+      # relative to the report's repository, so it runs on the committed report.
+      - name: Committed supply-ERC report binds to the committed GDS, supply spec and deck
+        run: klt erc --check layout/reports-r4/pierce_osc_v3.erc.json
+      - name: GDS, netlist, supply spec, reports, extracted netlist and area record describe one revision
         run: python3 layout/run_checks.py --check-record
       - name: T1 signoff verdict reproduces (klt signoff, no PDK)
         run: python3 signoff/run_signoff.py --check

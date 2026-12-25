@@ -27,8 +27,9 @@ from klayout import db
 from klayout_tools.cli import main as klt_main
 
 LAYOUT = Path(__file__).resolve().parent
-RECORD = LAYOUT / "reports-r3"  # the committed record
-SUPERSEDED = LAYOUT / "reports-r2"
+RECORD = LAYOUT / "reports-r4"  # the committed record
+SUPERSEDED = LAYOUT / "reports-r3"
+FIRST_BUT_ONE = LAYOUT / "reports-r2"
 ORIGINAL = LAYOUT / "reports"
 
 SUBCKT = nd.parse_subckt(build.NETLIST, build.TOP)
@@ -381,6 +382,60 @@ class Controls(unittest.TestCase):
                 db.Region(db.Box(x - 10, y - 10, x + 10, y + 10))
             ).is_empty()
         )
+
+    def layers(self, path):
+        layout = db.Layout()
+        layout.read(str(path))
+        top = layout.top_cell()
+        found = {}
+        for index in layout.layer_indexes():
+            info = layout.get_info(index)
+            found[(info.layer, info.datatype)] = db.Region(
+                top.begin_shapes_rec(index)
+            ).merged()
+        return found
+
+    def test_the_supply_short_control_bridges_the_two_pin_trunks_and_nothing_else(self):
+        at = rc.plant_supply_short(build.GDS, self.gds)
+        self.assertEqual(at, [204.8, 120.13, 206.02, 120.43])
+        before, after = self.layers(build.GDS), self.layers(self.gds)
+        self.assertEqual(sorted(before), sorted(after))
+        for layer in before:
+            added = after[layer] - before[layer]
+            if layer == lc.METAL3:
+                # The part of the bridge over the 0.38 µm between the trunks.
+                self.assertEqual(added.bbox(), db.Box(205220, 120130, 205600, 120430))
+            else:
+                self.assertTrue(added.is_empty(), layer)
+            self.assertTrue((before[layer] - after[layer]).is_empty(), layer)
+
+    def test_the_removed_tie_controls_take_the_taps_implant_and_nothing_else(self):
+        # Two 0.42 µm strips 7.56 µm long; the 27 substrate tap strips.
+        for which, implant, area in (
+            ("nwell", lc.NPLUS, 2 * 0.42 * 7.56),
+            ("substrate", lc.PPLUS, 378.2184),
+        ):
+            with self.subTest(which=which):
+                at, name = rc.plant_removed_tie(build.GDS, self.gds, which)
+                self.assertEqual(name, "Nplus" if which == "nwell" else "Pplus")
+                self.assertEqual(
+                    at,
+                    {
+                        "nwell": [6.36, -1.07, 9.58, 6.49],
+                        "substrate": [0.16, -1.07, 107.22, 108.43],
+                    }[which],
+                )
+                before, after = self.layers(build.GDS), self.layers(self.gds)
+                for layer in before:
+                    if layer == implant:
+                        removed = before[layer] - after[layer]
+                        self.assertAlmostEqual(removed.area() * 1e-6, area, places=3)
+                        self.assertEqual(removed.bbox(), db.Box(*(round(v * 1000) for v in at)))
+                    else:
+                        self.assertTrue((after[layer] ^ before[layer]).is_empty(), layer)
+                    self.assertTrue((after[layer] - before[layer]).is_empty(), layer)
+        with self.assertRaisesRegex(rc.CheckError, "no .* tap to remove"):
+            rc.plant_removed_tie(self.gds, self.gds, "substrate")
 
 
 class Boundary(unittest.TestCase):
@@ -836,6 +891,8 @@ class Evidence(unittest.TestCase):
             "drc_native",
             "lvs",
             "lvs_check",
+            "erc",
+            "erc_check",
             "extract",
             "extract_check",
             "resistance_graph",
@@ -907,12 +964,16 @@ class Evidence(unittest.TestCase):
                 "control-neighbour-inside-boundary.drc.json",
                 "control-planted-drc-violation.drc.json",
                 "control-planted-lvs-mismatch.lvs.json",
+                "control-planted-supply-short.erc.json",
+                "control-removed-nwell-tie.erc.json",
+                "control-removed-substrate-tie.erc.json",
                 "pex-ac_N_tt_25c_3.30v.ngspice.txt",
                 "pex-ac_N_tt_25c_3.30v.out.txt",
                 "pex-ac_N_tt_25c_3.30v.spice",
                 "pierce_osc_v3.area.json",
                 "pierce_osc_v3.drc-native.json",
                 "pierce_osc_v3.drc.json",
+                "pierce_osc_v3.erc.json",
                 "pierce_osc_v3.extract.json",
                 "pierce_osc_v3.lvs.json",
                 "pierce_osc_v3.pex.spice",
@@ -925,26 +986,29 @@ class Evidence(unittest.TestCase):
         )
 
     def test_the_superseded_record_is_named_and_stands_as_it_was(self):
+        third = "dee569ad50aaf55e187e6822f87dcdb326a39ff2838056028b7dfbd0fb01d26b"
+        second = "4847c3374eb740208f44288772c5786b8dab548e788725f797cf0cb6cee69982"
+        first = "6af48df9e6aab1acf5ffe0d5ef7b26bd3d85a79cba75c3af434715c5221a0da3"
+        chain = ((RECORD, SUPERSEDED, third), (SUPERSEDED, FIRST_BUT_ONE, second), (FIRST_BUT_ONE, ORIGINAL, first))
+        for later, earlier, earlier_identity in chain:
+            with self.subTest(record=earlier.name):
+                record, prior = rc.read_record(later), rc.read_record(earlier)
+                entry = record["supersedes"]
+                self.assertEqual(entry["record"], rc.record_label(earlier))
+                # The identity record lists the SHA-256 of every other file of
+                # that record, so this one hash and read_record pin the whole
+                # directory.
+                self.assertEqual(entry["identity_sha256"], earlier_identity)
+                self.assertEqual(sha256(earlier / rc.IDENTITY), entry["identity_sha256"])
+                self.assertEqual(entry["gds_sha256"], prior["gds"]["sha256"])
+                self.assertEqual(entry["netlist_sha256"], prior["netlist"]["sha256"])
+                self.assertTrue(entry["reason"].strip())
         entry = self.record["supersedes"]
-        self.assertEqual(entry["record"], "layout/reports-r2")
+        self.assertIn("supply electrical-rule check", entry["reason"])
         self.assertEqual(
-            entry["identity_sha256"],
-            "4847c3374eb740208f44288772c5786b8dab548e788725f797cf0cb6cee69982",
+            self.record["reports"][rc.PEX], rc.read_record(SUPERSEDED)["reports"][rc.PEX]
         )
-        prior = rc.read_record(SUPERSEDED)
-        self.assertEqual(self.record["gds"]["sha256"], prior["gds"]["sha256"])
-        self.assertEqual(prior["reports"][rc.PEX], self.record["reports"][rc.PEX])
-        self.assertTrue(entry["reason"].strip())
-        entry = prior["supersedes"]
-        self.assertEqual(entry["record"], "layout/reports")
-        self.assertTrue(entry["reason"].strip())
-        # The identity record lists the SHA-256 of every other file of that
-        # record, so this one hash and read_record pin the whole directory.
-        self.assertEqual(
-            entry["identity_sha256"],
-            "6af48df9e6aab1acf5ffe0d5ef7b26bd3d85a79cba75c3af434715c5221a0da3",
-        )
-        self.assertEqual(sha256(ORIGINAL / rc.IDENTITY), entry["identity_sha256"])
+        rc.check_superseded(self.record)
         earlier = rc.read_record(ORIGINAL)
         self.assertEqual(
             sorted(p.name for p in ORIGINAL.iterdir()),
@@ -961,10 +1025,15 @@ class Evidence(unittest.TestCase):
             earlier["gds"]["sha256"],
             "864c557cab4aef3f4c2c2e3471b08882434736125e0408326948b8981b5fbe19",
         )
-        self.assertEqual(entry["gds_sha256"], earlier["gds"]["sha256"])
         self.assertNotEqual(self.record["gds"]["sha256"], earlier["gds"]["sha256"])
         self.assertEqual(self.record["netlist"]["sha256"], earlier["netlist"]["sha256"])
-        rc.check_superseded(self.record)
+        # The extracted netlist is the same file in every record of this GDS.
+        for record in (RECORD, SUPERSEDED, FIRST_BUT_ONE):
+            self.assertEqual(
+                record.joinpath(rc.PEX).read_bytes(),
+                (FIRST_BUT_ONE / rc.PEX).read_bytes(),
+            )
+        self.assertNotIn(rc.ERC_REPORT, rc.read_record(SUPERSEDED)["reports"])
 
     def test_the_extracted_netlist_is_bound_to_the_gds_and_has_the_recorded_form(self):
         report = load("pierce_osc_v3.extract.json")
@@ -1229,6 +1298,418 @@ class Evidence(unittest.TestCase):
         )
 
 
+class SupplyErc(unittest.TestCase):
+    """The supply electrical-rule check: its spec, its report and its controls."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.spec = json.loads(rc.ERC_SPEC.read_text())
+        cls.report = load(rc.ERC_REPORT)
+        cls.found = load(rc.IDENTITY)["results"]["erc"]
+
+    def edited(self, edit):
+        report = json.loads(json.dumps(self.report))
+        edit(report)
+        return report
+
+    def test_the_spec_declares_the_conductors_the_two_supplies_and_a_tap_for_each_body(self):
+        status, validated = klt_json("erc", "--validate-spec", str(rc.ERC_SPEC))
+        self.assertEqual(status, 0)
+        self.assertEqual(validated["status"], "valid")
+        self.assertEqual(
+            validated["counts"], {"stackup": 6, "vias": 5, "nets": 2, "ties": 2, "devices": 0}
+        )
+        self.assertEqual(
+            self.spec["stackup"],
+            [
+                {"name": "Poly2", "layer": "30/0", "role": "gate", "active_layer": "22/0"},
+                {"name": "Metal1", "layer": "34/0"},
+                {"name": "Metal2", "layer": "36/0", "label_layer": "36/10"},
+                {"name": "Metal3", "layer": "42/0", "label_layer": "42/10"},
+                {"name": "Metal4", "layer": "46/0"},
+                {"name": "Metal5", "layer": "81/0"},
+            ],
+        )
+        self.assertEqual(
+            [(v["name"], v["layer"], v["between"]) for v in self.spec["vias"]],
+            [
+                ("Contact", "33/0", ["Poly2", "Metal1"]),
+                ("Via1", "35/0", ["Metal1", "Metal2"]),
+                ("Via2", "38/0", ["Metal2", "Metal3"]),
+                ("Via3", "40/0", ["Metal3", "Metal4"]),
+                ("Via4", "41/0", ["Metal4", "Metal5"]),
+            ],
+        )
+        self.assertEqual(
+            self.spec["nets"],
+            [
+                {"name": "VDD", "kind": "supply"},
+                {"name": "VSS", "kind": "supply"},
+            ],
+        )
+        self.assertEqual([t["name"] for t in self.spec["ties"]], list(rc.ERC_TIES))
+        nwell, substrate = self.spec["ties"]
+        self.assertEqual(
+            (nwell["well_layer"], nwell["tap_layer"], nwell["tap_requires"], nwell["net"]),
+            ("21/0", "22/0", ["32/0"], "VDD"),
+        )
+        self.assertEqual(
+            (
+                substrate["well_layer"],
+                substrate["well_complement_of"],
+                substrate["tap_layer"],
+                substrate["tap_requires"],
+                substrate["net"],
+            ),
+            (None, "21/0", "22/0", ["31/0"], "VSS"),
+        )
+        # Both taps reach their net through a contact: without it a tap is
+        # joined to every Metal1 shape above it, and the supplies read shorted.
+        for tie in self.spec["ties"]:
+            self.assertEqual((tie["through"], tie["connect_to"]), ("Contact", "Metal1"))
+        self.assertEqual(set(self.spec) - {"_comment"}, {"stackup", "vias", "nets", "ties"})
+
+    def test_the_report_is_bound_to_the_gds_the_spec_and_the_deck(self):
+        report = self.report
+        self.assertEqual(
+            report["file"], {"path": "layout/gds/pierce_osc_v3.gds", "scope": "repo"}
+        )
+        self.assertEqual(report["spec"], "layout/erc-supply-spec.json")
+        self.assertEqual((report["top"], report["pdk"]), ("pierce_osc_v3", "gf180mcu"))
+        self.assertEqual(
+            report["provenance"]["input"]["content_hash"], "sha256:" + sha256(build.GDS)
+        )
+        self.assertEqual(
+            report["provenance"]["spec"]["content_hash"], "sha256:" + sha256(rc.ERC_SPEC)
+        )
+        self.assertEqual(
+            report["provenance"]["spec"]["content_hash"], self.found["spec"]["sha256"]
+        )
+        self.assertEqual(
+            report["provenance"]["deck"],
+            load("pierce_osc_v3.drc.json")["provenance"]["deck"],
+        )
+        self.assertEqual(
+            report["provenance"]["klt_git_commit"], "c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2"
+        )
+        self.assertFalse(report["findings_only"])
+        self.assertEqual(report["erc_status"], "clean")
+        self.assertEqual(report["erc_findings"], [])
+        self.assertEqual(
+            [(n["name"], n["matched_islands"], n["expected_islands"]) for n in report["nets"]],
+            [("VDD", 1, 1), ("VSS", 1, 1)],
+        )
+        coverage = report["erc_coverage"]
+        for identity in (
+            "erc.supply_short",
+            "erc.supply_short.substrate",
+            'erc.net_connectivity:["VDD"]',
+            'erc.net_connectivity:["VSS"]',
+            'erc.missing_tie:["nwell_vdd_tap"]',
+            'erc.missing_tie:["substrate_vss_tap"]',
+        ):
+            with self.subTest(identity=identity):
+                self.assertIn(identity, coverage["checked"])
+                self.assertNotIn(identity, [e["id"] for e in coverage["inapplicable"]])
+        self.assertEqual(
+            sorted(c for c in coverage["checked"] if c.startswith("erc.floating_gate")),
+            sorted(f'erc.floating_gate:["gate{i}"]' for i in range(14)),
+        )
+        self.assertEqual((coverage["skipped"], coverage["inapplicable"]), ([], []))
+        self.assertIs(coverage["missing_tie_checked"], True)
+        self.assertEqual(
+            coverage["checked_by_well_assertion"], ['erc.missing_tie:["substrate_vss_tap"]']
+        )
+        self.assertEqual(coverage["checked_by_assertion"], [])
+        self.assertEqual(coverage["layers_in_stream_without_declaration"], [])
+        self.assertEqual(rc.erc_problems(report), [])
+        self.assertEqual(self.found, rc.erc_summary(report))
+        self.assertEqual(
+            self.found["command"],
+            "klt erc layout/gds/pierce_osc_v3.gds layout/erc-supply-spec.json "
+            "--top pierce_osc_v3 --deck gf180mcu --pdk gf180mcu",
+        )
+
+    def test_every_well_and_the_substrate_is_tied_by_a_reached_tap(self):
+        layout = db.Layout()
+        layout.read(str(build.GDS))
+        top = layout.top_cell()
+
+        def drawn(*layer):
+            return db.Region(top.begin_shapes_rec(layout.layer(*layer))).merged()
+
+        wells = drawn(21, 0)
+        self.assertEqual(wells.count(), 13)
+        self.assertEqual((drawn(22, 0) & drawn(32, 0) & wells).count(), 26)
+        self.assertEqual(((drawn(22, 0) & drawn(31, 0)) - wells).count(), 27)
+        bodies = self.report["provenance"]["substrate_bodies"]
+        boxes = (
+            f"{p.bbox().left},{p.bbox().bottom},{p.bbox().right},{p.bbox().top}"
+            for p in wells.each()
+        )
+        self.assertEqual(
+            sorted(b["id"] for b in bodies if b["kind"] == "well"), sorted(boxes)
+        )
+        tied = [b["ties"] for b in bodies if b["kind"] == "well"]
+        self.assertTrue(all(t == ["nwell_vdd_tap"] for t in tied))
+        self.assertEqual(
+            [b for b in bodies if b["kind"] == "substrate"],
+            [{"kind": "substrate", "id": "vsubs", "ties": ["substrate_vss_tap"]}],
+        )
+        self.assertEqual(self.found["bodies"], bodies)
+        # The deck's device bodies are cut out of the conductors: the poly
+        # resistors from Poly2 and the Via4 under each MiM's recognised
+        # bottom plate from Via4; the top plate's own layer matches no role.
+        self.assertEqual(
+            [(d["name"], d["on"], d["source"]) for d in self.report["provenance"]["devices"]],
+            [
+                ("ppolyf_u_1k", "Poly2", "deck"),
+                ("cap_mim_2f0_m4m5_noshield", None, "deck"),
+                ("cap_mim_2f0_m4m5_noshield", "Via4", "deck"),
+            ],
+        )
+        self.assertGreater(self.report["provenance"]["devices"][0]["body_area_um2"], 0)
+        self.assertGreater(self.report["provenance"]["devices"][2]["body_area_um2"], 0)
+        self.assertEqual(
+            [
+                (entry["name"], entry["label_layer"], entry["label_text_count"])
+                for entry in self.report["provenance"]["label_layers"]
+            ],
+            [("Metal2", "36/10", 1), ("Metal3", "42/10", 17)],
+        )
+
+    def test_the_antenna_ratios_are_graded_and_recorded_not_gated(self):
+        antenna = self.found["antenna"]
+        self.assertEqual((self.found["status"], self.found["exit_code"]), ("violations", 3))
+        self.assertEqual(self.found["erc_status"], "clean")
+        self.assertEqual(antenna["status"], "violations")
+        self.assertEqual(antenna["checked"], 14 * 5)
+        self.assertEqual(antenna["skipped"], [])
+        self.assertEqual(
+            antenna["inapplicable"],
+            [
+                {
+                    "id": 'antenna:["gate_reference_levels"]',
+                    "reason": "gate_reference_level",
+                    "count": 14,
+                }
+            ],
+        )
+        self.assertEqual(
+            {layer: limit["max"] for layer, limit in antenna["limits"].items()},
+            {f"Metal{i}": 400.0 for i in range(1, 6)},
+        )
+        sources = [limit["source"] for limit in antenna["limits"].values()]
+        self.assertTrue(all("antenna.rb" in source for source in sources))
+        self.assertEqual(len(antenna["gates"]), 14)
+        failing = [g["net"] for g in antenna["gates"] if g["antenna_verdict"] != "pass"]
+        self.assertEqual(failing, ["XOUT"])
+        self.assertEqual(
+            [
+                (v["net"], v["layer"], v["antenna_ratio"], v["antenna_ratio_max"])
+                for v in antenna["violations"]
+            ],
+            [("XOUT", "Metal4", 426.338839, 400.0), ("XOUT", "Metal5", 426.338839, 400.0)],
+        )
+        self.assertTrue(all(v["has_contacted_diffusion"] for v in antenna["violations"]))
+        xout = next(g for g in antenna["gates"] if g["net"] == "XOUT")
+        self.assertLess(max(xout["antenna_ratio"][f"Metal{i}"] for i in (1, 2, 3)), 400)
+        self.assertIn("not gated", antenna["standing"])
+        # The largest ratio of any other gate, nb's, is below the limit.
+        others = [max(g["antenna_ratio"].values()) for g in antenna["gates"] if g["net"] != "XOUT"]
+        self.assertEqual(max(others), 356.9616)
+
+    def test_a_planted_short_and_each_removed_tie_are_reported_by_the_same_spec(self):
+        controls = load(rc.IDENTITY)["results"]["controls"]["erc"]
+        short = load("control-planted-supply-short.erc.json")
+        removed = [load(f"control-removed-{w}-tie.erc.json") for w in rc.REMOVED_TIES]
+        for report in (short, *removed):
+            self.assertEqual(report["spec"], "layout/erc-supply-spec.json")
+            self.assertEqual(report["file"], {"path": None, "scope": "external"})
+            self.assertEqual(
+                report["provenance"]["spec"]["content_hash"], "sha256:" + sha256(rc.ERC_SPEC)
+            )
+            self.assertNotEqual(
+                report["provenance"]["input"]["content_hash"], "sha256:" + sha256(build.GDS)
+            )
+            self.assertEqual(report["erc_status"], "violations")
+        self.assertEqual(short["status"], "violations")
+        self.assertEqual(
+            [(f["rule"], f["net"], f["other_net"], f["via"]) for f in short["erc_findings"]],
+            [("erc.supply_short", "VDD", "VSS", "metal")],
+        )
+        self.assertEqual(
+            [(n["name"], n["matched_islands"]) for n in short["nets"]], [("VDD", 1), ("VSS", 1)]
+        )
+        for which, expected in rc.REMOVED_TIES.items():
+            report = load(f"control-removed-{which}-tie.erc.json")
+            with self.subTest(which=which):
+                self.assertEqual(
+                    [(f["rule"], f["net"], f["layer"]) for f in report["erc_findings"]],
+                    [("erc.missing_tie", expected["net"], expected["tie"])],
+                )
+                self.assertEqual(
+                    report["erc_findings"][0]["description"],
+                    f"well/tub region has no '{expected['tie']}' tap contact drawn inside it",
+                )
+                self.assertNotIn(
+                    "erc.supply_short", [f["rule"] for f in report["erc_findings"]]
+                )
+        recorded = {"supply_short": controls["supply_short"]}
+        recorded.update(controls["removed_tie"])
+        for name, report in [("supply_short", short), *(
+            (which, load(f"control-removed-{which}-tie.erc.json")) for which in rc.REMOVED_TIES
+        )]:
+            with self.subTest(control=name):
+                self.assertEqual(
+                    recorded[name]["findings"], [rc.erc_finding(f) for f in report["erc_findings"]]
+                )
+                self.assertEqual(recorded[name]["erc_status"], "violations")
+        self.assertIn("bridge", controls["supply_short"]["planted"])
+        # Each planted layout, built again here, is the file the report names.
+        with tempfile.TemporaryDirectory() as scratch:
+            gds = Path(scratch) / "control.gds"
+            at = rc.plant_supply_short(build.GDS, gds)
+            self.assertEqual(sha256(gds), controls["supply_short"]["control_gds_sha256"])
+            self.assertIn(str(at), controls["supply_short"]["planted"])
+            self.assertIsNone(short["erc_findings"][0]["bbox"])
+            for which in rc.REMOVED_TIES:
+                at, implant = rc.plant_removed_tie(build.GDS, gds, which)
+                with self.subTest(rebuilt=which):
+                    self.assertEqual(
+                        sha256(gds), controls["removed_tie"][which]["control_gds_sha256"]
+                    )
+                    self.assertIn(f"the {implant} of", controls["removed_tie"][which]["planted"])
+                    self.assertIn(str(at), controls["removed_tie"][which]["planted"])
+
+    def test_every_way_a_report_falls_short_of_the_supply_conditions_is_named(self):
+        def split(report):
+            report["nets"][0]["matched_islands"] = 2
+
+        def untied(report):
+            report["erc_findings"] = [
+                {
+                    "rule": "erc.missing_tie",
+                    "net": "VDD",
+                    "other_net": None,
+                    "layer": "nwell_vdd_tap",
+                }
+            ]
+            report["erc_finding_count"] = 1
+            report["erc_status"] = "violations"
+
+        def skipped_tie(report):
+            report["erc_coverage"]["checked"].remove('erc.missing_tie:["nwell_vdd_tap"]')
+            report["erc_coverage"]["skipped"].append(
+                {"id": 'erc.missing_tie:["nwell_vdd_tap"]', "reason": "degenerate_tap_declaration"}
+            )
+            report["erc_status"] = "clean_partial"
+
+        def short_not_computed(report):
+            checked = report["erc_coverage"]["checked"]
+            checked.remove("erc.supply_short")
+            checked.remove("erc.supply_short.substrate")
+            report["erc_coverage"]["inapplicable"].append(
+                {
+                    "id": "erc.supply_short",
+                    "reason": "substrate_isolation_undecidable",
+                    "missing": ["--deck"],
+                }
+            )
+
+        def other_gds(report):
+            report["provenance"]["input"]["content_hash"] = "sha256:" + "0" * 64
+
+        def other_spec(report):
+            report["provenance"]["spec"]["content_hash"] = "sha256:" + "0" * 64
+
+        def other_deck(report):
+            report["provenance"]["deck"] = None
+
+        def findings_only(report):
+            report["findings_only"] = True
+
+        for edit, messages in (
+            (split, ["supply VDD islands: (2, 1), expected (1, 1)"]),
+            (untied, ["ERC erc_status: violations, expected clean", "ERC findings:"]),
+            (
+                skipped_tie,
+                [
+                    "tie nwell_vdd_tap checked: False, expected True",
+                    "tie nwell_vdd_tap skipped: True, expected False",
+                    "ERC skipped work: ['erc.missing_tie:[\"nwell_vdd_tap\"]'], expected []",
+                    "ERC erc_status: clean_partial, expected clean",
+                ],
+            ),
+            (
+                short_not_computed,
+                [
+                    "erc.supply_short checked: False, expected True",
+                    "erc.supply_short.substrate checked: False, expected True",
+                    "erc.supply_short inapplicable: True, expected False",
+                    "ERC inapplicable work: ['erc.supply_short'], expected []",
+                ],
+            ),
+            (other_gds, ["ERC report input: sha256:0000"]),
+            (other_spec, ["ERC report supply spec: sha256:0000"]),
+            (other_deck, ["ERC report deck: None, expected gf180mcu"]),
+            (findings_only, ["ERC report findings_only: True, expected False"]),
+        ):
+            with self.subTest(edit=edit.__name__):
+                found = "\n".join(rc.erc_problems(self.edited(edit)))
+                for message in messages:
+                    self.assertIn(message, found)
+                with self.assertRaisesRegex(rc.CheckError, "supply ERC"):
+                    rc.check_erc(self.edited(edit))
+
+    def test_the_check_mode_rehashes_the_gds_the_spec_and_the_deck(self):
+        with contextlib.chdir(rc.REPO_ROOT):
+            status, check = klt_json("erc", "--check", str(RECORD / rc.ERC_REPORT))
+        self.assertEqual(status, 0)
+        self.assertEqual(check["status"], "match")
+        self.assertEqual(
+            {c["field"]: c["match"] for c in check["checks"]},
+            {
+                "provenance.input.content_hash": True,
+                "provenance.spec.content_hash": True,
+                "provenance.deck.content_hash": True,
+            },
+        )
+        self.assertEqual(
+            {c["field"]: c["expected"] for c in check["checks"]},
+            {
+                "provenance.input.content_hash": "sha256:" + sha256(build.GDS),
+                "provenance.spec.content_hash": "sha256:" + sha256(rc.ERC_SPEC),
+                "provenance.deck.content_hash": self.found["deck"]["content_hash"],
+            },
+        )
+        for part in ("input", "spec"):
+            field = f"provenance.{part}.content_hash"
+            with self.subTest(changed=part), tempfile.TemporaryDirectory() as scratch:
+
+                def other_hash(report):
+                    report["provenance"][part]["content_hash"] = "sha256:" + "0" * 64
+
+                report = self.edited(other_hash)
+                edited = Path(scratch) / rc.ERC_REPORT
+                edited.write_text(json.dumps(report))
+                with contextlib.chdir(rc.REPO_ROOT):
+                    status, check = klt_json("erc", "--check", str(edited))
+                self.assertEqual(status, 3)
+                self.assertEqual(check["status"], "drifted")
+                # A copy outside every repository cannot resolve its layout,
+                # so the input field is among the drifted ones in both cases.
+                self.assertIn(field, [c["field"] for c in check["checks"] if not c["match"]])
+
+    def test_the_readme_lists_the_step_and_what_it_does_not_cover(self):
+        text = (LAYOUT / "README.md").read_text()
+        self.assertIn("klt erc", text)
+        self.assertIn("pierce_osc_v3.erc.json", text)
+        self.assertIn("erc-supply-spec.json", text)
+        self.assertIn("426.3", text)
+        self.assertNotIn("reports-r3/`, contains", text)
+
+
 class Revision(unittest.TestCase):
     """CI's check that the committed files and the record describe one revision."""
 
@@ -1245,7 +1726,7 @@ class Revision(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(rc.main(["--check-record"]), 0)
             self.assertEqual(rc.main(["--check-record", str(self.record)]), 0)
-        self.assertIn("record layout/reports-r3: it describes the committed", out.getvalue())
+        self.assertIn("record layout/reports-r4: it describes the committed", out.getvalue())
 
     def test_a_changed_gds_is_reported_against_every_report_of_it(self):
         layout = db.Layout()
@@ -1266,12 +1747,63 @@ class Revision(unittest.TestCase):
             "DRC report input",
             "PDK-native DRC report input",
             "LVS report layout",
+            "ERC report input",
             "extraction report input",
             "selection gds_sha256",
             "area report gds_sha256",
         ):
             with self.subTest(what=what):
                 self.assertIn(what, found)
+
+    def test_a_changed_supply_spec_is_reported_without_a_new_erc_report(self):
+        spec = self.record.parent / "erc-supply-spec.json"
+        spec.write_text(rc.ERC_SPEC.read_text().replace('"kind": "supply"', '"kind": "signal"', 1))
+        with mock.patch.object(rc, "ERC_SPEC", spec):
+            found = self.found()
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(rc.main(["--check-record", str(self.record)]), 1)
+        self.assertIn("ERC report supply spec: sha256:ed10f927", found)
+        self.assertIn("ERC report spec path", found)
+        self.assertIn("ERC report supply spec", err.getvalue())
+
+    def test_an_erc_report_that_is_not_the_recorded_one_is_reported(self):
+        def split(text):
+            report = json.loads(text)
+            report["nets"][0]["matched_islands"] = 2
+            return json.dumps(report)
+
+        rewrite(self.record, rc.ERC_REPORT, split)
+        found = self.found()
+        self.assertIn("supply VDD islands: (2, 1), expected (1, 1)", found)
+        self.assertIn("identity record ERC", found)
+
+        other = scratch_record(self)
+        identity = json.loads((other / rc.IDENTITY).read_text())
+        identity["results"]["erc"]["nets"]["VDD"]["matched_islands"] = 2
+        rc.write_json(other / rc.IDENTITY, identity)
+        self.assertIn("identity record ERC", "\n".join(rc.check_revision(other)))
+
+    def test_a_record_from_before_the_supply_check_holds_no_erc_report(self):
+        older = scratch_record(self)
+        for name in (*(
+            n for n in rc.read_record(older)["reports"] if n.endswith(".erc.json")
+        ),):
+            (older / name).unlink()
+        identity = json.loads((older / rc.IDENTITY).read_text())
+        for name in list(identity["reports"]):
+            if name.endswith(".erc.json"):
+                del identity["reports"][name]
+        del identity["results"]["erc"]
+        del identity["results"]["controls"]["erc"]
+        del identity["decks"]["erc"]
+        for key in ("erc", "erc_check"):
+            del identity["rerun"][key]
+        rc.write_json(older / rc.IDENTITY, identity)
+        self.assertEqual(rc.check_revision(older), [])
+        for record in (SUPERSEDED, FIRST_BUT_ONE):
+            with self.subTest(record=record.name):
+                self.assertEqual(rc.check_revision(record), [])
 
     def test_a_changed_netlist_is_reported(self):
         netlist = self.record.parent / "pierce_osc_v3.spice"
@@ -1451,11 +1983,20 @@ class Runner(unittest.TestCase):
         "planted_neighbour_at_boundary.gds": "control-neighbour-at-boundary.drc.json",
         "planted_neighbour_inside_boundary.gds": "control-neighbour-inside-boundary.drc.json",
     }
+    CONTROL_ERC = {
+        "planted_supply_short.gds": "control-planted-supply-short.erc.json",
+        "removed_nwell_tie.gds": "control-removed-nwell-tie.erc.json",
+        "removed_substrate_tie.gds": "control-removed-substrate-tie.erc.json",
+    }
 
-    def klt(self, *args, output=None, ok=(0,), stdout=None):
+    def klt(self, *args, output=None, ok=(0,), stdout=None, cwd=None):
         command = args[0]
         curated_side = False
-        if command == "drc":
+        if command == "erc":
+            self.assertEqual(cwd, rc.REPO_ROOT)
+            name = self.CONTROL_ERC.get(Path(args[1]).name, rc.ERC_REPORT)
+            self.assertEqual(Path(args[2]).name, rc.ERC_SPEC.name)
+        elif command == "drc":
             native = "--engine" in args
             command = "drc-native" if native else "drc"
             name = self.CONTROL_DRC.get(
@@ -1553,6 +2094,7 @@ class Runner(unittest.TestCase):
             "drc",
             "drc-native",
             "lvs",
+            "erc",
             "extract",
             "resistance-graph",
             "ngspice",
@@ -1604,6 +2146,8 @@ class Runner(unittest.TestCase):
         status, _, err = self.run_checks("--skip-native-deck", "--record", str(target))
         self.assertEqual(status, 0, err)
         commands = rc.read_record(target)["rerun"]
+        # klt erc is not among them: its --check takes no input path, so a
+        # report outside the repository cannot name its layout.
         for kind in ("lvs", "drc", "extract"):
             with self.subTest(kind=kind), contextlib.chdir(rc.REPO_ROOT):
                 exe, *args = shlex.split(commands[f"{kind}_check"])
@@ -1729,6 +2273,36 @@ class Runner(unittest.TestCase):
             status, _, err = self.run_checks("--record", str(self.scratch / "new"))
         self.assertEqual(status, 1)
         self.assertIn("area control oversize", err)
+        self.assertFalse((self.scratch / "new").exists())
+
+    def test_an_erc_control_that_is_not_reported_stops_the_run(self):
+        klt = self.klt
+
+        def blind(*args, **kwargs):
+            report = klt(*args, **kwargs)
+            if args[0] == "erc" and Path(args[1]).name in self.CONTROL_ERC:
+                report = json.loads((self.COMMITTED / rc.ERC_REPORT).read_text())
+            return report
+
+        with mock.patch.object(rc, "klt", blind):
+            status, _, err = self.run_checks("--record", str(self.scratch / "new"))
+        self.assertEqual(status, 1)
+        self.assertIn("the planted supply short was not reported", err)
+        self.assertFalse((self.scratch / "new").exists())
+
+        def clean(*args, **kwargs):
+            report = klt(*args, **kwargs)
+            if args[0] == "erc" and Path(args[1]).name not in self.CONTROL_ERC:
+                report["erc_status"] = "clean_partial"
+            return report
+
+        self.calls.clear()
+        with mock.patch.object(rc, "klt", clean):
+            status, _, err = self.run_checks("--record", str(self.scratch / "new"))
+        self.assertEqual(status, 1)
+        self.assertIn("ERC erc_status: clean_partial, expected clean", err)
+        self.assertEqual(self.calls.count("erc"), 1)
+        self.assertEqual(self.calls[self.calls.index("erc") + 1 :], [])
         self.assertFalse((self.scratch / "new").exists())
 
     def test_a_neighbour_control_that_reports_nothing_inside_stops_the_run(self):

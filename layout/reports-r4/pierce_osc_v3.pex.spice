@@ -1,0 +1,1598 @@
+* extracted by klt extract --deck gf180mcu
+* parasitic model (--parasitics):
+* - capacitance: net-to-ground for every net's own (non-coupled) area/perimeter, plus net-to-net for the vertical-overlap coupling `coupling` describes below -- a coupled net pair gets a direct capacitor between their two hub nodes, not just capacitors to the deck's ground/substrate net
+* - coupling: vertical overlap (crossover) unconditionally -- where one net's conductor on an adjacent metal level sits directly over another *distinct* net's conductor, that overlap area is charged between the two nets instead of to ground (issue #760) -- plus lateral (same-layer, sidewall) coupling, but only for a net pair naming one of the caller's declared `--critical-net` nets (issue #976): facing-edge length within that layer's own minimum-spacing lookback is charged between the two nets, *additively* (not deducted from either net's substrate fringe term, unlike the vertical case -- a known simplification). Any same-layer pair with neither side named `--critical-net`, and fringe shielding in general, are still not modelled
+* - resistance: single lumped series resistance per net, distributed as a star across that net's device terminals (issue #592) -- not a per-segment, distributed RC ladder, *unless* `--distributed-rc` names this net via `--critical-net` (issue #977, Epic #709 Phase 2b): then the net's terminals are ordered along their approximate physical spread and its total R/C is broken into a chain of per-segment resistors (segment length proportional to inter-terminal distance) with a ground capacitor at each terminal node (proportional to its adjacent segment length/2), instead of one star hub -- still an approximation (terminal position is a device-placement proxy, not true per-segment routing geometry), but a strictly finer-grained one than the single-hub star
+* - frequency: quasi-static -- one frequency-independent R and C per net; no skin effect, no distributed transmission-line behavior
+* - substrate tie: hard tie to ground (0.001 ohm; SPICE has no zero-ohm resistor) -- the substrate node is DC-fixed at 0 V in transient analysis
+.GLOBAL vsubs
+
+* cell pierce_osc_v3
+* pin CLKOUT
+* pin EN
+* pin VDD
+* pin VSS
+* pin XIN
+* pin XOUT
+.SUBCKT pierce_osc_v3 VDD VSS XIN XOUT EN CLKOUT
+* device instance $1 r0 *1 12.91,1 nfet
+X$1 enb__t1 EN__t1 VSS__t95 VSS__t37 nfet_03v3 L=0.5U W=2U AS=1P AD=1P PS=5U
++ PD=5U
+* device instance $2 r0 *1 56.13,0.5 nfet
+X$2 nb__t0 nb__t1 VSS__t96 VSS__t38 nfet_03v3 L=0.5U W=1U AS=0.5P AD=0.5P PS=3U
++ PD=3U
+* device instance $3 r0 *1 60.87,1.5 nfet
+X$3 sense__t0 sn__t0 VSS__t97 VSS__t39 nfet_03v3 L=0.5U W=3U AS=1.5P AD=1.5P
++ PS=7U PD=7U
+* device instance $4 r0 *1 70.75,2.5 nfet
+X$4 CLKOUT__t0 sense__t2 VSS__t98 VSS__t40 nfet_03v3 L=0.5U W=5U AS=2.5P
++ AD=2.5P PS=11U PD=11U
+* device instance $5 r0 *1 1.98,92.9 nfet
+X$5 n1__t0 n1__t1 VSS__t103 VSS__t41 nfet_03v3 L=0.5U W=24U AS=12P AD=12P
++ PS=49U PD=49U
+* device instance $6 r0 *1 62.82,92.9 nfet
+X$6 q__t3 q__t2 VSS__t110 VSS__t42 nfet_03v3 L=0.5U W=24U AS=12P AD=12P PS=49U
++ PD=49U
+* device instance $7 r0 *1 67.98,92.9 nfet
+X$7 pgg__t4 gq__t1 VSS__t109 VSS__t43 nfet_03v3 L=0.5U W=24U AS=12P AD=12P
++ PS=49U PD=49U
+* device instance $8 r0 *1 73.03,92.9 nfet
+X$8 XIN__t8 enb__t2 VSS__t104 VSS__t44 nfet_03v3 L=0.28U W=24U AS=12P AD=12P
++ PS=49U PD=49U
+* device instance $9 r0 *1 77.97,92.9 nfet
+X$9 XOUT__t0 enb__t4 VSS__t106 VSS__t45 nfet_03v3 L=0.28U W=24U AS=12P AD=12P
++ PS=49U PD=49U
+* device instance $10 r0 *1 105.61,86.9 nfet
+X$10 q__t1 gd__t1 VSS__t105 VSS__t46 nfet_03v3 L=0.5U W=12U AS=6P AD=6P PS=25U
++ PD=25U
+* device instance $11 r0 *1 7.14,93.72 nfet
+X$11 pg__t10 n1__t2 ns__t1 VSS__t47 nfet_03v3 L=0.5U W=24U AS=12P AD=6.96P
++ PS=49U PD=24.58U
+* device instance $12 r0 *1 8.22,93.72 nfet
+X$12 ns__t4 n1__t3 pg__t9 VSS__t49 nfet_03v3 L=0.5U W=24U AS=6.96P AD=6.96P
++ PS=24.58U PD=24.58U
+* device instance $13 r0 *1 9.3,93.72 nfet
+X$13 pg__t7 n1__t6 ns__t3 VSS__t50 nfet_03v3 L=0.5U W=24U AS=6.96P AD=6.96P
++ PS=24.58U PD=24.58U
+* device instance $14 r0 *1 10.38,93.72 nfet
+X$14 ns__t2 n1__t4 pg__t8 VSS__t89 nfet_03v3 L=0.5U W=24U AS=6.96P AD=12P
++ PS=24.58U PD=49U
+* device instance $15 r0 *1 15.54,93.72 nfet
+X$15 XOUT__t33 XIN__t48 VSS__t108 VSS__t48 nfet_03v3 L=0.5U W=24U AS=12P
++ AD=6.96P PS=49U PD=24.58U
+* device instance $16 r0 *1 16.62,93.72 nfet
+X$16 VSS__t124 XIN__t34 XOUT__t46 VSS__t51 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $17 r0 *1 17.7,93.72 nfet
+X$17 XOUT__t25 XIN__t33 VSS__t142 VSS__t52 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $18 r0 *1 18.78,93.72 nfet
+X$18 VSS__t123 XIN__t32 XOUT__t45 VSS__t53 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $19 r0 *1 19.86,93.72 nfet
+X$19 XOUT__t24 XIN__t31 VSS__t141 VSS__t54 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $20 r0 *1 20.94,93.72 nfet
+X$20 VSS__t122 XIN__t30 XOUT__t44 VSS__t55 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $21 r0 *1 22.02,93.72 nfet
+X$21 XOUT__t23 XIN__t29 VSS__t140 VSS__t56 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $22 r0 *1 23.1,93.72 nfet
+X$22 VSS__t121 XIN__t27 XOUT__t43 VSS__t57 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $23 r0 *1 24.18,93.72 nfet
+X$23 XOUT__t22 XIN__t28 VSS__t139 VSS__t58 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $24 r0 *1 25.26,93.72 nfet
+X$24 VSS__t118 XIN__t21 XOUT__t40 VSS__t59 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $25 r0 *1 26.34,93.72 nfet
+X$25 XOUT__t19 XIN__t22 VSS__t136 VSS__t60 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $26 r0 *1 27.42,93.72 nfet
+X$26 VSS__t119 XIN__t23 XOUT__t41 VSS__t61 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $27 r0 *1 28.5,93.72 nfet
+X$27 XOUT__t20 XIN__t24 VSS__t137 VSS__t62 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $28 r0 *1 29.58,93.72 nfet
+X$28 VSS__t120 XIN__t25 XOUT__t42 VSS__t63 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $29 r0 *1 30.66,93.72 nfet
+X$29 XOUT__t18 XIN__t20 VSS__t135 VSS__t64 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $30 r0 *1 31.74,93.72 nfet
+X$30 VSS__t117 XIN__t19 XOUT__t39 VSS__t65 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $31 r0 *1 32.82,93.72 nfet
+X$31 XOUT__t17 XIN__t18 VSS__t134 VSS__t66 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $32 r0 *1 33.9,93.72 nfet
+X$32 VSS__t114 XIN__t13 XOUT__t36 VSS__t67 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $33 r0 *1 34.98,93.72 nfet
+X$33 XOUT__t16 XIN__t17 VSS__t133 VSS__t68 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $34 r0 *1 36.06,93.72 nfet
+X$34 VSS__t116 XIN__t16 XOUT__t38 VSS__t69 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $35 r0 *1 37.14,93.72 nfet
+X$35 XOUT__t15 XIN__t15 VSS__t132 VSS__t70 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $36 r0 *1 38.22,93.72 nfet
+X$36 VSS__t112 XIN__t11 XOUT__t34 VSS__t71 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $37 r0 *1 39.3,93.72 nfet
+X$37 XOUT__t14 XIN__t10 VSS__t131 VSS__t72 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $38 r0 *1 40.38,93.72 nfet
+X$38 VSS__t113 XIN__t12 XOUT__t35 VSS__t73 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $39 r0 *1 41.46,93.72 nfet
+X$39 XOUT__t21 XIN__t26 VSS__t138 VSS__t74 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $40 r0 *1 42.54,93.72 nfet
+X$40 VSS__t115 XIN__t14 XOUT__t37 VSS__t75 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $41 r0 *1 43.62,93.72 nfet
+X$41 XOUT__t27 XIN__t36 VSS__t144 VSS__t76 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $42 r0 *1 44.7,93.72 nfet
+X$42 VSS__t126 XIN__t38 XOUT__t48 VSS__t77 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $43 r0 *1 45.78,93.72 nfet
+X$43 XOUT__t28 XIN__t39 VSS__t145 VSS__t78 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $44 r0 *1 46.86,93.72 nfet
+X$44 VSS__t127 XIN__t40 XOUT__t49 VSS__t79 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $45 r0 *1 47.94,93.72 nfet
+X$45 XOUT__t29 XIN__t41 VSS__t146 VSS__t80 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $46 r0 *1 49.02,93.72 nfet
+X$46 VSS__t128 XIN__t42 XOUT__t50 VSS__t81 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $47 r0 *1 50.1,93.72 nfet
+X$47 XOUT__t31 XIN__t44 VSS__t148 VSS__t82 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $48 r0 *1 51.18,93.72 nfet
+X$48 VSS__t129 XIN__t45 XOUT__t51 VSS__t83 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $49 r0 *1 52.26,93.72 nfet
+X$49 XOUT__t32 XIN__t46 VSS__t149 VSS__t84 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $50 r0 *1 53.34,93.72 nfet
+X$50 VSS__t130 XIN__t47 XOUT__t52 VSS__t85 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $51 r0 *1 54.42,93.72 nfet
+X$51 XOUT__t30 XIN__t43 VSS__t147 VSS__t86 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $52 r0 *1 55.5,93.72 nfet
+X$52 VSS__t125 XIN__t37 XOUT__t47 VSS__t87 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $53 r0 *1 56.58,93.72 nfet
+X$53 XOUT__t26 XIN__t35 VSS__t143 VSS__t88 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=6.96P PS=24.58U PD=24.58U
+* device instance $54 r0 *1 57.66,93.72 nfet
+X$54 VSS__t107 XIN__t9 XOUT__t13 VSS__t90 nfet_03v3 L=0.5U W=24U AS=6.96P
++ AD=12P PS=24.58U PD=49U
+* device instance $55 r0 *1 94.11,91.72 nfet
+X$55 XIN__t51 XIN__t4 XOUT__t1 VSS__t91 nfet_03v3 L=0.28U W=20U AS=10P AD=5.8P
++ PS=41U PD=20.58U
+* device instance $56 r0 *1 94.97,91.72 nfet
+X$56 XOUT__t2 XIN__t5 XIN__t50 VSS__t93 nfet_03v3 L=0.28U W=20U AS=5.8P AD=10P
++ PS=20.58U PD=41U
+* device instance $57 r0 *1 99.91,91.72 nfet
+X$57 XOUT__t7 XOUT__t4 XIN__t7 VSS__t92 nfet_03v3 L=0.28U W=20U AS=10P AD=5.8P
++ PS=41U PD=20.58U
+* device instance $58 r0 *1 100.77,91.72 nfet
+X$58 XIN__t6 XOUT__t3 XOUT__t8 VSS__t94 nfet_03v3 L=0.28U W=20U AS=5.8P AD=10P
++ PS=20.58U PD=41U
+* device instance $59 r0 *1 18.1,1 pfet
+X$59 n1__t8 pg__t0 VDD__t2 VDD__t3 pfet_03v3 L=1U W=2U AS=1P AD=1P PS=5U PD=5U
+* device instance $60 r0 *1 23.74,1 pfet
+X$60 pg__t1 pg__t6 VDD__t29 VDD__t26 pfet_03v3 L=1U W=2U AS=1P AD=1P PS=5U PD=5U
+* device instance $61 r0 *1 29.13,1 pfet
+X$61 pg__t2 EN__t2 VDD__t4 VDD__t5 pfet_03v3 L=0.5U W=2U AS=1P AD=1P PS=5U PD=5U
+* device instance $62 r0 *1 40.16,1 pfet
+X$62 pgg__t6 pgg__t7 VDD__t28 VDD__t25 pfet_03v3 L=1U W=2U AS=1P AD=1P PS=5U
++ PD=5U
+* device instance $63 r0 *1 45.55,1 pfet
+X$63 pgg__t5 EN__t3 VDD__t22 VDD__t20 pfet_03v3 L=0.5U W=2U AS=1P AD=1P PS=5U
++ PD=5U
+* device instance $64 r0 *1 50.94,1 pfet
+X$64 nb__t3 pg__t5 VDD__t27 VDD__t24 pfet_03v3 L=1U W=2U AS=1P AD=1P PS=5U PD=5U
+* device instance $65 r0 *1 75.69,1 pfet
+X$65 sense__t4 EN__t4 VDD__t23 VDD__t21 pfet_03v3 L=0.5U W=2U AS=1P AD=1P PS=5U
++ PD=5U
+* device instance $66 r0 *1 34.52,1.5 pfet
+X$66 q__t0 pg__t3 VDD__t6 VDD__t7 pfet_03v3 L=1U W=3U AS=1.5P AD=1.5P PS=7U
++ PD=7U
+* device instance $67 r0 *1 65.81,1.5 pfet
+X$67 sense__t1 sp__t0 VDD__t8 VDD__t9 pfet_03v3 L=0.5U W=3U AS=1.5P AD=1.5P
++ PS=7U PD=7U
+* device instance $68 r0 *1 7.97,2 pfet
+X$68 enb__t0 EN__t0 VDD__t0 VDD__t1 pfet_03v3 L=0.5U W=4U AS=2P AD=2P PS=9U
++ PD=9U
+* device instance $69 r0 *1 135.44,81.15 pfet
+X$69 n1__t5 enb__t3 VDD__t17 VDD__t18 pfet_03v3 L=40U W=0.5U AS=0.25P AD=0.25P
++ PS=2U PD=2U
+* device instance $70 r0 *1 110.55,86.9 pfet
+X$70 CLKOUT__t1 sense__t3 VDD__t15 VDD__t16 pfet_03v3 L=0.5U W=12U AS=6P AD=6P
++ PS=25U PD=25U
+* device instance $71 r0 *1 84.07,91.72 pfet
+X$71 XOUT__t12 pgg__t0 VDD__t10 VDD__t11 pfet_03v3 L=1U W=20U AS=10P AD=5.8P
++ PS=41U PD=20.58U
+* device instance $72 r0 *1 85.65,91.72 pfet
+X$72 VDD__t31 pgg__t1 XOUT__t11 VDD__t12 pfet_03v3 L=1U W=20U AS=5.8P AD=5.8P
++ PS=20.58U PD=20.58U
+* device instance $73 r0 *1 87.23,91.72 pfet
+X$73 XOUT__t9 pgg__t3 VDD__t30 VDD__t19 pfet_03v3 L=1U W=20U AS=5.8P AD=5.8P
++ PS=20.58U PD=20.58U
+* device instance $74 r0 *1 88.81,91.72 pfet
+X$74 VDD__t13 pgg__t2 XOUT__t10 VDD__t14 pfet_03v3 L=1U W=20U AS=5.8P AD=10P
++ PS=20.58U PD=41U
+* device instance $75 r0 *1 144.9,9.06 cap_mim_2f0_m4m5_noshield
+X$75 XIN__t3 sn__t1 cap_mim_2f0_m4m5_noshield c_length=16U c_width=16U
+* device instance $76 r0 *1 165.52,9.06 cap_mim_2f0_m4m5_noshield
+X$76 XIN__t49 sp__t1 cap_mim_2f0_m4m5_noshield c_length=16U c_width=16U
+* device instance $77 r0 *1 189.14,12.06 cap_mim_2f0_m4m5_noshield
+X$77 gq__t0 VSS__t102 cap_mim_2f0_m4m5_noshield c_length=22U c_width=22U
+* device instance $78 r0 *1 142.4,34.56 cap_mim_2f0_m4m5_noshield
+X$78 XIN__t2 gd__t0 cap_mim_2f0_m4m5_noshield c_length=11U c_width=11U
+* device instance $79 r0 *1 160.52,37.06 cap_mim_2f0_m4m5_noshield
+X$79 gd__t2 VSS__t100 cap_mim_2f0_m4m5_noshield c_length=16U c_width=16U
+* device instance $80 r0 *1 32.71,32.71 cap_mim_2f0_m4m5_noshield
+X$80 XIN__t0 VSS__t99 cap_mim_2f0_m4m5_noshield c_length=63.300001U
++ c_width=63.299999U
+* device instance $81 r0 *1 100.63,32.71 cap_mim_2f0_m4m5_noshield
+X$81 XOUT__t6 VSS__t111 cap_mim_2f0_m4m5_noshield c_length=63.300001U
++ c_width=63.299999U
+* device instance $82 r0 *1 34.02,39.9 ppolyf_u_1k
+X$82 \$14__t1 \$11__t1 VSS__t2 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $83 r0 *1 34.02,38.5 ppolyf_u_1k
+X$83 XIN__t1 \$11__t0 VSS__t0 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $84 r0 *1 89.52,38.5 ppolyf_u_1k
+X$84 q__t4 \$12__t0 VSS__t1 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $85 r0 *1 89.52,39.9 ppolyf_u_1k
+X$85 \$18__t0 \$12__t1 VSS__t3 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $86 r0 *1 178.6,35 ppolyf_u_1k
+X$86 ns__t0 VSS__t101 VSS__t36 ppolyf_u_1k r_length=12U r_width=2U
+* device instance $87 r0 *1 34.02,41.3 ppolyf_u_1k
+X$87 \$14__t0 \$16__t1 VSS__t4 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $88 r0 *1 89.52,41.3 ppolyf_u_1k
+X$88 \$18__t1 \$20__t0 VSS__t5 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $89 r0 *1 34.02,42.7 ppolyf_u_1k
+X$89 \$15__t1 \$16__t0 VSS__t6 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $90 r0 *1 89.52,42.7 ppolyf_u_1k
+X$90 gq__t2 \$20__t1 VSS__t7 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $91 r0 *1 34.02,44.1 ppolyf_u_1k
+X$91 \$15__t0 \$17__t1 VSS__t8 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $92 r0 *1 90.92,45.34 ppolyf_u_1k
+X$92 n1__t7 \$25__t0 VSS__t9 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $93 r0 *1 34.02,45.5 ppolyf_u_1k
+X$93 \$21__t1 \$17__t0 VSS__t10 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $94 r0 *1 34.02,46.9 ppolyf_u_1k
+X$94 \$21__t0 \$23__t1 VSS__t12 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $95 r0 *1 90.92,46.74 ppolyf_u_1k
+X$95 \$24__t0 \$25__t1 VSS__t11 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $96 r0 *1 34.02,48.3 ppolyf_u_1k
+X$96 \$22__t1 \$23__t0 VSS__t14 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $97 r0 *1 90.92,48.14 ppolyf_u_1k
+X$97 \$24__t1 \$26__t1 VSS__t13 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $98 r0 *1 34.02,49.7 ppolyf_u_1k
+X$98 \$22__t0 \$30__t1 VSS__t16 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $99 r0 *1 90.92,49.54 ppolyf_u_1k
+X$99 gd__t3 \$26__t0 VSS__t15 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $100 r0 *1 34.02,51.1 ppolyf_u_1k
+X$100 \$27__t0 \$30__t0 VSS__t17 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $101 r0 *1 92.32,52.18 ppolyf_u_1k
+X$101 sn__t2 \$32__t0 VSS__t18 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $102 r0 *1 34.02,52.5 ppolyf_u_1k
+X$102 \$27__t1 \$29__t0 VSS__t19 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $103 r0 *1 34.02,53.9 ppolyf_u_1k
+X$103 \$28__t0 \$29__t1 VSS__t21 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $104 r0 *1 92.32,53.58 ppolyf_u_1k
+X$104 \$31__t0 \$32__t1 VSS__t20 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $105 r0 *1 34.02,55.3 ppolyf_u_1k
+X$105 \$28__t1 \$35__t1 VSS__t23 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $106 r0 *1 92.32,54.98 ppolyf_u_1k
+X$106 \$31__t1 \$38__t0 VSS__t22 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $107 r0 *1 34.02,56.7 ppolyf_u_1k
+X$107 \$33__t1 \$35__t0 VSS__t25 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $108 r0 *1 92.32,56.38 ppolyf_u_1k
+X$108 nb__t2 \$38__t1 VSS__t24 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $109 r0 *1 34.02,58.1 ppolyf_u_1k
+X$109 \$33__t0 \$36__t1 VSS__t26 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $110 r0 *1 93.72,59.02 ppolyf_u_1k
+X$110 sp__t2 \$39__t0 VSS__t27 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $111 r0 *1 34.02,59.5 ppolyf_u_1k
+X$111 \$34__t1 \$36__t0 VSS__t28 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $112 r0 *1 93.72,60.42 ppolyf_u_1k
+X$112 \$37__t0 \$39__t1 VSS__t29 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $113 r0 *1 34.02,60.9 ppolyf_u_1k
+X$113 \$34__t0 \$41__t0 VSS__t30 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $114 r0 *1 93.72,61.82 ppolyf_u_1k
+X$114 \$37__t1 \$43__t0 VSS__t31 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $115 r0 *1 34.02,62.3 ppolyf_u_1k
+X$115 \$40__t1 \$41__t1 VSS__t32 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $116 r0 *1 93.72,63.22 ppolyf_u_1k
+X$116 pg__t4 \$43__t1 VSS__t33 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $117 r0 *1 34.02,63.7 ppolyf_u_1k
+X$117 \$40__t0 \$42__t1 VSS__t34 ppolyf_u_1k r_length=50U r_width=1U
+* device instance $118 r0 *1 34.02,65.1 ppolyf_u_1k
+X$118 XOUT__t5 \$42__t0 VSS__t35 ppolyf_u_1k r_length=50U r_width=1U
+* device instance _11_t0 r0 *1 0,0 
+R_11_t0 \$11__t0 \$11 4.05955
+* device instance _11_t1 r0 *1 0,0 
+R_11_t1 \$11__t1 \$11 4.05955
+* device instance _11 r0 *1 0,0 
+C_11 \$11 vsubs 7.30428e-16
+* device instance _12_t0 r0 *1 0,0 
+R_12_t0 \$12__t0 \$12 4.05955
+* device instance _12_t1 r0 *1 0,0 
+R_12_t1 \$12__t1 \$12 4.05955
+* device instance _12 r0 *1 0,0 
+C_12 \$12 vsubs 7.30428e-16
+* device instance _14_t0 r0 *1 0,0 
+R_14_t0 \$14__t0 \$14 4.05955
+* device instance _14_t1 r0 *1 0,0 
+R_14_t1 \$14__t1 \$14 4.05955
+* device instance _14 r0 *1 0,0 
+C_14 \$14 vsubs 7.30428e-16
+* device instance _15_t0 r0 *1 0,0 
+R_15_t0 \$15__t0 \$15 4.05955
+* device instance _15_t1 r0 *1 0,0 
+R_15_t1 \$15__t1 \$15 4.05955
+* device instance _15 r0 *1 0,0 
+C_15 \$15 vsubs 7.30428e-16
+* device instance _16_t0 r0 *1 0,0 
+R_16_t0 \$16__t0 \$16 4.05955
+* device instance _16_t1 r0 *1 0,0 
+R_16_t1 \$16__t1 \$16 4.05955
+* device instance _16 r0 *1 0,0 
+C_16 \$16 vsubs 7.30428e-16
+* device instance _17_t0 r0 *1 0,0 
+R_17_t0 \$17__t0 \$17 4.05955
+* device instance _17_t1 r0 *1 0,0 
+R_17_t1 \$17__t1 \$17 4.05955
+* device instance _17 r0 *1 0,0 
+C_17 \$17 vsubs 7.30428e-16
+* device instance _18_t0 r0 *1 0,0 
+R_18_t0 \$18__t0 \$18 4.05955
+* device instance _18_t1 r0 *1 0,0 
+R_18_t1 \$18__t1 \$18 4.05955
+* device instance _18 r0 *1 0,0 
+C_18 \$18 vsubs 7.30428e-16
+* device instance _20_t0 r0 *1 0,0 
+R_20_t0 \$20__t0 \$20 4.05955
+* device instance _20_t1 r0 *1 0,0 
+R_20_t1 \$20__t1 \$20 4.05955
+* device instance _20 r0 *1 0,0 
+C_20 \$20 vsubs 7.30428e-16
+* device instance _21_t0 r0 *1 0,0 
+R_21_t0 \$21__t0 \$21 4.05955
+* device instance _21_t1 r0 *1 0,0 
+R_21_t1 \$21__t1 \$21 4.05955
+* device instance _21 r0 *1 0,0 
+C_21 \$21 vsubs 7.30428e-16
+* device instance _22_t0 r0 *1 0,0 
+R_22_t0 \$22__t0 \$22 4.05955
+* device instance _22_t1 r0 *1 0,0 
+R_22_t1 \$22__t1 \$22 4.05955
+* device instance _22 r0 *1 0,0 
+C_22 \$22 vsubs 7.30428e-16
+* device instance _23_t0 r0 *1 0,0 
+R_23_t0 \$23__t0 \$23 4.05955
+* device instance _23_t1 r0 *1 0,0 
+R_23_t1 \$23__t1 \$23 4.05955
+* device instance _23 r0 *1 0,0 
+C_23 \$23 vsubs 7.30428e-16
+* device instance _24_t0 r0 *1 0,0 
+R_24_t0 \$24__t0 \$24 4.05955
+* device instance _24_t1 r0 *1 0,0 
+R_24_t1 \$24__t1 \$24 4.05955
+* device instance _24 r0 *1 0,0 
+C_24 \$24 vsubs 7.30428e-16
+* device instance _25_t0 r0 *1 0,0 
+R_25_t0 \$25__t0 \$25 4.05955
+* device instance _25_t1 r0 *1 0,0 
+R_25_t1 \$25__t1 \$25 4.05955
+* device instance _25 r0 *1 0,0 
+C_25 \$25 vsubs 7.30428e-16
+* device instance _26_t0 r0 *1 0,0 
+R_26_t0 \$26__t0 \$26 4.05955
+* device instance _26_t1 r0 *1 0,0 
+R_26_t1 \$26__t1 \$26 4.05955
+* device instance _26 r0 *1 0,0 
+C_26 \$26 vsubs 7.30428e-16
+* device instance _27_t0 r0 *1 0,0 
+R_27_t0 \$27__t0 \$27 4.05955
+* device instance _27_t1 r0 *1 0,0 
+R_27_t1 \$27__t1 \$27 4.05955
+* device instance _27 r0 *1 0,0 
+C_27 \$27 vsubs 7.30428e-16
+* device instance _28_t0 r0 *1 0,0 
+R_28_t0 \$28__t0 \$28 4.05955
+* device instance _28_t1 r0 *1 0,0 
+R_28_t1 \$28__t1 \$28 4.05955
+* device instance _28 r0 *1 0,0 
+C_28 \$28 vsubs 7.30428e-16
+* device instance _29_t0 r0 *1 0,0 
+R_29_t0 \$29__t0 \$29 4.05955
+* device instance _29_t1 r0 *1 0,0 
+R_29_t1 \$29__t1 \$29 4.05955
+* device instance _29 r0 *1 0,0 
+C_29 \$29 vsubs 7.30428e-16
+* device instance _30_t0 r0 *1 0,0 
+R_30_t0 \$30__t0 \$30 4.05955
+* device instance _30_t1 r0 *1 0,0 
+R_30_t1 \$30__t1 \$30 4.05955
+* device instance _30 r0 *1 0,0 
+C_30 \$30 vsubs 7.30428e-16
+* device instance _31_t0 r0 *1 0,0 
+R_31_t0 \$31__t0 \$31 4.05955
+* device instance _31_t1 r0 *1 0,0 
+R_31_t1 \$31__t1 \$31 4.05955
+* device instance _31 r0 *1 0,0 
+C_31 \$31 vsubs 7.30428e-16
+* device instance _32_t0 r0 *1 0,0 
+R_32_t0 \$32__t0 \$32 4.05955
+* device instance _32_t1 r0 *1 0,0 
+R_32_t1 \$32__t1 \$32 4.05955
+* device instance _32 r0 *1 0,0 
+C_32 \$32 vsubs 7.30428e-16
+* device instance _33_t0 r0 *1 0,0 
+R_33_t0 \$33__t0 \$33 4.05955
+* device instance _33_t1 r0 *1 0,0 
+R_33_t1 \$33__t1 \$33 4.05955
+* device instance _33 r0 *1 0,0 
+C_33 \$33 vsubs 7.30428e-16
+* device instance _34_t0 r0 *1 0,0 
+R_34_t0 \$34__t0 \$34 4.05955
+* device instance _34_t1 r0 *1 0,0 
+R_34_t1 \$34__t1 \$34 4.05955
+* device instance _34 r0 *1 0,0 
+C_34 \$34 vsubs 7.30428e-16
+* device instance _35_t0 r0 *1 0,0 
+R_35_t0 \$35__t0 \$35 4.05955
+* device instance _35_t1 r0 *1 0,0 
+R_35_t1 \$35__t1 \$35 4.05955
+* device instance _35 r0 *1 0,0 
+C_35 \$35 vsubs 7.30428e-16
+* device instance _36_t0 r0 *1 0,0 
+R_36_t0 \$36__t0 \$36 4.05955
+* device instance _36_t1 r0 *1 0,0 
+R_36_t1 \$36__t1 \$36 4.05955
+* device instance _36 r0 *1 0,0 
+C_36 \$36 vsubs 7.30428e-16
+* device instance _37_t0 r0 *1 0,0 
+R_37_t0 \$37__t0 \$37 4.05955
+* device instance _37_t1 r0 *1 0,0 
+R_37_t1 \$37__t1 \$37 4.05955
+* device instance _37 r0 *1 0,0 
+C_37 \$37 vsubs 7.30428e-16
+* device instance _38_t0 r0 *1 0,0 
+R_38_t0 \$38__t0 \$38 4.05955
+* device instance _38_t1 r0 *1 0,0 
+R_38_t1 \$38__t1 \$38 4.05955
+* device instance _38 r0 *1 0,0 
+C_38 \$38 vsubs 7.30428e-16
+* device instance _39_t0 r0 *1 0,0 
+R_39_t0 \$39__t0 \$39 4.05955
+* device instance _39_t1 r0 *1 0,0 
+R_39_t1 \$39__t1 \$39 4.05955
+* device instance _39 r0 *1 0,0 
+C_39 \$39 vsubs 7.30428e-16
+* device instance _40_t0 r0 *1 0,0 
+R_40_t0 \$40__t0 \$40 4.05955
+* device instance _40_t1 r0 *1 0,0 
+R_40_t1 \$40__t1 \$40 4.05955
+* device instance _40 r0 *1 0,0 
+C_40 \$40 vsubs 7.30428e-16
+* device instance _41_t0 r0 *1 0,0 
+R_41_t0 \$41__t0 \$41 4.05955
+* device instance _41_t1 r0 *1 0,0 
+R_41_t1 \$41__t1 \$41 4.05955
+* device instance _41 r0 *1 0,0 
+C_41 \$41 vsubs 7.30428e-16
+* device instance _42_t0 r0 *1 0,0 
+R_42_t0 \$42__t0 \$42 4.05955
+* device instance _42_t1 r0 *1 0,0 
+R_42_t1 \$42__t1 \$42 4.05955
+* device instance _42 r0 *1 0,0 
+C_42 \$42 vsubs 7.30428e-16
+* device instance _43_t0 r0 *1 0,0 
+R_43_t0 \$43__t0 \$43 4.05955
+* device instance _43_t1 r0 *1 0,0 
+R_43_t1 \$43__t1 \$43 4.05955
+* device instance _43 r0 *1 0,0 
+C_43 \$43 vsubs 7.30428e-16
+* device instance CLKOUT_t0 r0 *1 0,0 
+RCLKOUT_t0 CLKOUT__t0 CLKOUT 42.0013
+* device instance CLKOUT_t1 r0 *1 0,0 
+RCLKOUT_t1 CLKOUT__t1 CLKOUT 42.0013
+* device instance CLKOUT r0 *1 0,0 
+CCLKOUT CLKOUT vsubs 2.7426543e-14
+* device instance EN_t0 r0 *1 0,0 
+REN_t0 EN__t0 EN 70.4765485025
+* device instance EN_t1 r0 *1 0,0 
+REN_t1 EN__t1 EN 57.2046879638
+* device instance EN_t2 r0 *1 0,0 
+REN_t2 EN__t2 EN 13.7347001422
+* device instance EN_t3 r0 *1 0,0 
+REN_t3 EN__t3 EN 30.2945558411
+* device instance EN_t4 r0 *1 0,0 
+REN_t4 EN__t4 EN 111.08180755
+* device instance EN r0 *1 0,0 
+CEN EN vsubs 3.187635e-14
+* device instance VDD_t0 r0 *1 0,0 
+RVDD_t0 VDD__t0 VDD 17.1067075944
+* device instance VDD_t1 r0 *1 0,0 
+RVDD_t1 VDD__t1 VDD 17.1067075944
+* device instance VDD_t2 r0 *1 0,0 
+RVDD_t2 VDD__t2 VDD 14.9623967666
+* device instance VDD_t3 r0 *1 0,0 
+RVDD_t3 VDD__t3 VDD 14.9623967666
+* device instance VDD_t4 r0 *1 0,0 
+RVDD_t4 VDD__t4 VDD 12.6956536362
+* device instance VDD_t5 r0 *1 0,0 
+RVDD_t5 VDD__t5 VDD 12.6956536362
+* device instance VDD_t6 r0 *1 0,0 
+RVDD_t6 VDD__t6 VDD 11.6067365204
+* device instance VDD_t7 r0 *1 0,0 
+RVDD_t7 VDD__t7 VDD 11.6067365204
+* device instance VDD_t8 r0 *1 0,0 
+RVDD_t8 VDD__t8 VDD 9.03527768934
+* device instance VDD_t9 r0 *1 0,0 
+RVDD_t9 VDD__t9 VDD 9.03527768934
+* device instance VDD_t10 r0 *1 0,0 
+RVDD_t10 VDD__t10 VDD 16.9407820613
+* device instance VDD_t11 r0 *1 0,0 
+RVDD_t11 VDD__t11 VDD 16.9407820613
+* device instance VDD_t12 r0 *1 0,0 
+RVDD_t12 VDD__t12 VDD 17.1038857165
+* device instance VDD_t13 r0 *1 0,0 
+RVDD_t13 VDD__t13 VDD 17.4577583337
+* device instance VDD_t14 r0 *1 0,0 
+RVDD_t14 VDD__t14 VDD 17.4577583337
+* device instance VDD_t15 r0 *1 0,0 
+RVDD_t15 VDD__t15 VDD 19.7397865639
+* device instance VDD_t16 r0 *1 0,0 
+RVDD_t16 VDD__t16 VDD 19.7397865639
+* device instance VDD_t17 r0 *1 0,0 
+RVDD_t17 VDD__t17 VDD 24.0134864028
+* device instance VDD_t18 r0 *1 0,0 
+RVDD_t18 VDD__t18 VDD 24.0134864028
+* device instance VDD_t19 r0 *1 0,0 
+RVDD_t19 VDD__t19 VDD 17.276303125
+* device instance VDD_t20 r0 *1 0,0 
+RVDD_t20 VDD__t20 VDD 10.084491636
+* device instance VDD_t21 r0 *1 0,0 
+RVDD_t21 VDD__t21 VDD 9.89416653554
+* device instance VDD_t22 r0 *1 0,0 
+RVDD_t22 VDD__t22 VDD 10.084491636
+* device instance VDD_t23 r0 *1 0,0 
+RVDD_t23 VDD__t23 VDD 9.89416653554
+* device instance VDD_t24 r0 *1 0,0 
+RVDD_t24 VDD__t24 VDD 9.53934690267
+* device instance VDD_t25 r0 *1 0,0 
+RVDD_t25 VDD__t25 VDD 10.8054674565
+* device instance VDD_t26 r0 *1 0,0 
+RVDD_t26 VDD__t26 VDD 13.7671030591
+* device instance VDD_t27 r0 *1 0,0 
+RVDD_t27 VDD__t27 VDD 9.53934690267
+* device instance VDD_t28 r0 *1 0,0 
+RVDD_t28 VDD__t28 VDD 10.8054674565
+* device instance VDD_t29 r0 *1 0,0 
+RVDD_t29 VDD__t29 VDD 13.7671030591
+* device instance VDD_t30 r0 *1 0,0 
+RVDD_t30 VDD__t30 VDD 17.276303125
+* device instance VDD_t31 r0 *1 0,0 
+RVDD_t31 VDD__t31 VDD 17.1038857165
+* device instance VDD r0 *1 0,0 
+CVDD VDD vsubs 1.48612553e-13
+* device instance VSS_t0 r0 *1 0,0 
+RVSS_t0 VSS__t0 VSS 4.21460241158
+* device instance VSS_t1 r0 *1 0,0 
+RVSS_t1 VSS__t1 VSS 5.62077972383
+* device instance VSS_t2 r0 *1 0,0 
+RVSS_t2 VSS__t2 VSS 4.08196838087
+* device instance VSS_t3 r0 *1 0,0 
+RVSS_t3 VSS__t3 VSS 5.52202472636
+* device instance VSS_t4 r0 *1 0,0 
+RVSS_t4 VSS__t4 VSS 3.9501920067
+* device instance VSS_t5 r0 *1 0,0 
+RVSS_t5 VSS__t5 VSS 5.42533944614
+* device instance VSS_t6 r0 *1 0,0 
+RVSS_t6 VSS__t6 VSS 3.81936206321
+* device instance VSS_t7 r0 *1 0,0 
+RVSS_t7 VSS__t7 VSS 5.33083649965
+* device instance VSS_t8 r0 *1 0,0 
+RVSS_t8 VSS__t8 VSS 3.6895792311
+* device instance VSS_t9 r0 *1 0,0 
+RVSS_t9 VSS__t9 VSS 5.27415407719
+* device instance VSS_t10 r0 *1 0,0 
+RVSS_t10 VSS__t10 VSS 3.56095800144
+* device instance VSS_t11 r0 *1 0,0 
+RVSS_t11 VSS__t11 VSS 5.18857317511
+* device instance VSS_t12 r0 *1 0,0 
+RVSS_t12 VSS__t12 VSS 3.43362891503
+* device instance VSS_t13 r0 *1 0,0 
+RVSS_t13 VSS__t13 VSS 5.10566749894
+* device instance VSS_t14 r0 *1 0,0 
+RVSS_t14 VSS__t14 VSS 3.30774119558
+* device instance VSS_t15 r0 *1 0,0 
+RVSS_t15 VSS__t15 VSS 5.02556944819
+* device instance VSS_t16 r0 *1 0,0 
+RVSS_t16 VSS__t16 VSS 3.18346584094
+* device instance VSS_t17 r0 *1 0,0 
+RVSS_t17 VSS__t17 VSS 3.06099924152
+* device instance VSS_t18 r0 *1 0,0 
+RVSS_t18 VSS__t18 VSS 5.00836879746
+* device instance VSS_t19 r0 *1 0,0 
+RVSS_t19 VSS__t19 VSS 2.94056739515
+* device instance VSS_t20 r0 *1 0,0 
+RVSS_t20 VSS__t20 VSS 4.93896207352
+* device instance VSS_t21 r0 *1 0,0 
+RVSS_t21 VSS__t21 VSS 2.82243077984
+* device instance VSS_t22 r0 *1 0,0 
+RVSS_t22 VSS__t22 VSS 4.87287321492
+* device instance VSS_t23 r0 *1 0,0 
+RVSS_t23 VSS__t23 VSS 2.7068899241
+* device instance VSS_t24 r0 *1 0,0 
+RVSS_t24 VSS__t24 VSS 4.8102389781
+* device instance VSS_t25 r0 *1 0,0 
+RVSS_t25 VSS__t25 VSS 2.59429166982
+* device instance VSS_t26 r0 *1 0,0 
+RVSS_t26 VSS__t26 VSS 2.48503604153
+* device instance VSS_t27 r0 *1 0,0 
+RVSS_t27 VSS__t27 VSS 4.83676907119
+* device instance VSS_t28 r0 *1 0,0 
+RVSS_t28 VSS__t28 VSS 2.37958350136
+* device instance VSS_t29 r0 *1 0,0 
+RVSS_t29 VSS__t29 VSS 4.78632650257
+* device instance VSS_t30 r0 *1 0,0 
+RVSS_t30 VSS__t30 VSS 2.27846215789
+* device instance VSS_t31 r0 *1 0,0 
+RVSS_t31 VSS__t31 VSS 4.73977492958
+* device instance VSS_t32 r0 *1 0,0 
+RVSS_t32 VSS__t32 VSS 2.18227418593
+* device instance VSS_t33 r0 *1 0,0 
+RVSS_t33 VSS__t33 VSS 4.69723003797
+* device instance VSS_t34 r0 *1 0,0 
+RVSS_t34 VSS__t34 VSS 2.09170028754
+* device instance VSS_t35 r0 *1 0,0 
+RVSS_t35 VSS__t35 VSS 2.00750048964
+* device instance VSS_t36 r0 *1 0,0 
+RVSS_t36 VSS__t36 VSS 13.949244755
+* device instance VSS_t37 r0 *1 0,0 
+RVSS_t37 VSS__t37 VSS 8.65460241606
+* device instance VSS_t38 r0 *1 0,0 
+RVSS_t38 VSS__t38 VSS 7.82715403634
+* device instance VSS_t39 r0 *1 0,0 
+RVSS_t39 VSS__t39 VSS 7.77881349037
+* device instance VSS_t40 r0 *1 0,0 
+RVSS_t40 VSS__t40 VSS 7.88949304333
+* device instance VSS_t41 r0 *1 0,0 
+RVSS_t41 VSS__t41 VSS 5.28229607708
+* device instance VSS_t42 r0 *1 0,0 
+RVSS_t42 VSS__t42 VSS 2.1934556838
+* device instance VSS_t43 r0 *1 0,0 
+RVSS_t43 VSS__t43 VSS 2.5491312789
+* device instance VSS_t44 r0 *1 0,0 
+RVSS_t44 VSS__t44 VSS 2.94971581746
+* device instance VSS_t45 r0 *1 0,0 
+RVSS_t45 VSS__t45 VSS 3.37399342892
+* device instance VSS_t46 r0 *1 0,0 
+RVSS_t46 VSS__t46 VSS 5.85135517955
+* device instance VSS_t47 r0 *1 0,0 
+RVSS_t47 VSS__t47 VSS 4.81396517601
+* device instance VSS_t48 r0 *1 0,0 
+RVSS_t48 VSS__t48 VSS 4.02480189788
+* device instance VSS_t49 r0 *1 0,0 
+RVSS_t49 VSS__t49 VSS 4.71092622616
+* device instance VSS_t50 r0 *1 0,0 
+RVSS_t50 VSS__t50 VSS 4.60829261013
+* device instance VSS_t51 r0 *1 0,0 
+RVSS_t51 VSS__t51 VSS 3.92578707148
+* device instance VSS_t52 r0 *1 0,0 
+RVSS_t52 VSS__t52 VSS 3.82747274633
+* device instance VSS_t53 r0 *1 0,0 
+RVSS_t53 VSS__t53 VSS 3.72991431497
+* device instance VSS_t54 r0 *1 0,0 
+RVSS_t54 VSS__t54 VSS 3.63317266999
+* device instance VSS_t55 r0 *1 0,0 
+RVSS_t55 VSS__t55 VSS 3.53731482664
+* device instance VSS_t56 r0 *1 0,0 
+RVSS_t56 VSS__t56 VSS 3.44241461702
+* device instance VSS_t57 r0 *1 0,0 
+RVSS_t57 VSS__t57 VSS 3.34855346201
+* device instance VSS_t58 r0 *1 0,0 
+RVSS_t58 VSS__t58 VSS 3.25582122671
+* device instance VSS_t59 r0 *1 0,0 
+RVSS_t59 VSS__t59 VSS 3.1643171637
+* device instance VSS_t60 r0 *1 0,0 
+RVSS_t60 VSS__t60 VSS 3.07415094693
+* device instance VSS_t61 r0 *1 0,0 
+RVSS_t61 VSS__t61 VSS 2.98544379555
+* device instance VSS_t62 r0 *1 0,0 
+RVSS_t62 VSS__t62 VSS 2.89832968244
+* device instance VSS_t63 r0 *1 0,0 
+RVSS_t63 VSS__t63 VSS 2.81295661532
+* device instance VSS_t64 r0 *1 0,0 
+RVSS_t64 VSS__t64 VSS 2.72948796866
+* device instance VSS_t65 r0 *1 0,0 
+RVSS_t65 VSS__t65 VSS 2.64810383148
+* device instance VSS_t66 r0 *1 0,0 
+RVSS_t66 VSS__t66 VSS 2.56900231868
+* device instance VSS_t67 r0 *1 0,0 
+RVSS_t67 VSS__t67 VSS 2.49240077121
+* device instance VSS_t68 r0 *1 0,0 
+RVSS_t68 VSS__t68 VSS 2.41853674255
+* device instance VSS_t69 r0 *1 0,0 
+RVSS_t69 VSS__t69 VSS 2.34766863626
+* device instance VSS_t70 r0 *1 0,0 
+RVSS_t70 VSS__t70 VSS 2.28007582246
+* device instance VSS_t71 r0 *1 0,0 
+RVSS_t71 VSS__t71 VSS 2.21605802416
+* device instance VSS_t72 r0 *1 0,0 
+RVSS_t72 VSS__t72 VSS 2.15593373196
+* device instance VSS_t73 r0 *1 0,0 
+RVSS_t73 VSS__t73 VSS 2.10003738695
+* device instance VSS_t74 r0 *1 0,0 
+RVSS_t74 VSS__t74 VSS 2.04871507936
+* device instance VSS_t75 r0 *1 0,0 
+RVSS_t75 VSS__t75 VSS 2.00231855759
+* device instance VSS_t76 r0 *1 0,0 
+RVSS_t76 VSS__t76 VSS 1.96119744431
+* device instance VSS_t77 r0 *1 0,0 
+RVSS_t77 VSS__t77 VSS 1.92568972187
+* device instance VSS_t78 r0 *1 0,0 
+RVSS_t78 VSS__t78 VSS 1.89611077581
+* device instance VSS_t79 r0 *1 0,0 
+RVSS_t79 VSS__t79 VSS 1.87274155269
+* device instance VSS_t80 r0 *1 0,0 
+RVSS_t80 VSS__t80 VSS 1.85581665367
+* device instance VSS_t81 r0 *1 0,0 
+RVSS_t81 VSS__t81 VSS 1.84551338678
+* device instance VSS_t82 r0 *1 0,0 
+RVSS_t82 VSS__t82 VSS 1.84194287353
+* device instance VSS_t83 r0 *1 0,0 
+RVSS_t83 VSS__t83 VSS 1.84514419972
+* device instance VSS_t84 r0 *1 0,0 
+RVSS_t84 VSS__t84 VSS 1.85508230707
+* device instance VSS_t85 r0 *1 0,0 
+RVSS_t85 VSS__t85 VSS 1.87164988555
+* device instance VSS_t86 r0 *1 0,0 
+RVSS_t86 VSS__t86 VSS 1.89467303301
+* device instance VSS_t87 r0 *1 0,0 
+RVSS_t87 VSS__t87 VSS 1.92392000608
+* device instance VSS_t88 r0 *1 0,0 
+RVSS_t88 VSS__t88 VSS 1.95911208394
+* device instance VSS_t89 r0 *1 0,0 
+RVSS_t89 VSS__t89 VSS 4.50609202444
+* device instance VSS_t90 r0 *1 0,0 
+RVSS_t90 VSS__t90 VSS 1.99993545018
+* device instance VSS_t91 r0 *1 0,0 
+RVSS_t91 VSS__t91 VSS 4.83501844923
+* device instance VSS_t92 r0 *1 0,0 
+RVSS_t92 VSS__t92 VSS 5.40354031547
+* device instance VSS_t93 r0 *1 0,0 
+RVSS_t93 VSS__t93 VSS 4.91884339919
+* device instance VSS_t94 r0 *1 0,0 
+RVSS_t94 VSS__t94 VSS 5.48841009874
+* device instance VSS_t95 r0 *1 0,0 
+RVSS_t95 VSS__t95 VSS 8.65460241606
+* device instance VSS_t96 r0 *1 0,0 
+RVSS_t96 VSS__t96 VSS 7.82715403634
+* device instance VSS_t97 r0 *1 0,0 
+RVSS_t97 VSS__t97 VSS 7.77881349037
+* device instance VSS_t98 r0 *1 0,0 
+RVSS_t98 VSS__t98 VSS 7.88949304333
+* device instance VSS_t99 r0 *1 0,0 
+RVSS_t99 VSS__t99 VSS 4.81970766162
+* device instance VSS_t100 r0 *1 0,0 
+RVSS_t100 VSS__t100 VSS 12.1077336339
+* device instance VSS_t101 r0 *1 0,0 
+RVSS_t101 VSS__t101 VSS 13.949244755
+* device instance VSS_t102 r0 *1 0,0 
+RVSS_t102 VSS__t102 VSS 15.8266943214
+* device instance VSS_t103 r0 *1 0,0 
+RVSS_t103 VSS__t103 VSS 5.28229607708
+* device instance VSS_t104 r0 *1 0,0 
+RVSS_t104 VSS__t104 VSS 2.94971581746
+* device instance VSS_t105 r0 *1 0,0 
+RVSS_t105 VSS__t105 VSS 5.85135517955
+* device instance VSS_t106 r0 *1 0,0 
+RVSS_t106 VSS__t106 VSS 3.37399342892
+* device instance VSS_t107 r0 *1 0,0 
+RVSS_t107 VSS__t107 VSS 1.99993545018
+* device instance VSS_t108 r0 *1 0,0 
+RVSS_t108 VSS__t108 VSS 4.02480189788
+* device instance VSS_t109 r0 *1 0,0 
+RVSS_t109 VSS__t109 VSS 2.5491312789
+* device instance VSS_t110 r0 *1 0,0 
+RVSS_t110 VSS__t110 VSS 2.1934556838
+* device instance VSS_t111 r0 *1 0,0 
+RVSS_t111 VSS__t111 VSS 6.87600518358
+* device instance VSS_t112 r0 *1 0,0 
+RVSS_t112 VSS__t112 VSS 2.21605802416
+* device instance VSS_t113 r0 *1 0,0 
+RVSS_t113 VSS__t113 VSS 2.10003738695
+* device instance VSS_t114 r0 *1 0,0 
+RVSS_t114 VSS__t114 VSS 2.49240077121
+* device instance VSS_t115 r0 *1 0,0 
+RVSS_t115 VSS__t115 VSS 2.00231855759
+* device instance VSS_t116 r0 *1 0,0 
+RVSS_t116 VSS__t116 VSS 2.34766863626
+* device instance VSS_t117 r0 *1 0,0 
+RVSS_t117 VSS__t117 VSS 2.64810383148
+* device instance VSS_t118 r0 *1 0,0 
+RVSS_t118 VSS__t118 VSS 3.1643171637
+* device instance VSS_t119 r0 *1 0,0 
+RVSS_t119 VSS__t119 VSS 2.98544379555
+* device instance VSS_t120 r0 *1 0,0 
+RVSS_t120 VSS__t120 VSS 2.81295661532
+* device instance VSS_t121 r0 *1 0,0 
+RVSS_t121 VSS__t121 VSS 3.34855346201
+* device instance VSS_t122 r0 *1 0,0 
+RVSS_t122 VSS__t122 VSS 3.53731482664
+* device instance VSS_t123 r0 *1 0,0 
+RVSS_t123 VSS__t123 VSS 3.72991431497
+* device instance VSS_t124 r0 *1 0,0 
+RVSS_t124 VSS__t124 VSS 3.92578707148
+* device instance VSS_t125 r0 *1 0,0 
+RVSS_t125 VSS__t125 VSS 1.92392000608
+* device instance VSS_t126 r0 *1 0,0 
+RVSS_t126 VSS__t126 VSS 1.92568972187
+* device instance VSS_t127 r0 *1 0,0 
+RVSS_t127 VSS__t127 VSS 1.87274155269
+* device instance VSS_t128 r0 *1 0,0 
+RVSS_t128 VSS__t128 VSS 1.84551338678
+* device instance VSS_t129 r0 *1 0,0 
+RVSS_t129 VSS__t129 VSS 1.84514419972
+* device instance VSS_t130 r0 *1 0,0 
+RVSS_t130 VSS__t130 VSS 1.87164988555
+* device instance VSS_t131 r0 *1 0,0 
+RVSS_t131 VSS__t131 VSS 2.15593373196
+* device instance VSS_t132 r0 *1 0,0 
+RVSS_t132 VSS__t132 VSS 2.28007582246
+* device instance VSS_t133 r0 *1 0,0 
+RVSS_t133 VSS__t133 VSS 2.41853674255
+* device instance VSS_t134 r0 *1 0,0 
+RVSS_t134 VSS__t134 VSS 2.56900231868
+* device instance VSS_t135 r0 *1 0,0 
+RVSS_t135 VSS__t135 VSS 2.72948796866
+* device instance VSS_t136 r0 *1 0,0 
+RVSS_t136 VSS__t136 VSS 3.07415094693
+* device instance VSS_t137 r0 *1 0,0 
+RVSS_t137 VSS__t137 VSS 2.89832968244
+* device instance VSS_t138 r0 *1 0,0 
+RVSS_t138 VSS__t138 VSS 2.04871507936
+* device instance VSS_t139 r0 *1 0,0 
+RVSS_t139 VSS__t139 VSS 3.25582122671
+* device instance VSS_t140 r0 *1 0,0 
+RVSS_t140 VSS__t140 VSS 3.44241461702
+* device instance VSS_t141 r0 *1 0,0 
+RVSS_t141 VSS__t141 VSS 3.63317266999
+* device instance VSS_t142 r0 *1 0,0 
+RVSS_t142 VSS__t142 VSS 3.82747274633
+* device instance VSS_t143 r0 *1 0,0 
+RVSS_t143 VSS__t143 VSS 1.95911208394
+* device instance VSS_t144 r0 *1 0,0 
+RVSS_t144 VSS__t144 VSS 1.96119744431
+* device instance VSS_t145 r0 *1 0,0 
+RVSS_t145 VSS__t145 VSS 1.89611077581
+* device instance VSS_t146 r0 *1 0,0 
+RVSS_t146 VSS__t146 VSS 1.85581665367
+* device instance VSS_t147 r0 *1 0,0 
+RVSS_t147 VSS__t147 VSS 1.89467303301
+* device instance VSS_t148 r0 *1 0,0 
+RVSS_t148 VSS__t148 VSS 1.84194287353
+* device instance VSS_t149 r0 *1 0,0 
+RVSS_t149 VSS__t149 VSS 1.85508230707
+* device instance VSS r0 *1 0,0 
+CVSS VSS vsubs 2.25970355e-13
+* device instance XIN_t0 r0 *1 0,0 
+RXIN_t0 XIN__t0 XIN 88.516874858
+* device instance XIN_t1 r0 *1 0,0 
+RXIN_t1 XIN__t1 XIN 79.3538758703
+* device instance XIN_t2 r0 *1 0,0 
+RXIN_t2 XIN__t2 XIN 163.836423823
+* device instance XIN_t3 r0 *1 0,0 
+RXIN_t3 XIN__t3 XIN 189.60330115
+* device instance XIN_t4 r0 *1 0,0 
+RXIN_t4 XIN__t4 XIN 67.8186001477
+* device instance XIN_t5 r0 *1 0,0 
+RXIN_t5 XIN__t5 XIN 69.1450230017
+* device instance XIN_t6 r0 *1 0,0 
+RXIN_t6 XIN__t6 XIN 78.097936584
+* device instance XIN_t7 r0 *1 0,0 
+RXIN_t7 XIN__t7 XIN 76.7697291644
+* device instance XIN_t8 r0 *1 0,0 
+RXIN_t8 XIN__t8 XIN 35.9327351057
+* device instance XIN_t9 r0 *1 0,0 
+RXIN_t9 XIN__t9 XIN 15.2032453396
+* device instance XIN_t10 r0 *1 0,0 
+RXIN_t10 XIN__t10 XIN 20.6346499594
+* device instance XIN_t11 r0 *1 0,0 
+RXIN_t11 XIN__t11 XIN 22.0862055927
+* device instance XIN_t12 r0 *1 0,0 
+RXIN_t12 XIN__t12 XIN 19.2196526034
+* device instance XIN_t13 r0 *1 0,0 
+RXIN_t13 XIN__t13 XIN 28.1429730034
+* device instance XIN_t14 r0 *1 0,0 
+RXIN_t14 XIN__t14 XIN 16.5366707062
+* device instance XIN_t15 r0 *1 0,0 
+RXIN_t15 XIN__t15 XIN 23.5675654619
+* device instance XIN_t16 r0 *1 0,0 
+RXIN_t16 XIN__t16 XIN 25.0734475473
+* device instance XIN_t17 r0 *1 0,0 
+RXIN_t17 XIN__t17 XIN 26.5996873627
+* device instance XIN_t18 r0 *1 0,0 
+RXIN_t18 XIN__t18 XIN 29.7006474159
+* device instance XIN_t19 r0 *1 0,0 
+RXIN_t19 XIN__t19 XIN 31.270560439
+* device instance XIN_t20 r0 *1 0,0 
+RXIN_t20 XIN__t20 XIN 32.850957508
+* device instance XIN_t21 r0 *1 0,0 
+RXIN_t21 XIN__t21 XIN 40.8673731856
+* device instance XIN_t22 r0 *1 0,0 
+RXIN_t22 XIN__t22 XIN 39.2519413933
+* device instance XIN_t23 r0 *1 0,0 
+RXIN_t23 XIN__t23 XIN 37.6418062927
+* device instance XIN_t24 r0 *1 0,0 
+RXIN_t24 XIN__t24 XIN 36.0376778469
+* device instance XIN_t25 r0 *1 0,0 
+RXIN_t25 XIN__t25 XIN 34.4403953811
+* device instance XIN_t26 r0 *1 0,0 
+RXIN_t26 XIN__t26 XIN 17.8499097821
+* device instance XIN_t27 r0 *1 0,0 
+RXIN_t27 XIN__t27 XIN 44.1117973375
+* device instance XIN_t28 r0 *1 0,0 
+RXIN_t28 XIN__t28 XIN 42.4874975119
+* device instance XIN_t29 r0 *1 0,0 
+RXIN_t29 XIN__t29 XIN 45.739827827
+* device instance XIN_t30 r0 *1 0,0 
+RXIN_t30 XIN__t30 XIN 47.3712043411
+* device instance XIN_t31 r0 *1 0,0 
+RXIN_t31 XIN__t31 XIN 49.0055927176
+* device instance XIN_t32 r0 *1 0,0 
+RXIN_t32 XIN__t32 XIN 50.6427013523
+* device instance XIN_t33 r0 *1 0,0 
+RXIN_t33 XIN__t33 XIN 52.2822747085
+* device instance XIN_t34 r0 *1 0,0 
+RXIN_t34 XIN__t34 XIN 53.9240879656
+* device instance XIN_t35 r0 *1 0,0 
+RXIN_t35 XIN__t35 XIN 14.0586254327
+* device instance XIN_t36 r0 *1 0,0 
+RXIN_t36 XIN__t36 XIN 15.2944971362
+* device instance XIN_t37 r0 *1 0,0 
+RXIN_t37 XIN__t37 XIN 13.0295508381
+* device instance XIN_t38 r0 *1 0,0 
+RXIN_t38 XIN__t38 XIN 14.1421275993
+* device instance XIN_t39 r0 *1 0,0 
+RXIN_t39 XIN__t39 XIN 13.1032770407
+* device instance XIN_t40 r0 *1 0,0 
+RXIN_t40 XIN__t40 XIN 12.2069624052
+* device instance XIN_t41 r0 *1 0,0 
+RXIN_t41 XIN__t41 XIN 11.4865991007
+* device instance XIN_t42 r0 *1 0,0 
+RXIN_t42 XIN__t42 XIN 10.976882637
+* device instance XIN_t43 r0 *1 0,0 
+RXIN_t43 XIN__t43 XIN 12.1454274034
+* device instance XIN_t44 r0 *1 0,0 
+RXIN_t44 XIN__t44 XIN 10.707936857
+* device instance XIN_t45 r0 *1 0,0 
+RXIN_t45 XIN__t45 XIN 10.6979361013
+* device instance XIN_t46 r0 *1 0,0 
+RXIN_t46 XIN__t46 XIN 10.9475900409
+* device instance XIN_t47 r0 *1 0,0 
+RXIN_t47 XIN__t47 XIN 11.4399119038
+* device instance XIN_t48 r0 *1 0,0 
+RXIN_t48 XIN__t48 XIN 55.5679425832
+* device instance XIN_t49 r0 *1 0,0 
+RXIN_t49 XIN__t49 XIN 215.245959484
+* device instance XIN_t50 r0 *1 0,0 
+RXIN_t50 XIN__t50 XIN 69.1450230017
+* device instance XIN_t51 r0 *1 0,0 
+RXIN_t51 XIN__t51 XIN 67.8186001477
+* device instance XIN r0 *1 0,0 
+CXIN XIN vsubs 1.26056648e-13
+* device instance XOUT_t0 r0 *1 0,0 
+RXOUT_t0 XOUT__t0 XOUT 8.81851709246
+* device instance XOUT_t1 r0 *1 0,0 
+RXOUT_t1 XOUT__t1 XOUT 13.7693595277
+* device instance XOUT_t2 r0 *1 0,0 
+RXOUT_t2 XOUT__t2 XOUT 14.0336132465
+* device instance XOUT_t3 r0 *1 0,0 
+RXOUT_t3 XOUT__t3 XOUT 15.8157898868
+* device instance XOUT_t4 r0 *1 0,0 
+RXOUT_t4 XOUT__t4 XOUT 15.5515360704
+* device instance XOUT_t5 r0 *1 0,0 
+RXOUT_t5 XOUT__t5 XOUT 9.40872370491
+* device instance XOUT_t6 r0 *1 0,0 
+RXOUT_t6 XOUT__t6 XOUT 24.0128959623
+* device instance XOUT_t7 r0 *1 0,0 
+RXOUT_t7 XOUT__t7 XOUT 15.5515360704
+* device instance XOUT_t8 r0 *1 0,0 
+RXOUT_t8 XOUT__t8 XOUT 15.8157898868
+* device instance XOUT_t9 r0 *1 0,0 
+RXOUT_t9 XOUT__t9 XOUT 11.6553305202
+* device instance XOUT_t10 r0 *1 0,0 
+RXOUT_t10 XOUT__t10 XOUT 12.1408196049
+* device instance XOUT_t11 r0 *1 0,0 
+RXOUT_t11 XOUT__t11 XOUT 11.1698415347
+* device instance XOUT_t12 r0 *1 0,0 
+RXOUT_t12 XOUT__t12 XOUT 10.684352662
+* device instance XOUT_t13 r0 *1 0,0 
+RXOUT_t13 XOUT__t13 XOUT 2.64785540057
+* device instance XOUT_t14 r0 *1 0,0 
+RXOUT_t14 XOUT__t14 XOUT 3.13828241653
+* device instance XOUT_t15 r0 *1 0,0 
+RXOUT_t15 XOUT__t15 XOUT 3.79044746167
+* device instance XOUT_t16 r0 *1 0,0 
+RXOUT_t16 XOUT__t16 XOUT 4.44603018781
+* device instance XOUT_t17 r0 *1 0,0 
+RXOUT_t17 XOUT__t17 XOUT 5.10371373996
+* device instance XOUT_t18 r0 *1 0,0 
+RXOUT_t18 XOUT__t18 XOUT 5.7627788857
+* device instance XOUT_t19 r0 *1 0,0 
+RXOUT_t19 XOUT__t19 XOUT 7.08351076017
+* device instance XOUT_t20 r0 *1 0,0 
+RXOUT_t20 XOUT__t20 XOUT 6.4228003292
+* device instance XOUT_t21 r0 *1 0,0 
+RXOUT_t21 XOUT__t21 XOUT 2.49221951871
+* device instance XOUT_t22 r0 *1 0,0 
+RXOUT_t22 XOUT__t22 XOUT 7.74473384614
+* device instance XOUT_t23 r0 *1 0,0 
+RXOUT_t23 XOUT__t23 XOUT 8.40634861536
+* device instance XOUT_t24 r0 *1 0,0 
+RXOUT_t24 XOUT__t24 XOUT 9.06826933741
+* device instance XOUT_t25 r0 *1 0,0 
+RXOUT_t25 XOUT__t25 XOUT 9.73043357441
+* device instance XOUT_t26 r0 *1 0,0 
+RXOUT_t26 XOUT__t26 XOUT 2.32723578538
+* device instance XOUT_t27 r0 *1 0,0 
+RXOUT_t27 XOUT__t27 XOUT 1.85863303811
+* device instance XOUT_t28 r0 *1 0,0 
+RXOUT_t28 XOUT__t28 XOUT 1.2565398715
+* device instance XOUT_t29 r0 *1 0,0 
+RXOUT_t29 XOUT__t29 XOUT 0.764385481501
+* device instance XOUT_t30 r0 *1 0,0 
+RXOUT_t30 XOUT__t30 XOUT 1.69898956312
+* device instance XOUT_t31 r0 *1 0,0 
+RXOUT_t31 XOUT__t31 XOUT 0.686072093422
+* device instance XOUT_t32 r0 *1 0,0 
+RXOUT_t32 XOUT__t32 XOUT 1.11270917485
+* device instance XOUT_t33 r0 *1 0,0 
+RXOUT_t33 XOUT__t33 XOUT 10.3927947807
+* device instance XOUT_t34 r0 *1 0,0 
+RXOUT_t34 XOUT__t34 XOUT 3.46381684174
+* device instance XOUT_t35 r0 *1 0,0 
+RXOUT_t35 XOUT__t35 XOUT 2.81422461754
+* device instance XOUT_t36 r0 *1 0,0 
+RXOUT_t36 XOUT__t36 XOUT 4.77466355417
+* device instance XOUT_t37 r0 *1 0,0 
+RXOUT_t37 XOUT__t37 XOUT 2.17317977172
+* device instance XOUT_t38 r0 *1 0,0 
+RXOUT_t38 XOUT__t38 XOUT 4.11791343591
+* device instance XOUT_t39 r0 *1 0,0 
+RXOUT_t39 XOUT__t39 XOUT 5.43310501305
+* device instance XOUT_t40 r0 *1 0,0 
+RXOUT_t40 XOUT__t40 XOUT 7.4140667915
+* device instance XOUT_t41 r0 *1 0,0 
+RXOUT_t41 XOUT__t41 XOUT 6.75308205558
+* device instance XOUT_t42 r0 *1 0,0 
+RXOUT_t42 XOUT__t42 XOUT 6.09268948392
+* device instance XOUT_t43 r0 *1 0,0 
+RXOUT_t43 XOUT__t43 XOUT 8.0754982859
+* device instance XOUT_t44 r0 *1 0,0 
+RXOUT_t44 XOUT__t44 XOUT 8.73727507749
+* device instance XOUT_t45 r0 *1 0,0 
+RXOUT_t45 XOUT__t45 XOUT 9.39932423269
+* device instance XOUT_t46 r0 *1 0,0 
+RXOUT_t46 XOUT__t46 XOUT 10.0615919874
+* device instance XOUT_t47 r0 *1 0,0 
+RXOUT_t47 XOUT__t47 XOUT 2.01026586264
+* device instance XOUT_t48 r0 *1 0,0 
+RXOUT_t48 XOUT__t48 XOUT 1.55131475847
+* device instance XOUT_t49 r0 *1 0,0 
+RXOUT_t49 XOUT__t49 XOUT 0.985627554821
+* device instance XOUT_t50 r0 *1 0,0 
+RXOUT_t50 XOUT__t50 XOUT 0.646036307942
+* device instance XOUT_t51 r0 *1 0,0 
+RXOUT_t51 XOUT__t51 XOUT 0.862717325031
+* device instance XOUT_t52 r0 *1 0,0 
+RXOUT_t52 XOUT__t52 XOUT 1.39721741043
+* device instance XOUT r0 *1 0,0 
+CXOUT XOUT vsubs 1.38624871e-13
+* device instance enb_t0 r0 *1 0,0 
+Renb_t0 enb__t0 enb 29.769091186
+* device instance enb_t1 r0 *1 0,0 
+Renb_t1 enb__t1 enb 28.681583643
+* device instance enb_t2 r0 *1 0,0 
+Renb_t2 enb__t2 enb 597.437698795
+* device instance enb_t3 r0 *1 0,0 
+Renb_t3 enb__t3 enb 1070.03050846
+* device instance enb_t4 r0 *1 0,0 
+Renb_t4 enb__t4 enb 474.497717917
+* device instance enb r0 *1 0,0 
+Cenb enb vsubs 5.0520824e-14
+* device instance gd_t0 r0 *1 0,0 
+Rgd_t0 gd__t0 gd 23.7028425701
+* device instance gd_t1 r0 *1 0,0 
+Rgd_t1 gd__t1 gd 38.1691776469
+* device instance gd_t2 r0 *1 0,0 
+Rgd_t2 gd__t2 gd 37.0404050817
+* device instance gd_t3 r0 *1 0,0 
+Rgd_t3 gd__t3 gd 32.6012747012
+* device instance gd r0 *1 0,0 
+Cgd gd vsubs 3.451038e-14
+* device instance gq_t0 r0 *1 0,0 
+Rgq_t0 gq__t0 gq 65.1340824456
+* device instance gq_t1 r0 *1 0,0 
+Rgq_t1 gq__t1 gq 51.0211534441
+* device instance gq_t2 r0 *1 0,0 
+Rgq_t2 gq__t2 gq 21.1977641103
+* device instance gq r0 *1 0,0 
+Cgq gq vsubs 3.8866363e-14
+* device instance n1_t0 r0 *1 0,0 
+Rn1_t0 n1__t0 n1 14.4707463847
+* device instance n1_t1 r0 *1 0,0 
+Rn1_t1 n1__t1 n1 123.32926632
+* device instance n1_t2 r0 *1 0,0 
+Rn1_t2 n1__t2 n1 18.9779899921
+* device instance n1_t3 r0 *1 0,0 
+Rn1_t3 n1__t3 n1 28.9945787193
+* device instance n1_t4 r0 *1 0,0 
+Rn1_t4 n1__t4 n1 71.0663358369
+* device instance n1_t5 r0 *1 0,0 
+Rn1_t5 n1__t5 n1 44.568417307
+* device instance n1_t6 r0 *1 0,0 
+Rn1_t6 n1__t6 n1 49.9606246077
+* device instance n1_t7 r0 *1 0,0 
+Rn1_t7 n1__t7 n1 28.7334409841
+* device instance n1_t8 r0 *1 0,0 
+Rn1_t8 n1__t8 n1 32.8289998486
+* device instance n1 r0 *1 0,0 
+Cn1 n1 vsubs 6.0815267e-14
+* device instance nb_t0 r0 *1 0,0 
+Rnb_t0 nb__t0 nb 17.7210133912
+* device instance nb_t1 r0 *1 0,0 
+Rnb_t1 nb__t1 nb 54.5172381529
+* device instance nb_t2 r0 *1 0,0 
+Rnb_t2 nb__t2 nb 55.6857429579
+* device instance nb_t3 r0 *1 0,0 
+Rnb_t3 nb__t3 nb 20.677605498
+* device instance nb r0 *1 0,0 
+Cnb nb vsubs 3.4793505e-14
+* device instance ns_t0 r0 *1 0,0 
+Rns_t0 ns__t0 ns 34.401911863
+* device instance ns_t1 r0 *1 0,0 
+Rns_t1 ns__t1 ns 8.96775137181
+* device instance ns_t2 r0 *1 0,0 
+Rns_t2 ns__t2 ns 8.23507349881
+* device instance ns_t3 r0 *1 0,0 
+Rns_t3 ns__t3 ns 8.47845685847
+* device instance ns_t4 r0 *1 0,0 
+Rns_t4 ns__t4 ns 8.72270640796
+* device instance ns r0 *1 0,0 
+Cns ns vsubs 2.3807251e-14
+* device instance pg_t0 r0 *1 0,0 
+Rpg_t0 pg__t0 pg 94.4212564144
+* device instance pg_t1 r0 *1 0,0 
+Rpg_t1 pg__t1 pg 15.4112263196
+* device instance pg_t2 r0 *1 0,0 
+Rpg_t2 pg__t2 pg 15.3238515507
+* device instance pg_t3 r0 *1 0,0 
+Rpg_t3 pg__t3 pg 30.9150164005
+* device instance pg_t4 r0 *1 0,0 
+Rpg_t4 pg__t4 pg 27.0022154602
+* device instance pg_t5 r0 *1 0,0 
+Rpg_t5 pg__t5 pg 127.198792724
+* device instance pg_t6 r0 *1 0,0 
+Rpg_t6 pg__t6 pg 61.7270253213
+* device instance pg_t7 r0 *1 0,0 
+Rpg_t7 pg__t7 pg 21.9625232099
+* device instance pg_t8 r0 *1 0,0 
+Rpg_t8 pg__t8 pg 21.8266112273
+* device instance pg_t9 r0 *1 0,0 
+Rpg_t9 pg__t9 pg 22.1055693342
+* device instance pg_t10 r0 *1 0,0 
+Rpg_t10 pg__t10 pg 22.2556120383
+* device instance pg r0 *1 0,0 
+Cpg pg vsubs 6.8649456e-14
+* device instance pgg_t0 r0 *1 0,0 
+Rpgg_t0 pgg__t0 pgg 46.8888045131
+* device instance pgg_t1 r0 *1 0,0 
+Rpgg_t1 pgg__t1 pgg 48.2137777073
+* device instance pgg_t2 r0 *1 0,0 
+Rpgg_t2 pgg__t2 pgg 51.4349663172
+* device instance pgg_t3 r0 *1 0,0 
+Rpgg_t3 pgg__t3 pgg 49.7354738484
+* device instance pgg_t4 r0 *1 0,0 
+Rpgg_t4 pgg__t4 pgg 11.9387733259
+* device instance pgg_t5 r0 *1 0,0 
+Rpgg_t5 pgg__t5 pgg 20.7469619658
+* device instance pgg_t6 r0 *1 0,0 
+Rpgg_t6 pgg__t6 pgg 21.4752930459
+* device instance pgg_t7 r0 *1 0,0 
+Rpgg_t7 pgg__t7 pgg 164.382049276
+* device instance pgg r0 *1 0,0 
+Cpgg pgg vsubs 4.4160232e-14
+* device instance q_t0 r0 *1 0,0 
+Rq_t0 q__t0 q 58.8906097878
+* device instance q_t1 r0 *1 0,0 
+Rq_t1 q__t1 q 34.9964958184
+* device instance q_t2 r0 *1 0,0 
+Rq_t2 q__t2 q 62.8373675186
+* device instance q_t3 r0 *1 0,0 
+Rq_t3 q__t3 q 26.0411675186
+* device instance q_t4 r0 *1 0,0 
+Rq_t4 q__t4 q 25.0919593566
+* device instance q r0 *1 0,0 
+Cq q vsubs 5.5128143e-14
+* device instance sense_t0 r0 *1 0,0 
+Rsense_t0 sense__t0 sense 18.2018942901
+* device instance sense_t1 r0 *1 0,0 
+Rsense_t1 sense__t1 sense 15.8471021063
+* device instance sense_t2 r0 *1 0,0 
+Rsense_t2 sense__t2 sense 50.2242636188
+* device instance sense_t3 r0 *1 0,0 
+Rsense_t3 sense__t3 sense 96.0635093061
+* device instance sense_t4 r0 *1 0,0 
+Rsense_t4 sense__t4 sense 13.7858306787
+* device instance sense r0 *1 0,0 
+Csense sense vsubs 3.7985301e-14
+* device instance sn_t0 r0 *1 0,0 
+Rsn_t0 sn__t0 sn 51.6237050134
+* device instance sn_t1 r0 *1 0,0 
+Rsn_t1 sn__t1 sn 56.344578034
+* device instance sn_t2 r0 *1 0,0 
+Rsn_t2 sn__t2 sn 38.3782169526
+* device instance sn r0 *1 0,0 
+Csn sn vsubs 3.4887864e-14
+* device instance sp_t0 r0 *1 0,0 
+Rsp_t0 sp__t0 sp 47.2288568499
+* device instance sp_t1 r0 *1 0,0 
+Rsp_t1 sp__t1 sp 58.2459247422
+* device instance sp_t2 r0 *1 0,0 
+Rsp_t2 sp__t2 sp 38.2747184078
+* device instance sp r0 *1 0,0 
+Csp sp vsubs 3.4048122e-14
+* device instance cc__14_XIN r0 *1 0,0 
+Ccc__14_XIN \$14 XIN 1.18295e-16
+* device instance cc__15_XIN r0 *1 0,0 
+Ccc__15_XIN \$15 XIN 9.7229e-17
+* device instance cc__18_gq r0 *1 0,0 
+Ccc__18_gq \$18 gq 2.1066e-17
+* device instance cc__18_q r0 *1 0,0 
+Ccc__18_q \$18 q 1.18295e-16
+* device instance cc__21_XIN r0 *1 0,0 
+Ccc__21_XIN \$21 XIN 9.7229e-17
+* device instance cc__22_XIN r0 *1 0,0 
+Ccc__22_XIN \$22 XIN 9.7229e-17
+* device instance cc__24_gd r0 *1 0,0 
+Ccc__24_gd \$24 gd 2.1066e-17
+* device instance cc__24_n1 r0 *1 0,0 
+Ccc__24_n1 \$24 n1 1.18295e-16
+* device instance cc__27_XIN r0 *1 0,0 
+Ccc__27_XIN \$27 XIN 9.7229e-17
+* device instance cc__28_XIN r0 *1 0,0 
+Ccc__28_XIN \$28 XIN 9.7229e-17
+* device instance cc__31_nb r0 *1 0,0 
+Ccc__31_nb \$31 nb 2.1066e-17
+* device instance cc__31_sn r0 *1 0,0 
+Ccc__31_sn \$31 sn 1.45843e-16
+* device instance cc__33_XIN r0 *1 0,0 
+Ccc__33_XIN \$33 XIN 9.7229e-17
+* device instance cc__34_XIN r0 *1 0,0 
+Ccc__34_XIN \$34 XIN 9.7229e-17
+* device instance cc__37_pg r0 *1 0,0 
+Ccc__37_pg \$37 pg 2.1066e-17
+* device instance cc__37_sp r0 *1 0,0 
+Ccc__37_sp \$37 sp 1.45843e-16
+* device instance cc__40_XIN r0 *1 0,0 
+Ccc__40_XIN \$40 XIN 9.7229e-17
+* device instance cc__40_XOUT r0 *1 0,0 
+Ccc__40_XOUT \$40 XOUT 2.1066e-17
+* device instance cc_CLKOUT_EN r0 *1 0,0 
+Ccc_CLKOUT_EN CLKOUT EN 1.2985891e-14
+* device instance cc_CLKOUT_VDD r0 *1 0,0 
+Ccc_CLKOUT_VDD CLKOUT VDD 5.061396e-15
+* device instance cc_CLKOUT_VSS r0 *1 0,0 
+Ccc_CLKOUT_VSS CLKOUT VSS 3.47042e-16
+* device instance cc_CLKOUT_XIN r0 *1 0,0 
+Ccc_CLKOUT_XIN CLKOUT XIN 4.1649e-17
+* device instance cc_CLKOUT_XOUT r0 *1 0,0 
+Ccc_CLKOUT_XOUT CLKOUT XOUT 2.0825e-17
+* device instance cc_CLKOUT_enb r0 *1 0,0 
+Ccc_CLKOUT_enb CLKOUT enb 2.7766e-17
+* device instance cc_CLKOUT_gd r0 *1 0,0 
+Ccc_CLKOUT_gd CLKOUT gd 2.0825e-17
+* device instance cc_CLKOUT_gq r0 *1 0,0 
+Ccc_CLKOUT_gq CLKOUT gq 3.1237e-17
+* device instance cc_CLKOUT_n1 r0 *1 0,0 
+Ccc_CLKOUT_n1 CLKOUT n1 3.8179e-17
+* device instance cc_CLKOUT_nb r0 *1 0,0 
+Ccc_CLKOUT_nb CLKOUT nb 2.0825e-17
+* device instance cc_CLKOUT_pg r0 *1 0,0 
+Ccc_CLKOUT_pg CLKOUT pg 3.1237e-17
+* device instance cc_CLKOUT_pgg r0 *1 0,0 
+Ccc_CLKOUT_pgg CLKOUT pgg 2.0825e-17
+* device instance cc_CLKOUT_q r0 *1 0,0 
+Ccc_CLKOUT_q CLKOUT q 3.1237e-17
+* device instance cc_CLKOUT_sense r0 *1 0,0 
+Ccc_CLKOUT_sense CLKOUT sense 1.498352e-15
+* device instance cc_CLKOUT_sn r0 *1 0,0 
+Ccc_CLKOUT_sn CLKOUT sn 3.1237e-17
+* device instance cc_CLKOUT_sp r0 *1 0,0 
+Ccc_CLKOUT_sp CLKOUT sp 3.1237e-17
+* device instance cc_EN_VDD r0 *1 0,0 
+Ccc_EN_VDD EN VDD 1.9884763e-14
+* device instance cc_EN_VSS r0 *1 0,0 
+Ccc_EN_VSS EN VSS 1.043343e-15
+* device instance cc_EN_XIN r0 *1 0,0 
+Ccc_EN_XIN EN XIN 4.1649e-17
+* device instance cc_EN_XOUT r0 *1 0,0 
+Ccc_EN_XOUT EN XOUT 2.0825e-17
+* device instance cc_EN_enb r0 *1 0,0 
+Ccc_EN_enb EN enb 1.808323e-15
+* device instance cc_EN_gd r0 *1 0,0 
+Ccc_EN_gd EN gd 2.0825e-17
+* device instance cc_EN_gq r0 *1 0,0 
+Ccc_EN_gq EN gq 3.1237e-17
+* device instance cc_EN_n1 r0 *1 0,0 
+Ccc_EN_n1 EN n1 3.8179e-17
+* device instance cc_EN_nb r0 *1 0,0 
+Ccc_EN_nb EN nb 4.1649e-17
+* device instance cc_EN_pg r0 *1 0,0 
+Ccc_EN_pg EN pg 1.000206e-15
+* device instance cc_EN_pgg r0 *1 0,0 
+Ccc_EN_pgg EN pgg 9.68969e-16
+* device instance cc_EN_q r0 *1 0,0 
+Ccc_EN_q EN q 3.8179e-17
+* device instance cc_EN_sense r0 *1 0,0 
+Ccc_EN_sense EN sense 9.75911e-16
+* device instance cc_EN_sn r0 *1 0,0 
+Ccc_EN_sn EN sn 3.8179e-17
+* device instance cc_EN_sp r0 *1 0,0 
+Ccc_EN_sp EN sp 3.8179e-17
+* device instance cc_VDD_VSS r0 *1 0,0 
+Ccc_VDD_VSS VDD VSS 2.7422091e-14
+* device instance cc_VDD_XIN r0 *1 0,0 
+Ccc_VDD_XIN VDD XIN 8.3299e-17
+* device instance cc_VDD_XOUT r0 *1 0,0 
+Ccc_VDD_XOUT VDD XOUT 2.26196e-16
+* device instance cc_VDD_enb r0 *1 0,0 
+Ccc_VDD_enb VDD enb 3.10001e-16
+* device instance cc_VDD_gd r0 *1 0,0 
+Ccc_VDD_gd VDD gd 5.5533e-17
+* device instance cc_VDD_gq r0 *1 0,0 
+Ccc_VDD_gq VDD gq 4.8591e-17
+* device instance cc_VDD_n1 r0 *1 0,0 
+Ccc_VDD_n1 VDD n1 1.43943e-16
+* device instance cc_VDD_nb r0 *1 0,0 
+Ccc_VDD_nb VDD nb 1.40472e-16
+* device instance cc_VDD_ns r0 *1 0,0 
+Ccc_VDD_ns VDD ns 1.3883e-17
+* device instance cc_VDD_pg r0 *1 0,0 
+Ccc_VDD_pg VDD pg 4.188717e-15
+* device instance cc_VDD_pgg r0 *1 0,0 
+Ccc_VDD_pgg VDD pgg 1.295348e-15
+* device instance cc_VDD_q r0 *1 0,0 
+Ccc_VDD_q VDD q 1.84455e-16
+* device instance cc_VDD_sense r0 *1 0,0 
+Ccc_VDD_sense VDD sense 1.183265e-15
+* device instance cc_VDD_sn r0 *1 0,0 
+Ccc_VDD_sn VDD sn 5.5533e-17
+* device instance cc_VDD_sp r0 *1 0,0 
+Ccc_VDD_sp VDD sp 9.86863e-16
+* device instance cc_VSS_XIN r0 *1 0,0 
+Ccc_VSS_XIN VSS XIN 2.4572872e-14
+* device instance cc_VSS_XOUT r0 *1 0,0 
+Ccc_VSS_XOUT VSS XOUT 5.136912e-15
+* device instance cc_VSS_enb r0 *1 0,0 
+Ccc_VSS_enb VSS enb 9.897377e-15
+* device instance cc_VSS_gd r0 *1 0,0 
+Ccc_VSS_gd VSS gd 8.14064e-16
+* device instance cc_VSS_gq r0 *1 0,0 
+Ccc_VSS_gq VSS gq 3.2792e-16
+* device instance cc_VSS_n1 r0 *1 0,0 
+Ccc_VSS_n1 VSS n1 1.41509e-15
+* device instance cc_VSS_nb r0 *1 0,0 
+Ccc_VSS_nb VSS nb 1.244952e-15
+* device instance cc_VSS_ns r0 *1 0,0 
+Ccc_VSS_ns VSS ns 2.024899e-15
+* device instance cc_VSS_pg r0 *1 0,0 
+Ccc_VSS_pg VSS pg 1.31212e-16
+* device instance cc_VSS_pgg r0 *1 0,0 
+Ccc_VSS_pgg VSS pgg 1.144536e-15
+* device instance cc_VSS_q r0 *1 0,0 
+Ccc_VSS_q VSS q 2.000596e-15
+* device instance cc_VSS_sense r0 *1 0,0 
+Ccc_VSS_sense VSS sense 1.170869e-15
+* device instance cc_VSS_sn r0 *1 0,0 
+Ccc_VSS_sn VSS sn 1.024054e-15
+* device instance cc_VSS_sp r0 *1 0,0 
+Ccc_VSS_sp VSS sp 6.5945e-17
+* device instance cc_XIN_XOUT r0 *1 0,0 
+Ccc_XIN_XOUT XIN XOUT 2.3565593e-14
+* device instance cc_XIN_enb r0 *1 0,0 
+Ccc_XIN_enb XIN enb 3.36821e-16
+* device instance cc_XIN_gd r0 *1 0,0 
+Ccc_XIN_gd XIN gd 1.34219e-16
+* device instance cc_XIN_gq r0 *1 0,0 
+Ccc_XIN_gq XIN gq 5.2062e-17
+* device instance cc_XIN_n1 r0 *1 0,0 
+Ccc_XIN_n1 XIN n1 6.2474e-17
+* device instance cc_XIN_nb r0 *1 0,0 
+Ccc_XIN_nb XIN nb 4.512e-17
+* device instance cc_XIN_ns r0 *1 0,0 
+Ccc_XIN_ns XIN ns 1.3883e-17
+* device instance cc_XIN_pg r0 *1 0,0 
+Ccc_XIN_pg XIN pg 5.5533e-17
+* device instance cc_XIN_pgg r0 *1 0,0 
+Ccc_XIN_pgg XIN pgg 4.512e-17
+* device instance cc_XIN_q r0 *1 0,0 
+Ccc_XIN_q XIN q 7.6357e-17
+* device instance cc_XIN_sense r0 *1 0,0 
+Ccc_XIN_sense XIN sense 3.8179e-17
+* device instance cc_XIN_sn r0 *1 0,0 
+Ccc_XIN_sn XIN sn 1.16865e-16
+* device instance cc_XIN_sp r0 *1 0,0 
+Ccc_XIN_sp XIN sp 6.4308e-17
+* device instance cc_XOUT_enb r0 *1 0,0 
+Ccc_XOUT_enb XOUT enb 9.748077e-15
+* device instance cc_XOUT_gd r0 *1 0,0 
+Ccc_XOUT_gd XOUT gd 6.729037e-15
+* device instance cc_XOUT_gq r0 *1 0,0 
+Ccc_XOUT_gq XOUT gq 5.2062e-17
+* device instance cc_XOUT_n1 r0 *1 0,0 
+Ccc_XOUT_n1 XOUT n1 4.1649e-17
+* device instance cc_XOUT_nb r0 *1 0,0 
+Ccc_XOUT_nb XOUT nb 2.4296e-17
+* device instance cc_XOUT_ns r0 *1 0,0 
+Ccc_XOUT_ns XOUT ns 1.3883e-17
+* device instance cc_XOUT_pg r0 *1 0,0 
+Ccc_XOUT_pg XOUT pg 3.4708e-17
+* device instance cc_XOUT_pgg r0 *1 0,0 
+Ccc_XOUT_pgg XOUT pgg 4.1311e-17
+* device instance cc_XOUT_q r0 *1 0,0 
+Ccc_XOUT_q XOUT q 5.5533e-17
+* device instance cc_XOUT_sense r0 *1 0,0 
+Ccc_XOUT_sense XOUT sense 1.7354e-17
+* device instance cc_XOUT_sn r0 *1 0,0 
+Ccc_XOUT_sn XOUT sn 4.3137e-17
+* device instance cc_XOUT_sp r0 *1 0,0 
+Ccc_XOUT_sp XOUT sp 4.512e-17
+* device instance cc_enb_gd r0 *1 0,0 
+Ccc_enb_gd enb gd 7.884111e-15
+* device instance cc_enb_gq r0 *1 0,0 
+Ccc_enb_gq enb gq 2.0825e-17
+* device instance cc_enb_n1 r0 *1 0,0 
+Ccc_enb_n1 enb n1 8.927774e-15
+* device instance cc_enb_nb r0 *1 0,0 
+Ccc_enb_nb enb nb 4.1649e-17
+* device instance cc_enb_pg r0 *1 0,0 
+Ccc_enb_pg enb pg 6.2474e-17
+* device instance cc_enb_pgg r0 *1 0,0 
+Ccc_enb_pgg enb pgg 3.8179e-17
+* device instance cc_enb_q r0 *1 0,0 
+Ccc_enb_q enb q 3.4708e-17
+* device instance cc_enb_sense r0 *1 0,0 
+Ccc_enb_sense enb sense 4.512e-17
+* device instance cc_enb_sn r0 *1 0,0 
+Ccc_enb_sn enb sn 3.8179e-17
+* device instance cc_enb_sp r0 *1 0,0 
+Ccc_enb_sp enb sp 3.8179e-17
+* device instance cc_gd_gq r0 *1 0,0 
+Ccc_gd_gq gd gq 1.4622099e-14
+* device instance cc_gd_n1 r0 *1 0,0 
+Ccc_gd_n1 gd n1 9.35356e-16
+* device instance cc_gd_nb r0 *1 0,0 
+Ccc_gd_nb gd nb 1.7354e-17
+* device instance cc_gd_ns r0 *1 0,0 
+Ccc_gd_ns gd ns 6.942e-18
+* device instance cc_gd_pg r0 *1 0,0 
+Ccc_gd_pg gd pg 1.7354e-17
+* device instance cc_gd_q r0 *1 0,0 
+Ccc_gd_q gd q 8.60409e-16
+* device instance cc_gd_sense r0 *1 0,0 
+Ccc_gd_sense gd sense 6.942e-18
+* device instance cc_gd_sn r0 *1 0,0 
+Ccc_gd_sn gd sn 8.32699e-16
+* device instance cc_gd_sp r0 *1 0,0 
+Ccc_gd_sp gd sp 4.76985e-16
+* device instance cc_gq_n1 r0 *1 0,0 
+Ccc_gq_n1 gq n1 1.7657766e-14
+* device instance cc_gq_nb r0 *1 0,0 
+Ccc_gq_nb gq nb 2.7766e-17
+* device instance cc_gq_ns r0 *1 0,0 
+Ccc_gq_ns gq ns 6.942e-18
+* device instance cc_gq_pg r0 *1 0,0 
+Ccc_gq_pg gq pg 2.7766e-17
+* device instance cc_gq_pgg r0 *1 0,0 
+Ccc_gq_pgg gq pgg 4.38693e-16
+* device instance cc_gq_q r0 *1 0,0 
+Ccc_gq_q gq q 1.252039e-15
+* device instance cc_gq_sense r0 *1 0,0 
+Ccc_gq_sense gq sense 1.7354e-17
+* device instance cc_gq_sn r0 *1 0,0 
+Ccc_gq_sn gq sn 3.8179e-17
+* device instance cc_gq_sp r0 *1 0,0 
+Ccc_gq_sp gq sp 3.8179e-17
+* device instance cc_n1_nb r0 *1 0,0 
+Ccc_n1_nb n1 nb 1.7452904e-14
+* device instance cc_n1_ns r0 *1 0,0 
+Ccc_n1_ns n1 ns 6.942e-18
+* device instance cc_n1_pg r0 *1 0,0 
+Ccc_n1_pg n1 pg 1.0528693e-14
+* device instance cc_n1_pgg r0 *1 0,0 
+Ccc_n1_pgg n1 pgg 4.512e-17
+* device instance cc_n1_q r0 *1 0,0 
+Ccc_n1_q n1 q 4.8591e-17
+* device instance cc_n1_sense r0 *1 0,0 
+Ccc_n1_sense n1 sense 4.512e-17
+* device instance cc_n1_sn r0 *1 0,0 
+Ccc_n1_sn n1 sn 5.5533e-17
+* device instance cc_n1_sp r0 *1 0,0 
+Ccc_n1_sp n1 sp 5.5533e-17
+* device instance cc_nb_ns r0 *1 0,0 
+Ccc_nb_ns nb ns 4.969043e-15
+* device instance cc_nb_pg r0 *1 0,0 
+Ccc_nb_pg nb pg 1.1787226e-14
+* device instance cc_nb_pgg r0 *1 0,0 
+Ccc_nb_pgg nb pgg 1.0412e-17
+* device instance cc_nb_q r0 *1 0,0 
+Ccc_nb_q nb q 1.0412e-17
+* device instance cc_nb_sense r0 *1 0,0 
+Ccc_nb_sense nb sense 3.8179e-17
+* device instance cc_nb_sn r0 *1 0,0 
+Ccc_nb_sn nb sn 7.66584e-16
+* device instance cc_nb_sp r0 *1 0,0 
+Ccc_nb_sp nb sp 6.60457e-16
+* device instance cc_ns_pg r0 *1 0,0 
+Ccc_ns_pg ns pg 5.025473e-15
+* device instance cc_ns_q r0 *1 0,0 
+Ccc_ns_q ns q 6.942e-18
+* device instance cc_ns_sn r0 *1 0,0 
+Ccc_ns_sn ns sn 1.7354e-17
+* device instance cc_ns_sp r0 *1 0,0 
+Ccc_ns_sp ns sp 1.7354e-17
+* device instance cc_pg_pgg r0 *1 0,0 
+Ccc_pg_pgg pg pgg 2.1014284e-14
+* device instance cc_pg_q r0 *1 0,0 
+Ccc_pg_q pg q 7.84834e-15
+* device instance cc_pg_sense r0 *1 0,0 
+Ccc_pg_sense pg sense 4.512e-17
+* device instance cc_pg_sn r0 *1 0,0 
+Ccc_pg_sn pg sn 4.8591e-17
+* device instance cc_pg_sp r0 *1 0,0 
+Ccc_pg_sp pg sp 5.58232e-16
+* device instance cc_pgg_q r0 *1 0,0 
+Ccc_pgg_q pgg q 2.1027496e-14
+* device instance cc_pgg_sense r0 *1 0,0 
+Ccc_pgg_sense pgg sense 4.512e-17
+* device instance cc_pgg_sn r0 *1 0,0 
+Ccc_pgg_sn pgg sn 3.8179e-17
+* device instance cc_pgg_sp r0 *1 0,0 
+Ccc_pgg_sp pgg sp 3.8179e-17
+* device instance cc_q_sense r0 *1 0,0 
+Ccc_q_sense q sense 1.8206385e-14
+* device instance cc_q_sn r0 *1 0,0 
+Ccc_q_sn q sn 6.988958e-15
+* device instance cc_q_sp r0 *1 0,0 
+Ccc_q_sp q sp 5.5533e-17
+* device instance cc_sense_sn r0 *1 0,0 
+Ccc_sense_sn sense sn 1.156264e-14
+* device instance cc_sense_sp r0 *1 0,0 
+Ccc_sense_sp sense sp 1.202858e-15
+* device instance cc_sn_sp r0 *1 0,0 
+Ccc_sn_sp sn sp 1.7142224e-14
+* device instance vsubs_dctie r0 *1 0,0 
+Rvsubs_dctie vsubs 0 0.001
+.ENDS pierce_osc_v3

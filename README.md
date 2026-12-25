@@ -33,7 +33,7 @@ Design stage: layout-DRC-LVS-clean
 **Layout drawn, DRC-clean and LVS-matched; not yet verified on the extracted
 netlist.** The area above is the placement boundary of the `pierce_osc_v3` top
 cell, keep-outs included: 217.90 µm × 123.39 µm = 0.026887 mm², measured in the
-record [`layout/reports-r3/`](layout/README.md#area-and-area-eff-on-the-top-cell).
+record [`layout/reports-r4/`](layout/README.md#area-and-area-eff-on-the-top-cell).
 The specification is still a draft, post-layout verification on the extracted
 netlist is the next step, and nothing has been taped out.
 
