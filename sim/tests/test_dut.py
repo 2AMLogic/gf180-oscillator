@@ -387,6 +387,16 @@ class DutReportingTests(unittest.TestCase):
         self.assertEqual([d.tool for d in dut.toolchain.check(found, f"ngspice-{ngspice}", platform.python_version())],
                          ["pdk"])
 
+    def test_split_deck_list_needs_one_revision_from_every_shard(self):
+        pin = dut.toolchain.load_pins()["pdk_version"]
+        worker = {"pdk": {"stamp_text": pin, "models_staged": False, "stamp_scope": "executed"}}
+        other = {"pdk": {"stamp_text": "open_pdks 0000000", "models_staged": False, "stamp_scope": "executed"}}
+        for second, expected in ((worker, pin), (other, "unknown"), ({}, "unknown")):
+            report = {"environment": {"engine_version": "47", "remote": {"shards": [
+                {"remote": {"worker_environment": worker}}, {"remote": {"worker_environment": second}}]}}}
+            with patch.object(dut, "pdk_stamp", return_value=pin):
+                self.assertEqual(dut.reported_toolchain(report, "batch"), (expected, "47"))
+
     def test_analyze_refuses_drift_before_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)
@@ -398,6 +408,44 @@ class DutReportingTests(unittest.TestCase):
                 self.assertEqual(dut.main(["analyze", tmp, "--decks", tmp, "--report", str(report)]), 3)
                 collect.assert_not_called()
                 write.assert_not_called()
+
+
+class NetlistSelectionTests(unittest.TestCase):
+    """``--dut-netlist`` swaps the netlist under the same decks."""
+
+    PEX = "layout/reports-r3/pierce_osc_v3.pex.spice"
+    GDS = "layout/gds/pierce_osc_v3.gds"
+
+    def compose(self, root: Path, *flags: str) -> Path:
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(dut.main(["compose", "--out", str(root), "--dut", "pierce_osc_v3", "--fixtures", "N",
+                                       "--conditions", "nominal", *flags]), 0)
+        (build,) = root.iterdir()
+        return build
+
+    def test_selected_netlist_replaces_the_schematic_and_is_identified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sch = self.compose(Path(tmp) / "sch")
+            pex = self.compose(Path(tmp) / "pex", "--dut-netlist", self.PEX, "--gds", self.GDS,
+                               "--tran-timeout-s", "6800", "--max-units-per-job", "13", "--job-timeout-s", "7200")
+            unit = "ac_N_tt_25c_3.30v.spice"
+            candidate = (dut.REPO_ROOT / self.PEX).read_text()
+            self.assertIn("\n" + candidate, (pex / unit).read_text())
+            self.assertNotIn("\n" + candidate, (sch / unit).read_text())
+            manifest = json.loads((pex / "units.json").read_text())
+            self.assertEqual(manifest["dut_netlist"], self.PEX)
+            self.assertEqual(manifest["gds_sha256"], hashlib.sha256((dut.REPO_ROOT / self.GDS).read_bytes()).hexdigest())
+            self.assertEqual([u["timeout_s"] for u in manifest["units"]], [1800, 6800])
+            self.assertEqual(json.loads((pex / "request.json").read_text())["batch"],
+                             {"max_units_per_job": 13, "job_timeout_s": 7200})
+            self.assertNotIn("dut_netlist", json.loads((sch / "units.json").read_text()))
+
+    def test_selecting_the_schematic_file_composes_the_default_decks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            default = self.compose(Path(tmp) / "default")
+            named = self.compose(Path(tmp) / "named", "--dut-netlist", "design/netlist/pierce_osc_v3.spice")
+            for path in default.glob("*.spice"):
+                self.assertEqual(path.read_bytes(), (named / path.name).read_bytes())
 
 
 class ReplayCommandTests(unittest.TestCase):

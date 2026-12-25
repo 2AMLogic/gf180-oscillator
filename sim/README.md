@@ -69,6 +69,27 @@ KLT supports local probes (`--backend local`) or a local worker pool
 (`--backend local-parallel`) when the fleet is unavailable. Set `PDK_ROOT`
 to the verified gf180mcu install for local runs.
 
+### Extracted netlists
+
+`--dut-netlist <file>` reads the `--dut` subcircuit from another file, relative
+to the repository root, and `--gds <file>` records the layout it came from by
+path and sha256. The decks are otherwise unchanged, and the record names both
+digests and states what such a run does not cover. The parasitic-extracted
+`pierce_osc_v3` takes several times longer to simulate than its schematic, so
+raise the per-deck timeout with `--tran-timeout-s` and split the request with
+`--max-units-per-job` and `--job-timeout-s` (the decks of one job run
+concurrently). For mode N, from `sim/` (mode H: `--fixtures H --enabled-ms 5.0`):
+
+```sh
+python3 -m harness.dut compose --dut pierce_osc_v3 \
+    --dut-netlist layout/reports-r3/pierce_osc_v3.pex.spice --gds layout/gds/pierce_osc_v3.gds \
+    --fixtures N --full-grid --enabled-ms 3.2 --step-divisor 40 --image-profile simlong \
+    --max-workers 8 --tran-timeout-s 6800 --max-units-per-job 13 --job-timeout-s 7200
+```
+
+`python3 -m harness.compare` writes the schematic, extracted and change table
+of two records per mode to `dut-feasibility/comparisons/`.
+
 ### Revision and time-step sweeps
 
 Select the name of the six-pin subcircuit with `--dut`. Set the enabled
