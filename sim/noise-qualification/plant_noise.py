@@ -504,14 +504,15 @@ def line(powers: list[float], period: float, spacing: float) -> tuple[float, flo
     return top * spacing, decibels(powers[top]), decibels(powers[top]) - near[len(near) // 2]
 
 
-def edge_row(task: tuple[str, Path, noise.Plant | None, float, str]) -> dict:
+def edge_row(task: tuple[str, Path, noise.Plant | None, float, str], hold: float = HOLD, steps: int | None = None) -> dict:
     """The two-edge row of one collected record: the strongest line of each
     edge of CLK_OUT beside the beat of the carrier with the deck's maximum
-    step (``steps / t_cycle - f``), and the band level of each edge, of the
-    mean of the two (``fundamental``, what the row reads) and of half their
-    distance (``duty``); for a planted record, what the plant alone should
-    read in the same bins. The file is held to the digest its record's table
-    carries."""
+    step (``steps / t_cycle - f``, read from the unit's id when ``steps`` is
+    not given), and the band level of each edge, of the mean of the two
+    (``fundamental``, what the row reads) and of half their distance
+    (``duty``); for a planted record, what the plant alone should read in the
+    same bins, its samples held ``hold``. The file is held to the digest its
+    record's table carries."""
     name, record, plant, irms_a, digest = task
     if noise._sha256(record)[:16] != digest:
         raise ValueError(f"unit {name!r}: {record.name} is not the recorded export {digest}")
@@ -530,13 +531,14 @@ def edge_row(task: tuple[str, Path, noise.Plant | None, float, str]) -> dict:
         parts = {"rising": rise, "falling": fall, "fundamental": [(a + b) / 2.0 for a, b in zip(rise, fall)],
                  "duty": [(b - a) / 2.0 for a, b in zip(rise, fall)]}
         if plant is not None:
-            parts["planted"] = planted_times(plant, HOLD, rise[0], rise, 1.0 / period, math.sqrt(2.0) * irms_a)
+            parts["planted"] = planted_times(plant, hold, rise[0], rise, 1.0 / period, math.sqrt(2.0) * irms_a)
         spacing = 1.0 / (period * PAD)
         for key, part in parts.items():
             total[key] = [a + b for a, b in zip(total[key], band_powers(part, period)[1])]
     total = {key: [v / len(starts) for v in values] for key, values in total.items()}
     kind = "planted" if plant is not None else ("no source" if name == det_unit(1) else "every source")
-    carrier, steps = 1.0 / period, steps_of(name)
+    carrier = 1.0 / period
+    steps = steps_of(name) if steps is None else steps
     row = {"unit": name, "kind": kind, "segments": len(starts), "cycles": len(pairs), "jit_sha256": digest,
            "carrier_hz": f"{carrier:.1f}", "steps": steps,
            "beat_hz": f"{steps * abs(1.0 / dut.FIXTURES['N'].t_cycle - carrier):.0f}"}

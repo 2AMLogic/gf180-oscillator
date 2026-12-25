@@ -576,6 +576,27 @@ through the row's estimator, `nominal_band` and `band_rows` for the bands
 against the closed form, `sidebands`, `quadrature` and `frequency_shift` for
 the two comparisons of a bin; `edges` and `sidebands` write the two tables).
 
+The draft's plant at the step of the row's records
+([section 40](noise-qualification/README.md#40-the-drafts-plant-in-the-rows-own-bin-at-t800-six-spectra-read-it-at-12001--117-dbchz-and-the-rows-band-to-within-a-decibel-of-its-closed-form--2026-12-25)):
+the −120 dBc/Hz plant alone in the candidate at `T/800`, `trtol` 1/16, the dense
+streams and 800 exported samples per period, over 1.85 ms, in twenty
+realizations (`draft_plant.py fine`'s `draft-800-a` to `draft-800-d`, four
+pools of five on the `simlong` profile), of which six ran: the five of
+`draft-800-c` on the fleet (`klt-sim-e4fa8f557d2d`; 3172 to 3258 s a unit on
+an m6i.4xlarge, admitted at its first submission after two refusals) and
+realization 1 on this host (`fine probe`, 5296 s); the other three pools
+were refused the fleet's capacity at eight asks each. In the row's own bin
+the six spectra of 986.8 Hz ENBW read the plant at −120.01 ± 1.17 dBc/Hz,
+the records −9.14 to +2.84 dB from the closed form, and the limit rejects
+it in every record, one by 0.9 dB; six spectra leave the estimator
+unqualified against the draft's twenty. In the row's band the mean of the
+two edges reads +0.94 ± 0.61 dB from the closed form over 24 segments, and
+within the ±1.5 dB of section 13 in all five bands. A record is compared
+with the closed form alone (`fine_reading`: `noise.phase_row`, the first
+segment's edge spectrum and `plant_noise.nominal_level`; `fine edges` for
+the bands, through `edge_row`, which now takes the hold of the plant's
+samples and the deck's step; `fine summary`, `fine probe`).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
