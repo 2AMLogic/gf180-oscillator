@@ -87,6 +87,11 @@ python3 -m harness.dut compose --dut pierce_osc_v3 \
     --max-workers 8 --tran-timeout-s 6800 --max-units-per-job 13 --job-timeout-s 7200
 ```
 
+The split relies on a 13-deck job holding at most 7 transients, so that 8
+workers run them all in one wave and the job's wall time stays within one
+6800 s deck timeout, under the 7200 s bound. Recheck this if the grid size,
+job size or worker count changes.
+
 `python3 -m harness.compare` writes the schematic, extracted and change table
 of two records per mode to `dut-feasibility/comparisons/`.
 

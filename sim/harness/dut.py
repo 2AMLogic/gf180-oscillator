@@ -358,9 +358,19 @@ def load_dut(name: str = "pierce_osc_v1", netlist: str | Path | None = None) -> 
 
     ``netlist`` reads them from another file, taken relative to the repository
     root, that defines the same subcircuit ``name`` (a parasitic extraction).
-    The default is the schematic netlist ``design/netlist/<name>.spice``."""
+    The default is the schematic netlist ``design/netlist/<name>.spice``.
+    Such a file is refused unless it defines ``.SUBCKT <name>`` with the
+    schematic's pins, ``VSS`` among them: the decks instantiate it by position
+    with node 0 in the ``VSS`` place."""
     path = DESIGN_DIR / f"{name}.spice" if netlist is None else REPO_ROOT / netlist
-    return [line.rstrip("\n") for line in path.read_text().splitlines()]
+    lines = [line.rstrip("\n") for line in path.read_text().splitlines()]
+    if netlist is not None:
+        pins = [words[2:] for words in (line.lower().split() for line in lines)
+                if words[:2] == [".subckt", name.lower()]]
+        expected = ["vdd", "vss", "xin", "xout", "en", "clkout"]
+        if pins != [expected]:
+            raise ValueError(f"{netlist} must define .SUBCKT {name} {' '.join(expected).upper()} exactly once")
+    return lines
 
 
 def tran_timeout(enabled_s: float, step_divisor: int) -> int:
@@ -1460,13 +1470,12 @@ def render_markdown(record: dict) -> str:
                 f"{_fmt(p['i_off_uA'], '.1f', 1e3)} | {_fmt(p['clk_off_max_v'], '.3f')} | {stability_label} | {marks} |"
             )
         lines.append("")
-    if record.get("dut_netlist"):
-        failed = [f"- {p['fixture']} {p['condition']['id']} {kind}: {message or 'no reason reported'}"
-                  for p in points for kind, status, message in
-                  (("AC", p["ac"].get("status"), p["ac"].get("message")),
-                   ("transient", p["tran_status"], p["tran_message"]))
-                  if status in (None, "error")]
-        lines += ["## Units without a result", "", *(failed or ["None."]), ""]
+    failed = [f"- {p['fixture']} {p['condition']['id']} {kind}: {message or 'no reason reported'}"
+              for p in points for kind, status, message in
+              (("AC", p["ac"].get("status"), p["ac"].get("message")),
+               ("transient", p["tran_status"], p["tran_message"]))
+              if status in (None, "error")]
+    lines += ["## Units without a result", "", *(failed or ["None."]), ""]
     stability_passes = sum(p["stability_ok"] is True for p in points)
     lines += [
         f"Stability: {stability_passes}/{len(points)} points meet the adjacent-window check.",
@@ -1999,6 +2008,8 @@ def reported_toolchain(report: dict, backend: str) -> tuple[str, str]:
     local = backend in ("local", "local-parallel")
     # A deck list split over several jobs reports one worker per shard. They
     # establish a revision only when every shard establishes the same one.
+    # Host sharding (``remote.fleet[]``) is deliberately not read: such a
+    # report yields "unknown", which the pin check refuses.
     workers = [(shard.get("remote") or {}).get("worker_environment") or {}
                for shard in remote.get("shards") or []] or [remote.get("worker_environment") or {}]
     pdks = [worker.get("pdk") or {} for worker in workers]

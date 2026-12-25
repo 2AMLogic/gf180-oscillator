@@ -126,11 +126,11 @@ def negative_control(directory: Path, pairs: dict, ids: dict) -> list[str]:
         if report[unit["id"]]["status"] != "pass" or report[unit["id"]]["deck_sha256"] != hashlib.sha256(deck).hexdigest():
             raise ValueError(f"negative control {unit['id']} did not run the archived deck")
         r_neg = dut.analyze_ac((directory / f"{unit['id']}.{dut.OUT_NAME}").read_text(),
-                               dut.FIXTURES[unit["fixture"]])["r_neg_ohm"]
-        sch, ext = (side[unit["condition"]]["r_neg_ohm"] for side in pairs[unit["fixture"]])
-        if deck != baseline or not math.isclose(r_neg, sch, rel_tol=1e-6):
+                               dut.FIXTURES[unit["fixture"]]).get("r_neg_ohm")
+        sch, ext = (side.get(unit["condition"], {}).get("r_neg_ohm") for side in pairs[unit["fixture"]])
+        if deck != baseline or r_neg is None or sch is None or not math.isclose(r_neg, sch, rel_tol=1e-6):
             raise ValueError(f"negative control {unit['id']} does not reproduce the schematic baseline")
-        lines.append(f"| {unit['id']} | yes | {r_neg:.2f} | {sch:.2f} | {ext:.2f} |")
+        lines.append(f"| {unit['id']} | yes | {r_neg:.2f} | {sch:.2f} | {'n/a' if ext is None else format(ext, '.2f')} |")
     return lines
 
 
@@ -153,7 +153,7 @@ def render(ids: dict[str, tuple[str, str]], control: Path) -> str:
     for fixture, (sch, ext) in ids.items():
         record = records[fixture][1]
         lines.append(f"| {fixture} | [`{sch}`](../records/{sch}.md) | [`{ext}`](../records/{ext}.md) | "
-                     f"`{record['dut_sha256']}` | `{record['gds_sha256']}` |")
+                     f"`{record['dut_sha256']}` | `{record.get('gds_sha256', 'not recorded')}` |")
     lines += ["", "## Margin against the feasibility limit of 3", "",
               "| Mode | Smallest, schematic | Smallest, extracted | Extracted conditions below 3 | "
               "Change in margin over the grid (%) |", "|---|---|---|---|---|"]
@@ -166,11 +166,11 @@ def render(ids: dict[str, tuple[str, str]], control: Path) -> str:
         below = [c for c, p in pe.items() if _finite(p.get("margin")) is not None and p["margin"] < 3]
         cells.append((", ".join(below) or "none") + (f"; no margin measured at {', '.join(missing)}" if missing else ""))
         change = [100 * (pe[c]["margin"] / ps[c]["margin"] - 1) for c in pe
-                  if c in ps and _finite(pe[c].get("margin")) and _finite(ps[c].get("margin"))]
+                  if c in ps and _finite(pe[c].get("margin")) is not None and _finite(ps[c].get("margin"))]
         cells.append(f"{min(change):+.2f} to {max(change):+.2f}" if change else "n/a")
         lines.append("| " + " | ".join(cells) + " |")
     lines += ["", "## Nominal N against the earlier observation", ""]
-    nominal = pairs["N"][1][dut.NOMINAL.id]["r_neg_ohm"]
+    nominal = pairs["N"][1].get(dut.NOMINAL.id, {}).get("r_neg_ohm")
     lines += [f"The committed observation (`{OBSERVATION.relative_to(dut.REPO_ROOT)}`) gives R_neg "
               f"{observed:.2f} ohm. The grid's nominal N point gives "
               f"{'n/a' if nominal is None else format(nominal, '.2f')} ohm"
