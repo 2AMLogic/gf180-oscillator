@@ -420,7 +420,10 @@ class Controls(unittest.TestCase):
                 self.assertEqual(name, "Nplus" if which == "nwell" else "Pplus")
                 self.assertEqual(
                     at,
-                    [6.36, -1.07, 9.58, 6.49] if which == "nwell" else [0.16, -1.07, 107.22, 108.43],
+                    {
+                        "nwell": [6.36, -1.07, 9.58, 6.49],
+                        "substrate": [0.16, -1.07, 107.22, 108.43],
+                    }[which],
                 )
                 before, after = self.layers(build.GDS), self.layers(self.gds)
                 for layer in before:
@@ -983,11 +986,10 @@ class Evidence(unittest.TestCase):
         )
 
     def test_the_superseded_record_is_named_and_stands_as_it_was(self):
-        chain = (
-            (RECORD, SUPERSEDED, "dee569ad50aaf55e187e6822f87dcdb326a39ff2838056028b7dfbd0fb01d26b"),
-            (SUPERSEDED, FIRST_BUT_ONE, "4847c3374eb740208f44288772c5786b8dab548e788725f797cf0cb6cee69982"),
-            (FIRST_BUT_ONE, ORIGINAL, "6af48df9e6aab1acf5ffe0d5ef7b26bd3d85a79cba75c3af434715c5221a0da3"),
-        )
+        third = "dee569ad50aaf55e187e6822f87dcdb326a39ff2838056028b7dfbd0fb01d26b"
+        second = "4847c3374eb740208f44288772c5786b8dab548e788725f797cf0cb6cee69982"
+        first = "6af48df9e6aab1acf5ffe0d5ef7b26bd3d85a79cba75c3af434715c5221a0da3"
+        chain = ((RECORD, SUPERSEDED, third), (SUPERSEDED, FIRST_BUT_ONE, second), (FIRST_BUT_ONE, ORIGINAL, first))
         for later, earlier, earlier_identity in chain:
             with self.subTest(record=earlier.name):
                 record, prior = rc.read_record(later), rc.read_record(earlier)
@@ -1003,7 +1005,9 @@ class Evidence(unittest.TestCase):
                 self.assertTrue(entry["reason"].strip())
         entry = self.record["supersedes"]
         self.assertIn("supply electrical-rule check", entry["reason"])
-        self.assertEqual(self.record["reports"][rc.PEX], rc.read_record(SUPERSEDED)["reports"][rc.PEX])
+        self.assertEqual(
+            self.record["reports"][rc.PEX], rc.read_record(SUPERSEDED)["reports"][rc.PEX]
+        )
         rc.check_superseded(self.record)
         earlier = rc.read_record(ORIGINAL)
         self.assertEqual(
@@ -1337,7 +1341,11 @@ class SupplyErc(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            self.spec["nets"], [{"name": "VDD", "kind": "supply"}, {"name": "VSS", "kind": "supply"}]
+            self.spec["nets"],
+            [
+                {"name": "VDD", "kind": "supply"},
+                {"name": "VSS", "kind": "supply"},
+            ],
         )
         self.assertEqual([t["name"] for t in self.spec["ties"]], list(rc.ERC_TIES))
         nwell, substrate = self.spec["ties"]
@@ -1361,7 +1369,7 @@ class SupplyErc(unittest.TestCase):
             self.assertEqual((tie["through"], tie["connect_to"]), ("Contact", "Metal1"))
         self.assertEqual(set(self.spec) - {"_comment"}, {"stackup", "vias", "nets", "ties"})
 
-    def test_the_report_is_bound_to_the_gds_the_spec_and_the_deck_and_grades_the_supplies(self):
+    def test_the_report_is_bound_to_the_gds_the_spec_and_the_deck(self):
         report = self.report
         self.assertEqual(
             report["file"], {"path": "layout/gds/pierce_osc_v3.gds", "scope": "repo"}
@@ -1435,11 +1443,15 @@ class SupplyErc(unittest.TestCase):
         self.assertEqual((drawn(22, 0) & drawn(32, 0) & wells).count(), 26)
         self.assertEqual(((drawn(22, 0) & drawn(31, 0)) - wells).count(), 27)
         bodies = self.report["provenance"]["substrate_bodies"]
-        self.assertEqual(
-            sorted(b["id"] for b in bodies if b["kind"] == "well"),
-            sorted(f"{p.bbox().left},{p.bbox().bottom},{p.bbox().right},{p.bbox().top}" for p in wells.each()),
+        boxes = (
+            f"{p.bbox().left},{p.bbox().bottom},{p.bbox().right},{p.bbox().top}"
+            for p in wells.each()
         )
-        self.assertTrue(all(b["ties"] == ["nwell_vdd_tap"] for b in bodies if b["kind"] == "well"))
+        self.assertEqual(
+            sorted(b["id"] for b in bodies if b["kind"] == "well"), sorted(boxes)
+        )
+        tied = [b["ties"] for b in bodies if b["kind"] == "well"]
+        self.assertTrue(all(t == ["nwell_vdd_tap"] for t in tied))
         self.assertEqual(
             [b for b in bodies if b["kind"] == "substrate"],
             [{"kind": "substrate", "id": "vsubs", "ties": ["substrate_vss_tap"]}],
@@ -1459,7 +1471,10 @@ class SupplyErc(unittest.TestCase):
         self.assertGreater(self.report["provenance"]["devices"][0]["body_area_um2"], 0)
         self.assertGreater(self.report["provenance"]["devices"][2]["body_area_um2"], 0)
         self.assertEqual(
-            [(l["name"], l["label_layer"], l["label_text_count"]) for l in self.report["provenance"]["label_layers"]],
+            [
+                (entry["name"], entry["label_layer"], entry["label_text_count"])
+                for entry in self.report["provenance"]["label_layers"]
+            ],
             [("Metal2", "36/10", 1), ("Metal3", "42/10", 17)],
         )
 
@@ -1472,30 +1487,43 @@ class SupplyErc(unittest.TestCase):
         self.assertEqual(antenna["skipped"], [])
         self.assertEqual(
             antenna["inapplicable"],
-            [{"id": 'antenna:["gate_reference_levels"]', "reason": "gate_reference_level", "count": 14}],
+            [
+                {
+                    "id": 'antenna:["gate_reference_levels"]',
+                    "reason": "gate_reference_level",
+                    "count": 14,
+                }
+            ],
         )
         self.assertEqual(
             {layer: limit["max"] for layer, limit in antenna["limits"].items()},
             {f"Metal{i}": 400.0 for i in range(1, 6)},
         )
-        self.assertTrue(all("antenna.rb" in limit["source"] for limit in antenna["limits"].values()))
+        sources = [limit["source"] for limit in antenna["limits"].values()]
+        self.assertTrue(all("antenna.rb" in source for source in sources))
         self.assertEqual(len(antenna["gates"]), 14)
-        self.assertEqual([g["net"] for g in antenna["gates"] if g["antenna_verdict"] != "pass"], ["XOUT"])
+        failing = [g["net"] for g in antenna["gates"] if g["antenna_verdict"] != "pass"]
+        self.assertEqual(failing, ["XOUT"])
         self.assertEqual(
-            [(v["net"], v["layer"], v["antenna_ratio"], v["antenna_ratio_max"]) for v in antenna["violations"]],
+            [
+                (v["net"], v["layer"], v["antenna_ratio"], v["antenna_ratio_max"])
+                for v in antenna["violations"]
+            ],
             [("XOUT", "Metal4", 426.338839, 400.0), ("XOUT", "Metal5", 426.338839, 400.0)],
         )
         self.assertTrue(all(v["has_contacted_diffusion"] for v in antenna["violations"]))
         xout = next(g for g in antenna["gates"] if g["net"] == "XOUT")
         self.assertLess(max(xout["antenna_ratio"][f"Metal{i}"] for i in (1, 2, 3)), 400)
         self.assertIn("not gated", antenna["standing"])
-        # The next largest ratio, on the net nb, is below the limit at every level.
-        self.assertLess(max(max(g["antenna_ratio"].values()) for g in antenna["gates"] if g["net"] != "XOUT"), 400)
+        # The largest ratio of any other gate, nb's, is below the limit.
+        others = [max(g["antenna_ratio"].values()) for g in antenna["gates"] if g["net"] != "XOUT"]
+        self.assertEqual(max(others), 356.9616)
 
     def test_a_planted_short_and_each_removed_tie_are_reported_by_the_same_spec(self):
         controls = load(rc.IDENTITY)["results"]["controls"]["erc"]
         short = load("control-planted-supply-short.erc.json")
-        for report in (short, *(load(f"control-removed-{w}-tie.erc.json") for w in rc.REMOVED_TIES)):
+        removed = [load(f"control-removed-{w}-tie.erc.json") for w in rc.REMOVED_TIES]
+        for report in (short, *removed):
             self.assertEqual(report["spec"], "layout/erc-supply-spec.json")
             self.assertEqual(report["file"], {"path": None, "scope": "external"})
             self.assertEqual(
@@ -1548,7 +1576,9 @@ class SupplyErc(unittest.TestCase):
             for which in rc.REMOVED_TIES:
                 at, implant = rc.plant_removed_tie(build.GDS, gds, which)
                 with self.subTest(rebuilt=which):
-                    self.assertEqual(sha256(gds), controls["removed_tie"][which]["control_gds_sha256"])
+                    self.assertEqual(
+                        sha256(gds), controls["removed_tie"][which]["control_gds_sha256"]
+                    )
                     self.assertIn(f"the {implant} of", controls["removed_tie"][which]["planted"])
                     self.assertIn(str(at), controls["removed_tie"][which]["planted"])
 
@@ -1558,7 +1588,12 @@ class SupplyErc(unittest.TestCase):
 
         def untied(report):
             report["erc_findings"] = [
-                {"rule": "erc.missing_tie", "net": "VDD", "other_net": None, "layer": "nwell_vdd_tap"}
+                {
+                    "rule": "erc.missing_tie",
+                    "net": "VDD",
+                    "other_net": None,
+                    "layer": "nwell_vdd_tap",
+                }
             ]
             report["erc_finding_count"] = 1
             report["erc_status"] = "violations"
@@ -1575,7 +1610,11 @@ class SupplyErc(unittest.TestCase):
             checked.remove("erc.supply_short")
             checked.remove("erc.supply_short.substrate")
             report["erc_coverage"]["inapplicable"].append(
-                {"id": "erc.supply_short", "reason": "substrate_isolation_undecidable", "missing": ["--deck"]}
+                {
+                    "id": "erc.supply_short",
+                    "reason": "substrate_isolation_undecidable",
+                    "missing": ["--deck"],
+                }
             )
 
         def other_gds(report):
@@ -1644,9 +1683,14 @@ class SupplyErc(unittest.TestCase):
                 "provenance.deck.content_hash": self.found["deck"]["content_hash"],
             },
         )
-        for part, field in (("input", "provenance.input.content_hash"), ("spec", "provenance.spec.content_hash")):
+        for part in ("input", "spec"):
+            field = f"provenance.{part}.content_hash"
             with self.subTest(changed=part), tempfile.TemporaryDirectory() as scratch:
-                report = self.edited(lambda r: r["provenance"][part].__setitem__("content_hash", "sha256:" + "0" * 64))
+
+                def other_hash(report):
+                    report["provenance"][part]["content_hash"] = "sha256:" + "0" * 64
+
+                report = self.edited(other_hash)
                 edited = Path(scratch) / rc.ERC_REPORT
                 edited.write_text(json.dumps(report))
                 with contextlib.chdir(rc.REPO_ROOT):
