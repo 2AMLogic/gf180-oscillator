@@ -1,6 +1,7 @@
 """Noise measurement flow (sim/harness/noise.py): the planted controls of the
 pinned specification draft must come out at their known answers, and each row
 check must reject the control it was designed to reject."""
+import cmath
 import csv
 import hashlib
 import importlib.util
@@ -5794,6 +5795,325 @@ class SolverSearch(unittest.TestCase):
         self.assertTrue(5770.0 <= costs["sbase_t400"][1] <= 6225.0)
         under = [unit for unit, (_, seconds) in costs.items() if seconds <= search.CEILING_S]
         self.assertEqual(under, ["sbase_t400", "straponly_t400"])
+
+
+class DraftPlant(unittest.TestCase):
+    """The draft's planted control on the candidate at the row's length: the
+    noise record's section 39."""
+
+    @staticmethod
+    def recorded(path):
+        with path.open() as handle:
+            return {row["unit"]: row for row in csv.DictReader(handle)}
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("draft_plant", directory / "draft_plant.py")
+            cls.draft = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.draft)
+        cls.plant, cls.base = cls.draft.plant, cls.draft.base
+        cls.fixture = dut.FIXTURES["N"]
+        cls.i_peak = math.sqrt(2.0) * cls.plant.sustaining.IRMS_A
+        cls.level = 0.5 * dut.NOMINAL.vdd
+
+    def source(self, shift: int) -> noise.Plant:
+        return noise.Plant(self.plant.series_psd(self.draft.LEVEL), self.plant.STREAM, shift)
+
+    def test_the_clock_carries_the_plant_s_edges(self):
+        draft = self.draft
+        carrier, per, cycles = 1.0 / self.fixture.t_cycle, 400, 200
+        t = [k / (carrier * per) for k in range(cycles * per)]
+        source = self.source(7)
+        clock = draft.planted_clock(t, source, carrier, self.i_peak, self.level)
+        self.assertEqual(len(clock), len(t))
+        self.assertAlmostEqual(min(clock), self.level - 1.0, places=9)
+        self.assertAlmostEqual(max(clock), self.level + 1.0, places=9)
+        found = noise.crossings(t, clock, self.level, rising=True)
+        ideal = [k / carrier for k in range(1, cycles)]
+        moved = [a + b for a, b in zip(ideal, self.plant.planted_times(source, draft.HOLD, ideal[0], ideal, carrier, self.i_peak))]
+        self.assertEqual(len(found), len(ideal))
+        self.assertLess(max(abs(a - b) for a, b in zip(found, moved)), 1e-13)
+        # The clock's frequency noise is the closed form's: a held sequence of RMS ``hz`` in Hz carries
+        # ``2 hz^2 NT`` of one-sided PSD, and the phase noise of a 1/f^2 spectrum is that over the offset's square.
+        hz = noise.trnoise_na(source.psd, draft.HOLD) / (2.0 * math.sqrt(2.0) * math.pi * self.fixture.l_m * self.i_peak)
+        for offset in (1.0, noise.OFFSET, 1e6):
+            self.assertAlmostEqual(noise.planted_phase_psd(source.psd, offset, self.fixture, self.i_peak) * offset ** 2
+                                   / (2.0 * hz ** 2 * draft.HOLD), 1.0, places=12)
+
+    def test_the_row_s_estimator_reads_the_plant_s_level_on_its_own_clock(self):
+        draft = self.draft
+        # The plant's phase noise is its frequency noise over the carrier's square, and does not depend on the
+        # carrier: a 1 MHz clock with ten samples per cycle carries the 24 MHz plant's -120 dBc/Hz and costs a
+        # hundredth of the samples. One record is one spectrum of the row's ENBW.
+        carrier, per = 1e6, 10
+        t = [k / (carrier * per) for k in range(int(math.ceil(draft.base.T_PHASE_S * carrier * per)))]
+        levels, expected = [], []
+        for r in range(1, 9):
+            source = self.source(r * 5_000_003)
+            result = noise.phase_noise(t, draft.planted_clock(t, source, carrier, self.i_peak, self.level), self.level)
+            self.assertEqual((result["spectra"], result["qualified"]), (1, False))
+            self.assertAlmostEqual(result["enbw_hz"], 993.38, places=2)
+            self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], result["qualified"], enabled=True), "incomplete")
+            self.assertEqual(noise.check_phase_noise(result["l_dbc_hz"], True, enabled=True), "fail")
+            levels.append(result["l_dbc_hz"])
+            expected.append(draft.planted_row(t, source, carrier, self.i_peak, self.level))
+        self.assertEqual(levels, expected)
+        closed = 10 * math.log10(noise.planted_phase_psd(self.source(1).psd, noise.OFFSET, self.fixture, self.i_peak) / 2.0)
+        pooled = 10 * math.log10(sum(10 ** (x / 10) for x in levels) / len(levels))
+        self.assertAlmostEqual(closed, -120.0, delta=0.01)
+        self.assertAlmostEqual(pooled, -118.34, delta=0.05)
+        self.assertLessEqual(abs(pooled - closed), 3.0)
+
+    def test_the_planted_decks_are_the_phase_deck_at_the_row_s_length(self):
+        draft, base = self.draft, self.base
+        self.assertEqual((draft.STEPS, draft.HOLD, draft.LEVEL, draft.REALIZATIONS), (400, base.HOLD_S[400], -120.0, range(1, 6)))
+        self.assertEqual(list(draft.JOBS), ["draft-400-a", "draft-400-b"])
+        self.assertEqual(tuple(draft.JOBS.values()), (("phase_plant_m120_r01", "phase_plant_m120_r02", "phase_plant_m120_r03"),
+                                                     ("phase_plant_m120_r04", "phase_plant_m120_r05", draft.DET_UNIT)))
+        self.assertEqual(draft.DET_UNIT, "phase_plant_det")
+        recorded = base.unit_options()
+        for unit, options in draft.unit_options().items():
+            self.assertEqual((options["steps"], options["hold"], options["t_en"], options["jit_cycles"], options["solver"],
+                              options.get("dense", False)),
+                             (400, base.HOLD_S[400], base.T_PHASE_S, base.PHASE_CYCLES, {"trtol": draft.dense.TRTOL}, unit != draft.DET_UNIT))
+            deck = draft.deck(unit)
+            lines = deck.splitlines()
+            header = lines[1]
+            self.assertEqual(noise.deck_sources(deck), ())
+            self.assertIn(" jitter_filter=digital", header)
+            self.assertIn(" jit_per_cycle=400", header)
+            self.assertIn(f"tran {self.fixture.t_cycle / 400!r} {base.T_PHASE_S + 2 * dut.T_RAMP!r} 0 {self.fixture.t_cycle / 400!r} uic", lines)
+            # The export is the row's record: the last PHASE_CYCLES periods before EN falls, on the step's own grid.
+            n_en = round(base.T_PHASE_S / (self.fixture.t_cycle / 400))
+            self.assertIn(f"let clkj = v(clk)[{n_en - base.PHASE_CYCLES * 400},{n_en}]", lines)
+            if unit == draft.DET_UNIT:
+                self.assertEqual(options, dict(recorded["phase_t200_det"], steps=400, hold=base.HOLD_S[400], solver={"trtol": draft.dense.TRTOL}))
+                self.assertIn("nt=None", header)
+                self.assertNotIn("plant_psd", header)
+                self.assertFalse(any(line.startswith(("Bnrm", "Bplant")) for line in lines))
+                continue
+            r = int(unit[-2:])
+            shift = r * noise.REALIZATION_STRIDE
+            plant = options["plant"]
+            self.assertEqual((plant.psd, plant.stream, plant.shift), (self.plant.series_psd(-120.0), self.plant.STREAM, shift))
+            self.assertEqual(options, dict(recorded["phase_t200_det"], steps=400, hold=base.HOLD_S[400], solver={"trtol": draft.dense.TRTOL},
+                                           sources="crystal", shift=shift, dense=True, plant=plant))
+            self.assertIn(f"nt={base.HOLD_S[400]!r} source=held jitter_filter=digital", header)
+            self.assertIn(f" jit_per_cycle=400 source_shift={shift} plant_psd={plant.psd!r} plant_stream={self.plant.STREAM} plant_shift={shift}", header)
+            crystals = [line for line in lines if line.startswith("Bnrm ")]
+            self.assertEqual(len(crystals), 1)
+            self.assertIn(f"+{shift})*3)*99990001", crystals[0])
+            sown = [line for line in lines if line.startswith("Bplant ")]
+            self.assertEqual(len(sown), 1)
+            self.assertIn(f"+{shift})*4)*160481183", sown[0])
+            # The draft's plant: S_phi = 2e-12 rad^2/Hz at +10 kHz, the ``-120`` of the row check.
+            self.assertAlmostEqual(noise.planted_phase_psd(plant.psd, noise.OFFSET, self.fixture, math.sqrt(2.0) * self.plant.sustaining.IRMS_A),
+                                   2e-12, delta=1e-20)
+        self.assertEqual(draft.plant_of(draft.DET_UNIT), None)
+        self.assertEqual(draft.plant_of("phase_plant_m120_r03"), draft.unit_options()["phase_plant_m120_r03"]["plant"])
+
+    def test_the_pools_take_the_simlong_profile(self):
+        draft, base = self.draft, self.base
+        self.assertEqual(draft.CAMPAIGN.long, tuple(draft.POOLS))
+        self.assertEqual(draft.CAMPAIGN.build, draft.dense.BUILD.with_name("draft"))
+        self.assertIs(draft.CAMPAIGN.reading, draft.reading)
+        self.assertEqual(draft.FIELDS, (*self.plant.FIELDS, *draft.ROW))
+        self.assertLessEqual(base.LONG_UNIT_S + noise.KLT_RESERVE_S, base.LONG_JOB_S)
+        self.assertLessEqual(base.LONG_JOB_S, noise.KLT_PROFILE_JOB_S["simlong"])
+        # The planted jitter record of section 33 ran 553 to 695 s for 0.55 ms on this host; the row's length
+        # is 3.36 times that, and the fleet's slowest instance type about twice as slow: under the unit bound.
+        seconds = [float(row["unit_s"]) for row in self.recorded(self.plant.RECORD).values()]
+        self.assertTrue(max(seconds) * draft.base.T_PHASE_S / draft.base.T_SERIES_S * 2.0 < base.LONG_UNIT_S)
+        for unit in (*draft.unit_options(),):
+            self.assertEqual(draft.job_of(unit), "draft-400-a" if unit in draft.JOBS["draft-400-a"] else "draft-400-b")
+        # Every unit came back inside the bound: the six records took 1906 to 2097 s on an m6i.4xlarge.
+        seconds = [float(row["unit_s"]) for row in self.recorded(draft.RECORD).values()]
+        self.assertEqual((len(seconds), min(seconds), max(seconds)), (6, 1905.905, 2096.723))
+        self.assertLess(max(seconds), base.LONG_UNIT_S)
+
+    @classmethod
+    def section(cls) -> str:
+        text = (cls.base.HERE / "README.md").read_text()
+        return text[text.index("\n## 39. "):].replace("\u2212", "-")
+
+    def test_the_record_table_is_bound_to_the_committed_rows(self):
+        draft = self.draft
+        rows = self.recorded(draft.RECORD)
+        self.assertEqual(list(rows), [*(draft.phase_unit(r) for r in range(1, 6)), draft.DET_UNIT])
+        text = self.section()
+        for unit, row in rows.items():
+            self.assertEqual(row["status"], "pass")
+            accepted, rejected = (f"{int(row[key]):,}" for key in ("accepted", "rejected"))
+            cells = (f"`{unit}`", f"{float(row['unit_s']):.0f}", "yes", f"{float(row['period_change_ppm']):+.3f}", row["swing_v"], row["irms_ma"],
+                     f"{row['raw_rms_ps']} / {row['filtered_rms_ps']}", f"{accepted} / {rejected}",
+                     f"`{row['deck_sha256']}` / `{row['jit_sha256']}` / `{row['ss_sha256']}`")
+            line = f"| {cells[0]} | {cells[1]} | {cells[2]} | {cells[3]} | {cells[4]} | {cells[5]} | {cells[6]} | {cells[7]} | {cells[8]} |"
+            self.assertTrue(line in text.splitlines(), line)
+            # Settled at one operating point, each with one spectrum of the row's ENBW.
+            self.assertEqual(row["settled"], "True")
+            self.assertLess(abs(float(row["period_change_ppm"])), 1.0)
+            self.assertEqual((row["spectra"], row["enbw_hz"]), ("1", "986.842"))
+            self.assertEqual(draft.noise.deck_sources(draft.deck(unit)), ())
+
+    def test_the_row_s_estimator_reads_the_plant_and_the_limit_rejects_it(self):
+        draft = self.draft
+        rows = self.recorded(draft.RECORD)
+        text = self.section()
+        planted = [rows[draft.phase_unit(r)] for r in range(1, 6)]
+        for r, row in enumerate(planted, 1):
+            sign = row["row_minus_baseband_db"].replace("-", "\u2212")
+            line = (f"| {r} | {row['carrier_hz']} | {row['row_dbc_hz'] if False else row['l_dbc_hz']} | {row['baseband_dbc_hz']} | {sign} | "
+                    f"{row['nominal_dbc_hz']} | {row['row_minus_nominal_db'].replace('-', '\u2212')} | yes |").replace("\u2212", "-")
+            self.assertTrue(line in text.splitlines(), line)
+            self.assertEqual(row["limit_rejects"], "True")
+            # The draft's plant fails the row's check in every record: the level stands over the limit.
+            self.assertEqual(noise.check_phase_noise(float(row["l_dbc_hz"]), True, enabled=True), "fail")
+            self.assertGreater(float(row["l_dbc_hz"]), noise.L_LIMIT)
+            # The baseband samples through the same estimator are another realization of the level: under the record
+            # in every record but the fifth, where they stand at it.
+            self.assertAlmostEqual(float(row["row_dbc_hz"]), float(row["l_dbc_hz"]), places=2)
+            self.assertAlmostEqual(float(row["row_minus_baseband_db"]), float(row["row_dbc_hz"]) - float(row["baseband_dbc_hz"]), places=2)
+            self.assertAlmostEqual(float(row["row_minus_nominal_db"]), float(row["row_dbc_hz"]) - float(row["nominal_dbc_hz"]), places=2)
+        records = [{"offset_hz": noise.OFFSET, "segment_s": noise.HANN_ENBW / float(r["enbw_hz"]), "spectra": 1,
+                    **{key: float(r[key]) for key in ("enbw_hz", "carrier_hz", "s_phi")}} for r in planted]
+        pooled = noise.phase_ensemble(records)
+        self.assertEqual((pooled["records"], pooled["spectra"], pooled["qualified"]), (5, 5, False))
+        self.assertIn(f"**-{abs(pooled['l_dbc_hz']):.2f} ± {pooled['standard_error_db']:.2f} dBc/Hz**", text)
+        self.assertAlmostEqual(10 * math.log10(pooled["s_phi"] / 2.0) - pooled["l_dbc_hz"], 0.0, places=9)
+        self.assertAlmostEqual(pooled["l_dbc_hz"] + 120.0, 3.72, places=2)
+        # The mean of the per-record differences from the plant, and from the baseband samples, with the scatter of the five.
+        for key, quoted in (("row_minus_nominal_db", "+2.28 ± 1.89"), ("row_minus_baseband_db", "+6.94 ± 2.52")):
+            differences = [float(r[key]) for r in planted]
+            mean, error = sum(differences) / 5, draft.pooled(differences)[1]
+            self.assertIn(quoted, text, key)
+            self.assertAlmostEqual((round(mean, 2), round(error, 2)), tuple(float(x) for x in quoted.replace("+", "").split(" ± ")), places=2)
+        # Five spectra of two degrees of freedom scatter from 0.33 to 2.05 of a level, -4.9 to +3.1 dB.
+        self.assertIn("0.33 to 2.05 of the level, -4.9 to +3.1 dB", text)
+        # The candidate with no source reads 15 dB under the plant in the row's bin and the band.
+        bare = rows[draft.DET_UNIT]
+        self.assertEqual(bare["l_dbc_hz"], "-141.6549")
+        self.assertAlmostEqual(draft.pooled([float(r["l_dbc_hz"]) for r in planted])[0] - float(bare["l_dbc_hz"]), 25.4, places=1)
+
+    def test_the_first_segment_and_the_bands_read_the_plant_within_the_tolerance(self):
+        draft, plant = self.draft, self.plant
+        rows, text = self.recorded(draft.RECORD), self.section()
+        tags = ("10k", "30k", "100k", "1000k")
+        planted = [rows[draft.phase_unit(r)] for r in range(1, 6)]
+        for row in (*planted, rows[draft.DET_UNIT]):
+            four = lambda prefix: " / ".join(row[f"{prefix}_{tag}_dbc_hz"].replace("-", "\u2212") for tag in tags).replace("\u2212", "-")  # noqa: E731
+            cells = [f"`{row['unit']}`", four("nominal") if row["unit"] != draft.DET_UNIT else "", four("phase"), four("rising"), four("duty")]
+            line = ("| " + " | ".join(cells) + " |").replace("|  |", "| |")
+            self.assertTrue(line in text.splitlines(), line)
+        pooled_cells = lambda prefix: " / ".join(  # noqa: E731
+            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.pooled([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in planted]) for tag in tags)).replace("--", "-−")
+        self.assertTrue(("| pooled, the five | | " + pooled_cells("phase") + " | " + pooled_cells("rising") + " | " + pooled_cells("duty") + " |") in text.splitlines())
+        less = {}
+        for key in ("phase", "rising"):
+            cells = []
+            for tag in tags:
+                differences = [float(r[f"{key}_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in planted]
+                mean = sum(differences) / 5
+                # Within the tolerance of section 13 at the three offsets below the line; at +1 MHz within two standard errors.
+                self.assertLess(abs(mean), plant.TOLERANCE_DB if tag != "1000k" else 2 * draft.pooled(differences)[1], (key, tag))
+                cells.append(f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}")
+            less[key] = " / ".join(cells)
+        line = f"| pooled less nominal | | {less['phase']} | {less['rising']} | |"
+        self.assertTrue(line in text.splitlines(), line)
+        # The bands: the mean of the two edges against the closed form over twenty segments.
+        bands = draft.band_rows()
+        band_of = lambda tag: next(band for band in plant.BANDS if band[0] == tag)  # noqa: E731
+        self.assertEqual((len(bands), sum(r["segments"] for r in bands.values())), (6, 24))
+        for tag, _, _ in plant.BANDS:
+            found = [bands[u] for u in bands if u in draft.PLANTED]
+            cells = [{"7k": "7 to 20 kHz", "20k": "20 to 60 kHz", "60k": "60 to 200 kHz", "200k": "200 to 600 kHz", "600k": "600 kHz to 1.8 MHz"}[tag]]
+            cells += [f"{mean:.2f} ± {error:.2f}" for key in ("rising", "falling", "fundamental", "duty")
+                                 for mean, error in (draft.pooled([r[f"{key}_{tag}"] for r in found]),)]
+            nominal = found[0][f"nominal_{tag}"]
+            cells.append(f"{nominal:.2f}")
+            differences = [r[f"fundamental_{tag}_minus_nominal"] for r in found]
+            mean = sum(differences) / 5
+            cell = f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}"
+            cells.append(f"**{cell}**" if tag in ("7k", "20k") else cell)
+            cells.append(", ".join(f"{d:+.2f}" for d in differences))
+            line = "| " + " | ".join(cells) + " |"
+            self.assertTrue(line in text.splitlines(), line)
+            self.assertEqual(abs(mean) <= plant.TOLERANCE_DB, tag in ("7k", "20k"), tag)
+            # The nominal band level is the closed form over the band's bins, and the records share one to a hundredth of a decibel.
+            for r in range(1, 6):
+                unit = draft.phase_unit(r)
+                self.assertAlmostEqual(bands[unit][f"nominal_{tag}"], nominal, places=1)
+                self.assertAlmostEqual(bands[unit][f"fundamental_{tag}_minus_nominal"], bands[unit][f"fundamental_{tag}"] - bands[unit][f"nominal_{tag}"], places=9)
+                self.assertAlmostEqual(bands[unit][f"nominal_{tag}"], draft.nominal_band(draft.plant_of(unit), 1e-3 * float(rows[unit]["irms_ma"]),
+                                                                                           1.0 / float(rows[unit]["carrier_hz"]), band_of(tag)), places=3)
+        # In the row's band the closed form is 1.46 dB under the +10 kHz level of a 1/f^2 spectrum, and the plant stands 15 dB over the deck.
+        first = bands[draft.phase_unit(1)]
+        self.assertAlmostEqual(first["nominal_7k"], -121.18, places=2)
+        self.assertAlmostEqual(first["nominal_7k"] - bands[draft.DET_UNIT]["fundamental_7k"], 15.41, places=2)
+        for tag, added, read in (("60k", 19.52, 19.47), ("200k", 3.54, 4.15), ("600k", 2.47, 2.67)):
+            together = plant.additive(first[f"nominal_{tag}"], bands[draft.DET_UNIT][f"fundamental_{tag}"])
+            self.assertAlmostEqual(together - first[f"nominal_{tag}"], added, places=2)
+            self.assertIn(f"together +{added:.2f}", text)
+            self.assertIn(f"read +{read:.2f} ±", text)
+        self.assertIn("added to the plant's -121.18 in power it gives +0.12 dB", text)
+
+    def test_the_record_follows_the_plant_s_sidebands_and_not_its_baseband_samples(self):
+        draft = self.draft
+        rows, text = self.recorded(draft.SIDEBANDS), self.section()
+        self.assertEqual(list(rows), [draft.phase_unit(r) for r in range(1, 6)])
+        bins = sum(int(row["bins"]) for row in rows.values())
+        base = sum(int(row["baseband_above"]) for row in rows.values())
+        side = sum(int(row["passband_above"]) for row in rows.values())
+        self.assertEqual((bins, base, side), (105, 27, 67))
+        self.assertAlmostEqual(draft.chance(), 0.295, places=3)
+        self.assertLess(base / bins, draft.chance() + 0.02)
+        self.assertGreater(side / bins, 2 * draft.chance())
+        self.assertIn("| pooled | 27 of 105 (26 %) | 67 of 105 (64 %) | |", text.splitlines())
+        for unit, row in rows.items():
+            cos_base = [float(c) for c in row["baseband_cos2"].split()]
+            cos_side = [float(c) for c in row["passband_cos2"].split()]
+            phases = [float(p) for p in row["passband_phase_deg"].split() if p != "nan"]
+            self.assertEqual((len(cos_base), len(cos_side)), (21, 21))
+            self.assertEqual((int(row["baseband_above"]), int(row["passband_above"])), (sum(c >= draft.COHERENT for c in cos_base), sum(c >= draft.COHERENT for c in cos_side)))
+            # A phase is kept only where the coefficients are collinear, and there it is the ratio's, within 27 degrees but for one bin.
+            self.assertEqual(len(phases), int(row["passband_above"]))
+            self.assertGreater(min(phases), -180.0)
+            self.assertLessEqual(max(abs(p) for p in phases if abs(p) < 90.0), 26.1)
+            self.assertTrue(f"| `{unit}` | {row['baseband_above']} of 21 | {row['passband_above']} of 21 | {min(phases):+.1f} to {max(phases):+.1f} |" in text.splitlines(), unit)
+        self.assertEqual(len([p for row in rows.values() for p in row["passband_phase_deg"].split() if p != "nan" and float(p) < -90.0]), 1)
+        frequencies = [float(f) for f in rows[draft.phase_unit(1)]["fm_hz"].split()]
+        self.assertEqual((len(frequencies), frequencies[0], frequencies[-1]), (21, 5157.6, 39541.8))
+        for r in range(2, 6):
+            self.assertTrue(all(abs(float(a) - float(b)) < 0.15 for a, b in zip(rows[draft.phase_unit(r)]["fm_hz"].split(), rows[draft.phase_unit(1)]["fm_hz"].split())))
+
+    def test_the_quadrature_half_of_a_pair_of_sidebands_drives_the_frequency(self):
+        draft = self.draft
+        # A lower sideband that is the conjugate of the upper is amplitude modulation about the carrier: no quadrature half.
+        self.assertEqual(draft.quadrature(1 + 0j, 1 + 0j), 0j)
+        self.assertEqual(draft.quadrature(0.3 - 0.4j, 0.3 + 0.4j), 0j)
+        # The lower sideband the negative of the upper's conjugate is pure phase modulation.
+        upper = 0.3 + 0.4j
+        quadrature = draft.quadrature(upper, -upper.conjugate())
+        self.assertAlmostEqual(quadrature, 1j * upper, places=15)
+        # The shift falls as 1 / offset (frequency noise integrated) and as 1 / carrier (a shift of the edges), and scales with the plant.
+        fixture = dut.FIXTURES["N"]
+        i_peak = math.sqrt(2.0) * self.plant.sustaining.IRMS_A
+        a = draft.frequency_shift(upper, -upper.conjugate(), 24e6, 1e4, i_peak)
+        self.assertAlmostEqual(abs(draft.frequency_shift(upper, -upper.conjugate(), 24e6, 3e4, i_peak)) / abs(a), 1.0 / 3.0, places=12)
+        self.assertAlmostEqual(abs(draft.frequency_shift(upper, -upper.conjugate(), 12e6, 1e4, i_peak)) / abs(a), 2.0, places=12)
+        self.assertAlmostEqual(abs(draft.frequency_shift(upper, -upper.conjugate(), 24e6, 1e4, 2 * i_peak)) / abs(a), 0.5, places=12)
+        # Through the closed form: a held sequence of RMS NA on the quadrature half moves the edges as ``planted_times`` moves them.
+        nt, carrier, offset = draft.HOLD, 1.0 / fixture.t_cycle, 1234.5
+        samples = [noise.held_sample(k, 5, 7) for k in range(4000)]
+        upper, lower = draft.sidebands(samples, [1.0] * len(samples), nt, carrier, offset)
+        direct = sum(v * cmath.exp(-2j * math.pi * (carrier + offset) * k * nt) for k, v in enumerate(samples)) * nt
+        self.assertAlmostEqual(upper / direct, 1.0, places=9)
+        self.assertAlmostEqual(cmath.phase(upper / direct), 0.0, places=9)
+        # Two collinear coefficients and two at a right angle.
+        self.assertAlmostEqual(draft.cosine(1 + 2j, 2 + 4j), 1.0, places=15)
+        self.assertEqual(draft.cosine(1 + 0j, 1j), 0.0)
+        self.assertEqual(draft.cosine(0j, 1j), 0.0)
 
 
 if __name__ == "__main__":

@@ -3685,3 +3685,142 @@ python3 "$record/amplitude_control.py" table 800
 python3 "$record/amplitude_control.py" red 800 table
 cd sim/tests && python3 -m unittest test_noise.AmplitudeControl
 ```
+
+## 39. The draft's planted control on the candidate at the row's length: the plant read within a decibel of its closed form in the row's band, and its window in the sidebands about the carrier — 2026-12-24
+
+**At the row's length, in the row's band, the flow reads the draft's `Sφ = 2e-12 rad²/Hz` on the candidate to within the ±1.5 dB of section 13.** The plant alone in the candidate (with the crystal's own source, 81 dB under it) at −120 dBc/Hz, over the length of a phase record (1.85 ms, 41,880 cycles), in five windows: the mean of the two edges of CLK_OUT, which is what the row reads, stands **−0.66 ± 0.72 dB** from the closed form of the plant from 7 to 20 kHz and **+0.71 ± 0.43 dB** from 20 to 60 kHz, over 20 segments of 10,000 cycles, each with the standard error of its five records. In the row's own bin, one spectrum of 986.8 Hz ENBW per record, the five read **−116.28 ± 1.35 dBc/Hz**, 3.7 dB over the plant, where five spectra of a bin of two degrees of freedom scatter from 4.9 dB under to 3.1 dB over a level and the ideal clock of section 8 read 1.5 dB over: the bin is not resolved by five spectra, and the draft's twenty are what resolve it. **The row's limit rejects the plant in every record:** each of the five levels stands over −130 dBc/Hz. The candidate with no source at all, at the same step, tolerance, length and resolution, reads −136.59 dBc/Hz in the band and −141.65 in the row's bin, 15 dB under the plant.
+
+**The plant's own samples at baseband are the plant's level in a window and not its window.** Sections 32 and 33 predicted each planted record from the plant's samples over the window the estimator reads, integrated as frequency noise, and read the −140 plant 0.22 dB from that prediction in one bin and the −120 plant −0.08 ± 2.27 dB in another. Here the baseband samples of a record put through the row's own estimator read 0.1 to 15.7 dB under the record (mean +6.94 ± 2.52 dB, record less baseband), and at every third bin from 5.2 to 39.5 kHz the record's coefficient is collinear with the baseband samples' in 26 % of the bins, the 29.5 % two independent coefficients of two degrees of freedom give. It is collinear with the **quadrature half of the plant's sidebands about the carrier** in 64 %, with the phase of their ratio within 27° of zero where they are. The frequency of the clock follows the plant's quadrature half (the closed form of section 32), whose fine structure is the sequence's content at the carrier and not at baseband: two parts of one white sequence, of the same level and uncorrelated. The closed form is therefore the prediction of a planted record, in level; a per-window prediction from the baseband samples carries the scatter of a second realization, and the record's comparisons from here are made against the closed form.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/400`, `trtol` 1/16, the dense streams and 400 exported samples per period: the setting of the planted units of sections 32 and 33 and of the row's eight `T/400` phase records. The readings are in [draft-plant-20261224.csv](draft-plant-20261224.csv), the bands in [draft-plant-edges-20261224.csv](draft-plant-edges-20261224.csv) and the two comparisons of every bin in [draft-plant-sidebands-20261224.csv](draft-plant-sidebands-20261224.csv); `draft_plant.py summary` prints everything below.
+
+### The control
+
+Five realizations of the −120 plant, `phase_plant_m120_r01` to `r05`, at shifts of 1 to 5 times `REALIZATION_STRIDE` on the plant's stream, and the candidate without a source, `phase_plant_det`: section 26's phase deck at `T/400` with the tolerance of the dense records, EN held for 1.85 ms and the last 41,880 CLK_OUT periods exported at the step's own grid, started from the settled seed of section 23. Each is read three ways: by the row's estimator (`noise.phase_row`, which discards 0.18 ms and reads one segment of 1.51 ms, 986.8 Hz ENBW, one bin at +10 kHz); by the edge spectrum of the first segment (`edge_steps.near_carrier`, 10,000 cycles, 3.6 kHz ENBW); and by the two edges over the bands of section 33 in all four segments (`plant_noise.edge_row`). A planted record is compared with the closed form at its own motional current (`plant_noise.nominal_level`; `nominal_band` for a band), and, as sections 32 and 33 compared it, with its baseband samples.
+
+### The records
+
+| Unit | Run (s) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw / filtered RMS (ps) | Steps accepted / rejected | Deck / `jit.txt` / `ss.txt` (first 16) |
+|---|---:|---|---:|---:|---:|---|---|---|
+| `phase_plant_m120_r01` | 2081 | yes | −0.050 | 4.631949 | 2.738461 | 0.1873 / 0.1050 | 26,996,380 / 3,088,149 | `a5a6e62decb364db` / `deef6dd255dd8511` / `c7121469f5253e1f` |
+| `phase_plant_m120_r02` | 2057 | yes | +0.209 | 4.634595 | 2.740034 | 0.1876 / 0.1043 | 26,702,159 / 2,986,650 | `93bab9ba0e52a751` / `5fb2b5ca2d66a91c` / `cc56d4492df74aa6` |
+| `phase_plant_m120_r03` | 2009 | yes | +0.514 | 4.630746 | 2.737740 | 0.1870 / 0.1039 | 26,401,779 / 2,838,997 | `cae0bda6baabecfa` / `2855596afef6e858` / `ef6b43ec585a99c6` |
+| `phase_plant_m120_r04` | 2097 | yes | −0.038 | 4.634977 | 2.740264 | 0.1866 / 0.1043 | 27,054,166 / 3,131,262 | `29f2cc0e42dd1e92` / `3cc13ceb656cd2a9` / `e640fbda6963e19a` |
+| `phase_plant_m120_r05` | 2057 | yes | −0.609 | 4.627249 | 2.735660 | 0.1871 / 0.1050 | 26,701,667 / 2,989,821 | `8f6bc7c54527f11c` / `9fdc261a5ae21270` / `7a8fdb2b6c8b7a4c` |
+| `phase_plant_det` | 1906 | yes | −0.107 | 4.632173 | 2.738591 | 0.1646 / 0.0619 | 26,253,422 / 2,774,230 | `056b03ffd0cf245c` / `247e356979fe36f5` / `10d0751cf33a21eb` |
+
+1. All six are settled at one operating point: swing 4.6272 to 4.6350 V against the 4.6321 V of the deterministic deck and motional RMS current 2.7357 to 2.7403 mA against 2.7386, adjacent-window period change −0.609 to +0.514 ppm against the 1 ppm limit. The plant moves the period little: the filtered period RMS is 0.104 to 0.105 ps with it, 0.062 ps without, where a white period jitter alone would read −120 dBc/Hz at 6.6 ps. The plant is near the carrier.
+2. The line of section 33 stands at 172,848 Hz in all six records, the beat of each carrier (23,999,566.8 to 23,999,570.0 Hz) with the deck's maximum step, at −104.65 to −104.95 dBc/Hz on the rising edge and −101.23 to −101.49 on the falling, 32 to 36 dB over its neighbourhood where the plant is and 54 dB where it is not.
+
+### The row's estimator
+
+One spectrum of 986.8 Hz ENBW per record. The row's level, the same estimator on the record's own grid with the plant's baseband samples as the clock's frequency noise (`draft_plant.planted_row`), and the closed form at the record's own current. Levels in dBc/Hz at +10 kHz.
+
+| Realization | Carrier (Hz) | The row's estimator | The baseband samples through it | Record − baseband | Nominal | Record − nominal | Over −130 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 1 | 23999569.160 | −112.7652 | −128.47 | +15.70 | −120.00 | +7.23 | yes |
+| 2 | 23999567.705 | −123.2930 | −130.24 | +6.95 | −120.00 | −3.29 | yes |
+| 3 | 23999567.276 | −120.7304 | −127.73 | +7.00 | −120.00 | −0.73 | yes |
+| 4 | 23999568.543 | −115.3463 | −120.30 | +4.95 | −120.01 | +4.66 | yes |
+| 5 | 23999567.961 | −116.4768 | −116.60 | +0.12 | −119.99 | +3.51 | yes |
+
+1. **The limit rejects the plant five times.** The draft asks that `Sφ = 2e-12 rad²/Hz` be read at −120 dBc/Hz and fail the row's check of −130. Each record's level stands 6.7 to 17.2 dB over the limit (`limit_rejects`: `noise.check_phase_noise` on the level; a candidate deck is not an eligible row deck until its sources are calibrated, section 26). Pooled over the five spectra (`noise.phase_ensemble`): −116.28 ± 1.35 dBc/Hz, 3.7 dB over the plant; record by record +2.28 ± 1.89 dB over it.
+2. **Five spectra do not resolve the bin.** One bin of one segment has two degrees of freedom; the mean of five has a 95 % range of 0.33 to 2.05 of the level, −4.9 to +3.1 dB. The pooled level stands 3.7 dB over the plant, 2.2 dB over where the ideal clocks of sections 8 and 13 read it, +1.5 dB. On ideal clocks that carry the plant's own sequence through the row's estimator (the test of this section), eight windows read −118.34 dBc/Hz, 1.7 dB over the closed form, within the scatter of eight. The draft's twenty spectra at the row's step are what the bin needs.
+3. **The baseband samples are not the record's window.** Through the same estimator on the same grid, the plant's baseband samples read −128.47, −130.24, −127.73, −120.30 and −116.60: 0.1 to 15.7 dB under the record, in three records 7 dB and in one 16 dB, where the record itself scatters about the plant. The last section shows what the record follows instead.
+
+### The first segment, the four offsets
+
+The edge spectrum of the first 10,000 cycles (3.6 kHz ENBW): the mean of the two edges, the rising edge alone and half their distance; for the five records their pooled level and, for the first two, the record less the closed form, the mean of the per-record differences with the standard error of its mean. Levels in dBc/Hz at +10 / 30 / 100 / 1000 kHz.
+
+| Unit | Nominal | Mean of the two edges | Rising edge | Half their distance |
+|---|---|---|---|---|
+| `phase_plant_m120_r01` | −120.00 / −129.54 / −140.00 / −160.00 | −119.00 / −130.80 / −140.23 / −164.48 | −122.16 / −127.92 / −146.13 / −159.24 | −131.22 / −141.24 / −147.92 / −168.59 |
+| `phase_plant_m120_r02` | −120.00 / −129.55 / −140.00 / −160.00 | −123.02 / −127.10 / −139.69 / −165.76 | −120.90 / −130.48 / −138.74 / −164.03 | −128.54 / −144.13 / −150.71 / −165.02 |
+| `phase_plant_m120_r03` | −120.00 / −129.54 / −140.00 / −160.00 | −121.93 / −127.26 / −138.28 / −158.40 | −132.25 / −127.97 / −137.45 / −158.34 | −130.70 / −137.37 / −149.14 / −168.42 |
+| `phase_plant_m120_r04` | −120.01 / −129.55 / −140.01 / −160.01 | −119.40 / −130.47 / −140.89 / −160.60 | −117.25 / −128.29 / −138.33 / −157.11 | −134.81 / −139.57 / −150.38 / −167.82 |
+| `phase_plant_m120_r05` | −119.99 / −129.53 / −139.99 / −159.99 | −117.33 / −130.16 / −137.81 / −159.87 | −113.02 / −131.18 / −140.05 / −164.28 | −128.43 / −141.70 / −147.39 / −167.93 |
+| pooled, the five | | −119.67 ± 1.03 / −128.85 ± 0.81 / −139.22 ± 0.58 / −161.00 ± 1.41 | −117.77 ± 3.21 / −128.96 ± 0.69 / −139.33 ± 1.55 / −159.69 ± 1.49 | −130.20 ± 1.16 / −140.22 ± 1.13 / −148.91 ± 0.65 / −167.34 ± 0.65 |
+| pooled less nominal | | −0.14 ± 1.03 / +0.38 ± 0.82 / +0.62 ± 0.58 / −1.82 ± 1.41 | −1.12 ± 3.21 / +0.37 ± 0.69 / −0.14 ± 1.56 / −0.60 ± 1.49 | |
+| `phase_plant_det` | | −137.70 / −154.87 / −171.81 / −183.22 | −134.49 / −154.82 / −182.61 / −187.42 | −157.01 / −170.24 / −171.39 / −183.30 |
+
+1. **Five single bins at +10 kHz read the plant to −0.14 ± 1.03 dB**, and at +30 and +100 kHz to +0.38 ± 0.82 and +0.62 ± 0.58 dB; at +1 MHz −1.82 ± 1.41. Each record's bin is two degrees of freedom, and their scatter about the plant (1.0 dB of standard error from five) is what five such bins have.
+2. **A tenth of the plant reaches the clock as pulse width**, as in section 33: half the distance of the edges reads −130.20 ± 1.16 dBc/Hz at +10 kHz, 10.2 dB under the plant, and 7.3 to 10.7 dB under it at the other offsets. The row's quantity, the mean of the two edges, is not moved by it.
+3. Section 33's −3.51 ± 2.27 dB in realization 8 of the −120 plant was the baseband samples' realization in one segment, not a property of the level or of the window: the same comparison over five records at the row's length scatters about zero with the standard error it has.
+
+### The bands, twenty segments
+
+The power mean over the five records of every sequence, with the standard error of the mean from their scatter; the closed form of the plant over each band at the records' current; and the mean of the two edges less it, the mean of the per-record differences with the standard error of its mean. Levels in dBc/Hz.
+
+| Band | Rising edge | Falling edge | Mean of the two edges | Half their distance | Nominal plant | Mean − nominal | Per record |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 7 to 20 kHz | −120.83 ± 0.63 | −121.76 ± 0.78 | −121.60 ± 0.73 | −132.68 ± 0.85 | −121.18 | **−0.66 ± 0.72** | −0.91, −2.97, −0.24, −0.72, +1.55 |
+| 20 to 60 kHz | −129.19 ± 0.47 | −130.08 ± 0.40 | −129.90 ± 0.43 | −141.59 ± 0.16 | −130.70 | **+0.71 ± 0.43** | +0.90, +0.59, +2.05, +0.68, −0.67 |
+| 60 to 200 kHz | −120.38 ± 0.01 | −117.02 ± 0.01 | −121.27 ± 0.08 | −121.53 ± 0.08 | −140.74 | +19.47 ± 0.08 | +19.61, +19.49, +19.63, +19.21, +19.40 |
+| 200 to 600 kHz | −140.67 ± 0.04 | −137.20 ± 0.01 | −146.64 ± 0.08 | −139.34 ± 0.02 | −150.79 | +4.15 ± 0.08 | +4.06, +4.05, +4.02, +4.44, +4.17 |
+| 600 kHz to 1.8 MHz | −157.12 ± 0.07 | −156.35 ± 0.12 | −157.66 ± 0.10 | −163.84 ± 0.13 | −160.33 | +2.67 ± 0.10 | +2.80, +2.82, +2.59, +2.83, +2.32 |
+
+The candidate without a source, four segments: the rising edge −136.86, −158.12, −120.48, −141.48 and −161.88; the falling edge −136.27, −157.43, −117.05, −137.50 and −159.28; the mean of the two −136.59, −158.15, −121.27, −149.78 and −161.50; half their distance −157.88, −168.41, −121.63, −139.43 and −166.84 dBc/Hz over the five bands.
+
+1. **In the row's band the flow reads the draft's plant to −0.66 ± 0.72 dB** from 7 to 20 kHz and +0.71 ± 0.43 dB from 20 to 60 kHz: within the ±1.5 dB of section 13, over 20 segments that hold 73 and 220 independent bins. A segment of the first band has a standard error of 2.27 dB, and the five records' values (−2.97 to +1.55 dB) scatter about their mean with 1.6 dB of standard deviation, as five such values do.
+2. **The candidate without a source is 15 dB under the plant where the row reads.** In the band of 7 to 20 kHz it reads −136.59 dBc/Hz; added to the plant's −121.18 in power it gives +0.12 dB, and the records read −0.66 ± 0.72. From 20 to 60 kHz it gives +0.01 dB. Nothing of the deck stands over the plant there, and the plant stands over the deck's own reading by 15 dB and more.
+3. **Beyond, the records read the plant and the deck's own content together.** In the band of the line the deck reads −121.27 and the plant −140.74: together +19.52 dB over the plant, and the records read +19.47 ± 0.08. From 200 to 600 kHz together +3.54 and read +4.15 ± 0.08; from 600 kHz to 1.8 MHz together +2.47 and read +2.67 ± 0.10. The two add in power to within 0.6 dB.
+4. **The mean of the two edges reads the plant and each edge alone reads it too**: in the two lowest bands the rising edge stands +0.35 and +1.51 dB over it and the falling edge −0.58 and +0.62 dB from it, and their half-distance 10.9 and 11.5 dB under it. The pulse width carries a tenth of the plant and the phase all of it.
+
+### The plant's window is in its sidebands about the carrier
+
+At every third bin of each record, 21 bins from 5.2 to 39.5 kHz, the squared cosine of the angle between the record's coefficient (the mean of the two edges, detrended and windowed as the estimator does) and each of two coefficients of the plant's own sequence over the same span: the baseband samples integrated as frequency noise (the prediction of sections 32 and 33), and the shift the quadrature half of its sidebands about the carrier gives (`draft_plant.frequency_shift`: the sidebands at `carrier ± offset`, their quadrature half as the frequency noise of the closed form, integrated). Two collinear coefficients give a cosine of one; two independent coefficients of two degrees of freedom give one that is uniform from zero to one, above 0.8 in 29.5 % of the bins.
+
+| Unit | Baseband samples, above 0.8 | Sidebands about the carrier, above 0.8 | Phase of their ratio where collinear (degrees) |
+|---|---:|---:|---|
+| `phase_plant_m120_r01` | 4 of 21 | 12 of 21 | −25.4 to +17.9 |
+| `phase_plant_m120_r02` | 4 of 21 | 13 of 21 | −20.1 to +26.1 |
+| `phase_plant_m120_r03` | 9 of 21 | 16 of 21 | −21.0 to +24.2 |
+| `phase_plant_m120_r04` | 4 of 21 | 15 of 21 | −178.9 to +22.8 |
+| `phase_plant_m120_r05` | 6 of 21 | 11 of 21 | −26.0 to +23.8 |
+| pooled | 27 of 105 (26 %) | 67 of 105 (64 %) | |
+
+1. **The record follows the sidebands, not the baseband samples.** Collinear with the baseband samples in 26 % of 105 bins, where chance gives 29.5 %; with the quadrature half of the sidebands in 64 %, with the phase of the ratio within 27° of zero in all but one of the 67 bins (one in realization 4 stands at −179°, the opposite sign). Where the plant's passband coefficient is small the deck's own reading is what the bin holds.
+2. **What it means for the closed form.** The plant is one white sequence of PSD `S`. Its content at baseband and its content about the carrier are different parts of it, of the same level and uncorrelated; the clock's frequency follows the second. The closed form `L(f) = S / (16 π² f² L_m² I²)` is the level of either, and so of a planted record: a record is predicted in level by the closed form, and in no bin by its baseband samples. Sections 32 and 33 compared their records with those samples one bin at a time, at ±2.27 dB and more: they measured the level of the plant to the scatter of two realizations, and their readings stand.
+3. **What it leaves alone.** The device sources of the row's decks are injected at the nodes of the switching devices and reach the clock's phase through them, and the crystal's own source, the one other source in the motional branch, is at −200.8 dBc/Hz. The distinction is the plant's.
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Launched (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `draft-400-a` | `klt-sim-94788cf449f2` | `simlong` | m6i.4xlarge | 3 | 22:05:51 | 2103 |
+| `draft-400-b` | `klt-sim-a66592ced94d` | `simlong` | m6i.4xlarge | 3 | 22:07:03 | 2110 |
+
+1. Two pools of three: at 22:00 UTC the fleet's budget read 64 vCPU in use and 64 reserved of 224. `draft-400-a` was refused twice for capacity (`batch_no_capacity`: 64 vCPU running and 192 in flight against 224, then 80 and 192) and launched at its third attempt under `--wait-for-capacity 600`; `draft-400-b` at its first. All six units `pass`.
+2. **What a phase record costs with the plant alone.** 2009 to 2097 s a unit on an m6i.4xlarge, and 1906 s with no source: the step's own cost at `trtol` 1/16, 26.4 to 27.1 M accepted and 2.8 to 3.1 M rejected steps over 1.85 ms. The eight every-source `T/400` phase records of section 28 took 5770 to 6224 s: the 48 held sources cost 3760 to 4130 s, 78 to 86 s a source. A deck with the output chain's ten instances, the two resistors and the crystal, some 22 sources, would take about 2000 + 22 × 80 = 3800 s at `T/400` and, with the 1.9 of `series_t800_det` over `series_t400_det` (section 26) on both terms, about 7300 s at `T/800`: under the fleet's 7000 s unit bound at the first step and over it at the second.
+3. The plant's sequence was checked against the engine on this host before the readings were trusted: the `Bplant` card of realization 1 alone in ngspice-47, exported over the whole record, matched `noise.held_sample` at all 297,608 exported points.
+
+### What this makes of the flow
+
+1. **The draft's planted control is shown on the candidate at the row's length**, in the band the row reads and at the three offsets below the line, to the ±1.5 dB of section 13, and the limit rejects it in every record. Sections 32 and 33 had it in one segment of each of four jitter records; this is 20 segments in five windows of the row's length.
+2. **The row's own bin is not resolved by five spectra**, and will not be by fewer than the draft's twenty: the bin's two degrees of freedom put ±1.4 dB on five and ±0.7 dB on twenty. At `T/400` the deck's own reading stands 15 dB under the plant in the band and 25 dB under it in the row's bin; at `T/800`, where the row's records are to be made, it stands lower still (section 35).
+3. **A planted record is compared from here with the closed form alone.** `plant_noise.planted_reading` and `draft_plant.planted_row` give the plant's level in a second realization, to be used for a level and not for a window.
+
+### What remains
+
+This list replaces that of section 38.
+
+1. The PHASE-NOISE row at `T/800`: twelve more records at the row's length from the reference's start, each over the fleet's 7200 s unit ceiling as one unit (8200 to 8600 s, section 29). Fewer sources in the deck does not bring it under the ceiling at that step (item 2 of the records above); a longer unit ceiling or the continuation of one transient across jobs remain, and a continued start is to be read first in its own source-free windows, which are to stand under about −155 dBc/Hz at +10 kHz.
+2. Section 38's items 2 and 3: what the sources leave in the mean of the two edges at +10 kHz, 4.8 ± 0.5 dB above the −151.4 dBc/Hz computed for the decks' content; and the red departure under 6 kHz, which does not fall with the sources.
+3. The draft's plant in the row's own bin at twenty spectra and at `T/800`: a phase record of the plant alone should cost about 1.6 times this section's at that step (888 s against 556 s for the source-free jitter record of section 35), 3300 s, within the unit bound.
+4. Corners, supply and load for both rows; the sources that follow the switching in the fifteen instances outside the output chain (section 34's item 5). Both rows stay `incomplete`.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/draft_plant.py" compose draft-400-a draft-400-b
+klt sim "$record/_build/fleet/draft/draft-400-a/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-94788cf449f2
+klt sim "$record/_build/fleet/draft/draft-400-b/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-a66592ced94d
+python3 "$record/draft_plant.py" read draft-400-a klt-sim-94788cf449f2   # attaches a finished job; nothing is launched
+python3 "$record/draft_plant.py" read draft-400-b klt-sim-a66592ced94d
+python3 "$record/draft_plant.py" edges 3 > "$record/draft-plant-edges-20261224.csv"
+python3 "$record/draft_plant.py" sidebands 3 > "$record/draft-plant-sidebands-20261224.csv"
+python3 "$record/draft_plant.py" summary
+cd sim/tests && python3 -m unittest test_noise.DraftPlant
+```

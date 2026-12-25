@@ -553,6 +553,29 @@ to its four tables once each (`collect`, `reading_tasks`) and writes the red
 departure of every record to `amplitude-control-red-20261224.csv` (`red`, with
 `red_content`, `red_tasks` and `red_table`).
 
+The draft's planted control is shown on the candidate at the row's length
+([section 39](noise-qualification/README.md#39-the-drafts-planted-control-on-the-candidate-at-the-rows-length-the-plant-read-within-a-decibel-of-its-closed-form-in-the-rows-band-and-its-window-in-the-sidebands-about-the-carrier--2026-12-24)):
+the −120 dBc/Hz plant alone in the candidate, `T/400`, `trtol` 1/16, the dense
+streams, over 1.85 ms, in five windows (`draft_plant.py`'s `draft-400-a` and
+`draft-400-b`, two pools of three on the `simlong` profile beside the candidate
+with no source), reads −0.66 ± 0.72 dB from its closed form from 7 to 20 kHz
+and +0.71 ± 0.43 dB from 20 to 60 kHz in the mean of the two edges over 20
+segments, and −0.14 ± 1.03, +0.38 ± 0.82 and +0.62 ± 0.58 dB at +10, +30 and
++100 kHz in five single bins of the first segment: within the ±1.5 dB of
+section 13, and over the −130 limit in every record. In the row's own bin one
+spectrum of 986.8 Hz ENBW a record reads −116.28 ± 1.35 dBc/Hz, 3.7 dB over the
+plant, which five spectra of two degrees of freedom do not resolve. The
+candidate with no source reads −136.59 dBc/Hz in the band. The plant's
+baseband samples are its level in a window and not its window: through the
+same estimator they read 0.1 to 15.7 dB under the records, and at 105 bins the
+record's coefficient is collinear with them in 26 %, the 29.5 % of chance, and
+with the quadrature half of the plant's sidebands about the carrier in 64 %.
+A planted record is compared from here with the closed form alone
+(`draft_plant.py`: `planted_clock` and `planted_row` for the baseband samples
+through the row's estimator, `nominal_band` and `band_rows` for the bands
+against the closed form, `sidebands`, `quadrature` and `frequency_shift` for
+the two comparisons of a bin; `edges` and `sidebands` write the two tables).
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request
