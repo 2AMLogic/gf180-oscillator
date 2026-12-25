@@ -53,14 +53,32 @@ and two more run on this host:
 ``edges`` writes ``draft-plant-edges-20261224.csv``, the two-edge rows of
 every collected record (:func:`plant_noise.edge_row`, four segments of a phase
 record); ``sidebands`` writes ``draft-plant-sidebands-20261224.csv``.
+
+``fine`` is the same control at the step the row's records are to be made at
+(README section 40): the -120 plant alone in the candidate at ``T/800``, over
+the row's length and with 800 exported samples per period, in twenty
+realizations, ``draft-800-a`` to ``draft-800-d``, the draft's twenty spectra
+in the row's own bin. Section 39's five did not resolve the bin (+-1.4 dB on
+five, +-0.7 on twenty). A record is compared with the closed form alone
+(section 39): its level through the row's estimator, the nominal plant at the
+record's own motional current and the row's limit on the level. ``fine edges``
+writes the bands of every sequence over the four segments of every record to
+``draft-plant-800-edges-20261225.csv``.
+
+    PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/draft_plant.py fine compose [job ...]
+    ... draft_plant.py fine read <job> <job-id> [--workers N]
+    ... draft_plant.py fine summary
+    ... draft_plant.py fine edges [workers]
 """
 
 from __future__ import annotations
 
 import cmath
+import json
 import math
 import sys
 from pathlib import Path
+from typing import Callable
 
 import dense_steps as dense
 import edge_steps as edges
@@ -158,6 +176,84 @@ def reading(task: tuple[str, dict, float]) -> dict:
 
 
 CAMPAIGN = base.Campaign(BUILD, JOBS, deck, FIELDS, tuple(POOLS), reading)
+
+
+# The same plant at the step of the row's records: ``T/800`` halves the step
+# and the hold of ``T/400`` and doubles the export, and the draft's twenty
+# spectra are one record each, in four pools.
+FINE_STEPS = 800
+FINE_HOLD = base.HOLD_S[FINE_STEPS]
+FINE_REALIZATIONS = range(1, noise.MIN_SPECTRA + 1)
+FINE_POOL = 5
+FINE_POOLS = {f"draft-800-{letter}": tuple(range(1 + i * FINE_POOL, 1 + (i + 1) * FINE_POOL))
+              for i, letter in enumerate("abcd"[:len(FINE_REALIZATIONS) // FINE_POOL])}
+# A realization without a pool would never be submitted.
+assert [r for members in FINE_POOLS.values() for r in members] == list(FINE_REALIZATIONS)
+FINE_RECORD = base.HERE / "draft-plant-800-20261225.csv"
+FINE_EDGE = base.HERE / "draft-plant-800-edges-20261225.csv"
+FINE_ROW = (*(f"nominal_{offset / 1e3:.0f}k_dbc_hz" for offset in edges.OFFSETS_HZ), "nominal_dbc_hz", "row_minus_nominal_db", "limit_rejects")
+# ``plant.FIELDS`` without the plant's baseband samples through the first segment.
+FINE_FIELDS = (*plant.FIELDS[:len(plant.FIELDS) - len(plant.PLANTED)], *FINE_ROW)
+
+
+def fine_unit(realization: int) -> str:
+    return f"phase_plant{FINE_STEPS}_m120_r{realization:02d}"
+
+
+def fine_options() -> dict[str, dict]:
+    """The ``seeded_pair.deck`` arguments of the twenty units by id: section
+    26's phase deck at ``T/800``, ``trtol`` 1/16 and the dense streams, over
+    the length of a phase record, with the crystal's own source and the plant
+    at ``LEVEL``."""
+    recorded = base.unit_options()
+    planted = dict(recorded["phase_t200_det"], steps=FINE_STEPS, hold=FINE_HOLD, solver={"trtol": dense.TRTOL},
+                   sources="crystal", dense=True)
+    units = {}
+    for r in FINE_REALIZATIONS:
+        shift = r * noise.REALIZATION_STRIDE
+        units[fine_unit(r)] = dict(planted, shift=shift, plant=noise.Plant(plant.series_psd(LEVEL), plant.STREAM, shift))
+    return units
+
+
+FINE_JOBS = {job: tuple(fine_unit(r) for r in members) for job, members in FINE_POOLS.items()}
+FINE_PLANTED = tuple(fine_unit(r) for r in FINE_REALIZATIONS)
+
+
+def fine_deck(unit_id: str) -> str:
+    return base.seeded_pair.deck(**fine_options()[unit_id])
+
+
+def fine_plant_of(unit_id: str) -> noise.Plant | None:
+    return fine_options()[unit_id].get("plant")
+
+
+def fine_reading(task: tuple[str, dict, float]) -> dict:
+    """:func:`settled_records.reading` (the row's estimator on the record),
+    the edge spectrum of its first segment and of the rising edge alone, and
+    what the plant alone should read: the closed form at the record's own
+    motional current. The row's level less it, and whether the row's limit
+    rejects the level. The plant's baseband samples are not read: they are
+    the plant's level in another realization and not the record's window
+    (section 39)."""
+    name, unit, level = task
+    row = base.reading(task)
+    if unit["status"] != "pass":
+        return row
+    record = unit["directory"] / "jit.txt"
+    near = edges.near_carrier(record)
+    row.update(near_segments=near["segments"], near_carrier_hz=near["carrier_hz"], **{key: near[key] for key in plant.NEAR})
+    rising = base.grid_edges(record, 0.5 * dut.NOMINAL.vdd)
+    row.update({f"rising_{offset / 1e3:.0f}k_dbc_hz": f"{plant.edge_spectrum(rising, offset):.2f}" for offset in edges.OFFSETS_HZ})
+    i_peak = math.sqrt(2.0) * float(row["irms_ma"]) * 1e-3
+    nominal = plant.nominal_level(fine_plant_of(name), i_peak)
+    row.update({f"nominal_{offset / 1e3:.0f}k_dbc_hz": f"{nominal[offset]:.2f}" for offset in edges.OFFSETS_HZ})
+    read = float(row["l_dbc_hz"])
+    row.update(nominal_dbc_hz=f"{nominal[noise.OFFSET]:.2f}", row_minus_nominal_db=f"{read - nominal[noise.OFFSET]:+.2f}",
+               limit_rejects=noise.check_phase_noise(read, True, enabled=True) == "fail")
+    return row
+
+
+FINE_CAMPAIGN = base.Campaign(BUILD, FINE_JOBS, fine_deck, FINE_FIELDS, tuple(FINE_POOLS), fine_reading)
 
 
 def planted_clock(t: list[float], source: noise.Plant, carrier: float, i_peak: float, level: float,
@@ -306,27 +402,53 @@ def sideband_table(path: Path = SIDEBANDS) -> None:
           f"({100 * pass_bins / bins:.0f} %); two independent coefficients {100 * chance():.1f} %")
 
 
-def edge_row(task: tuple[str, Path, noise.Plant | None, float, str]) -> dict:
-    """:func:`plant_noise.edge_row` with the plant's level and the window of
-    the unit's id."""
+def job_of(unit_id: str) -> str:
+    """The pool a unit runs in."""
+    return next(job for job, members in JOBS.items() if unit_id in members)
+
+
+def fine_job_of(unit_id: str) -> str:
+    """The pool a unit of the fine campaign runs in."""
+    return next(job for job, members in FINE_JOBS.items() if unit_id in members)
+
+
+def edge_row(task: tuple[str, Path, noise.Plant | None, float, str], hold: float = plant.HOLD, steps: int | None = None) -> dict:
+    """:func:`plant_noise.edge_row` at the hold of the plant's own samples
+    and at the deck's maximum step (``None`` reads it from the unit's id),
+    with the plant's level and the window of the unit's id."""
     name, record, source, irms_a, digest = task
-    row = plant.edge_row(task)
+    row = plant.edge_row(task, hold=hold, steps=steps)
     if source is not None:
         row.update(level_dbc_hz=f"{LEVEL:.0f}", realization=int(name[-2:]))
     return row
 
 
-def edge_tasks() -> list[tuple]:
-    """Every collected record with the digest its table carries."""
-    recorded = base.recorded(RECORD)
-    return [(unit, path, plant_of(unit), 1e-3 * float(recorded[unit]["irms_ma"]), recorded[unit]["jit_sha256"])
-            for unit in unit_options() if unit in recorded
-            and (path := BUILD / job_of(unit) / "run" / unit / "jit.txt").is_file()]
+def edge_tasks(record: Path = RECORD, units: tuple[str, ...] = (), source_of: Callable[[str], noise.Plant | None] = plant_of,
+               job_of: Callable[[str], str] = job_of) -> list[tuple]:
+    """Every collected record of ``units`` (of every unit of section 39 when
+    none are named) with the digest its table ``record`` carries: a unit's
+    export from its pool's run, or from its probe on this host."""
+    recorded = base.recorded(record)
+    tasks = []
+    for unit in units or unit_options():
+        if unit not in recorded:
+            continue
+        for path in (BUILD / job_of(unit) / "run" / unit / "jit.txt", BUILD / "probe" / unit / "run" / unit / "jit.txt"):
+            if path.is_file():
+                tasks.append((unit, path, source_of(unit), 1e-3 * float(recorded[unit]["irms_ma"]), recorded[unit]["jit_sha256"]))
+                break
+    return tasks
 
 
-def job_of(unit_id: str) -> str:
-    """The pool a unit runs in."""
-    return next(job for job, members in JOBS.items() if unit_id in members)
+def fine_edge_row(task: tuple[str, Path, noise.Plant | None, float, str]) -> dict:
+    """:func:`edge_row` at ``T/800``."""
+    return edge_row(task, FINE_HOLD, FINE_STEPS)
+
+
+def fine_edge_tasks() -> list[tuple]:
+    """Every collected record of the fine campaign with the digest its
+    table carries."""
+    return edge_tasks(FINE_RECORD, FINE_PLANTED, fine_plant_of, fine_job_of)
 
 
 def pooled(levels: list[float]) -> tuple[float, float]:
@@ -334,33 +456,57 @@ def pooled(levels: list[float]) -> tuple[float, float]:
     return plant.power_mean(levels)
 
 
-def row_table(rows: dict[str, dict], path: Path) -> None:
+def row_table(rows: dict[str, dict], path: Path, planted: tuple[str, ...] = PLANTED, steps: int = STEPS) -> None:
     """The row's estimator on the planted records: each record's level, the
-    plant's own window through the same estimator and the nominal plant, and
-    the three pooled with the standard error of their mean; the mean of the
-    per-record differences with its own; and whether the row's limit rejects
-    every record."""
-    found = [rows[u] for u in PLANTED if u in rows and rows[u]["status"] == "pass"]
+    nominal plant and, where the record carries it, the plant's own baseband
+    window through the same estimator; the three pooled with the standard
+    error of their mean; the mean of the per-record differences from each with
+    its own; and whether the row's limit rejects every record."""
+    found = [rows[u] for u in planted if u in rows and rows[u]["status"] == "pass"]
     if not found:
         return
-    print(f"the row's estimator on the -120 plant at the row's length, T/{STEPS}: {len(found)} of {len(PLANTED)} records, "
+    print(f"the row's estimator on the -120 plant at the row's length, T/{steps}: {len(found)} of {len(planted)} records, "
           f"{sum(r['limit_rejects'] == 'True' for r in found)} rejected by the limit of {noise.L_LIMIT:.0f} dBc/Hz")
+    baseband = "baseband_dbc_hz" in found[0]
     for row in found:
         print(f"  {row['unit']}: L {row['l_dbc_hz']} dBc/Hz at {noise.OFFSET / 1e3:.0f} kHz from {row['spectra']} spectrum of "
-              f"{float(row['enbw_hz']):.1f} Hz; the baseband samples in its window {row['baseband_dbc_hz']}, nominal "
-              f"{row['nominal_dbc_hz']}: read - baseband {row['row_minus_baseband_db']}, read - nominal {row['row_minus_nominal_db']}")
+              f"{float(row['enbw_hz']):.1f} Hz; nominal {row['nominal_dbc_hz']}"
+              + (f", the baseband samples in its window {row['baseband_dbc_hz']}" if baseband else "")
+              + f": read - nominal {row['row_minus_nominal_db']}"
+              + (f", read - baseband {row['row_minus_baseband_db']}" if baseband else ""))
     ensemble = noise.phase_ensemble([{"offset_hz": noise.OFFSET, "segment_s": noise.HANN_ENBW / float(r["enbw_hz"]),
                                       "spectra": int(r["spectra"]),
                                       **{key: float(r[key]) for key in ("enbw_hz", "carrier_hz", "s_phi")}} for r in found])
-    print(f"  pooled: L = {ensemble['l_dbc_hz']:.2f} +- {ensemble['standard_error_db']:.2f} dBc/Hz from {ensemble['spectra']} spectra; "
-          f"carrier {ensemble['carrier_hz']:.1f} Hz")
-    for key in ("baseband_dbc_hz", "nominal_dbc_hz"):
+    print(f"  pooled: L = {ensemble['l_dbc_hz']:.2f} +- {ensemble['standard_error_db']:.2f} dBc/Hz from {ensemble['spectra']} spectra, "
+          f"qualified {ensemble['qualified']}; carrier {ensemble['carrier_hz']:.1f} Hz")
+    for key in (("baseband_dbc_hz",) if baseband else ()) + ("nominal_dbc_hz",):
         mean, error = pooled([float(r[key]) for r in found])
         print(f"  pooled {key}: {mean:.2f} +- {error:.2f}")
-    for key in ("row_minus_baseband_db", "row_minus_nominal_db"):
+    for key in (("row_minus_baseband_db",) if baseband else ()) + ("row_minus_nominal_db",):
         differences = [float(r[key]) for r in found]
         mean = sum(differences) / len(differences)
         print(f"  {key}: {mean:+.2f} +- {pooled(differences)[1]:.2f} (within {plant.TOLERANCE_DB}: {abs(mean) <= plant.TOLERANCE_DB})")
+
+
+def near_table(rows: dict[str, dict], members: tuple[str, ...], name: str, planted: bool) -> None:
+    """The edge spectrum of the first segment of every record of a group at
+    the four offsets: the pooled level of each sequence and, for a planted
+    group, the mean of the per-record differences from the nominal plant."""
+    found = [rows[u] for u in members if u in rows and rows[u]["status"] == "pass"]
+    if not found:
+        return
+    print(f"edge spectrum of the first segment, {name}: {len(found)} records")
+    for offset in edges.OFFSETS_HZ:
+        tag = f"{offset / 1e3:.0f}k"
+        for key in ("phase", "rising", "duty"):
+            read, error = pooled([float(r[f"{key}_{tag}_dbc_hz"]) for r in found])
+            line = f"  {key:12s} {offset / 1e3:7.0f} kHz  read {read:8.2f} +- {error:4.2f}"
+            if planted and key != "duty":
+                differences = [float(r[f"{key}_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in found]
+                mean = sum(differences) / len(differences)
+                line += (f"  nominal {float(found[0][f'nominal_{tag}_dbc_hz']):8.2f}  read - nominal {mean:+6.2f} +- "
+                         f"{pooled(differences)[1]:4.2f}")
+            print(line)
 
 
 def nominal_band(source: noise.Plant, irms_a: float, period: float, band: tuple[str, float, float],
@@ -378,13 +524,14 @@ def nominal_band(source: noise.Plant, irms_a: float, period: float, band: tuple[
                                  for k in range(bins.start, bins.stop)) / (bins.stop - bins.start))
 
 
-def band_rows(path: Path = EDGE, records: dict[str, dict] | None = None) -> dict[str, dict]:
+def band_rows(path: Path = EDGE, records: dict[str, dict] | None = None, planted: tuple[str, ...] = PLANTED,
+              source_of: Callable[[str], noise.Plant | None] = plant_of, record: Path = RECORD) -> dict[str, dict]:
     """The band comparison of every collected record read back from the
     two-edge table: each sequence's level in every band, the plant's nominal
     band level of that record, their difference for each sequence, and for
     the candidate without a source the level alone."""
     table = base.recorded(path)
-    rows = {name: base.recorded(RECORD)[name] if records is None else records[name] for name in table}
+    rows = {name: base.recorded(record)[name] if records is None else records[name] for name in table}
     out = {}
     for unit, row in table.items():
         period = 1.0 / float(row["carrier_hz"])
@@ -394,8 +541,8 @@ def band_rows(path: Path = EDGE, records: dict[str, dict] | None = None) -> dict
             for key in plant.SEQUENCES:
                 entry[f"{key}_{tag}"] = float(row[f"band_{key}_{tag}_dbc_hz"])
                 entry[f"se_{tag}"] = float(row[f"band_fundamental_{tag}_se_db"])
-            if unit in PLANTED:
-                nominal = nominal_band(plant_of(unit), 1e-3 * float(rows[unit]["irms_ma"]), period, band)
+            if unit in planted:
+                nominal = nominal_band(source_of(unit), 1e-3 * float(rows[unit]["irms_ma"]), period, band)
                 entry[f"nominal_{tag}"] = nominal
                 entry[f"baseband_{tag}"] = float(row[f"band_planted_{tag}_dbc_hz"])
                 for key in plant.SEQUENCES:
@@ -404,7 +551,8 @@ def band_rows(path: Path = EDGE, records: dict[str, dict] | None = None) -> dict
     return out
 
 
-def band_table(path: Path = EDGE) -> None:
+def band_table(path: Path = EDGE, planted: tuple[str, ...] = PLANTED, det: str | None = DET_UNIT,
+              source_of: Callable[[str], noise.Plant | None] = plant_of, record: Path = RECORD) -> None:
     """The bands of section 33 over every collected record: each sequence's
     power mean with the standard error of its mean; for the planted records
     the nominal plant's band level and the mean of the per-record differences
@@ -413,8 +561,8 @@ def band_table(path: Path = EDGE) -> None:
     together."""
     if not path.is_file():
         return
-    rows = band_rows(path)
-    for name, members in (("the -120 plant", PLANTED), ("no source", (DET_UNIT,))):
+    rows = band_rows(path, planted=planted, source_of=source_of, record=record)
+    for name, members in (("the -120 plant", planted), ("no source", (det,) if det else ())):
         found = [rows[u] for u in members if u in rows]
         if not found:
             continue
@@ -432,14 +580,14 @@ def band_table(path: Path = EDGE) -> None:
                     parts.append(f"{key} - nominal {mean:+6.2f} +- {pooled(differences)[1]:4.2f}"
                                  f" (within {plant.TOLERANCE_DB}: {abs(mean) <= plant.TOLERANCE_DB})")
                 print(f"        nominal {found[0][f'nominal_{tag}']:8.2f}   " + "   ".join(parts))
-    if all(u in rows for u in (*PLANTED, DET_UNIT)):
+    if det and all(u in rows for u in (*planted, det)):
         print("the plant and the candidate without a source, added in power:")
         for band in plant.BANDS:
             tag = band[0]
-            plant_level = rows[PLANTED[0]][f"nominal_{tag}"]
-            bare = rows[DET_UNIT][f"fundamental_{tag}"]
+            plant_level = rows[planted[0]][f"nominal_{tag}"]
+            bare = rows[det][f"fundamental_{tag}"]
             together = plant.additive(plant_level, bare)
-            mean = sum(r[f"fundamental_{tag}_minus_nominal"] for r in (rows[u] for u in PLANTED if u in rows)) / len(PLANTED)
+            mean = sum(r[f"fundamental_{tag}_minus_nominal"] for r in (rows[u] for u in planted if u in rows)) / len(planted)
             print(f" {tag:>5}  plant {plant_level:8.2f} + no source {bare:8.2f} = {together:8.2f}, +{together - plant_level:5.2f} dB over the plant; read {mean:+6.2f}")
 
 
@@ -450,27 +598,48 @@ def summary(path: Path = RECORD) -> None:
     resolution."""
     rows = base.recorded(path)
     row_table(rows, path)
-    for name, members in (("the -120 plant", PLANTED), ("no source", (DET_UNIT,))):
-        found = [rows[u] for u in members if u in rows and rows[u]["status"] == "pass"]
-        if not found:
-            continue
-        print(f"edge spectrum of the first segment, {name}: {len(found)} records")
-        for offset in edges.OFFSETS_HZ:
-            tag = f"{offset / 1e3:.0f}k"
-            for key in ("phase", "rising", "duty"):
-                read, error = pooled([float(r[f"{key}_{tag}_dbc_hz"]) for r in found])
-                line = f"  {key:12s} {offset / 1e3:7.0f} kHz  read {read:8.2f} +- {error:4.2f}"
-                if name == "the -120 plant" and key != "duty":
-                    differences = [float(r[f"{key}_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in found]
-                    mean = sum(differences) / len(differences)
-                    line += f"  nominal {float(found[0][f'nominal_{tag}_dbc_hz']):8.2f}  read - nominal {mean:+6.2f} +- {pooled(differences)[1]:4.2f}"
-                print(line)
+    near_table(rows, PLANTED, "the -120 plant", True)
+    near_table(rows, (DET_UNIT,), "no source", False)
     band_table()
     sideband_table()
 
 
+def fine_probe(unit_id: str) -> None:
+    """Run one unit of the fine campaign on this host through ``klt sim``'s
+    local backend and print its row: a debug probe of one deck, composed and
+    sealed as the fleet's units are. A seeded deck is deterministic, so the
+    probe's export is the fleet's own for the same deck (section 20)."""
+    out = BUILD / "probe" / unit_id
+    path = out / "decks" / "batch.json"
+    if not (out / "run" / noise.KLT_SEALED_REPORT).is_file():
+        units = noise.compose(out / "decks", {unit_id: (fine_deck(unit_id), base.LONG_UNIT_S)})
+        path.write_text(json.dumps(noise.klt_request(units, backend="local"), indent=1) + "\n")
+        noise.klt_sim(path, out / "run", "--backend", "local")
+    report = json.loads((out / "run" / noise.KLT_SEALED_REPORT).read_text())
+    found = noise.collected_units(report, out / "run", path.parent)
+    base.table(fine_reading, [(unit_id, found[unit_id], 0.5 * dut.NOMINAL.vdd)], FINE_FIELDS, 1)
+
+
+def fine_summary(path: Path = FINE_RECORD) -> None:
+    """The row's estimator on the twenty planted records at ``T/800``, the
+    edge spectrum of their first segment at every offset and, from
+    ``fine edges``, the bands of every sequence over their four segments."""
+    rows = base.recorded(path)
+    row_table(rows, path, FINE_PLANTED, FINE_STEPS)
+    near_table(rows, FINE_PLANTED, "the -120 plant", True)
+    band_table(FINE_EDGE, FINE_PLANTED, None, fine_plant_of, FINE_RECORD)
+
+
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["edges"]:
+    if sys.argv[1:2] == ["fine"]:
+        sys.argv.pop(1)
+        if sys.argv[1:2] == ["edges"]:
+            base.table(fine_edge_row, fine_edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
+        elif len(sys.argv) == 3 and sys.argv[1] == "probe" and sys.argv[2] in FINE_PLANTED:
+            fine_probe(sys.argv[2])
+        else:
+            base.main(FINE_CAMPAIGN, fine_summary, __doc__)
+    elif sys.argv[1:2] == ["edges"]:
         base.table(edge_row, edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
     elif sys.argv[1:2] == ["sidebands"]:
         base.table(sideband_row, sideband_tasks(), SIDE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
