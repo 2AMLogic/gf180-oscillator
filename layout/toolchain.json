@@ -103,7 +103,18 @@
     "pinned build c3e630d28f19, so the pin did not move; klt_last_verified_commit",
     "and klayout_package_min are unchanged. The field reference above says",
     "klt_required_commands grows as extract and lvs runners are added: with",
-    "this paragraph both have been."
+    "this paragraph both have been.",
+    "",
+    "SUPPLY ELECTRICAL-RULE CHECK (recorded 2026-12-25, issue #98). `erc` joined",
+    "klt_required_commands: layout/run_checks.py grades the pierce_osc_v3 top",
+    "cell with `klt erc` against layout/erc-supply-spec.json (`--deck gf180mcu`",
+    "for the deck's own device-body carve-out and substrate isolation,",
+    "`--pdk gf180mcu` for the antenna-ratio limit table) and plants a supply",
+    "short and two removed ties through the same call; CI re-hashes the",
+    "committed ERC report against the committed GDS, spec and deck with",
+    "`klt erc --check`. The command is exposed by the pinned build",
+    "c3e630d28f19, so the pin did not move; klt_last_verified_commit and",
+    "klayout_package_min are unchanged."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@c3e630d28f19e0f309e8fe6709daf90b8f1cb6c2",
   "klt_required_commands": [
@@ -111,6 +122,7 @@
     "gen",
     "netlist",
     "lvs",
+    "erc",
     "cell-hash",
     "signoff",
     "version",

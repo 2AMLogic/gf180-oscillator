@@ -1,6 +1,6 @@
 # layout
 
-Physical verification (DRC/LVS), extraction and their tooling: the klt pin, the `pierce_osc_v3` top cell with its build, placement boundary, checks, extracted netlist and committed records, and the AREA and AREA-EFF measurement.
+Physical verification (DRC/LVS), the supply electrical-rule check, extraction and their tooling: the klt pin, the `pierce_osc_v3` top cell with its build, placement boundary, checks, extracted netlist and committed records, and the AREA and AREA-EFF measurement.
 
 ## klt pin
 
@@ -15,7 +15,7 @@ python3 layout/toolchain_pin.py install-spec   # the validated install URL, for 
 
 `gds/pierce_osc_v3.gds` is the top cell for `design/netlist/pierce_osc_v3.spice` (SHA-256 `e50d8ff1…23d1f`, 40 devices, pins `VDD VSS XIN XOUT EN CLKOUT`). `CLKOUT` follows the netlist; the roadmap and the draft specification write `CLK_OUT` for the same pin. It is 216.42 × 121.72 µm of geometry inside a 217.90 × 123.39 µm [placement boundary](#placement-boundary), on which [AREA and AREA-EFF](#area-and-area-eff-on-the-top-cell) are measured.
 
-The current record, `reports-r3/`, contains both DRC runs, LVS, the planted controls, the extracted netlist, the instance selection and the area measurements for GDS `988f94da…4859`. It supersedes `reports-r2/` on the same GDS. This run corrects the top-metal and high-resistor spacing rules, verifies connectivity before summing resistor lengths, and measures total drawn overlap beneath each load plate. LVS and both extractions explicitly select the GF180MCU-D 11K top metal. The extracted netlist has the same SHA-256 in both runs.
+The current record, `reports-r4/`, contains both DRC runs, LVS, the supply electrical-rule check, the planted controls, the extracted netlist, the instance selection and the area measurements for GDS `988f94da…4859`. It supersedes `reports-r3/` on the same GDS: every step of that record is rerun and agrees with it, and the supply check with its reports is added ([Supply electrical-rule check](#supply-electrical-rule-check)). `reports-r3/` superseded `reports-r2/` on the same GDS; that run corrected the top-metal and high-resistor spacing rules, verifies connectivity before summing resistor lengths, and measures total drawn overlap beneath each load plate. LVS and both extractions explicitly select the GF180MCU-D 11K top metal. The extracted netlist has the same SHA-256 in the three runs.
 
 The first record, `reports/`, describes the earlier GDS (`864c557c…be19`) before the placement boundary was drawn. Each subsequent identity record gives its predecessor, the SHA-256 of that identity and the reason for supersession. CI checks the reports and hashes along this chain.
 
@@ -27,7 +27,7 @@ Use the Python and the `klt` of the pinned build (the commands below assume that
 python3 layout/run_checks.py                 # rerun every step and compare with the committed record
 python3 layout/run_checks.py --record DIR --supersedes OLD --reason TEXT   # publish this run as a new record
 python3 layout/run_checks.py --build ...     # rewrite the GDS first, then verify it
-python3 layout/run_checks.py --check-record  # no PDK: the committed GDS, netlist and record are one revision
+python3 layout/run_checks.py --check-record  # no PDK: the committed GDS, netlist, supply spec and record are one revision
 ```
 
 The runner does, in order, and stops at the first failure:
@@ -39,27 +39,29 @@ The runner does, in order, and stops at the first failure:
 5. `klt drc --engine both`: the PDK's own `gf180mcu.drc` on the same layout (`pierce_osc_v3.drc-native.json`).
 6. `klt lvs` against the committed netlist (`pierce_osc_v3.lvs.json`).
 7. Planted defects through the same functions: a DRC violation, an LVS mismatch, and a neighbour's shapes at the boundary and one grid step inside it (`control-planted-*.json`, `control-neighbour-*.drc.json`).
-8. `klt extract --parasitics`: the extracted netlist and its report (`pierce_osc_v3.pex.spice`, `pierce_osc_v3.extract.json`), with every extracted device bound to its netlist card (`extraction.py`). A second `klt extract --resistance-graph` run writes no netlist and solves the terminal-to-terminal resistance on four critical nets (`pierce_osc_v3.resistance-graph.json`).
-9. AREA and AREA-EFF: the instance selection that binding gives (`pierce_osc_v3.selection.json`), measured by `measure_area.py` (`pierce_osc_v3.area.json`), and the two failure controls through the same command (`control-area-*.area.json`). A failing row is recorded as failed and does not stop the run; a control that does not fail its own row does.
-10. One nominal-N AC deck of `sim/harness/dut.py` in ngspice with the extracted netlist as its DUT (`pex-ac_N_tt_25c_3.30v.*`), recorded as an observation.
-11. `pierce_osc_v3.identity.json`, which ties the reports to the netlist hash, the GDS hash and cell hash, the boundary, the PDK variant and revision, the `klt` commit, both KLayout versions, the deck identities and the rerun commands, names the record it supersedes, and lists every report of the run with its SHA-256.
+8. `klt erc` against `erc-supply-spec.json` ([Supply electrical-rule check](#supply-electrical-rule-check)): `VDD` and `VSS` are each one island in the drawn conductors, they are not shorted, and every declared tap is checked and ties its well, or the substrate, to its net (`pierce_osc_v3.erc.json`). The step gates on `erc_status`. The antenna ratios of the same report are recorded and not gated. A planted supply short and two removed ties must each be reported by the same spec (`control-planted-supply-short.erc.json`, `control-removed-*-tie.erc.json`).
+9. `klt extract --parasitics`: the extracted netlist and its report (`pierce_osc_v3.pex.spice`, `pierce_osc_v3.extract.json`), with every extracted device bound to its netlist card (`extraction.py`). A second `klt extract --resistance-graph` run writes no netlist and solves the terminal-to-terminal resistance on four critical nets (`pierce_osc_v3.resistance-graph.json`).
+10. AREA and AREA-EFF: the instance selection that binding gives (`pierce_osc_v3.selection.json`), measured by `measure_area.py` (`pierce_osc_v3.area.json`), and the two failure controls through the same command (`control-area-*.area.json`). A failing row is recorded as failed and does not stop the run; a control that does not fail its own row does.
+11. One nominal-N AC deck of `sim/harness/dut.py` in ngspice with the extracted netlist as its DUT (`pex-ac_N_tt_25c_3.30v.*`), recorded as an observation.
+12. `pierce_osc_v3.identity.json`, which ties the reports to the netlist hash, the GDS hash and cell hash, the supply spec hash, the boundary, the PDK variant and revision, the `klt` commit, both KLayout versions, the deck identities and the rerun commands, names the record it supersedes, and lists every report of the run with its SHA-256.
 
-**A run never writes into a record.** Every report of a run goes into a scratch directory of its own. Without `--record`, the runner compares the evidence with the committed record in `reports-r3/` and discards the scratch directory. It names each difference and exits 1 if any evidence differs. A rerun, a run that skips a step and an interrupted run therefore leave the record byte for byte as it was. `--record DIR` publishes a run instead: once every step has passed, its reports and its identity record move into `DIR` together, and `DIR` must be a new directory outside every existing record. `--supersedes OLD --reason TEXT` names the record the new one replaces and why. The two flags go together and only with `--record`; the earlier record must be intact, and it is read and never written. `reports-r3/` was published that way, as one run. The runner and `test_pierce_osc_v3.py` refuse a directory whose files are not exactly the reports its identity record lists, at the hashes it lists, so reports of two runs cannot stand as one record ([`ROADMAP.md`](../ROADMAP.md): a recorded result is not deleted or overwritten).
+**A run never writes into a record.** Every report of a run goes into a scratch directory of its own. Without `--record`, the runner compares the evidence with the committed record in `reports-r4/` and discards the scratch directory. It names each difference and exits 1 if any evidence differs. A rerun, a run that skips a step and an interrupted run therefore leave the record byte for byte as it was. `--record DIR` publishes a run instead: once every step has passed, its reports and its identity record move into `DIR` together, and `DIR` must be a new directory outside every existing record. `--supersedes OLD --reason TEXT` names the record the new one replaces and why. The two flags go together and only with `--record`; the earlier record must be intact, and it is read and never written. `reports-r4/` was published that way, as one run. The runner and `test_pierce_osc_v3.py` refuse a directory whose files are not exactly the reports its identity record lists, at the hashes it lists, so reports of two runs cannot stand as one record ([`ROADMAP.md`](../ROADMAP.md): a recorded result is not deleted or overwritten).
 
-To verify a published record, run the commands saved in its identity JSON under `rerun.drc_check`, `rerun.lvs_check`, `rerun.extract_check` and `rerun.record_check` from the checkout root. They use paths relative to that root and supply the layout and, for LVS, the reference netlist. This also works for archives outside the checkout. If you move the archive, set `archive` to its new directory and run these checks.
+To verify a published record, run the commands saved in its identity JSON under `rerun.drc_check`, `rerun.lvs_check`, `rerun.erc_check`, `rerun.extract_check` and `rerun.record_check` from the checkout root. They use paths relative to that root and supply the layout and, for LVS, the reference netlist. This also works for archives outside the checkout, except for the ERC report: `klt erc --check` takes no input path and reads the layout and the spec relative to the repository the report sits in, so a copy outside every repository reports `drifted`. Run it on the committed report, as CI does; `--check-record` covers an archived copy. If you move the archive, set `archive` to its new directory and run these checks.
 
 ```sh
 klt drc layout/gds/pierce_osc_v3.gds --check "$archive/pierce_osc_v3.drc.json"
 klt lvs --check "$archive/pierce_osc_v3.lvs.json" --layout layout/gds/pierce_osc_v3.gds --reference design/netlist/pierce_osc_v3.spice
+klt erc --check layout/reports-r4/pierce_osc_v3.erc.json
 klt extract layout/gds/pierce_osc_v3.gds --check "$archive/pierce_osc_v3.extract.json"
 python3 layout/run_checks.py --check-record "$archive"
 ```
 
-`klt extract --check` re-hashes the layout and the deck, not the netlist the run wrote (klayout-tools#10569). `--check-record` covers that and the rest of the record without the PDK or the `klt` executable. It holds the committed GDS and reference netlist against the hashes in the identity record and in the DRC, native-deck DRC, LVS, extraction and resistance-graph reports; the extracted netlist against the hash in its report; the selection against the one the extraction and LVS reports give; the area report against a fresh measurement of the committed GDS; the observation deck against the extracted netlist it must contain; and the superseded record against the hash recorded for it. It names each disagreement and exits 1.
+`klt extract --check` re-hashes the layout and the deck, not the netlist the run wrote (klayout-tools#10569). `--check-record` covers that and the rest of the record without the PDK or the `klt` executable. It holds the committed GDS and reference netlist against the hashes in the identity record and in the DRC, native-deck DRC, LVS, extraction and resistance-graph reports; the committed supply spec against the hash in the ERC report, whose supply conditions are graded again on the committed report and whose summary in the identity record is derived again from it; the extracted netlist against the hash in its report; the selection against the one the extraction and LVS reports give; the area report against a fresh measurement of the committed GDS; the observation deck against the extracted netlist it must contain; and the superseded record against the hash recorded for it. It names each disagreement and exits 1.
 
-The runner needs the GF180 PDK (`klt pdk find --pdk gf180mcuD`), for step 5 a standalone `klayout` application of at least 0.30.9, and for step 10 `ngspice`. `--skip-native-deck` omits step 5 and `--skip-observation` step 10. The runner then excludes those results from the comparison and records the caller’s choice in a partial record. The reports carry repository-relative paths. DRC reports record how the host resolved its PDK installation and when it synced it, and the native DRC report also embeds the deck's timestamped log. The runner compares the results in the identity records because report bytes can vary between runs. It compares builds by the GDS digest and cell hash, and the extracted netlist by its normalized hash, its parasitic totals and its critical nets. The recorded build message describes whether the runner wrote or checked the GDS.
+The runner needs the GF180 PDK (`klt pdk find --pdk gf180mcuD`), for step 5 a standalone `klayout` application of at least 0.30.9, and for step 11 `ngspice`. `--skip-native-deck` omits step 5 and `--skip-observation` step 11. The runner then excludes those results from the comparison and records the caller’s choice in a partial record. The reports carry repository-relative paths. DRC reports record how the host resolved its PDK installation and when it synced it, and the native DRC report also embeds the deck's timestamped log. The runner compares the results in the identity records because report bytes can vary between runs. It compares builds by the GDS digest and cell hash, and the extracted netlist by its normalized hash, its parasitic totals and its critical nets. The recorded build message describes whether the runner wrote or checked the GDS.
 
-CI runs without the PDK, standalone KLayout or ngspice. It re-hashes the committed DRC, LVS and extraction reports against the committed GDS and netlist (`klt drc --check`, `klt lvs --check`, `klt extract --check`), runs `run_checks.py --check-record` and runs the hermetic tests (`test_pierce_osc_v3.py`). It therefore fails when the committed GDS, the reference netlist, the DRC and LVS reports, the extracted netlist and the area record no longer describe the same revision. The DRC, LVS and extraction runs are repeated only where the PDK is installed.
+CI runs without the PDK, standalone KLayout or ngspice. It re-hashes the committed DRC, LVS and extraction reports against the committed GDS and netlist (`klt drc --check`, `klt lvs --check`, `klt extract --check`) and the committed ERC report against the committed GDS, supply spec and deck (`klt erc --check`), runs `run_checks.py --check-record` and runs the hermetic tests (`test_pierce_osc_v3.py`). It therefore fails when the committed GDS, the reference netlist, the supply spec, the DRC, LVS and ERC reports, the extracted netlist and the area record no longer describe the same revision. The DRC, LVS, ERC and extraction runs are repeated only where the PDK is installed.
 
 ### How it is built
 
@@ -163,9 +165,39 @@ What the match does and does not show:
 - `topology`: the deck registers a `bjt` class that neither side uses. `topology.top_level_pins_anchored` records the six anchored pins.
 - The report's `net_correspondence` lists the six pins with `pin: true`, `layout` and `reference` names equal.
 
+### Supply electrical-rule check
+
+Step 8 runs `klt erc` on the committed GDS against `erc-supply-spec.json`, with this command (`rerun.erc` in the identity record):
+
+```sh
+klt erc layout/gds/pierce_osc_v3.gds layout/erc-supply-spec.json --top pierce_osc_v3 --deck gf180mcu --pdk gf180mcu --format json
+```
+
+The spec declares the conductors the cell routes on: Poly2 as the gate, Metal1 to Metal5, the Contact and Via1 to Via4, with net text read from `36/10` and `42/10`, the two layers the cell labels. `VDD` and `VSS` are declared as supplies, which is what makes a bridge between them an `erc.supply_short`. Two ties declare a tap and the net it must reach: `nwell_vdd_tap` is Comp under Nplus inside each drawn Nwell, the body tap of each PMOS unit, and must reach `VDD`; `substrate_vss_tap` is Comp under Pplus outside every Nwell, the body tap of each NMOS unit, and must reach `VSS`. Both reach their net through a Contact on Metal1.
+
+- `--deck gf180mcu` lets the run take the deck's own device bodies out of the conductors: the poly resistors from Poly2 and the Via4 under a capacitor's recognised bottom plate from Via4 (`provenance.devices`), so no device body bridges two nets. The deck also names the isolation layer, without which `erc.supply_short` is `inapplicable` (`substrate_isolation_undecidable`).
+- `--pdk gf180mcu` selects the antenna-ratio limit table, so the report grades antenna ratios as well (below).
+- `"through": "Contact"` on both ties is required on this layout. Without it a tie joins its tap to every Metal1 shape above it, contact or no contact. A tap of a unit here is a Comp strip that lies under the Metal1 columns of other nets: the p+ strip at x 54.52 to 57.74 µm, y 3.07 to 3.49 µm is contacted to `VSS` and lies under Metal1 of `nb`, and the n+ strip at x 49.08 to 52.80 µm, y 4.07 to 4.49 µm is contacted to `VDD` and lies under Metal1 of `nb` and `pg`. With the overlap join, `VSS`, `nb` and `VDD` were one cluster in the tie graph and the report read `erc.supply_short` between `VDD` and `VSS` through the substrate, naming only `VSS` tap sites. With the join qualified by a Contact the report is clean. The declaration was wrong, not the layout: LVS binds every MOS body to its bulk net.
+- The substrate is declared and graded. The process draws no p-substrate layer, so the spec asserts it as the complement of the Nwell layer in the cell's extent (`well_complement_of`), and the report lists that tie under `checked_by_well_assertion`.
+
+Result on GDS `988f94da…4859` (`pierce_osc_v3.erc.json`): `erc_status: clean` with no finding. `VDD` and `VSS` are each one island (`matched_islands: 1`). `erc.supply_short` and `erc.supply_short.substrate` are in `erc_coverage.checked`, not in `inapplicable`. Both ties are in `checked`; `skipped` and `inapplicable` are empty, and `missing_tie_checked` is `true`. The substrate pass names 14 bodies: `vsubs`, reached by `substrate_vss_tap`, and the 13 drawn Nwells, each reached by `nwell_vdd_tap`. The 14 gates are each checked for a floating gate. No layer the cell conducts on is left undeclared. The runner gates on `erc_status`, not on the exit code: `klt erc` exits 3 here because of the antenna half.
+
+The report names the GDS (`provenance.input.content_hash`) and the spec (`provenance.spec.content_hash`, `ed10f927…e744`) by SHA-256. `klt erc --check` re-hashes both and the deck, and `--check-record` fails when the GDS or the spec changes without a new report.
+
+**Antenna ratios: graded and recorded, not gated.** The same report grades each of the 14 gate nets at Metal1 to Metal5 against the limit of 400 without a diode (`ANT.16_i_ANT.2` to `ANT.16_i_ANT.7` of the PDK's `antenna.rb` at `open_pdks f6eeac7`); all 70 gate-level pairs were graded. Thirteen gates pass every level; the largest ratio among them is 356.96 (`nb`, from Metal3 up). `XOUT` passes Metal1 to Metal3 (27.82, 40.90, 44.22) and reads **426.3 on Metal4 and 426.3 on Metal5** over a gate area of 11.2 µm². The step from Metal3 to Metal4 is the `XC2` bottom plate on `XOUT`. The report marks the gate `has_contacted_diffusion: true`: the net reaches diffusion through a Contact, so the foundry rule gives it diode credit where `klt erc` applies the limit without a diode and compares connected area per gate area where the deck measures perimeter times thickness. The ratio is therefore an approximation of the deck's own check, which has not been run. So the top-level `status` of the report is `violations` and the identity record carries the two readings under `results.erc.antenna.violations`. Whether this is a defect of the layout is not assessed here; it is filed as #109.
+
+**What the step does not cover** (`results.erc.not_covered`):
+
+- the spacing between a tap and a diffusion: `klt tap-distance` is not run;
+- the deep N-well rail bindings: the cell draws no DNWELL and the spec declares no `rail_bindings`;
+- a supply cut that leaves each supply's label on one piece: `erc.unconnected_net` counts labelled islands, and the cell labels `VDD` once and `VSS` once, so a severed rail keeps its one label on one piece;
+- the substrate as more than one body: it is one asserted region, the complement of the wells, and it passes when any one contacted p+ tap in it reaches `VSS`;
+- the foundry's antenna rule, as above;
+- ESD, latch-up and IR drop.
+
 ### Controls
 
-`run_checks.py` plants defects in copies of the GDS and runs them through the same `klt drc` and `klt lvs` calls as the real checks:
+`run_checks.py` plants defects in copies of the GDS and runs them through the same `klt drc`, `klt lvs` and `klt erc` calls and the same supply spec as the real checks:
 
 - two Metal1 squares 0.10 µm apart above the cell: reported as `metal1.space.1` (`control-planted-drc-violation.drc.json`);
 - one Via1 where the Metal1 column of one net crosses the Metal2 track of another: reported as a `net.merged` mismatch (`control-planted-lvs-mismatch.lvs.json`);
@@ -174,9 +206,17 @@ What the match does and does not show:
 
 The last two together show that each side's keep-out is enough and is not larger than its rule by more than one grid step. The run stops unless each deck reports exactly the rules it models for the four sides on the second layout and nothing on the first.
 
+For the supply check (`results.controls.erc`):
+
+- a 0.30 µm Metal3 bridge at (204.8, 120.13) to (206.02, 120.43) µm across the `VDD` and `VSS` pin trunks, where their labels sit: reported as `erc.supply_short`, "shorted together", `via: metal` (`control-planted-supply-short.erc.json`);
+- the Nplus of both tap strips of the leftmost Nwell removed, so that well has no tap: reported as `erc.missing_tie` on `nwell_vdd_tap` with the well's box (`control-removed-nwell-tie.erc.json`);
+- the Pplus of every substrate tap strip removed, so the substrate has no tap: reported as `erc.missing_tie` on `substrate_vss_tap` with the cell's extent (`control-removed-substrate-tie.erc.json`).
+
+Each control is one `klt erc` run with the committed spec on a scratch copy, and each must report its own finding with `erc_status: violations`; the run stops otherwise. The two removed-tie copies are checked to differ from the committed GDS in the tap's implant and in nothing else. The tests rebuild each planted layout and hold its SHA-256 to the one the record names.
+
 ### Extracted netlist
 
-`reports-r3/pierce_osc_v3.pex.spice` (SHA-256 `7dfe8b7b…74c6`) is the parasitic-extracted netlist of the committed GDS (`988f94da…4859`), written by step 8 with this command:
+`reports-r4/pierce_osc_v3.pex.spice` (SHA-256 `7dfe8b7b…74c6`) is the parasitic-extracted netlist of the committed GDS (`988f94da…4859`), written by step 9 with this command:
 
 ```sh
 klt extract layout/gds/pierce_osc_v3.gds --deck gf180mcu --pdk gf180mcuD --top pierce_osc_v3 \
@@ -255,10 +295,10 @@ The topology-aware network that would put the graph's values into a netlist is n
 
 #### One deck on the extracted netlist: an observation
 
-Step 10 composes the nominal-N AC deck of `sim/harness/dut.py` (fixture N, `tt`, 25 °C, 3.3 V) with the extracted netlist in place of the reference netlist and runs it once. The deck differs from the recorded `sim/dut-feasibility/corners/20261222-173835-ba0621e/ac_N_tt_25c_3.30v.spice` only in the DUT lines; the instance is `X1 vdd 0 xin xout en clk pierce_osc_v3`.
+Step 11 composes the nominal-N AC deck of `sim/harness/dut.py` (fixture N, `tt`, 25 °C, 3.3 V) with the extracted netlist in place of the reference netlist and runs it once. The deck differs from the recorded `sim/dut-feasibility/corners/20261222-173835-ba0621e/ac_N_tt_25c_3.30v.spice` only in the DUT lines; the instance is `X1 vdd 0 xin xout en clk pierce_osc_v3`.
 
 ```sh
-env PDK_ROOT=<root reported by klt pdk find --pdk gf180mcuD> ngspice -b layout/reports-r3/pex-ac_N_tt_25c_3.30v.spice
+env PDK_ROOT=<root reported by klt pdk find --pdk gf180mcuD> ngspice -b layout/reports-r4/pex-ac_N_tt_25c_3.30v.spice
 ```
 
 ngspice-47 exits 0. `R_neg = −Re(Z_osc)` is 592.77 Ω at the root frequency 24,000,683.6 Hz. The reference netlist in the same deck gave 636.61 Ω at 24,000,547.3 Hz, so the extracted netlist is 43.85 Ω (6.9 %) lower and 136.3 Hz (5.68 ppm) higher. The deck, the ngspice output and its log are `pex-ac_N_tt_25c_3.30v.spice`, `.out.txt` and `.ngspice.txt`.
@@ -267,7 +307,7 @@ ngspice-47 exits 0. `R_neg = −Re(Z_osc)` is 592.77 Ω at the root frequency 24
 
 ### Area and AREA-EFF on the top cell
 
-Step 9 measures the two geometry rows on the committed GDS with `measure_area.py`, run as it is.
+Step 10 measures the two geometry rows on the committed GDS with `measure_area.py`, run as it is.
 
 **Selection.** One leaf cell per netlist card: the cell that draws the extracted devices LVS folds into that card. The leaf's box includes the unit's body taps, well and implants. `extraction.py` derives it from the LVS-matched extraction of the same GDS. It binds each of the 118 extracted leaf devices to one of the 40 netlist cards by device class, by the nets LVS paired and by the folded dimensions (parallel fingers add in W, a series chain adds in L), and holds the result against the device names in the LVS report. Starting at one external resistor terminal, the verifier follows segments to the other and requires that path to consume every segment. `klt lvs` reports which nets it paired but not which devices (klayout-tools#10568), which is why the binding is rebuilt here. Every card binds exactly one leaf instance and the run stops if the top cell instantiates a cell no card binds. The 40 selected instances are 27 MOS, 6 resistors and 7 capacitors; `pierce_osc_v3.selection.json` archives each with its `lvs_device` and its `extracted_devices`.
 
@@ -287,7 +327,7 @@ Step 9 measures the two geometry rows on the committed GDS with `measure_area.py
 The report is `pierce_osc_v3.area.json`. `run_checks.py --check-record` repeats the measurement and compares it with that file, and this command prints it:
 
 ```sh
-python3 layout/measure_area.py layout/gds/pierce_osc_v3.gds layout/reports-r3/pierce_osc_v3.selection.json
+python3 layout/measure_area.py layout/gds/pierce_osc_v3.gds layout/reports-r4/pierce_osc_v3.selection.json
 ```
 
 The two failure controls of `area_controls.py` go through the same command in the same run (`control-area-oversize.area.json`, `control-area-underused.area.json`). The 200 µm × 160 µm boundary fails AREA at 0.032 mm² and passes AREA-EFF at 46.875 %. The 0.025 mm² boundary with a 0.009 mm² union passes AREA and fails AREA-EFF at 36 %. A run in which either control does not fail its own row stops. A row that fails on the top cell is recorded as failed and the run goes on; the limits, the boundary rule and the selection rule are not inputs a run can change.

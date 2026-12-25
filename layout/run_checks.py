@@ -26,24 +26,30 @@ run when it fails:
    reported: a Metal1 spacing error (DRC), a via that shorts two nets (LVS),
    and a neighbour's shapes one grid step inside the placement boundary
    (DRC), beside the same neighbour at the boundary, which must be clean.
-8. ``klt extract --parasitics``: the extracted netlist and its report. The
+8. ``klt erc`` against ``erc-supply-spec.json``: each supply is one island in
+   the drawn conductors, the supplies are not shorted, and every declared
+   tap is checked and ties its well, or the substrate, to its net
+   (``erc_status``). The antenna ratios the same report grades are recorded,
+   not gated. A supply short and two removed ties planted in scratch copies
+   must each be reported by the same spec.
+9. ``klt extract --parasitics``: the extracted netlist and its report. The
    extracted devices are bound to the netlist's cards through the LVS net
    pairing and held against the LVS report's device names (``extraction.py``).
    A second ``klt extract --resistance-graph`` run, which writes no netlist,
    solves the terminal-to-terminal resistance on the critical nets.
-9. AREA and AREA-EFF: the instance selection that binding gives, measured by
-   ``measure_area.py``, and its two failure controls through the same
-   command. A failing row is recorded as failed; it does not stop the run.
-10. One nominal-N AC deck of ``sim/harness/dut.py`` in ngspice with the
+10. AREA and AREA-EFF: the instance selection that binding gives, measured by
+    ``measure_area.py``, and its two failure controls through the same
+    command. A failing row is recorded as failed; it does not stop the run.
+11. One nominal-N AC deck of ``sim/harness/dut.py`` in ngspice with the
     extracted netlist as its DUT, recorded as an observation.
     ``--skip-observation`` omits it and records why.
-11. The identity record that ties the reports to the netlist, the GDS, the
-    PDK, the toolchain and the decks, and lists the SHA-256 of every report
-    of the run.
+12. The identity record that ties the reports to the netlist, the GDS, the
+    supply spec, the PDK, the toolchain and the decks, and lists the SHA-256
+    of every report of the run.
 
 A run writes its reports into a scratch directory of its own, never beside
 the reports of another run. Without ``--record`` the run's identity record
-is then compared with the committed one under ``layout/reports-r3/`` and the
+is then compared with the committed one under ``layout/reports-r4/`` and the
 scratch directory is discarded, so a rerun, a run that skips a step and an
 interrupted run all leave the committed record as it was. ``--record DIR``
 publishes the run instead: once every step has passed, its reports and its
@@ -52,9 +58,9 @@ every earlier record, and name the record it supersedes and why with
 ``--supersedes DIR --reason TEXT`` (``ROADMAP.md``): the earlier record is
 read and left as it is.
 
-Run the identity record's ``drc_check``, ``lvs_check``, ``extract_check``
-and ``record_check`` commands from the checkout root. They name the
-published reports and their inputs explicitly.
+Run the identity record's ``drc_check``, ``lvs_check``, ``erc_check``,
+``extract_check`` and ``record_check`` commands from the checkout root. They
+name the published reports and their inputs explicitly.
 """
 
 from __future__ import annotations
@@ -78,11 +84,37 @@ REPO_ROOT = LAYOUT_DIR.parent
 TOP = "pierce_osc_v3"
 NETLIST = REPO_ROOT / "design" / "netlist" / f"{TOP}.spice"
 GDS = LAYOUT_DIR / "gds" / f"{TOP}.gds"
-REPORTS = LAYOUT_DIR / "reports-r3"  # the committed record; it supersedes layout/reports-r2
+REPORTS = LAYOUT_DIR / "reports-r4"  # the committed record; it supersedes layout/reports-r3
 IDENTITY = f"{TOP}.identity.json"
 PEX = f"{TOP}.pex.spice"
 PINS = ("VDD", "VSS", "XIN", "XOUT", "EN", "CLKOUT")
 DEVICES = 40
+
+#: The supply electrical-rule check: the spec beside this runner and its report.
+ERC_SPEC = LAYOUT_DIR / "erc-supply-spec.json"
+ERC_REPORT = f"{TOP}.erc.json"
+ERC_PDK = "gf180mcu"  # the name of klt erc's antenna-ratio limit table, not the PDK variant
+SUPPLIES = ("VDD", "VSS")
+ERC_TIES = ("nwell_vdd_tap", "substrate_vss_tap")  # the spec's ties[], in its order
+#: ``klt erc`` exits 0 (clean), 3 (a violation) or 4 (nothing graded), and all
+#: three wrote the report. The exit code follows ``status``, the antenna half.
+ERC_EXIT = (0, 3, 4)
+#: What the supply ERC of this record does not cover.
+ERC_NOT_COVERED = (
+    "the spacing between a tap and a diffusion: klt tap-distance is not run",
+    "the deep N-well rail bindings: the cell draws no DNWELL and the spec "
+    "declares no rail_bindings",
+    "a supply cut where no second label sits: erc.unconnected_net counts "
+    "labelled islands, so a severed rail that leaves the VDD or the VSS label "
+    "on one piece only reads as one island",
+    "the substrate as more than one body: the p-substrate is the complement of "
+    "the drawn Nwell in the cell's extent, one asserted region, and it passes "
+    "when any one contacted p+ tap in it reaches VSS",
+    "the foundry's antenna rule: klt erc compares connected conductor area per "
+    "gate area with the limit without a diode, where the PDK's deck measures "
+    "perimeter times thickness and gives diode credit",
+    "ESD, latch-up and IR drop",
+)
 
 PDK = "gf180mcuD"
 DECK = "gf180mcu"
@@ -241,17 +273,18 @@ def require(condition, message):
         raise CheckError(message)
 
 
-def klt(*args, output=None, ok=(0,), stdout=None):
+def klt(*args, output=None, ok=(0,), stdout=None, cwd=None):
     """Run the pinned ``klt`` and return its JSON envelope.
 
     ``ok`` lists the exit codes that still mean the command ran (``klt drc``
     exits 3 when it found violations); any other code is an error. ``stdout``
     names a file that receives the envelope as ``klt`` printed it, for a
-    command whose own ``-o`` is not the report (``klt extract``)."""
+    command whose own ``-o`` is not the report (``klt extract``). ``cwd`` is
+    the directory the command runs in."""
     command = ["klt", *args, "--format", "json"]
     if output is not None:
         command += ["-o", str(output)]
-    proc = run(command)
+    proc = run(command, cwd=cwd)
     if proc.returncode not in ok:
         raise CheckError(
             f"klt {' '.join(str(a) for a in args)} exited {proc.returncode}: "
@@ -456,6 +489,403 @@ def check_lvs(report):
         "body_verification": report["body_verification"]["status"],
         "deck": report["provenance"]["deck"],
     }
+
+
+# -- the supply electrical-rule check --------------------------------------------------
+
+
+def erc_relative(path):
+    """A path as ``klt erc`` names it: relative to the checkout root, or as it is."""
+    path = Path(path).resolve()
+    if path.is_relative_to(REPO_ROOT):
+        return path.relative_to(REPO_ROOT).as_posix()
+    return str(path)
+
+
+def erc_command(gds, spec):
+    """The ``klt erc`` arguments of a run, the layout and the spec as the report names them."""
+    return ["erc", str(gds), str(spec), "--top", TOP, "--deck", DECK, "--pdk", ERC_PDK]
+
+
+def run_erc(gds, output, spec=ERC_SPEC):
+    """``klt erc`` on ``gds`` against the supply spec: the report.
+
+    The report echoes the layout and the spec as they are named here, and
+    ``klt erc --check`` reads them back: the layout relative to the repository
+    of the report, the spec relative to the working directory. So both are
+    named relative to the checkout root and the command runs there. A layout
+    outside the checkout is named by its path and reported as external.
+    ``klt erc`` exits 3 when the antenna half found a violation and 4 when it
+    graded nothing; what the report says is for ``check_erc``."""
+    return klt(
+        *erc_command(erc_relative(gds), erc_relative(spec)),
+        output=output,
+        ok=ERC_EXIT,
+        cwd=REPO_ROOT,
+    )
+
+
+def erc_finding(finding):
+    """The fields of one finding the record keeps."""
+    keys = ("rule", "description", "net", "other_net", "layer", "via", "bbox")
+    return {key: finding[key] for key in keys if key in finding}
+
+
+def erc_antenna(report):
+    """The antenna half of the report: what was graded, each gate, and every violation."""
+    coverage = report["coverage"]
+    limits = {}
+    gates = []
+    violations = []
+    for gate in report["gates"]:
+        entry = {
+            "gate_id": gate["gate_id"],
+            "net": gate["net"],
+            "gate_area_um2": gate["gate_area_um2"],
+            "antenna_verdict": gate["antenna_verdict"],
+            "antenna_ratio": {},
+        }
+        for level in gate["levels"]:
+            entry["antenna_ratio"][level["layer"]] = level["antenna_ratio"]
+            if level["antenna_ratio_max"] is not None:
+                limits[level["layer"]] = {
+                    "max": level["antenna_ratio_max"],
+                    "source": level["antenna_ratio_source"],
+                }
+            if level["verdict"] == "violate":
+                violations.append(
+                    {
+                        "gate_id": gate["gate_id"],
+                        "net": gate["net"],
+                        "layer": level["layer"],
+                        "antenna_ratio": level["antenna_ratio"],
+                        "antenna_ratio_max": level["antenna_ratio_max"],
+                        "gate_area_um2": gate["gate_area_um2"],
+                        "has_contacted_diffusion": gate.get("has_contacted_diffusion"),
+                        "remedy": level["remedy"],
+                    }
+                )
+        gates.append(entry)
+    return {
+        "status": report["status"],
+        "pdk": report["pdk"],
+        "limits": limits,
+        "checked": len(coverage["checked"]),
+        "skipped": coverage["skipped"],
+        "inapplicable": coverage["inapplicable"],
+        "gates": gates,
+        "violations": violations,
+        "standing": (
+            "recorded and not gated: the step gates on erc_status. The ratio is "
+            "connected conductor area over gate area against the limit without "
+            "a diode, an approximation of the foundry rule"
+        ),
+    }
+
+
+def erc_summary(report):
+    """What the identity record keeps of one ``klt erc`` report; a function of the report alone."""
+    provenance = report["provenance"]
+    coverage = report["erc_coverage"]
+    return {
+        "status": report["status"],
+        "erc_status": report["erc_status"],
+        "exit_code": {"clean": 0, "clean_partial": 0, "violations": 3, "not_checked": 4}[
+            report["status"]
+        ],
+        "erc_finding_count": report["erc_finding_count"],
+        "findings": [erc_finding(f) for f in report["erc_findings"]],
+        "command": "klt "
+        + shlex.join(
+            str(a)
+            for a in erc_command(report["file"]["path"], report["spec"])
+        ),
+        "file": report["file"],
+        "top": report["top"],
+        "spec": {"path": report["spec"], "sha256": provenance["spec"]["content_hash"]},
+        "gds_sha256": provenance["input"]["content_hash"].removeprefix("sha256:"),
+        "deck": provenance["deck"],
+        "nets": {
+            n["name"]: {
+                "matched_islands": n["matched_islands"],
+                "expected_islands": n["expected_islands"],
+            }
+            for n in report["nets"]
+        },
+        "coverage": {
+            "checked": coverage["checked"],
+            "skipped": coverage["skipped"],
+            "inapplicable": coverage["inapplicable"],
+            "missing_tie_checked": coverage["missing_tie_checked"],
+            "checked_by_assertion": coverage["checked_by_assertion"],
+            "checked_by_well_assertion": coverage["checked_by_well_assertion"],
+            "well_assertion_coverage": coverage["well_assertion_coverage"],
+        },
+        "bodies": provenance["substrate_bodies"],
+        "label_layers": provenance["label_layers"],
+        "devices": provenance["devices"],
+        "ties": {
+            "nwell_vdd_tap": "Comp under Nplus inside each drawn Nwell, reached through a Contact on Metal1, must reach VDD",
+            "substrate_vss_tap": "Comp under Pplus outside every drawn Nwell, reached through a Contact on Metal1, must reach VSS",
+        },
+        "antenna": erc_antenna(report),
+        "not_covered": list(ERC_NOT_COVERED),
+    }
+
+
+def erc_problems(report):
+    """Every way one ``klt erc`` report falls short of the supply conditions, as strings.
+
+    The report must be of the committed GDS against the committed spec, with
+    the deck and the antenna table this record runs; each declared supply must
+    be one island; every declared tie and the substrate-path short must be in
+    ``checked`` and nothing in ``skipped``; and ``erc_status`` must be clean.
+    The antenna half (``status``) is not graded here."""
+    found = []
+
+    def same(what, recorded, actual):
+        if recorded != actual:
+            found.append(f"{what}: {str(recorded)[:90]}, expected {str(actual)[:90]}")
+
+    try:
+        committed_gds = {"path": gds_relative(), "scope": "repo"}
+    except ValueError:  # the GDS is not in the checkout; the report still names one that is
+        committed_gds = {"path": None, "scope": "external"}
+    same("ERC report layout", report["file"], committed_gds)
+    same("ERC report top", report["top"], TOP)
+    same("ERC report spec path", report["spec"], erc_relative(ERC_SPEC))
+    same("ERC report pdk", report["pdk"], ERC_PDK)
+    same("ERC report findings_only", report["findings_only"], False)
+    same("ERC report antenna_tables_omitted", report["antenna_tables_omitted"], False)
+    provenance = report["provenance"]
+    same(
+        "ERC report input",
+        provenance["input"]["content_hash"],
+        "sha256:" + sha256(GDS),
+    )
+    same(
+        "ERC report supply spec",
+        provenance["spec"]["content_hash"],
+        "sha256:" + sha256(ERC_SPEC),
+    )
+    same("ERC report deck", (provenance.get("deck") or {}).get("name"), DECK)
+    nets = {n["name"]: n for n in report["nets"]}
+    same("ERC graded nets", list(nets), list(SUPPLIES))
+    for name in SUPPLIES:
+        if name in nets:
+            same(
+                f"supply {name} islands",
+                (nets[name]["matched_islands"], nets[name]["expected_islands"]),
+                (1, 1),
+            )
+    coverage = report["erc_coverage"]
+    checked = coverage["checked"]
+    skipped = [entry["id"] for entry in coverage["skipped"]]
+    inapplicable = [entry["id"] for entry in coverage["inapplicable"]]
+    for tie in ERC_TIES:
+        identity = f"erc.missing_tie:{json.dumps([tie])}"
+        same(f"tie {tie} checked", identity in checked, True)
+        same(f"tie {tie} skipped", identity in skipped, False)
+    for identity in ("erc.supply_short", "erc.supply_short.substrate"):
+        same(f"{identity} checked", identity in checked, True)
+        same(f"{identity} inapplicable", identity in inapplicable, False)
+    same("ERC skipped work", skipped, [])
+    same("ERC inapplicable work", inapplicable, [])
+    same("ERC missing_tie_checked", coverage["missing_tie_checked"], True)
+    same("ERC erc_status", report["erc_status"], "clean")
+    if report["erc_status"] != "clean":
+        found.append("ERC findings: " + json.dumps(report["erc_findings"])[:600])
+    return found
+
+
+def check_erc(report):
+    """The supply conditions on the report of the committed GDS; what the record keeps."""
+    problems = erc_problems(report)
+    require(not problems, "supply ERC:\n  " + "\n  ".join(problems))
+    return erc_summary(report)
+
+
+#: The planted supply short: a Metal3 bridge this tall across the VDD and VSS pin trunks.
+SUPPLY_SHORT_HEIGHT_UM = 0.30
+
+
+def plant_supply_short(source, target):
+    """A Metal3 bridge across the VDD and VSS pin trunks, where their labels sit.
+
+    The six pins leave on Metal3 trunks in the spine, 0.38 µm apart. The bridge
+    runs from the VDD trunk's left edge to the VSS trunk's right edge and is
+    centred on the y of the two labels, so it touches those two trunks and
+    nothing else. Returns its box in µm."""
+    import klayout.db as kdb
+    import layout_compose as lc
+
+    layout, top = read_top(source)
+    metal3 = layout.layer(*lc.METAL3)
+    trunks = kdb.Region(top.shapes(metal3)).merged()
+    labels = {}
+    for text in kdb.Texts(top.shapes(layout.layer(*lc.METAL3_LABEL))).each():
+        if text.string in SUPPLIES:
+            labels[text.string] = (text.x, text.y)
+    require(
+        sorted(labels) == list(SUPPLIES),
+        f"the top cell does not label {SUPPLIES} on Metal3: {sorted(labels)}",
+    )
+    at = {}
+    for name, (x, y) in labels.items():
+        under = trunks.interacting(kdb.Region(kdb.Box(x - 1, y - 1, x + 1, y + 1)))
+        require(
+            under.count() == 1,
+            f"the {name} label sits on {under.count()} Metal3 trunks, expected one",
+        )
+        at[name] = under.bbox()
+    vdd, vss = kdb.Region(at["VDD"]), kdb.Region(at["VSS"])
+    half = round(um(SUPPLY_SHORT_HEIGHT_UM) / 2)
+    y = labels["VDD"][1]
+    bridge = kdb.Box(at["VDD"].left, y - half, at["VSS"].right, y + half)
+    require(
+        labels["VSS"][1] == y
+        and not (kdb.Region(bridge) & vdd).is_empty()
+        and not (kdb.Region(bridge) & vss).is_empty()
+        and (kdb.Region(bridge) - vdd - vss).interacting(trunks - vdd - vss).is_empty(),
+        "the Metal3 bridge would not join exactly the VDD and VSS trunks",
+    )
+    top.shapes(metal3).insert(bridge)
+    layout.end_changes()
+    write_gds(layout, target)
+    return box_um(bridge, layout.dbu)
+
+
+#: The layers a tap is read from: the diffusion, the implant that marks it and the well.
+TAP_LAYERS = {"well": (21, 0), "comp": (22, 0)}
+
+#: Each removed-tie control: the implant layer that marks the tap, and the net it must reach.
+REMOVED_TIES = {
+    "nwell": {"layer": (32, 0), "implant": "Nplus", "tie": "nwell_vdd_tap", "net": "VDD"},
+    "substrate": {"layer": (31, 0), "implant": "Pplus", "tie": "substrate_vss_tap", "net": "VSS"},
+}
+
+
+def plant_removed_tie(source, target, which):
+    """Remove the implant that marks a tap, so the tap is no longer one.
+
+    With ``which`` ``nwell``, the Nplus under both tap strips of the leftmost
+    drawn Nwell: that well then has no tap at all. With ``substrate``, the
+    Pplus under every tap strip outside the drawn Nwells: the substrate has
+    no tap at all. Only that implant changes; every other layer is checked to
+    be as it was. Returns ``(the removed region's box in µm, the implant's name)``."""
+    import klayout.db as kdb
+
+    layout, top = read_top(source)
+    comp, implant = (layout.layer(*layer) for layer in (TAP_LAYERS["comp"], REMOVED_TIES[which]["layer"]))
+
+    def flat(layer):
+        return kdb.Region(top.begin_shapes_rec(layer)).merged()
+
+    wells = flat(layout.layer(*TAP_LAYERS["well"]))
+    if which == "nwell":
+        leftmost = sorted(wells.each(), key=lambda p: (p.bbox().left, p.bbox().bottom))[0]
+        remove = (flat(comp) & flat(implant) & kdb.Region(leftmost)).merged()
+    else:
+        remove = ((flat(comp) & flat(implant)) - wells).merged()
+    require(not remove.is_empty(), f"no {REMOVED_TIES[which]['implant']} tap to remove")
+    before = {}
+    for index in layout.layer_indexes():
+        info = layout.get_info(index)
+        before[(info.layer, info.datatype)] = flat(index)
+    edits = {}
+    iterator = kdb.RecursiveShapeIterator(layout, top, implant)
+    for _ in iterator:
+        cell, trans = iterator.cell(), iterator.trans()
+        local = remove.transformed(trans.inverted())
+        if not local.is_empty():
+            edits[(cell.cell_index(), str(trans))] = (cell, local)
+    for _, (cell, local) in edits.items():
+        shapes = layout.cell(cell.cell_index()).shapes(implant)
+        old = kdb.Region(shapes).merged()
+        new = old - local
+        if new.area() != old.area():
+            shapes.clear()
+            shapes.insert(new)
+    layout.end_changes()
+    for index in layout.layer_indexes():
+        info = layout.get_info(index)
+        number, datatype = info.layer, info.datatype
+        region, now = before[(number, datatype)], flat(index)
+        if (number, datatype) == REMOVED_TIES[which]["layer"]:
+            same = (now + remove) ^ region
+            gone = (region - now) ^ remove
+            require(
+                same.is_empty() and gone.is_empty(),
+                f"removing the {REMOVED_TIES[which]['implant']} changed more than the tap region",
+            )
+        else:
+            require(
+                (now ^ region).is_empty(),
+                f"removing the tap changed layer {number}/{datatype}",
+            )
+    write_gds(layout, target)
+    return box_um(remove.bbox(), layout.dbu), REMOVED_TIES[which]["implant"]
+
+
+def erc_controls(gds, directory, reports):
+    """The supply short and each removed tie must be reported by the same spec and the same call.
+
+    Every copy goes through ``run_erc`` with the committed spec. A control
+    that does not report its own finding, or one that reports only through the
+    antenna half, stops the run."""
+    short_gds = directory / "planted_supply_short.gds"
+    at = plant_supply_short(gds, short_gds)
+    report = run_erc(short_gds, reports / "control-planted-supply-short.erc.json")
+    short = [
+        f
+        for f in report["erc_findings"]
+        if f["rule"] == "erc.supply_short"
+        and (f["net"], f["other_net"]) == SUPPLIES
+    ]
+    require(
+        short and report["erc_status"] == "violations",
+        f"the planted supply short was not reported: {report['erc_status']} "
+        f"{[erc_finding(f) for f in report['erc_findings']]}",
+    )
+    found = {
+        "supply_short": {
+            "planted": (
+                f"a {SUPPLY_SHORT_HEIGHT_UM:g} µm Metal3 bridge at {at} µm across the "
+                "VDD and VSS pin trunks, where their labels sit"
+            ),
+            "control_gds_sha256": sha256(short_gds),
+            "erc_status": report["erc_status"],
+            "findings": [erc_finding(f) for f in report["erc_findings"]],
+        },
+        "removed_tie": {},
+    }
+    for which, expected in REMOVED_TIES.items():
+        tie_gds = directory / f"removed_{which}_tie.gds"
+        at, implant = plant_removed_tie(gds, tie_gds, which)
+        report = run_erc(tie_gds, reports / f"control-removed-{which}-tie.erc.json")
+        missing = [
+            f
+            for f in report["erc_findings"]
+            if f["rule"] == "erc.missing_tie"
+            and f["layer"] == expected["tie"]
+            and f["net"] == expected["net"]
+        ]
+        require(
+            missing and report["erc_status"] == "violations",
+            f"the removed {which} tie was not reported: {report['erc_status']} "
+            f"{[erc_finding(f) for f in report['erc_findings']]}",
+        )
+        found["removed_tie"][which] = {
+            "planted": (
+                f"the {implant} of "
+                + ("both tap strips of the leftmost Nwell" if which == "nwell" else "every tap strip outside the drawn Nwells")
+                + f" removed, the region at {at} µm"
+            ),
+            "control_gds_sha256": sha256(tie_gds),
+            "erc_status": report["erc_status"],
+            "findings": [erc_finding(f) for f in report["erc_findings"]],
+        }
+    return found
 
 
 # -- planted defects ----------------------------------------------------------------
@@ -1352,6 +1782,7 @@ def identity(gds_summary, boundary, results, reports, label):
     """The record of one run. ``reports`` holds that run's reports and nothing else;
     ``label`` is the directory the record is kept in, as the record names it."""
     drc, crosscheck, lvs = results["drc"], results["drc_native"], results["lvs"]
+    erc = results["erc"]
     extraction = results["extraction"]
     observation = results["pex_observation"]
     version = klt("version")
@@ -1403,6 +1834,7 @@ def identity(gds_summary, boundary, results, reports, label):
             "drc_curated": drc["deck"],
             "drc_native": crosscheck.get("deck"),
             "lvs_extraction": lvs["deck"],
+            "erc": erc["deck"],
             "parasitic_extraction": extraction["deck"],
         },
         "results": results,
@@ -1432,6 +1864,10 @@ def identity(gds_summary, boundary, results, reports, label):
                 ]
             ),
             "cell_hash": f"klt cell-hash {gds_relative()} --cell {TOP}",
+            "erc": erc["command"],
+            "erc_check": shlex.join(
+                ["klt", "erc", "--check", f"./{label}/{ERC_REPORT}"]
+            ),
             "extract": extraction["command"],
             "resistance_graph": extraction["resistance_graph"]["command"],
             "extract_check": shlex.join(
@@ -1529,6 +1965,7 @@ def read_record(directory):
 LOCATED_COMMANDS = (
     "drc_check",
     "lvs_check",
+    "erc_check",
     "extract_check",
     "area",
     "observation",
@@ -1603,12 +2040,14 @@ def check_revision(directory):
     """Every way the committed files and the record in ``directory`` describe different revisions.
 
     The committed GDS and netlist are hashed and held against the identity
-    record and against the input each report names; the extracted netlist
-    against the extraction report; the selection against the binding the
-    extraction and LVS reports give; the area report against a fresh
-    measurement of the committed GDS; the observation deck against the
-    extracted netlist it must contain. Needs no PDK and no ``klt``
-    executable. Returns the disagreements, an empty list when there is none."""
+    record and against the input each report names; the supply spec against
+    the hash the ERC report names, whose supply conditions are graded again
+    on the committed report; the extracted netlist against the extraction
+    report; the selection against the binding the extraction and LVS reports
+    give; the area report against a fresh measurement of the committed GDS;
+    the observation deck against the extracted netlist it must contain. Needs
+    no PDK and no ``klt`` executable. Returns the disagreements, an empty
+    list when there is none."""
     import extraction
     import layout_compose as lc
     import measure_area
@@ -1640,6 +2079,11 @@ def check_revision(directory):
     lvs = load(f"{TOP}.lvs.json")
     same("LVS report layout", lvs["environment"]["layout_sha256"], gds)
     same("LVS report reference", lvs["environment"]["reference_sha256"], netlist)
+    # Records before the supply ERC step hold no report of it.
+    if ERC_REPORT in record["reports"]:
+        erc = load(ERC_REPORT)
+        found += erc_problems(erc)
+        same("identity record ERC", record["results"]["erc"], erc_summary(erc))
     extract = load(f"{TOP}.extract.json")
     same(
         "extraction report input",
@@ -1752,7 +2196,7 @@ def publish(reports, target):
 
 
 def run_steps(rebuild, native_deck, reports, label, observation=True):
-    """Steps 2 to 11. Every report is written into ``reports``; the identity record is returned."""
+    """Steps 2 to 12. Every report is written into ``reports``; the identity record is returned."""
     summary = build(rebuild)
     print(f"build: {summary}")
     boundary = check_boundary(rule_sources())
@@ -1801,6 +2245,28 @@ def run_steps(rebuild, native_deck, reports, label, observation=True):
         f"LVS {found['lvs']['status']}; neighbour at the boundary clean, inside it "
         f"{found['neighbour']['inside_boundary']['native'].get('rule_counts', found['neighbour']['inside_boundary']['curated']['rule_counts'])}"
     )
+    erc = check_erc(run_erc(GDS, reports / ERC_REPORT))
+    antenna = erc["antenna"]
+    print(
+        f"supply ERC: {erc['erc_status']}, "
+        + ", ".join(
+            f"{name} {n['matched_islands']} island" for name, n in erc["nets"].items()
+        )
+        + f", {len(ERC_TIES)} ties checked; antenna {antenna['status']}: "
+        f"{len(antenna['violations'])} violation(s) on "
+        + ", ".join(sorted({v["net"] for v in antenna["violations"]}) or ["no net"])
+    )
+    with tempfile.TemporaryDirectory(prefix=f"{TOP}_erc_") as scratch:
+        found["erc"] = erc_controls(GDS, Path(scratch), reports)
+    print(
+        "ERC controls: supply short "
+        + ", ".join(f["rule"] for f in found["erc"]["supply_short"]["findings"])
+        + "; removed tie "
+        + "; ".join(
+            f"{which} {', '.join(f['rule'] for f in c['findings'])}"
+            for which, c in found["erc"]["removed_tie"].items()
+        )
+    )
     extract_report, netlist = run_extract(reports)
     bound = bind_devices(extract_report, lvs_report)
     extracted = check_extract(extract_report, netlist, lvs_report, bound)
@@ -1845,6 +2311,7 @@ def run_steps(rebuild, native_deck, reports, label, observation=True):
         "drc": drc,
         "drc_native": crosscheck,
         "lvs": lvs,
+        "erc": erc,
         "controls": found,
         "extraction": extracted,
         "area": area,
@@ -1890,8 +2357,8 @@ def main(argv=None):
         metavar="DIR",
         nargs="?",
         const=str(REPORTS),
-        help="run nothing: check that the committed GDS, netlist and the record in DIR "
-        "(default: the committed record) describe one revision",
+        help="run nothing: check that the committed GDS, netlist, supply spec and the record "
+        "in DIR (default: the committed record) describe one revision",
     )
     args = parser.parse_args(argv)
     if args.check_record is not None:
@@ -1907,7 +2374,7 @@ def main(argv=None):
                 file=sys.stderr,
             )
             return 1
-        print(f"record {label}: it describes the committed GDS and netlist")
+        print(f"record {label}: it describes the committed GDS, netlist and supply spec")
         return 0
     if (args.supersedes is None) != (args.reason is None) or (
         args.supersedes is not None and args.record is None
