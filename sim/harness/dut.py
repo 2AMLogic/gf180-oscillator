@@ -1824,6 +1824,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="the backend the run used, read only when the report names none "
                         "(default: the backend field of the request under --decks)")
     a.add_argument("--allow-toolchain-drift", action="store_true")
+    a.add_argument("--refused-report", type=Path,
+                   help="KLT report of a submission that was refused; it gives the failure reason of the "
+                        "units that --report does not hold")
     a.add_argument("--supersedes", default="")
     a.add_argument("--supersession-reason", default="")
     args = parser.parse_args(argv)
@@ -1914,6 +1917,10 @@ def main(argv: list[str] | None = None) -> int:
     if request_bytes is not None:
         decks["request.json"] = request_bytes
     candidate = ("\n".join(load_dut(dut, source.get("dut_netlist"))) + "\n").encode()
+    refused = {}
+    if args.refused_report:
+        decks["klt-report-refused.json"] = args.refused_report.read_bytes()
+        refused = {u["id"]: u for u in json.loads(decks["klt-report-refused.json"]).get("units", [])}
     for unit in units:
         sim = sim_units.get(unit["id"])
         udir = Path(args.outdir) / unit["id"]
@@ -1931,7 +1938,7 @@ def main(argv: list[str] | None = None) -> int:
         decks[unit["deck"]] = deck
         if sim is None or sim.get("status") != "pass":
             result = {"unit": unit["id"], "status": "error",
-                      "message": f"KLT unit status: {sim.get('status') if sim else 'missing'}"}
+                      "message": unit_failure(sim or refused.get(unit["id"]))}
             keep = []
         else:
             try:
@@ -1949,6 +1956,15 @@ def main(argv: list[str] | None = None) -> int:
                         backend_source=backend_source, netlist_source=source)
     print(f"wrote {path}")
     return 0
+
+
+def unit_failure(sim: dict | None) -> str:
+    """Why a unit of a KLT report has no result, with its first diagnostic."""
+    if sim is None:
+        return "KLT unit status: missing"
+    found = (sim.get("diagnostics") or [None])[0]
+    reason = f": {found.get('code')}: {' '.join(str(found.get('message')).split())[:300]}" if found else ""
+    return f"KLT unit status: {sim.get('status')}{reason}"
 
 
 def worker_pdk_stamp(pdk: dict) -> str:

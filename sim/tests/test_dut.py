@@ -397,6 +397,11 @@ class DutReportingTests(unittest.TestCase):
             with patch.object(dut, "pdk_stamp", return_value=pin):
                 self.assertEqual(dut.reported_toolchain(report, "batch"), (expected, "47"))
 
+    def test_failed_unit_carries_its_reason(self):
+        self.assertEqual(dut.unit_failure(None), "KLT unit status: missing")
+        unit = {"status": "error", "diagnostics": [{"code": "batch_no_capacity", "message": "no\n room"}]}
+        self.assertEqual(dut.unit_failure(unit), "KLT unit status: error: batch_no_capacity: no room")
+
     def test_analyze_refuses_drift_before_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)
