@@ -1,0 +1,86 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "local",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 2,
+  "passed": 2,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "ac_N_tt_25c_3.30v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 1.597,
+      "engine_version": "47",
+      "deck": "ac_N_tt_25c_3.30v.spice",
+      "deck_sha256": "48ab3a1e7c175e6c238bd79f0b9776a5206b2f7357adf758d29ed9f0e7aad383",
+      "stdout": "ac_N_tt_25c_3.30v/stdout.bin",
+      "stderr": "ac_N_tt_25c_3.30v/stderr.bin",
+      "stdout_sha256": "6ac80e1dda839324c30ccacdeeb801b4280b31cf6f801075498bec98adb3936b",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "out.txt": "0ae4925f00ff469d81e9a808ad786473cd0881b44c0c85fc9e2961e87d677a21"
+      },
+      "input_sha256": {},
+      "include_sha256": {}
+    },
+    {
+      "id": "ac_H_ss_-40c_2.97v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 0.824,
+      "engine_version": "47",
+      "deck": "ac_H_ss_-40c_2.97v.spice",
+      "deck_sha256": "7bc6f015925b81f3b5883049343805b12abf5c1fb10d42ece3004ca7c4c3849a",
+      "stdout": "ac_H_ss_-40c_2.97v/stdout.bin",
+      "stderr": "ac_H_ss_-40c_2.97v/stderr.bin",
+      "stdout_sha256": "49719ea592601e920c90601216339ed3515148009405bc8677fca7fb9f7eb44a",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "outputs": [
+        "out.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice",
+        "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "out.txt": "3ad5d8b2a67f971e65c215deef1e19cb02bf277c2559a39b52279a037d7811ac"
+      },
+      "input_sha256": {},
+      "include_sha256": {}
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
+    "klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "max_workers": 1,
+    "ngspice_init": null,
+    "engine_host": "local"
+  }
+}
