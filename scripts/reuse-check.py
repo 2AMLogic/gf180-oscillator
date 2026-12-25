@@ -4,20 +4,8 @@ reuse-check.py — enforce REUSE.md (the block-is-designed-once rule, REUSE.md, 
 
   ./scripts/reuse-check.py <repo-dir> [--siblings-root DIR]
       Validate ONE consumer's reuse.lock.json. Needs no network and nothing
-      from this repo, so a block repo can run a copy of it in CI.
-
-  ./scripts/reuse-check.py --fleet [--manifest fleet.json] [--root DIR]
-                           [--require-pins]
-      Validate every `consumes` / `ported_from` edge in the fleet manifest and
-      report each `consumes` edge as PINNED or UNPINNED. This mode — and only
-      this mode — needs this repo's own scripts/lib: fleet_store.py, which
-      reads and validates fleet.json (fleet-gitops' compiled fleet model,
-      schema/fleet.schema.json version 1; json.load, never PyYAML — 2am#3247),
-      and repos-yml.sh, whose `repos_yml_exclusions` decides which records are
-      off-limits. Without --manifest, fleet.json is read from the fleet state
-      store (2AMLogic/fleet-gitops), strictly: a failed fetch, or a file that is
-      not a fleet.json this reader understands (a legacy repos.yml included),
-      exits 1, never a check against a stale, partial or legacy manifest.
+      from this repo, so a block repo can run a verbatim copy of it in CI.
+      The fleet-wide check is this repo's own scripts/reuse-check-fleet.py.
 
 Exit 0 clean, 1 on any violation, 2 on usage error.
 
@@ -39,63 +27,6 @@ LOCK = "reuse.lock.json"
 SHA1 = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 STATUSES = ("evaluate", "adopting", "kept")
-
-# --fleet mode only. Per-repo mode is deliberately standalone (see the module
-# docstring: "nothing from this repo, so a block repo can run a copy of it in
-# CI"), so this path is never taken by a lone copy of this file.
-REPOS_YML_LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "repos-yml.sh")
-
-# One bash pass over the SHARED enumerator (2am#1176). This script used to read
-# `firewall`/`privileged` straight off its own yaml.safe_load, which is the
-# hand-rolled predicate CLAUDE.md's "scripting bound" section names as the
-# hazard: correct today only by coincidence, with nothing tying it to
-# scripts/lib/repos-yml.sh when the manifest's markers next change. Same
-# subprocess shape scripts/pulse-backfill.py's default_repos() already uses for
-# fleet_repo_records/manifest_nwo — a Python caller cannot `source` a bash lib,
-# so shelling out to it is how the predicate stays in exactly one place.
-_EXCLUSIONS_SCRIPT = r"""
-set -uo pipefail
-manifest="$1"; lib="$2"
-# shellcheck source=/dev/null
-. "$lib"
-repos_yml_exclusions "$manifest"
-"""
-
-
-class ManifestLibError(RuntimeError):
-    """The shared enumerator could not be consulted — see exclusions()."""
-
-
-def exclusions(manifest, lib=None):
-    """{repo name: [reason, ...]} for every off-limits record in `manifest`,
-    as reported by scripts/lib/repos-yml.sh's `repos_yml_exclusions`. Reasons
-    are `firewall` and/or `privileged` (the flag retired into `firewall` on
-    2026-09-25, ACCESS.md).
-
-    RAISES rather than returning {} on any failure — a missing lib, a bash
-    that will not run, a nonzero return from the enumerator's own hard-fail.
-    An empty result reads as "no repo is off-limits", which is precisely the
-    false negative the firewall exists to prevent, so degrading into one
-    quietly is not an option: the caller must stop instead.
-    """
-    lib = lib or REPOS_YML_LIB
-    if not os.path.isfile(lib):
-        raise ManifestLibError(f"{lib} not found — refusing to check edges without the shared enumerator")
-    try:
-        out = subprocess.run(["bash", "-c", _EXCLUSIONS_SCRIPT, "_", manifest, lib],
-                             capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ManifestLibError(f"could not run {lib} against {manifest}: {exc}") from exc
-    if out.returncode != 0:
-        detail = out.stderr.strip() or f"exit {out.returncode}"
-        raise ManifestLibError(f"{lib} failed on {manifest}: {detail}")
-    found = {}
-    for line in out.stdout.splitlines():
-        if not line.strip():
-            continue
-        name, _, reason = line.partition("\t")
-        found.setdefault(name, []).append(reason)
-    return found
 
 
 def sha256_bytes(b):
@@ -178,123 +109,13 @@ def check_repo(repo, siblings_root):
     return errors, notes
 
 
-def check_fleet(manifest, root, require_pins):
-    # fleet mode only: a block repo's CI copy never imports scripts/lib.
-    lib_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")
-    if not os.path.isfile(os.path.join(lib_dir, "fleet_store.py")):
-        raise ManifestLibError(f"{lib_dir}/fleet_store.py not found — refusing to read the fleet manifest "
-                               "without the shared fleet.json reader")
-    sys.path.insert(0, lib_dir)
-    from fleet_store import FleetStoreError, load_fleet_json
-
-    try:
-        doc, _ = load_fleet_json(manifest, require={"repos": "records"})
-    except FleetStoreError as exc:
-        raise ManifestLibError(str(exc)) from exc
-    repos = {r["name"]: r for r in doc["repos"]}
-    off_limits = exclusions(manifest)  # scripts/lib/repos-yml.sh, never a local re-derivation
-    errors, report = [], []
-    for name, r in repos.items():
-        for field in ("consumes", "ported_from"):
-            for dep in r.get(field) or []:
-                edge = f"{name} -{field}-> {dep}"
-                if dep == name:
-                    errors.append(f"{edge}: self-edge")
-                    continue
-                if dep not in repos:
-                    errors.append(f"{edge}: no such record in {os.path.basename(manifest)}")
-                    continue
-                for end in (r, repos[dep]):
-                    for reason in off_limits.get(end["name"], ()):
-                        if reason == "firewall":
-                            errors.append(f"{edge}: touches firewall repo {end['name']}")
-                        else:
-                            # `privileged:` was retired into `firewall` on
-                            # 2026-09-25 (ACCESS.md). Reported rather than
-                            # ignored: a record that still sets it is relying
-                            # on a check nothing performs.
-                            errors.append(
-                                f"{edge}: {end['name']} carries the RETIRED flag `privileged:` "
-                                "— set `firewall: true` instead (ACCESS.md)"
-                            )
-                if field == "consumes" and r.get("visibility") == "public" and repos[dep].get("visibility") != "public":
-                    errors.append(f"{edge}: a public consumer may not import from a non-public repo")
-
-    for field in ("consumes", "ported_from"):  # cycles, per edge kind
-        state = {}
-
-        def visit(n, trail):
-            if state.get(n) == "done":
-                return
-            if state.get(n) == "open":
-                errors.append(f"{field} cycle: {' -> '.join(trail[trail.index(n):] + [n])}")
-                return
-            state[n] = "open"
-            for d in repos.get(n, {}).get(field) or []:
-                if d in repos and d != n:
-                    visit(d, trail + [n])
-            state[n] = "done"
-
-        for n in repos:
-            visit(n, [])
-
-    unpinned = 0
-    for name, r in repos.items():
-        if not r.get("consumes"):
-            continue
-        pinned = set()
-        lock_path = os.path.join(root, r.get("dir", name), LOCK)
-        if os.path.isfile(lock_path):
-            try:
-                pinned = {i.get("from", "").split("/")[-1] for i in json.load(open(lock_path)).get("imports", [])}
-            except ValueError:
-                errors.append(f"{name}: {LOCK} is not valid JSON")
-        for dep in r["consumes"]:
-            ok = dep in pinned
-            unpinned += 0 if ok else 1
-            report.append(f"{'PINNED  ' if ok else 'UNPINNED'}  {name} -> {dep}")
-    print("\n".join(report))
-    print(f"\n{len(report) - unpinned} pinned, {unpinned} unpinned, of {len(report)} declared edges")
-    if require_pins and unpinned:
-        errors.append(f"{unpinned} declared edge(s) have no pin (--require-pins)")
-    return errors
-
-
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description="Enforce REUSE.md: pinned, stamped reuse between block repos.")
-    ap.add_argument("repo", nargs="?", help="consumer repo directory (per-repo mode)")
+    ap.add_argument("repo", help="consumer repo directory")
     ap.add_argument("--siblings-root", help="where sibling checkouts live (default: the repo's parent)")
-    ap.add_argument("--fleet", action="store_true", help="check every edge in the fleet manifest (fleet.json)")
-    ap.add_argument("--manifest", default=None,
-                    help="--fleet: a local fleet.json (default: the fleet state store's, strict)")
-    ap.add_argument("--root", default=os.path.expanduser("~/GitHub"), help="workspace root for --fleet")
-    ap.add_argument("--require-pins", action="store_true", help="--fleet: an unpinned edge is fatal")
     a = ap.parse_args()
-    if a.fleet == bool(a.repo):
-        ap.error("give exactly one of <repo-dir> or --fleet")
-
-    if a.fleet:
-        if a.manifest is None:
-            # Imported here, not at the top: per-repo mode stays standalone.
-            sys.path.insert(0, os.path.join(here, "lib"))
-            from fleet_store import FleetStoreError, fleet_store_path
-            try:
-                a.manifest = str(fleet_store_path("fleet.json"))
-            except FleetStoreError as exc:
-                print(f"ERROR: {exc}", file=sys.stderr)
-                return 1
-        try:
-            errors, notes = check_fleet(a.manifest, a.root, a.require_pins), []
-        except ManifestLibError as exc:
-            # Being unable to ask which repos are off-limits is a failure, not
-            # a pass: exit nonzero rather than report a clean manifest we never
-            # actually checked (2am#1176).
-            print(f"ERROR: {exc}", file=sys.stderr)
-            return 1
-    else:
-        repo = os.path.abspath(a.repo)
-        errors, notes = check_repo(repo, a.siblings_root or os.path.dirname(repo))
+    repo = os.path.abspath(a.repo)
+    errors, notes = check_repo(repo, a.siblings_root or os.path.dirname(repo))
     for n in notes:
         print(f"note: {n}")
     for e in errors:

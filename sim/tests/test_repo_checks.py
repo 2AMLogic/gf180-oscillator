@@ -25,9 +25,9 @@ import _fixture as fx
 REPO = fx.SIM_DIR.parent
 PIN_PATH = REPO / "layout" / "toolchain.json"
 REUSE_CHECK = REPO / "scripts" / "reuse-check.py"
-#: sha256 of the scaffold's ``everyblock/scaffold-templates/reuse-check.py``
-#: (2am @ 3e18e6404195d90c37775d6da4741c078f64286e), copied verbatim.
-REUSE_CHECK_SHA256 = "4ecd442552277aae0a621e10e4736dd7d6ddd1d8bd425d045be28487fd0115ca"
+#: sha256 of 2am's ``scripts/reuse-check.py``
+#: (2AMLogic/2am @ f5d0f04e4dd8030e9b2221d3cb9061784d060840), copied verbatim.
+REUSE_CHECK_SHA256 = "ce88ffacdf1922179e90b21a5fad0e5ae4db4e56119fec60b1fb5b0bdd9991a7"
 
 
 def load_pin_module():
@@ -242,7 +242,7 @@ class ReuseCheckTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("schema must be 1", result.stderr)
 
-    def test_vendored_script_is_the_verbatim_scaffold_copy(self):
+    def test_vendored_script_is_the_verbatim_upstream_copy(self):
         digest = hashlib.sha256(REUSE_CHECK.read_bytes()).hexdigest()
         self.assertEqual(digest, REUSE_CHECK_SHA256)
         self.assertTrue(os.access(REUSE_CHECK, os.X_OK))
