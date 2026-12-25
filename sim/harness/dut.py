@@ -27,8 +27,10 @@ Conventions (from spec/target-spec.md, pinned draft e51a57f):
   zero crossings of the motional current. The fine record is the last
   ``SS_CYCLES`` nominal periods before EN falls; the startup envelope is the per-cycle
   extreme of the differential crystal voltage and mean square motional
-  current over the whole enabled phase. EN then falls (10 ns). The standby
-  window starts 10 us and ends 110 us after the falling half-supply crossing.
+  current over the whole enabled phase. The clock table keeps only the
+  cycles that repeat the clock-start result (``retained_clock_rows``). EN
+  then falls (10 ns). The standby window starts 10 us and ends 110 us after
+  the falling half-supply crossing.
 * **Grid.** ``CONDITIONS``: the nominal point plus the 24 combinations of
   ss/ff/sf/fs x -40/25/125 C x 2.97/3.63 V. ``tt`` maps to the installed
   ``typical`` MOS section; the resistor and MIM sections are the typical
@@ -50,10 +52,11 @@ import math
 import re
 import platform
 from bisect import bisect_left, bisect_right
+from collections import deque
 from dataclasses import asdict, dataclass, replace
 from itertools import pairwise
 from pathlib import Path
-from typing import TextIO
+from typing import Iterable, Iterator
 
 from . import measure, toolchain
 from .measure import clock_edges
@@ -630,46 +633,179 @@ def clock_cycles(t: list[float], clk: list[float], vdd: float,
     return rows
 
 
-def clock_start(t: list[float], clk: list[float], im: list[float], vdd: float,
-                evidence: TextIO | None = None) -> dict:
-    """First clock cycle of a 33-cycle qualifying run, timed from EN ramp start."""
-    result = {"status": "unmeasured", "observed_until_s": t[-1] if clk else None,
-              "first_rise_s": None, "first_end_s": None,
-              "hold_end_s": None, "longest_run_cycles": 0}
-    if evidence is not None:
-        evidence.write("# rise_s period_s duty low_v high_v motional_cycle rises_in_cycle falls_in_cycle\n")
-    if not clk:
-        return result
-    rises, falls = clock_edges(t, clk, vdd)
-    cycles = clock_cycles(t, clk, vdd, (rises, falls))
+CLOCK_TABLE = "enabled_clock_cycles_retained.txt.gz"
+CLOCK_ROW_KEYS = ("k", "t_rise", "period", "duty", "low", "high",
+                  "motional_cycle", "rises", "falls")
+CLOCK_COLUMNS = ("cycle", "rise_s", "period_s", "duty", "low_v", "high_v",
+                 "motional_cycle", "rises_in_cycle", "falls_in_cycle")
+CLOCK_STRIDE = 32
+CLOCK_TAIL = 1024
+CLOCK_RESULT_KEYS = ("status", "first_rise_s", "first_end_s", "hold_end_s", "longest_run_cycles")
+
+
+def clock_cycle_good(row: dict, vdd: float) -> bool:
+    """One rising and one falling clock edge in the cycle's motional cycle,
+    duty within limits and levels beyond the limit fractions of VDD."""
+    return (row["rises"] == 1 and row["falls"] == 1 and row["duty"] is not None
+            and LIMITS["duty"][0] <= row["duty"] <= LIMITS["duty"][1]
+            and row["low"] <= LIMITS["level"][0] * vdd and row["high"] >= LIMITS["level"][1] * vdd)
+
+
+def clock_rows(t: list[float], clk: list[float], im: list[float], vdd: float,
+               edges: tuple[list[float], list[float]] | None = None) -> list[dict]:
+    """Every complete clock cycle with the timing, levels and motional
+    crossing counts the startup gate reads, and whether it qualifies."""
+    rises, falls = edges if edges is not None else clock_edges(t, clk, vdd)
     motional = measure.crossings(t, im)
-    run = 0
-    previous = None
-    result["status"] = "not_observed"
-    for k, c in enumerate(cycles):
+    rows = []
+    for k, c in enumerate(clock_cycles(t, clk, vdd, (rises, falls))):
         i = bisect_right(motional, c["t_rise"]) - 1
         counts = [None, None]
         if 0 <= i < len(motional) - 1:
             counts = [bisect_left(edges, motional[i + 1]) - bisect_left(edges, motional[i])
                       for edges in (rises, falls)]
-        if evidence is not None:
-            row = [c["t_rise"], c["period"], c["duty"], c["low"], c["high"], i, *counts]
-            evidence.write(" ".join(map(str, row)) + "\n")
-        good = (counts == [1, 1] and c["duty"] is not None
-                and LIMITS["duty"][0] <= c["duty"] <= LIMITS["duty"][1]
-                and c["low"] <= LIMITS["level"][0] * vdd and c["high"] >= LIMITS["level"][1] * vdd)
-        if not good:
+        row = {"k": k, "t_rise": c["t_rise"], "period": c["period"], "duty": c["duty"],
+               "low": c["low"], "high": c["high"], "motional_cycle": i,
+               "rises": counts[0], "falls": counts[1]}
+        row["good"] = clock_cycle_good(row, vdd)
+        rows.append(row)
+    return rows
+
+
+def _continues(row: dict, previous: dict) -> bool:
+    """``row`` extends the qualifying run of ``previous``: both qualify and
+    lie one motional cycle per clock cycle apart."""
+    return (row["good"] and previous["good"]
+            and row["motional_cycle"] - previous["motional_cycle"] == row["k"] - previous["k"])
+
+
+def clock_runs(rows: Iterable[dict]) -> Iterator[tuple[dict, int]]:
+    """Yield each row with the length of the qualifying run that ends at it.
+
+    The rows may be a retained table. Its omitted cycles are interior to a
+    run or to a stretch of non-qualifying cycles, so a run spans a gap when
+    the retained rows on both sides qualify and stay one motional cycle per
+    clock cycle apart across it."""
+    run, previous = 0, None
+    for row in rows:
+        if not row["good"]:
             run = 0
-            continue
-        run = run + 1 if previous == i - 1 else 1
-        previous = i
+        elif previous is not None and _continues(row, previous):
+            run += row["k"] - previous["k"]
+        else:
+            if previous is not None and previous["good"] and row["k"] > previous["k"] + 1:
+                raise ValueError(f"retained clock cycles {previous['k']} and {row['k']} do not "
+                                 "span one run across the omitted cycles")
+            run = 1
+        previous = row
+        yield row, run
+
+
+def clock_start_from_rows(rows: Iterable[dict]) -> dict:
+    """First clock cycle of a 33-cycle qualifying run, timed from EN ramp
+    start, from the complete or the retained rows of a unit. The rows have to
+    carry every cycle of the first qualifying run."""
+    result = {"status": "not_observed", "first_rise_s": None, "first_end_s": None,
+              "hold_end_s": None, "longest_run_cycles": 0}
+    recent: deque[dict] = deque(maxlen=HOLD_CYCLES + 1)
+    for row, run in clock_runs(rows):
+        recent.append(row)
         result["longest_run_cycles"] = max(result["longest_run_cycles"], run)
-        if run == HOLD_CYCLES + 1 and result["first_rise_s"] is None:
-            first = cycles[k - HOLD_CYCLES]
+        if run >= HOLD_CYCLES + 1 and result["first_rise_s"] is None:
+            first = recent[0]
+            if first["k"] != row["k"] - HOLD_CYCLES:
+                raise ValueError(f"retained clock cycles omit the start of the first qualifying "
+                                 f"run before cycle {row['k']}")
             result.update(status="observed", first_rise_s=first["t_rise"],
                           first_end_s=first["t_rise"] + first["period"],
-                          hold_end_s=c["t_rise"] + c["period"])
+                          hold_end_s=row["t_rise"] + row["period"])
     return result
+
+
+def _clock_start_rows(t: list[float], clk: list[float], im: list[float],
+                      vdd: float) -> tuple[dict, list[dict]]:
+    rows = clock_rows(t, clk, im, vdd) if clk else []
+    result = clock_start_from_rows(rows)
+    result["observed_until_s"] = t[-1] if clk else None
+    if not clk:
+        result["status"] = "unmeasured"
+    return result, rows
+
+
+def clock_start(t: list[float], clk: list[float], im: list[float], vdd: float) -> dict:
+    """First clock cycle of a 33-cycle qualifying run, timed from EN ramp start."""
+    return _clock_start_rows(t, clk, im, vdd)[0]
+
+
+def retained_clock_rows(rows: list[dict]) -> list[int]:
+    """Indices of the cycles a record keeps in its clock table
+    (:data:`CLOCK_TABLE`, about 8 % of the bytes of every cycle).
+
+    Every cycle up to the end of the first qualifying run (none when the
+    clock never qualifies), the cycles on both sides of each start or break
+    of a run, every 32nd cycle and the last 1,024. An omitted cycle is
+    interior to a run or to a stretch of non-qualifying cycles, so
+    :func:`clock_start_from_rows` reads the same result back from the
+    retained rows alone. The records written before the table was thinned
+    keep every cycle in ``enabled_clock_cycles.txt.gz``, unchanged."""
+    runs = [run for _, run in clock_runs(rows)]
+    first_end = next((k for k, run in enumerate(runs) if run == HOLD_CYCLES + 1), None)
+    keep = [k % CLOCK_STRIDE == 0 or k >= len(rows) - CLOCK_TAIL
+            or (first_end is not None and k <= first_end) for k in range(len(rows))]
+    for k, run in enumerate(runs):
+        if run == 1 or (k and rows[k - 1]["good"] and not rows[k]["good"]):
+            keep[k] = True
+            if k:
+                keep[k - 1] = True
+    return [k for k, yes in enumerate(keep) if yes]
+
+
+def write_clock_table(path: Path, rows: list[dict], result: dict, vdd: float) -> Path:
+    """Write the retained clock cycles, and refuse a table that does not
+    read back to the ``clock_start`` result it is kept for."""
+    with gzip.open(path, "wt", encoding="ascii") as fh:
+        fh.write("# retained clock cycles, not every cycle: every cycle up to the end of the first "
+                 "qualifying run, the cycles on both sides of each run start or break, every "
+                 f"cycle index divisible by {CLOCK_STRIDE} and the last {CLOCK_TAIL}.\n"
+                 "# read back with harness.dut.clock_start_from_rows("
+                 "harness.dut.read_clock_table(path, vdd))\n")
+        fh.write("# " + " ".join(CLOCK_COLUMNS) + "\n")
+        for k in retained_clock_rows(rows):
+            fh.write(" ".join(str(rows[k][key]) for key in CLOCK_ROW_KEYS) + "\n")
+    replayed = clock_start_from_rows(read_clock_table(path, vdd))
+    if replayed != {key: result[key] for key in CLOCK_RESULT_KEYS}:
+        raise ValueError("retained clock table does not read back to the clock-start result")
+    return path
+
+
+def _cell(token: str) -> float | None:
+    return None if token == "None" else float(token)
+
+
+def read_clock_table(path: Path, vdd: float) -> list[dict]:
+    """Rows of a committed clock table: every cycle of a record written
+    before the table was thinned (eight columns, the cycle is the row
+    number) or the retained cycles of a later one."""
+    rows = []
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="ascii") as fh:
+        for line in fh:
+            cells = line.split()
+            if not cells or cells[0].startswith("#"):
+                continue
+            if len(cells) == len(CLOCK_ROW_KEYS) - 1:
+                cells.insert(0, str(len(rows)))
+            if len(cells) != len(CLOCK_ROW_KEYS):
+                raise ValueError(f"{path}: not a clock cycle row: {line!r}")
+            cycle, rise, period, duty, low, high, motional, rises, falls = cells
+            row = {"k": int(cycle), "t_rise": float(rise), "period": float(period),
+                   "duty": _cell(duty), "low": _cell(low), "high": _cell(high),
+                   "motional_cycle": int(motional),
+                   "rises": None if rises == "None" else int(rises),
+                   "falls": None if falls == "None" else int(falls)}
+            row["good"] = clock_cycle_good(row, vdd)
+            rows.append(row)
+    return rows
 
 
 def _mean(values: list[float]) -> float:
@@ -1445,7 +1581,13 @@ def render_markdown(record: dict) -> str:
         "256 complete motional cycles, including sub-millivolt signals at points without sustained oscillation.",
         "The supplemental clock time starts at enable and identifies the first rising edge of 33",
         "consecutive complete cycles meeting duty, levels and 1:1 motional crossing requirements.",
-        "The enabled_clock_cycles.txt.gz tables retain every complete clock cycle and its motional crossing counts.",
+        f"The `{CLOCK_TABLE}` tables keep the cycles that repeat this check, not every",
+        "cycle: every cycle up to the end of the first qualifying run, the cycles on both",
+        f"sides of each run start or break, every cycle index divisible by {CLOCK_STRIDE} and the",
+        f"last {CLOCK_TAIL}, each with its motional crossing counts. The omitted cycles lie",
+        "inside a run or a stretch of non-qualifying cycles, so the retained rows read the",
+        "recorded result back, but another duty or level limit cannot be tested on every",
+        "cycle without rerunning the deck.",
         "Cycle counts in the stability column are motional/clock; changes are from window 1 to window 2.",
         "",
         "Verdict keys: MARGIN, FREQ, P_xtal (DRIVE), T90 (START 90 %), SETTLE, DUTY, LEVEL,",
@@ -1623,10 +1765,8 @@ def collect_unit(unit: dict, outdir: Path, fixtures: dict[str, Fixture], log: st
                              envelope=envelope, enabled_s=enabled_s, step_divisor=step_divisor)}
     if fine is not None and unit.get("samples_per_cycle", SAMPLES_PER_CYCLE) > SAMPLES_PER_CYCLE:
         result["current_export_phases"] = current_export_phases(fine, unit["samples_per_cycle"])
-    clock_path = udir / "enabled_clock_cycles.txt.gz"
-    with gzip.open(clock_path, "wt", encoding="ascii") as fh:
-        result["clock_start"] = clock_start(t, clk, im, condition.vdd, fh)
-    keep = [*logs, clock_path]
+    result["clock_start"], rows = _clock_start_rows(t, clk, im, condition.vdd)
+    keep = [*logs, write_clock_table(udir / CLOCK_TABLE, rows, result["clock_start"], condition.vdd)]
     if unit["kind"] == "esr_control":
         control = esr_control_result(unit, t, im, parse_measures(log), condition.vdd)
         result.update({k: v for k, v in unit.items() if k not in ("_deck_dir", "id", "outputs", "deck")})

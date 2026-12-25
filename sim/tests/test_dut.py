@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import platform
+import gzip
 import hashlib
 import io
 import json
@@ -917,6 +918,95 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(len(cycles), 74)
         self.assertTrue(all(cycle["duty"] is not None for cycle in cycles))
 
+    def test_retained_clock_rows_alone_repeat_the_clock_start_result(self):
+        """One unit of time per motional cycle. The clock starts 500 cycles
+        late, cycle 600 has a bad duty, cycle 1500 lasts two motional cycles
+        and breaks the run without a bad cycle, and the last run is long.
+        The retained rows alone, before and after the table file, give the
+        result of the full waveform."""
+        samples = 32
+        t = [k / samples for k in range(3001 * samples)]
+        im = [math.sin(dut.TAU * (x - 0.1)) for x in t]
+
+        def waveform(good_from=500, good_until=3000):
+            clk = [0.0] * len(t)
+            for k in range(good_until + 1):
+                if k == 1501:
+                    continue
+                width = 20 if k == 600 else 31 if k == 1500 else 16
+                level = 3.3 if good_from <= k < good_until else 2.0
+                for j in range(k * samples + 4, k * samples + 4 + width):
+                    clk[j] = level
+            return clk
+
+        cases = {"late start, bad duty, skipped motional cycle, long run":
+                 (waveform(), 500 + 3.5 / 32, 1498),
+                 "clock never qualifies": (waveform(good_until=532), None, 32),
+                 "no qualifying cycle": (waveform(good_from=3000), None, 0),
+                 "no clock": ([0.0] * len(t), None, 0)}
+        for name, (clk, first_rise, longest) in cases.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "enabled_clock_cycles_retained.txt.gz"
+                full = dut.clock_start(t, clk, im, 3.3)
+                rows = dut.clock_rows(t, clk, im, 3.3)
+                keep = dut.retained_clock_rows(rows)
+                from_rows = dut.clock_start_from_rows([rows[k] for k in keep])
+                self.assertEqual({key: full[key] for key in dut.CLOCK_RESULT_KEYS}, from_rows)
+                self.assertEqual((full["status"], full["first_rise_s"], full["longest_run_cycles"]),
+                                 ("observed" if first_rise else "not_observed", first_rise, longest))
+                dut.write_clock_table(path, rows, full, 3.3)
+                table = dut.read_clock_table(path, 3.3)
+                self.assertEqual(table, [rows[k] for k in keep])
+                self.assertEqual(dut.clock_start_from_rows(table), from_rows)
+        rows = dut.clock_rows(t, waveform(), im, 3.3)
+        full = dut.clock_start_from_rows(rows)
+        keep = dut.retained_clock_rows(rows)
+        self.assertEqual((full["first_end_s"], full["hold_end_s"]), (501 + 3.5 / 32, 533 + 3.5 / 32))
+        self.assertEqual(len(rows), 2999)
+        for k in (0, 499, 500, 532, 599, 600, 601, 1500, 1501, 1975, 2998):
+            self.assertIn(k, keep)
+        for k in (602, 1000, 1502, 1974):
+            self.assertNotIn(k, keep)
+        torn = [dict(rows[k]) for k in keep]
+        torn[[r["k"] for r in torn].index(1504)]["motional_cycle"] += 1
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "enabled_clock_cycles_retained.txt.gz"
+            for damaged in ([rows[k] for k in keep if k != 500], torn):
+                with self.assertRaises(ValueError):
+                    dut.clock_start_from_rows(damaged)
+            with self.assertRaises(ValueError):
+                dut.write_clock_table(path, rows, {**full, "longest_run_cycles": 1}, 3.3)
+
+    def test_clock_table_reads_full_and_retained_tables(self):
+        """A full table numbers its rows by position; the VDD the reader
+        supplies decides the levels; a row that is not a cycle is refused."""
+        columns = "rise_s period_s duty low_v high_v motional_cycle rises_in_cycle falls_in_cycle"
+        rows = ("0.25 1.0 0.5 0.0 3.3 0 1 1\n"
+                "1.25 1.0 0.625 0.0 3.3 1 1 1\n"
+                "2.25 1.0 None None None 2 None None\n"
+                "3.25 1.0 0.5 0.0 3.3 3 1 1\n")
+        indexed = "".join(f"{k} {row}\n" for k, row in enumerate(rows.splitlines()))
+        with tempfile.TemporaryDirectory() as tmp:
+            full = Path(tmp) / "enabled_clock_cycles.txt.gz"
+            with gzip.open(full, "wt") as fh:
+                fh.write(f"# {columns}\n{rows}")
+            retained = Path(tmp) / "retained.txt"
+            retained.write_text(f"# cycle {columns}\n{indexed}")
+            for path in (full, retained):
+                table = dut.read_clock_table(path, 3.3)
+                self.assertEqual([r["k"] for r in table], [0, 1, 2, 3])
+                self.assertEqual([r["good"] for r in table], [True, False, False, True])
+                self.assertEqual((table[0]["t_rise"], table[0]["period"], table[0]["rises"]),
+                                 (0.25, 1.0, 1))
+                self.assertEqual((table[2]["duty"], table[2]["rises"], table[2]["falls"]),
+                                 (None, None, None))
+                self.assertEqual(dut.clock_start_from_rows(table[:1] + table[3:])["longest_run_cycles"],
+                                 4)
+            self.assertFalse(any(r["good"] for r in dut.read_clock_table(full, 4.0)))
+            retained.write_text("0 0.25 1.0 0.5\n")
+            with self.assertRaises(ValueError):
+                dut.read_clock_table(retained, 3.3)
+
     def test_missing_standby_still_archives_readable_cycle_rows(self):
         unit = {"id": "tran_N_tt_25c_3.30v", "kind": "tran", "fixture": "N",
                 "condition": dut.NOMINAL.id, "outputs": ["ss.txt", "env.txt"]}
@@ -937,6 +1027,11 @@ class ParseTests(unittest.TestCase):
                 result, keep = dut.collect_unit(unit, root, dut.FIXTURES, "")
                 extract.assert_called_once()
             self.assertEqual(result["status"], "error")
+            clock = folder / dut.CLOCK_TABLE
+            self.assertIn(clock, keep)
+            self.assertFalse((folder / "enabled_clock_cycles.txt.gz").exists())
+            self.assertEqual(dut.clock_start_from_rows(dut.read_clock_table(clock, 3.3)),
+                             {key: result["clock_start"][key] for key in dut.CLOCK_RESULT_KEYS})
             table = folder / "steady_cycles.txt"
             self.assertIn(table, keep)
             cycles = table.read_text().splitlines()[1:]

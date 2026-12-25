@@ -27,8 +27,9 @@ them verbatim on the batch fleet. The decks name the PDK through `$PDK_ROOT`.
 `analyze` reads each unit back and writes an append-only record under
 `dut-feasibility/records/<id>.md` with its evidence bundle in
 `dut-feasibility/corners/<id>/`: the decks, a JSON summary per unit, the
-per-cycle table of the fine window and the decimated envelope of the enabled
-phase, both cut at rising motional-current zero crossings. The fine record
+per-cycle table of the fine window, the decimated envelope of the enabled
+phase and the retained clock cycles; the first two are cut at rising
+motional-current zero crossings. The fine record
 covers 520 nominal periods to leave 512 complete physical cycles available
 for stability and steady-window measurements. The decks also export raw
 waveforms for extraction, which are kept in scratch storage. Measurements are
@@ -53,11 +54,22 @@ fails MARGIN. A damaged or partial sweep is a collection error.
 
 FREQ uses the final 257 half-supply rising edges. The enabled export also
 contains CLK_OUT for the supplemental first cycle followed by 32 qualifying
-cycles. Each compressed enabled-clock table retains the per-cycle timing,
-levels and crossing counts used for this check. Standby measurements start 10 µs and end 110 µs after the falling
-EN half-supply crossing. The final 256 complete motional cycles (or all available
-if fewer) give observed swing, pooled RMS and mean supply current even at
-points without sustained oscillation.
+cycles. Each unit's compressed clock table (`<unit>.enabled_clock_cycles_retained.txt.gz`)
+keeps the rows that repeat this check: every cycle up to the end of the first
+qualifying run, the cycles on both sides of each run start or break, every
+32nd cycle and the last 1,024, about 8 % of the bytes of every cycle. An
+omitted cycle lies inside a run or a stretch of non-qualifying cycles, so the
+retained rows alone read the recorded `clock_start` back: from `sim/`,
+`harness.dut.clock_start_from_rows(harness.dut.read_clock_table(path, vdd))`
+with the unit's `observed_condition.vdd_v`. Another duty or level limit cannot
+be tested on every cycle without rerunning the deck. Records written before
+the table was thinned keep every cycle in
+`<unit>.enabled_clock_cycles.txt.gz`, unchanged, and read back the same way.
+
+Standby measurements start 10 µs and end 110 µs after the falling
+EN half-supply crossing. The final 256 complete motional cycles (or all
+available if fewer) give observed swing, pooled RMS and mean supply current
+even at points without sustained oscillation.
 
 Before recording, `analyze` compares the run's PDK and simulator versions
 against `toolchain.json`. Remote runs require worker metadata in the report.
