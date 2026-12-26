@@ -6759,6 +6759,18 @@ class DraftPlantFinePool(unittest.TestCase):
         self.stated(text, "Sections 40 and 41's seven rows are read from the tables as they recorded them", "nothing of those sections is changed",
                     "and this section pools every record")
 
+    def test_white_jitter_comparisons_at_the_recorded_carrier(self):
+        section = self.section()
+        rows = self.every()
+        carrier = sum(float(row["carrier_hz"]) for row in rows) / len(rows)
+        comparisons = re.findall(r"(-\d+) dBc/Hz at ([\d.]+) ps", section)
+        for level, rms_ps in comparisons:
+            with self.subTest(floor_dbc_hz=level):
+                self.assertAlmostEqual(self.plant.sustaining.floor(float(rms_ps), carrier),
+                                       float(level), delta=0.001)
+        self.assertCountEqual([level for level, _ in comparisons], ["-120", "-140"])
+        self.assertIn(f"{carrier:,.2f} Hz", section)
+
     def test_the_campaign_tables_have_matching_unique_units(self):
         draft = self.draft
         units_by_table = []

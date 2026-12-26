@@ -106,8 +106,8 @@ def bench(carrier: int, fixture: dut.Fixture = dut.FIXTURES["N"]) -> str:
 
 
 def floor(rms_ps: float, carrier: float) -> float:
-    """``L`` in dBc/Hz of the white phase spectrum of a clock whose period
-    errors are independent from cycle to cycle with RMS ``rms_ps``."""
+    """White phase-noise floor in dBc/Hz for independent timing errors on
+    both edges. ``rms_ps`` is the resulting RMS period jitter in picoseconds."""
     return 10.0 * math.log10(math.pi ** 2 * carrier * (rms_ps * 1e-12) ** 2)
 
 
