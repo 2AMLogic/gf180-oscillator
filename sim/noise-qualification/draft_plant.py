@@ -680,8 +680,7 @@ def fine_held(name: str) -> list[tuple[str, bool]]:
             table[unit_id] = row
     expected = [unit_id for unit_id in members if unit_id in table]
     if not expected:
-        print(f"{name}: none of its units is in the table", flush=True)
-        return []
+        raise SystemExit(f"{name}: none of its units is in the table")
 
     units = noise.collected_units(json.loads(sealed.read_text()), run, out / "decks")
     held = []

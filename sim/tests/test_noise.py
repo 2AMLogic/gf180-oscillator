@@ -3198,7 +3198,10 @@ class NoiseRecord(unittest.TestCase):
         """The fifteen recorded characters begin the digest a later entry
         verified, and that entry names its first sixteen and all of it."""
         text = self.README.read_text(encoding="utf-8")
-        (line, *_), = self.short_prefixes(text)
+        lines = [line for line, label, width, cell in self.short_prefixes(text)
+                 if (label, width, cell) == self.SUPERSEDED]
+        self.assertEqual(len(lines), 1, "the superseded cell of section 23")
+        line = lines[0]
         later = "\n".join(text.split("\n")[line:])
         digest = self.SEED_T200_MOT_SS
         self.assertEqual(f"`{digest[:15]}`", self.SUPERSEDED[2])
@@ -6820,9 +6823,8 @@ class DraftPlantFinePool(unittest.TestCase):
             unrecorded.mkdir(parents=True)
             (unrecorded / noise.KLT_SEALED_REPORT).write_text("{}")
             with patch.object(sys, "argv", ["draft_plant.py", "fine", "held", "draft-800-b"]), \
-                    patch.object(sys, "stdout", new=io.StringIO()) as out:
-                self.assertEqual(draft.main(), 1)
-            self.assertIn("none of its units is in the table", out.getvalue())
+                    self.assertRaisesRegex(SystemExit, "draft-800-b: none of its units is in the table"):
+                draft.main()
             with self.assertRaisesRegex(SystemExit, "no attached run"):
                 draft.fine_held("draft-800-c")
             with self.assertRaisesRegex(SystemExit, "neither a pool nor a unit"):
@@ -6933,7 +6935,7 @@ class DraftPlantFinePool(unittest.TestCase):
         every, new, text, word = self.every(), self.found(self.NEW), self.section(), self.WORD
         tags = ("10k", "30k", "100k", "1000k")
         self.assertEqual({row["near_segments"] for row in every}, {"4"})
-        self.stated(text, "Mean of the two edges (4 segments) | Rising edge (first segment) | Half their distance (4 segments)",
+        self.stated(text, "Mean of the two edges (4 segments) | Rising edge (segment 1) | Half their distance (4 segments)",
                     "eight degrees of freedom per phase or pulse-width bin")
         for row in new:
             four = lambda prefix: " / ".join(row[f"{prefix}_{tag}_dbc_hz"] for tag in tags)  # noqa: E731
