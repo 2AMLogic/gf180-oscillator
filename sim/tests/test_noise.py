@@ -18,6 +18,7 @@ import tempfile
 import tracemalloc
 import unittest
 from pathlib import Path
+from statistics import stdev
 from unittest.mock import patch
 
 import _fixture as fx  # noqa: F401  (puts sim/ on sys.path)
@@ -5987,7 +5988,7 @@ class DraftPlant(unittest.TestCase):
         # The mean of the per-record differences from the plant, and from the baseband samples, with the scatter of the five.
         for key, quoted in (("row_minus_nominal_db", "+2.28 ± 1.89"), ("row_minus_baseband_db", "+6.94 ± 2.52")):
             differences = [float(r[key]) for r in planted]
-            mean, error = sum(differences) / 5, draft.pooled(differences)[1]
+            mean, error = sum(differences) / 5, draft.plant.power_mean(differences)[1]
             self.assertIn(quoted, text, key)
             self.assertAlmostEqual((round(mean, 2), round(error, 2)), tuple(float(x) for x in quoted.replace("+", "").split(" ± ")), places=2)
         # Five spectra of two degrees of freedom scatter from 0.33 to 2.05 of a level, -4.9 to +3.1 dB.
@@ -5995,7 +5996,7 @@ class DraftPlant(unittest.TestCase):
         # The candidate with no source reads 15 dB under the plant in the row's bin and the band.
         bare = rows[draft.DET_UNIT]
         self.assertEqual(bare["l_dbc_hz"], "-141.6549")
-        self.assertAlmostEqual(draft.pooled([float(r["l_dbc_hz"]) for r in planted])[0] - float(bare["l_dbc_hz"]), 25.4, places=1)
+        self.assertAlmostEqual(draft.plant.power_mean([float(r["l_dbc_hz"]) for r in planted])[0] - float(bare["l_dbc_hz"]), 25.4, places=1)
 
     def test_the_first_segment_and_the_bands_read_the_plant_within_the_tolerance(self):
         draft, plant = self.draft, self.plant
@@ -6008,7 +6009,7 @@ class DraftPlant(unittest.TestCase):
             line = ("| " + " | ".join(cells) + " |").replace("|  |", "| |")
             self.assertTrue(line in text.splitlines(), line)
         pooled_cells = lambda prefix: " / ".join(  # noqa: E731
-            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.pooled([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in planted]) for tag in tags)).replace("--", "-−")
+            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.plant.power_mean([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in planted]) for tag in tags)).replace("--", "-−")
         self.assertTrue(("| pooled, the five | | " + pooled_cells("phase") + " | " + pooled_cells("rising") + " | " + pooled_cells("duty") + " |") in text.splitlines())
         less = {}
         for key in ("phase", "rising"):
@@ -6017,8 +6018,8 @@ class DraftPlant(unittest.TestCase):
                 differences = [float(r[f"{key}_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in planted]
                 mean = sum(differences) / 5
                 # Within the tolerance of section 13 at the three offsets below the line; at +1 MHz within two standard errors.
-                self.assertLess(abs(mean), plant.TOLERANCE_DB if tag != "1000k" else 2 * draft.pooled(differences)[1], (key, tag))
-                cells.append(f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}")
+                self.assertLess(abs(mean), plant.TOLERANCE_DB if tag != "1000k" else 2 * draft.plant.power_mean(differences)[1], (key, tag))
+                cells.append(f"{mean:+.2f} ± {draft.plant.power_mean(differences)[1]:.2f}")
             less[key] = " / ".join(cells)
         line = f"| pooled less nominal | | {less['phase']} | {less['rising']} | |"
         self.assertTrue(line in text.splitlines(), line)
@@ -6030,12 +6031,12 @@ class DraftPlant(unittest.TestCase):
             found = [bands[u] for u in bands if u in draft.PLANTED]
             cells = [{"7k": "7 to 20 kHz", "20k": "20 to 60 kHz", "60k": "60 to 200 kHz", "200k": "200 to 600 kHz", "600k": "600 kHz to 1.8 MHz"}[tag]]
             cells += [f"{mean:.2f} ± {error:.2f}" for key in ("rising", "falling", "fundamental", "duty")
-                                 for mean, error in (draft.pooled([r[f"{key}_{tag}"] for r in found]),)]
+                                 for mean, error in (draft.plant.power_mean([r[f"{key}_{tag}"] for r in found]),)]
             nominal = found[0][f"nominal_{tag}"]
             cells.append(f"{nominal:.2f}")
             differences = [r[f"fundamental_{tag}_minus_nominal"] for r in found]
             mean = sum(differences) / 5
-            cell = f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}"
+            cell = f"{mean:+.2f} ± {draft.plant.power_mean(differences)[1]:.2f}"
             cells.append(f"**{cell}**" if tag in ("7k", "20k") else cell)
             cells.append(", ".join(f"{d:+.2f}" for d in differences))
             line = "| " + " | ".join(cells) + " |"
@@ -6299,7 +6300,7 @@ class DraftPlantFine(unittest.TestCase):
         self.assertEqual(noise.check_phase_noise(pooled["l_dbc_hz"], True, enabled=True), "fail")
         # The records scatter about the plant as bins of two degrees of freedom do: the pooled power lies inside the 95 % range of six.
         differences = [float(r["row_minus_nominal_db"]) for r in found]
-        mean, error = sum(differences) / 6, draft.pooled(differences)[1]
+        mean, error = sum(differences) / 6, draft.plant.power_mean(differences)[1]
         self.assertEqual((round(mean, 2), round(error, 2)), (-1.83, 2.05))
         self.assertEqual((round(min(differences), 2), round(max(differences), 2)), (-9.14, 2.84))
         self.assertIn("-1.83 ± 2.05 dB", text)
@@ -6323,7 +6324,7 @@ class DraftPlantFine(unittest.TestCase):
             line = f"| `{row['unit']}` | {four('nominal')} | {four('phase')} | {four('rising')} | {four('duty')} |"
             self.assertTrue(line in text.splitlines(), line)
         pooled_cells = lambda prefix: " / ".join(  # noqa: E731
-            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.pooled([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in found]) for tag in tags)
+            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.plant.power_mean([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in found]) for tag in tags)
         )
         self.assertTrue(("| pooled, the six | | " + pooled_cells("phase") + " | " + pooled_cells("rising") + " | " + pooled_cells("duty") + " |")
                         in text.splitlines())
@@ -6338,7 +6339,7 @@ class DraftPlantFine(unittest.TestCase):
                 # +1 MHz it stands over the plant in five of the six records, as the record says, and is not judged by the tolerance.
                 if key == "phase" and tag != "1000k":
                     self.assertLess(abs(mean), plant.TOLERANCE_DB, (key, tag))
-                cells.append(f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}")
+                cells.append(f"{mean:+.2f} ± {draft.plant.power_mean(differences)[1]:.2f}")
                 if (key, tag) == ("phase", "1000k"):
                     self.assertEqual((cells[-1], sum(d > 0.0 for d in differences)), ("+2.32 ± 0.92", 5))
                     self.assertIn("+2.32 ± 0.92 at +1 MHz, 2.5 standard errors over the plant", text)
@@ -6348,7 +6349,7 @@ class DraftPlantFine(unittest.TestCase):
                 self.assertIn("+0.93 ± 0.94 dB at +10 kHz", text)
         # The pulse width carries a tenth of the plant at every offset.
         for tag in tags:
-            duty = draft.pooled([float(r[f"duty_{tag}_dbc_hz"]) for r in found])[0]
+            duty = draft.plant.power_mean([float(r[f"duty_{tag}_dbc_hz"]) for r in found])[0]
             self.assertTrue(7.0 < float(found[0][f"nominal_{tag}_dbc_hz"]) - duty < 13.0, tag)
         # The bands: the mean of the two edges against the closed form over twenty-four segments, within the tolerance in all five.
         bands = draft.band_rows(draft.FINE_EDGE, planted=draft.FINE_PLANTED, source_of=draft.fine_plant_of, record=draft.FINE_RECORD)
@@ -6361,12 +6362,12 @@ class DraftPlantFine(unittest.TestCase):
             group = [bands[u] for u in six if u in bands]
             cells = [{"7k": "7 to 20 kHz", "20k": "20 to 60 kHz", "60k": "60 to 200 kHz", "200k": "200 to 600 kHz", "600k": "600 kHz to 1.8 MHz"}[tag]]
             cells += [f"{mean:.2f} ± {error:.2f}" for key in ("rising", "falling", "fundamental", "duty")
-                      for mean, error in (draft.pooled([r[f"{key}_{tag}"] for r in group]),)]
+                      for mean, error in (draft.plant.power_mean([r[f"{key}_{tag}"] for r in group]),)]
             nominal = group[0][f"nominal_{tag}"]
             cells.append(f"{nominal:.2f}")
             differences = [r[f"fundamental_{tag}_minus_nominal"] for r in group]
             mean = sum(differences) / 6
-            cell = f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}"
+            cell = f"{mean:+.2f} ± {draft.plant.power_mean(differences)[1]:.2f}"
             cells.append(f"**{cell}**" if tag in ("7k", "20k") else cell)
             cells.append(", ".join(f"{d:+.2f}" for d in differences))
             line = "| " + " | ".join(cells) + " |"
@@ -6537,7 +6538,7 @@ class DraftPlantFineRest(unittest.TestCase):
         self.stated(text, "1.64 dB for seven and 0.97 dB for twenty")
         # The records scatter about the plant as bins of two degrees of freedom do.
         differences = [float(r["row_minus_nominal_db"]) for r in every]
-        mean, error = sum(differences) / 7, draft.pooled(differences)[1]
+        mean, error = sum(differences) / 7, draft.plant.power_mean(differences)[1]
         self.assertEqual((round(mean, 2), round(error, 2)), self.STATED["mean"])
         self.stated(text, f"{mean:+.2f} ± {error:.2f} dB in the mean", f"{min(differences):+.2f} to {max(differences):+.2f} dB from it")
         # Every record is over the limit, by the margins the section lists.
@@ -6554,11 +6555,11 @@ class DraftPlantFineRest(unittest.TestCase):
             four = lambda prefix: " / ".join(row[f"{prefix}_{tag}_dbc_hz"] for tag in tags)  # noqa: E731
             self.stated(text, f"| `{row['unit']}` | {four('nominal')} | {four('phase')} | {four('rising')} | {four('duty')} |")
         pooled_cells = lambda prefix: " / ".join(  # noqa: E731
-            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.pooled([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in every]) for tag in tags)
+            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.plant.power_mean([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in every]) for tag in tags)
         )
         self.stated(text, "| pooled, the seven | | " + pooled_cells("phase") + " | " + pooled_cells("rising") + " | " + pooled_cells("duty") + " |")
         less = lambda key: " / ".join(  # noqa: E731
-            f"{sum(differences) / 7:+.2f} ± {draft.pooled(differences)[1]:.2f}"
+            f"{sum(differences) / 7:+.2f} ± {draft.plant.power_mean(differences)[1]:.2f}"
             for differences in ([float(r[f"{key}_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in every] for tag in tags))
         self.stated(text, "| pooled less nominal | | " + less("phase") + " | " + less("rising") + " | |")
         # The mean of the two edges, the row's quantity, is within the tolerance of section 13 in the first segment's
@@ -6571,7 +6572,7 @@ class DraftPlantFineRest(unittest.TestCase):
             self.stated(text, f"read the plant to {cell} dB**" if tag == "10k" else cell)
         # The pulse width carries a tenth of the plant at every offset.
         for tag in tags:
-            duty = draft.pooled([float(r[f"duty_{tag}_dbc_hz"]) for r in every])[0]
+            duty = draft.plant.power_mean([float(r[f"duty_{tag}_dbc_hz"]) for r in every])[0]
             self.assertTrue(7.0 < float(every[0][f"nominal_{tag}_dbc_hz"]) - duty < 13.0, tag)
         # The bands: the mean of the two edges against the closed form over every segment, within the tolerance in all five.
         bands = draft.band_rows(draft.FINE_EDGE, planted=draft.FINE_PLANTED, source_of=draft.fine_plant_of, record=draft.FINE_RECORD)
@@ -6582,11 +6583,11 @@ class DraftPlantFineRest(unittest.TestCase):
         for tag, _, _ in plant.BANDS:
             cells = [names[tag]]
             cells += [f"{mean:.2f} ± {error:.2f}" for key in ("rising", "falling", "fundamental", "duty")
-                      for mean, error in (draft.pooled([r[f"{key}_{tag}"] for r in group]),)]
+                      for mean, error in (draft.plant.power_mean([r[f"{key}_{tag}"] for r in group]),)]
             cells.append(f"{group[0][f'nominal_{tag}']:.2f}")
             differences = [r[f"fundamental_{tag}_minus_nominal"] for r in group]
             mean = sum(differences) / 7
-            cell = f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}"
+            cell = f"{mean:+.2f} ± {draft.plant.power_mean(differences)[1]:.2f}"
             cells.append(f"**{cell}**" if tag in ("7k", "20k") else cell)
             cells.append(", ".join(f"{d:+.2f}" for d in differences))
             self.stated(text, "| " + " | ".join(cells) + " |")
@@ -6653,10 +6654,10 @@ class DraftPlantFinePool(unittest.TestCase):
     # What the section states of the records its tables hold: the pooled level of every record with its standard
     # error, the 95 % range of the pooled power, the mean of the per-record differences from the closed form with its
     # own, the margins by which the records stand over the row's limit, the mean of the two edges less the closed form
-    # in the two lowest bands, the same in the first segment's three single bins below the line, and the independent
+    # in the two lowest bands, the same at the first three discrete offsets, and the independent
     # bins the two lowest bands hold over every segment.
     STATED = dict(pooled=(-120.55, 0.75), range=(0.53, 1.61), mean=(-2.02, 1.19), over=(0.03, 12.8), band=((0.92, 0.34), (0.25, 0.24)),
-                  segment=(0.56, 0.76, -0.26, 0.96, 0.71, 0.48), bins=(190, 571), dof=1.2)
+                  offsets=(0.56, 0.76, -0.26, 0.96, 0.71, 0.48), bins=(190, 571), dof=1.2)
 
     @staticmethod
     def recorded(path):
@@ -6676,18 +6677,30 @@ class DraftPlantFinePool(unittest.TestCase):
     @classmethod
     def section(cls) -> str:
         text = (cls.base.HERE / "README.md").read_text()
-        return text[text.index("\n## 42. "):].replace("\u2212", "-")
+        start = text.index("\n## 42. ") + 1
+        return text[start:].partition("\n## ")[0].replace("\u2212", "-")
 
     @classmethod
     def found(cls, realizations) -> list[dict]:
-        """The committed rows of the ``realizations`` that are in the table, in their order."""
+        """The committed rows for the given realizations, in their order."""
         rows = cls.recorded(cls.draft.FINE_RECORD)
-        return [rows[u] for r in realizations if (u := cls.draft.fine_unit(r)) in rows]
+        return [rows[cls.draft.fine_unit(r)] for r in realizations]
 
     @classmethod
     def every(cls) -> list[dict]:
-        """The committed rows of every record of the campaign, in the order of their realizations."""
-        return cls.found(range(1, noise.MIN_SPECTRA + 1))
+        """The thirteen records pooled in section 42, in realization order."""
+        return cls.found(sorted((*cls.SEVEN, *cls.NEW)))
+
+    @staticmethod
+    def expected_pool(levels) -> tuple[float, float]:
+        powers = [10.0 ** (level / 10.0) for level in levels]
+        power = sum(powers) / len(powers)
+        sem = stdev(powers) / math.sqrt(len(powers))
+        return 10.0 * math.log10(power), 10.0 * sem / (power * math.log(10.0))
+
+    @staticmethod
+    def expected_residual(differences) -> tuple[float, float]:
+        return sum(differences) / len(differences), stdev(differences) / math.sqrt(len(differences))
 
     def stated(self, text: str, *phrases: str) -> None:
         """The section carries each phrase, or names the one it lacks."""
@@ -6735,16 +6748,24 @@ class DraftPlantFinePool(unittest.TestCase):
             self.assertEqual(noise.check_phase_noise(float(row["l_dbc_hz"]), True, enabled=True), "fail")
             self.assertGreater(float(row["l_dbc_hz"]), noise.L_LIMIT)
             self.assertAlmostEqual(float(row["row_minus_nominal_db"]), float(row["l_dbc_hz"]) - float(row["nominal_dbc_hz"]), delta=0.01)
-        # Sections 40 and 41's seven are the rows they recorded, by their exports and their run times; no unit is in the table twice.
+        # Sections 40 and 41's seven are the rows they recorded, by their exports and their run times.
         seven = self.found(self.SEVEN)
         self.assertEqual([r["jit_sha256"] for r in seven], ["e7b99bc537df9e8c", "56dca4695c5ff899", "e79cc3b16f7317ca", "c51a2bdeb34aaf08",
                                                             "006cb2b7821c3371", "9366a7e893496a8f", "8f7b8cab7b3935ad"])
         self.assertEqual([r["unit_s"] for r in seven[:2]], ["5296.302", "5623.397"])
-        with draft.FINE_RECORD.open() as handle:
-            units = [row["unit"] for row in csv.DictReader(handle)]
-        self.assertEqual(len(units), len(set(units)))
         self.stated(text, "Sections 40 and 41's seven rows are read from the tables as they recorded them", "nothing of those sections is changed",
                     "and this section pools every record")
+
+    def test_the_campaign_tables_have_matching_unique_units(self):
+        draft = self.draft
+        units_by_table = []
+        for path in (draft.FINE_RECORD, draft.FINE_EDGE):
+            with path.open() as handle:
+                units = [row["unit"] for row in csv.DictReader(handle)]
+            self.assertEqual(len(units), len(set(units)), path.name)
+            units_by_table.append(set(units))
+        self.assertEqual(*units_by_table)
+        self.assertLessEqual(units_by_table[0], set(draft.FINE_PLANTED))
 
     def test_fine_held_cli_requires_every_archived_pool_unit(self):
         draft = self.draft
@@ -6771,8 +6792,13 @@ class DraftPlantFinePool(unittest.TestCase):
             ("failed unit", complete | {two["unit"]: failed}, 1, "differs from the table's row, fail in the run"),
             ("empty run", {}, 1, f"{one['unit']}: missing from the attached run"),
         )
-        with tempfile.TemporaryDirectory() as tmp, patch.object(draft, "BUILD", Path(tmp)):
-            pool = Path(tmp) / "draft-800-a"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(draft, "BUILD", Path(tmp)), \
+                patch.object(draft, "FINE_RECORD", Path(tmp) / draft.FINE_RECORD.name):
+            with draft.FINE_RECORD.open("w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=one)
+                writer.writeheader()
+                writer.writerows((one, two, three, outside))
+            pool = draft.BUILD / "draft-800-a"
             run = pool / "run"
             run.mkdir(parents=True)
             (run / noise.KLT_SEALED_REPORT).write_text("{}")
@@ -6790,7 +6816,7 @@ class DraftPlantFinePool(unittest.TestCase):
                     self.assertIn(f"{one['unit']}: held to the table's row", out.getvalue())
                     self.assertIn(f"{three['unit']}: missing from the attached run", out.getvalue())
 
-            unrecorded = Path(tmp) / "draft-800-b" / "run"
+            unrecorded = draft.BUILD / "draft-800-b" / "run"
             unrecorded.mkdir(parents=True)
             (unrecorded / noise.KLT_SEALED_REPORT).write_text("{}")
             with patch.object(sys, "argv", ["draft_plant.py", "fine", "held", "draft-800-b"]), \
@@ -6803,7 +6829,7 @@ class DraftPlantFinePool(unittest.TestCase):
                 draft.fine_held("draft-800-x")
 
             # A single probe uses its own sealed run and only its own archived row.
-            probe = Path(tmp) / "probe" / one["unit"]
+            probe = draft.BUILD / "probe" / one["unit"]
             (probe / "run").mkdir(parents=True)
             (probe / "run" / noise.KLT_SEALED_REPORT).write_text("{}")
             with patch.object(draft.noise, "collected_units", return_value=complete) as collect, \
@@ -6826,7 +6852,6 @@ class DraftPlantFinePool(unittest.TestCase):
                 draft.fine_held("draft-800-a")
 
     def test_every_record_is_pooled_in_the_row_s_own_bin(self):
-        draft = self.draft
         every, text, word = self.every(), self.section(), self.WORD
         count = len(every)
         self.stated(text, *(f"| {int(row['unit'][-2:])} | {row['carrier_hz']} | {row['l_dbc_hz']} | {row['nominal_dbc_hz']} | "
@@ -6856,7 +6881,7 @@ class DraftPlantFinePool(unittest.TestCase):
         self.stated(text, f"{10.0 / math.log(10) / math.sqrt(count):.2f} dB for {word} and 0.97 dB for twenty")
         # The records scatter about the plant as bins of two degrees of freedom do.
         differences = [float(r["row_minus_nominal_db"]) for r in every]
-        mean, error = sum(differences) / count, draft.pooled(differences)[1]
+        mean, error = self.expected_residual(differences)
         self.assertEqual((round(mean, 2), round(error, 2)), self.STATED["mean"])
         self.stated(text, f"{mean:+.2f} ± {error:.2f} dB in the mean", f"{min(differences):+.2f} to {max(differences):+.2f} dB from it")
         # Every record is over the limit, by the margins the section lists (a margin under a tenth of a decibel keeps its hundredths), and the
@@ -6872,11 +6897,44 @@ class DraftPlantFinePool(unittest.TestCase):
         # The estimator is qualified at the draft's count and not before it.
         self.stated(text, "This list replaces that of section 41.")
 
-    def test_the_first_segment_and_the_bands_of_every_record_read_the_plant_within_the_tolerance(self):
+    def test_only_the_phase_and_pulse_width_spectra_use_later_segments(self):
+        draft = self.draft
+        width = draft.edges.OFFSET_PERIODS
+        carrier = 24e6
+        unit_id = draft.fine_unit(3)
+
+        def read(later_gain):
+            rising, falling = [], []
+            for cycle in range(4 * width):
+                index = cycle % width
+                # Four modulation cycles per segment, with fixed endpoints to preserve the carrier.
+                modulation = math.sin(8.0 * math.pi * index / width) * math.sin(math.pi * index / (width - 1)) ** 2
+                shift = 1e-12 * modulation * (later_gain if cycle >= width else 1.0)
+                rising.append(cycle / carrier + shift)
+                falling.append((cycle + 0.5) / carrier + 2.0 * shift)
+            row = {"irms_ma": "2.74", "l_dbc_hz": "-120"}
+            crossings = {True: rising, False: falling}
+            with patch.object(draft.base, "reading", return_value=row), \
+                    patch.object(draft.base, "grid_edges", side_effect=lambda path, level, rising=True: crossings[rising]):
+                return draft.fine_reading((unit_id, {"status": "pass", "directory": Path(unit_id)}, 1.65))
+
+        original, changed = read(1.0), read(10.0)
+        self.assertEqual(original["near_segments"], 4)
+        self.assertEqual(changed["near_segments"], 4)
+        expected_gain = 10.0 * math.log10((1 + 3 * 10**2) / 4)
+        for key in ("phase_10k_dbc_hz", "duty_10k_dbc_hz"):
+            self.assertAlmostEqual(float(changed[key]) - float(original[key]), expected_gain, delta=0.02)
+        for offset in draft.edges.OFFSETS_HZ:
+            key = f"rising_{offset / 1e3:.0f}k_dbc_hz"
+            self.assertEqual(changed[key], original[key])
+
+    def test_pooled_edge_spectra_and_per_record_residuals_use_their_own_uncertainties(self):
         draft, plant = self.draft, self.plant
         every, new, text, word = self.every(), self.found(self.NEW), self.section(), self.WORD
-        count = len(every)
         tags = ("10k", "30k", "100k", "1000k")
+        self.assertEqual({row["near_segments"] for row in every}, {"4"})
+        self.stated(text, "Mean of the two edges (4 segments) | Rising edge (first segment) | Half their distance (4 segments)",
+                    "eight degrees of freedom per phase or pulse-width bin")
         for row in new:
             four = lambda prefix: " / ".join(row[f"{prefix}_{tag}_dbc_hz"] for tag in tags)  # noqa: E731
             self.stated(text, f"| `{row['unit']}` | {four('nominal')} | {four('phase')} | {four('rising')} | {four('duty')} |")
@@ -6886,10 +6944,10 @@ class DraftPlantFinePool(unittest.TestCase):
 
         def residual(key, tag):
             differences = [level - nominal for level, nominal in zip(levels(key, tag), levels("nominal", tag))]
-            return sum(differences) / count, draft.pooled(differences)[1]
+            return self.expected_residual(differences)
 
         keys = ("phase", "rising", "duty")
-        pooled = {key: [draft.pooled(levels(key, tag)) for tag in tags] for key in (*keys, "nominal")}
+        pooled = {key: [self.expected_pool(levels(key, tag)) for tag in tags] for key in (*keys, "nominal")}
         nominal = " / ".join(f"{mean:.2f}" for mean, _ in pooled["nominal"])
         pooled_cells = [" / ".join(f"{mean:.2f} ± {error:.2f}" for mean, error in pooled[key]) for key in keys]
         self.stated(text, f"| pooled, the {word} | {nominal} | " + " | ".join(pooled_cells) + " |")
@@ -6904,7 +6962,7 @@ class DraftPlantFinePool(unittest.TestCase):
         residuals = {key: [residual(key, tag) for tag in tags] for key in ("phase", "rising")}
         residual_cells = [" / ".join(f"{mean:+.2f} ± {error:.2f}" for mean, error in residuals[key]) for key in residuals]
         self.stated(text, "| Mean per-record difference | | " + " | ".join(residual_cells) + " | |")
-        self.assertEqual(tuple(round(x, 2) for pair in residuals["phase"][:3] for x in pair), self.STATED["segment"])
+        self.assertEqual(tuple(round(x, 2) for pair in residuals["phase"][:3] for x in pair), self.STATED["offsets"])
         for tag, (mean, _), delta in zip(tags[:3], residuals["phase"], pooled_delta["phase"]):
             self.assertLess(abs(mean), plant.TOLERANCE_DB, tag)
             self.assertLess(abs(delta), plant.TOLERANCE_DB, tag)
@@ -6918,27 +6976,54 @@ class DraftPlantFinePool(unittest.TestCase):
                     f"and the mean per-record difference is {mean:+.2f} ± {error:.2f} dB")
         with patch.object(sys, "stdout", new=io.StringIO()) as out:
             draft.near_table({row["unit"]: row for row in every}, draft.FINE_PLANTED, "test plant", True)
-        self.assertRegex(out.getvalue(), rf"phase\s+1000 kHz.*pooled difference\s+{re.escape(f'{delta:+.2f}')}"
-                         rf"\s+mean per-record difference\s+{re.escape(f'{mean:+.2f}')}")
+        summary = out.getvalue()
+        self.stated(summary, "phase and pulse width (duty): up to four 10,000-cycle segments averaged in power",
+                    "rising edge: first 10,000-cycle segment")
+        for key in keys:
+            for index, (tag, (level, sem)) in enumerate(zip(tags, pooled[key])):
+                level_cell = re.escape(f"{level:.2f} +- {sem:.2f}")
+                pattern = rf"{key}\s+{tag[:-1]} kHz\s+pooled\s+{level_cell}"
+                if key in residuals:
+                    mean, error = residuals[key][index]
+                    difference_cell = re.escape(f"{pooled_delta[key][index]:+.2f}")
+                    residual_cell = re.escape(f"{mean:+.2f} +- {error:.2f}")
+                    pattern += rf".*pooled difference\s+{difference_cell}\s+mean per-record difference\s+{residual_cell}"
+                self.assertRegex(summary, pattern)
 
         # The pulse width carries a tenth of the plant at every offset.
-        for tag in tags:
-            duty = draft.pooled([float(r[f"duty_{tag}_dbc_hz"]) for r in every])[0]
-            self.assertTrue(7.0 < float(every[0][f"nominal_{tag}_dbc_hz"]) - duty < 13.0, tag)
-        # The bands: the mean of the two edges against the closed form over every segment, within the tolerance in all five.
-        bands = draft.band_rows(draft.FINE_EDGE, planted=draft.FINE_PLANTED, source_of=draft.fine_plant_of, record=draft.FINE_RECORD)
-        group = [bands[u] for u in map(draft.fine_unit, sorted((*self.SEVEN, *self.NEW))) if u in bands]
+        for (duty, _), (reference, _) in zip(pooled["duty"], pooled["nominal"]):
+            self.assertTrue(7.0 < reference - duty < 13.0)
+
+    def test_pooled_bands_and_per_record_residuals_use_their_own_uncertainties(self):
+        draft, plant = self.draft, self.plant
+        every, new, text, word = self.every(), self.found(self.NEW), self.section(), self.WORD
+        count = len(every)
+        members = tuple(row["unit"] for row in every)
+        bands = draft.band_rows(draft.FINE_EDGE, planted=members, source_of=draft.fine_plant_of, record=draft.FINE_RECORD)
+        group = [bands[unit] for unit in members]
+        with patch.object(sys, "stdout", new=io.StringIO()) as out:
+            draft.band_table(draft.FINE_EDGE, members, None, draft.fine_plant_of, draft.FINE_RECORD)
+        summary = out.getvalue()
         self.assertEqual((len(group), sum(r["segments"] for r in group)), (count, 4 * count))
         spacing = (1.0 / self.fixture.t_cycle) / plant.PAD
         names = {"7k": "7 to 20 kHz", "20k": "20 to 60 kHz", "60k": "60 to 200 kHz", "200k": "200 to 600 kHz", "600k": "600 kHz to 1.8 MHz"}
         for tag, _, _ in plant.BANDS:
             cells = [names[tag]]
-            cells += [f"{mean:.2f} ± {error:.2f}" for key in ("rising", "falling", "fundamental", "duty")
-                      for mean, error in (draft.pooled([r[f"{key}_{tag}"] for r in group]),)]
-            cells.append(f"{group[0][f'nominal_{tag}']:.2f}")
+            pattern = rf"(?m)^ +{tag} +"
+            for key in ("rising", "falling", "fundamental", "duty"):
+                level, sem = self.expected_pool([r[f"{key}_{tag}"] for r in group])
+                cells.append(f"{level:.2f} ± {sem:.2f}")
+                level_cell = re.escape(f"{level:.2f} +- {sem:.2f}")
+                pattern += rf"{key} +{level_cell} *"
+            nominal, _ = self.expected_pool([r[f"nominal_{tag}"] for r in group])
+            cells.append(f"{nominal:.2f}")
             differences = [r[f"fundamental_{tag}_minus_nominal"] for r in group]
-            mean = sum(differences) / count
-            cell = f"{mean:+.2f} ± {draft.pooled(differences)[1]:.2f}"
+            mean, error = self.expected_residual(differences)
+            residual_cell = re.escape(f"{mean:+.2f} +- {error:.2f}")
+            nominal_cell = re.escape(f"{nominal:.2f}")
+            self.assertRegex(summary, pattern + rf"\n +pooled nominal +{nominal_cell} +"
+                             rf"mean per-record difference \(fundamental\) +{residual_cell}")
+            cell = f"{mean:+.2f} ± {error:.2f}"
             cells.append(f"**{cell}**" if tag in ("7k", "20k") else cell)
             cells.append(", ".join(f"{d:+.2f}" for d in differences))
             self.stated(text, "| " + " | ".join(cells) + " |")
@@ -6956,18 +7041,18 @@ class DraftPlantFinePool(unittest.TestCase):
         self.assertEqual(tuple(counts), self.STATED["bins"])
         self.stated(text, f"{4 * count} segments that hold {counts[0]} and {counts[1]} independent bins", f"### The bands, {4 * count} segments")
         # The line of section 33 at the beat of each carrier with the deck's step, on both edges of every record.
-        rows = self.recorded(draft.FINE_EDGE)
-        self.assertEqual(len(rows), count)
-        for unit, row in rows.items():
+        archived_edges = self.recorded(draft.FINE_EDGE)
+        rows = [archived_edges[row["unit"]] for row in every]
+        for row in rows:
             self.assertEqual((row["steps"], row["segments"]), ("800", "4"))
             # The table's carrier is printed to 0.1 Hz, which the beat of 800 steps a cycle carries to 40 Hz.
             beat = 800 * abs(1.0 / self.fixture.t_cycle - float(row["carrier_hz"]))
             self.assertLess(abs(beat - int(row["beat_hz"])), 45.0)
             self.assertLess(abs(beat - int(row["line_falling_hz"])), 2400.0)
-        beats = [int(r["beat_hz"]) for r in rows.values()]
+        beats = [int(r["beat_hz"]) for r in rows]
         self.stated(text, f"the {word} beats are {min(beats):,} to {max(beats):,} Hz")
         for edge in ("rising", "falling"):
-            usual = [float(r[f"line_{edge}_dbc_hz"]) for r in rows.values() if int(r[f"line_{edge}_hz"]) == 67383]
+            usual = [float(r[f"line_{edge}_dbc_hz"]) for r in rows if int(r[f"line_{edge}_hz"]) == 67383]
             self.assertGreater(len(usual), 0.7 * count)
             self.stated(text, f"at {max(usual):.2f} to {min(usual):.2f} dBc/Hz")
         # The deck's margin under the plant at this step, as sections 40 and 41 state it.

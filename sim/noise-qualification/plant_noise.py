@@ -211,10 +211,9 @@ def planted_reading(plant: noise.Plant, nt: float, rising: list[float], carrier:
 
 
 def edge_spectrum(times: list[float], offset: float) -> float:
-    """What ``edge_steps.near_carrier`` reads of one edge of the clock alone
-    at ``offset``, in dBc/Hz: its first ``edges.OFFSET_PERIODS`` times through
-    the same detrend, Hann window and bin, as the phase of a clock with that
-    one edge."""
+    """The spectrum of one edge of the clock at ``offset`` in dBc/Hz. Use the
+    first ``edges.OFFSET_PERIODS`` crossings with the same detrending, Hann
+    window and bin selection as one segment of ``edge_steps.near_carrier``."""
     part = times[:edges.OFFSET_PERIODS]
     period = (part[-1] - part[0]) / (len(part) - 1)
     psd = noise._segment_psd(noise._detrend(part), noise._hann(len(part)), 1.0 / period, offset)
@@ -316,8 +315,7 @@ def ac(directory: Path = BUILD, path: Path = AC) -> None:
 
 
 def power_mean(levels: list[float]) -> tuple[float, float]:
-    """The power mean of levels in dBc/Hz and, in dB, the standard error of
-    their mean from their scatter."""
+    """Return the power mean in dBc/Hz and the SEM of the arithmetic dB mean."""
     mean = sum(10.0 ** (x / 10.0) for x in levels) / len(levels)
     average = sum(levels) / len(levels)
     error = math.sqrt(sum((x - average) ** 2 for x in levels) / (len(levels) - 1) / len(levels)) if len(levels) > 1 else 0.0

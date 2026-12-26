@@ -206,7 +206,9 @@ OFFSET_PERIODS = 10_000
 def near_carrier(record: Path) -> dict:
     """The phase of the clock's fundamental around its carrier, from the mean
     of the rising and the falling edge of each cycle, and half their distance,
-    which holds what moves the two apart, both as ``S / 2`` in dBc/Hz."""
+    which holds what moves the two apart, both as ``S / 2`` in dBc/Hz. Average
+    the periodograms of up to four non-overlapping 10,000-cycle segments
+    in linear power before converting to dBc/Hz."""
     level = 0.5 * base.dut.NOMINAL.vdd
     rising, falling = (base.grid_edges(record, level, rising=r) for r in (True, False))
     pairs = list(zip(rising, falling[falling[0] < rising[0]:]))
