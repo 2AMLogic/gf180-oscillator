@@ -654,7 +654,7 @@ pools every record; section 40's tests read its section alone.
 
 The pool of the draft's plant at the step of the row's records that the fleet
 ran, the one a Spot reclamation took, and the unit read on a host meanwhile
-([section 42](noise-qualification/README.md#42-pool-draft-800-d-runs-on-the-fleet-and-a-spot-reclamation-takes-pool-draft-800-a-thirteen-spectra-of-the-drafts-plant-at-t800-read-it-at-12055--075-dbchz--2026-12-26)):
+([section 42](noise-qualification/README.md#42-pool-draft-800-d-runs-on-the-fleet-and-a-spot-reclamation-takes-pool-draft-800-a-thirteen-spectra-of-the-drafts-plant-at-t800-read-it-at-12055--081-dbchz--2026-12-26)):
 the three pools that section 41 left refused were submitted again as they stand,
 each under `--wait-for-capacity 600`: `draft-800-a` (`klt-sim-04b4b434af97`) was
 admitted at the second ask of its third submission and reported `interrupted`
