@@ -6659,7 +6659,7 @@ class DraftPlantFinePool(unittest.TestCase):
     # own, the margins by which the records stand over the row's limit, the mean of the two edges less the closed form
     # in the two lowest bands, the same at the first three discrete offsets, and the independent
     # bins the two lowest bands hold over every segment.
-    STATED = dict(pooled=(-120.55, 0.75), range=(0.53, 1.61), mean=(-2.02, 1.19), over=(0.03, 12.8), band=((0.92, 0.34), (0.25, 0.24)),
+    STATED = dict(pooled=(-120.55, 0.81), range=(0.53, 1.61), mean=(-2.02, 1.19), over=(0.03, 12.8), band=((0.92, 0.34), (0.25, 0.24)),
                   offsets=(0.56, 0.76, -0.26, 0.96, 0.71, 0.48), bins=(190, 571), dof=1.2)
 
     @staticmethod
@@ -6862,16 +6862,25 @@ class DraftPlantFinePool(unittest.TestCase):
                                  **{key: float(r[key]) for key in ("enbw_hz", "carrier_hz", "s_phi")}} for r in rows]
         pooled = noise.phase_ensemble(records(every))
         self.assertEqual((pooled["records"], pooled["spectra"], pooled["qualified"]), (count, count, count >= noise.MIN_SPECTRA))
-        self.assertEqual((round(pooled["l_dbc_hz"], 2), round(pooled["standard_error_db"], 2)), self.STATED["pooled"])
-        self.stated(text, f"**{pooled['l_dbc_hz']:.2f} ± {pooled['standard_error_db']:.2f} dBc/Hz**",
+        # The stated uncertainty is first-order in the linear powers, worked from the CSV apart from the ensemble's upper-side figure.
+        levels = lambda rows: [10.0 * math.log10(float(r["s_phi"]) / 2.0) for r in rows]  # noqa: E731
+        level, error = self.expected_pool(levels(every))
+        self.assertAlmostEqual(level, pooled["l_dbc_hz"])
+        self.assertEqual((round(level, 2), round(error, 2)), self.STATED["pooled"])
+        self.stated(text, f"**{level:.2f} ± {error:.2f} dBc/Hz**",
                     f"{abs(pooled['l_dbc_hz'] + 120):.2f} dB {'under' if pooled['l_dbc_hz'] < -120 else 'over'} the closed form",
                     f"**In the row's own bin, at the step of the row's records, {word} spectra")
         self.assertEqual(noise.check_phase_noise(pooled["l_dbc_hz"], pooled["qualified"], enabled=True), "incomplete" if count < 20 else "fail")
         self.assertEqual(noise.check_phase_noise(pooled["l_dbc_hz"], True, enabled=True), "fail")
+        with patch.object(sys, "stdout", new=io.StringIO()) as out:
+            self.draft.row_table({row["unit"]: row for row in every}, self.draft.FINE_RECORD,
+                                 tuple(row["unit"] for row in every), 800)
+        self.stated(out.getvalue(), f"pooled: L = {level:.2f} +- {error:.2f} dBc/Hz")
         # Section 41's seven pool to what it read, from their own rows.
         seven = noise.phase_ensemble(records(self.found(self.SEVEN)))
-        self.assertEqual((round(seven["l_dbc_hz"], 2), round(seven["standard_error_db"], 2)), (-120.40, 1.14))
-        self.stated(text, "-120.40 ± 1.14 dBc/Hz recomputed from their own rows",
+        seven_error = self.expected_pool(levels(self.found(self.SEVEN)))[1]
+        self.assertEqual((round(seven["l_dbc_hz"], 2), round(seven_error, 2), round(seven["standard_error_db"], 2)), (-120.40, 1.31, 1.14))
+        self.stated(text, "-120.40 ± 1.31 dBc/Hz in this first-order form, recomputed from their own rows",
                     f"move the pooled level by {pooled['l_dbc_hz'] - seven['l_dbc_hz']:+.2f} dB")
         # The pooled power lies inside the 95 % range of the records' spectra of two degrees of freedom each.
         low, high = DraftPlantFine.range_of(count)
@@ -6898,6 +6907,22 @@ class DraftPlantFinePool(unittest.TestCase):
                     "two of them within a decibel of the row's limit")
         # The estimator is qualified at the draft's count and not before it.
         self.stated(text, "This list replaces that of section 41.")
+
+    def test_the_row_s_window_is_the_one_the_estimator_reads(self):
+        # The extractor's own settings at the deck's export step: the decimated rate, the settling samples and the segment.
+        text = self.section()
+        for row in self.every():
+            carrier, step = float(row["carrier_hz"]), 52.0833e-12  # the deck's export step as written, T/800 rounded
+            blocks = max(1, round(0.5 / (carrier * step)))
+            rate = 1.0 / (blocks * step)
+            rate /= max(1, round(rate / (10.0 * noise.OFFSET)))
+            settle = noise.FILTER_SETTLE_TAU / (2.0 * math.pi) * (1.0 / (noise.MIX_FILTER * carrier) + 1.0 / (noise.FD_FILTER * rate))
+            discarded = math.ceil(settle * rate)
+            samples = math.ceil(noise.HANN_ENBW * rate / noise.ENBW_MAX) + 1
+            self.assertEqual((round(rate), discarded, samples), (100000, 22, 152))
+            # The archived ENBW is that segment's.
+            self.assertAlmostEqual(float(row["enbw_hz"]), noise.HANN_ENBW * rate / samples, delta=0.05)
+        self.stated(text, "to 100 kHz, discards its first 22 samples (0.22 ms", "the next 152 (1.52 ms, 986.8 Hz ENBW)")
 
     def test_only_the_phase_and_pulse_width_spectra_use_later_segments(self):
         draft = self.draft
@@ -7031,8 +7056,8 @@ class DraftPlantFinePool(unittest.TestCase):
             self.stated(text, "| " + " | ".join(cells) + " |")
             self.assertLess(abs(mean), plant.TOLERANCE_DB, tag)
         self.stated(text, *(f"**{mean:+.2f} ± {error:.2f}**" for mean, error in self.STATED["band"]))
-        # The independent bins of the two lowest bands over every segment of every record; a record's four segments are independent in
-        # time, as the table's own standard error of a record says.
+        # The ENBW-based estimate of the independent bins in the two lowest bands. The archived per-record error comes from the same
+        # formula, so the comparison is a consistency check of the arithmetic and says nothing about statistical independence.
         counts = []
         for tag in ("7k", "20k"):
             band = next(b for b in plant.BANDS if b[0] == tag)
@@ -7041,7 +7066,7 @@ class DraftPlantFinePool(unittest.TestCase):
             self.assertAlmostEqual(4.343 / math.sqrt(plant.independent(plant.bins_of(band, spacing), draft.edges.OFFSET_PERIODS, 4)),
                                    float(row[f"band_fundamental_{tag}_se_db"]), delta=0.006)
         self.assertEqual(tuple(counts), self.STATED["bins"])
-        self.stated(text, f"{4 * count} segments that hold {counts[0]} and {counts[1]} independent bins", f"### The bands, {4 * count} segments")
+        self.stated(text, f"{4 * count} segments that hold an estimated {counts[0]} and {counts[1]} independent bins", f"### The bands, {4 * count} segments")
         # The line of section 33 at the beat of each carrier with the deck's step, on both edges of every record.
         archived_edges = self.recorded(draft.FINE_EDGE)
         rows = [archived_edges[row["unit"]] for row in every]

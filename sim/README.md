@@ -666,7 +666,8 @@ fourth and ran its five units in 3259 s; `draft-800-b` was refused
 the reclaimed pool was to run, ran on this host as sections 40 and 41's did
 (`fine probe`, 5390 s), and its row and the fleet's five are appended to the two
 tables of section 40, whose own rows are unchanged. In the row's own bin the
-thirteen spectra of 986.8 Hz ENBW read the plant at −120.55 ± 0.75 dBc/Hz, the
+thirteen spectra of 986.8 Hz ENBW read the plant at −120.55 ± 0.81 dBc/Hz
+(first-order standard error of the linear powers), the
 records −9.98 to +2.84 dB from the closed form, and the limit rejects it in
 every record; thirteen spectra leave the estimator unqualified against the
 draft's twenty. In the row's band the mean of the two edges reads +0.92 ± 0.34

@@ -506,7 +506,9 @@ def row_table(rows: dict[str, dict], path: Path, planted: tuple[str, ...] = PLAN
     ensemble = noise.phase_ensemble([{"offset_hz": noise.OFFSET, "segment_s": noise.HANN_ENBW / float(r["enbw_hz"]),
                                       "spectra": int(r["spectra"]),
                                       **{key: float(r[key]) for key in ("enbw_hz", "carrier_hz", "s_phi")}} for r in found])
-    print(f"  pooled: L = {ensemble['l_dbc_hz']:.2f} +- {ensemble['standard_error_db']:.2f} dBc/Hz from {ensemble['spectra']} spectra, "
+    # One spectrum a record; the error is first-order, as for every pooled level here, not the ensemble's upper side.
+    _, error = pooled_level([10.0 * math.log10(float(r["s_phi"]) / 2.0) for r in found])
+    print(f"  pooled: L = {ensemble['l_dbc_hz']:.2f} +- {error:.2f} dBc/Hz from {ensemble['spectra']} spectra, "
           f"qualified {ensemble['qualified']}; carrier {ensemble['carrier_hz']:.1f} Hz")
     for key in (("baseband_dbc_hz",) if baseband else ()) + ("nominal_dbc_hz",):
         mean, error = pooled_level([float(r[key]) for r in found])
