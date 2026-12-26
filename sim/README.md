@@ -652,6 +652,31 @@ the ±1.5 dB of section 13 in all five bands. `draft_plant.py` names the
 realizations of each section (`FINE_READ`, `FINE_REST`) and `fine summary`
 pools every record; section 40's tests read its section alone.
 
+The pool of the draft's plant at the step of the row's records that the fleet
+ran, the one a Spot reclamation took, and the unit read on a host meanwhile
+([section 42](noise-qualification/README.md#42-pool-draft-800-d-runs-on-the-fleet-and-a-spot-reclamation-takes-pool-draft-800-a-thirteen-spectra-of-the-drafts-plant-at-t800-read-it-at-12055--081-dbchz--2026-12-26)):
+the three pools that section 41 left refused were submitted again as they stand,
+each under `--wait-for-capacity 600`: `draft-800-a` (`klt-sim-04b4b434af97`) was
+admitted at the second ask of its third submission and reported `interrupted`
+1745 s in, a Spot reclamation ("job did not complete — re-run it");
+`draft-800-d` (`klt-sim-850d44f9ea41`) was admitted at the first ask of its
+fourth and ran its five units in 3259 s; `draft-800-b` was refused
+`batch_no_capacity` at five, four, five and four asks in four submissions, and
+`draft-800-a` at five and three in its fourth and fifth. Realization 3, which
+the reclaimed pool was to run, ran on this host as sections 40 and 41's did
+(`fine probe`, 5390 s), and its row and the fleet's five are appended to the two
+tables of section 40, whose own rows are unchanged. In the row's own bin the
+thirteen spectra of 986.8 Hz ENBW read the plant at −120.55 ± 0.81 dBc/Hz
+(first-order standard error of the linear powers), the
+records −9.98 to +2.84 dB from the closed form, and the limit rejects it in
+every record; thirteen spectra leave the estimator unqualified against the
+draft's twenty. In the row's band the mean of the two edges reads +0.92 ± 0.34
+dB from the closed form over 52 segments, and within the ±1.5 dB of section 13
+in all five bands. `draft_plant.py fine held <job | unit>` holds a record to
+another run's export of the same deck, deck and outputs by SHA-256, and is to
+hold the three host records to `draft-800-a` when it runs; sections 40 and 41's
+tests read their sections alone.
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request

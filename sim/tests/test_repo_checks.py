@@ -1,5 +1,5 @@
-"""Hermetic tests for the repo-level CI checks: the klt capability pin and
-the reuse-lock check.
+"""Hermetic tests for the repo-level CI checks: the klt capability pin, the
+reuse-lock check, and the section links of the ``sim/`` indexes.
 
 Neither needs the real tools. The pin is exercised against a stub ``klt`` on
 PATH that prints a chosen ``klt version --format json`` identity, and the
@@ -14,6 +14,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -248,6 +249,41 @@ class ReuseCheckTests(unittest.TestCase):
         digest = hashlib.sha256(REUSE_CHECK.read_bytes()).hexdigest()
         self.assertEqual(digest, REUSE_CHECK_SHA256)
         self.assertTrue(os.access(REUSE_CHECK, os.X_OK))
+
+
+def heading_anchors(text: str) -> set[str]:
+    """The fragments GitHub gives ``text``'s headings."""
+    anchors: set[str] = set()
+    fenced = False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        heading = None if fenced else re.match(r"#{1,6} +(.*)", line)
+        if heading:
+            slug = re.sub(r"[^\w\- ]", "", heading[1].strip().lower()).replace(" ", "-")
+            anchor, n = slug, 0
+            while anchor in anchors:
+                n += 1
+                anchor = f"{slug}-{n}"
+            anchors.add(anchor)
+    return anchors
+
+
+class SectionLinks(unittest.TestCase):
+    def test_every_readme_fragment_under_sim_names_a_heading(self):
+        checked = 0
+        broken = []
+        for source in sorted(fx.SIM_DIR.rglob("*.md")):
+            links = re.findall(r"\]\(([^()\s]*README\.md)#([^()\s]+)\)", source.read_text(encoding="utf-8"))
+            for target, fragment in links:
+                if "://" in target:
+                    continue
+                checked += 1
+                anchors = heading_anchors((source.parent / target).read_text(encoding="utf-8"))
+                if fragment not in anchors:
+                    broken.append(f"{source.relative_to(REPO)} -> {target}#{fragment}")
+        self.assertGreater(checked, 0)
+        self.assertEqual(broken, [])
 
 
 if __name__ == "__main__":
