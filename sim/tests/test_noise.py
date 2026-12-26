@@ -6746,71 +6746,84 @@ class DraftPlantFinePool(unittest.TestCase):
         self.stated(text, "Sections 40 and 41's seven rows are read from the tables as they recorded them", "nothing of those sections is changed",
                     "and this section pools every record")
 
-    def test_fine_held_compares_an_attached_run_s_exports_with_the_table(self):
+    def test_fine_held_cli_requires_every_archived_pool_unit(self):
         draft = self.draft
-        one, two = self.found((1, 2))
-        # What ``fine held`` compares: the deck an attached run's unit ran and its two outputs, by the first 16 of their SHA-256, with
-        # the row the table holds for that unit; a unit the table does not hold is not compared.
-        self.assertEqual(draft.HELD, ("deck", "jit", "ss"))
+        one, two, three, outside = self.found((1, 2, 3, 11))
 
-        def attached(row, **changed):
-            return {"id": row["unit"], "status": "pass", "deck_sha256": row["deck_sha256"] + "0" * 48,
-                    "files": {"jit.txt": changed.get("jit", row["jit_sha256"]) + "0" * 48, "ss.txt": changed.get("ss", row["ss_sha256"]) + "0" * 48}}
+        def attached(row):
+            return {
+                "status": "pass",
+                "deck_sha256": row["deck_sha256"] + "0" * 48,
+                "files": {f"{key}.txt": row[f"{key}_sha256"] + "0" * 48 for key in ("jit", "ss")},
+            }
 
-        units = {one["unit"]: attached(one), two["unit"]: attached(two, jit="0" * 16), draft.fine_unit(6): attached(one)}
-        with tempfile.TemporaryDirectory() as tmp:
-            build = Path(tmp)
-            run = build / "draft-800-a" / "run"
+        complete = {row["unit"]: attached(row) for row in (one, two, three)}
+        # Realization 4 has no archived row and realization 11 belongs to another pool.
+        extras = {draft.fine_unit(4): attached(one), outside["unit"]: attached(outside)}
+        changed = attached(two)
+        changed["files"]["jit.txt"] = "0" * 64
+        failed = {**attached(two), "status": "fail", "deck_sha256": None, "files": {}}
+        cases = (
+            ("complete", complete | extras, 0, "held to the table's row"),
+            ("matching strict subset", {one["unit"]: complete[one["unit"]]} | extras, 1,
+             f"{two['unit']}: missing from the attached run"),
+            ("mismatch", complete | {two["unit"]: changed}, 1, "differs from the table's row, pass in the run"),
+            ("failed unit", complete | {two["unit"]: failed}, 1, "differs from the table's row, fail in the run"),
+            ("empty run", {}, 1, f"{one['unit']}: missing from the attached run"),
+        )
+        with tempfile.TemporaryDirectory() as tmp, patch.object(draft, "BUILD", Path(tmp)):
+            pool = Path(tmp) / "draft-800-a"
+            run = pool / "run"
             run.mkdir(parents=True)
-            report = run / noise.KLT_SEALED_REPORT
-            report.write_text("{}")
-            with patch.object(draft, "BUILD", build), patch.object(draft.noise, "collected_units", return_value=units), \
+            (run / noise.KLT_SEALED_REPORT).write_text("{}")
+            for label, units, status, message in cases:
+                argv = ["draft_plant.py", "fine", "held", "draft-800-a"]
+                with self.subTest(label=label), patch.object(sys, "argv", argv), \
+                        patch.object(draft.noise, "collected_units", return_value=units) as collect, \
+                        patch.object(sys, "stdout", new=io.StringIO()) as out:
+                    self.assertEqual(draft.main(), status)
+                collect.assert_called_once_with({}, run, pool / "decks")
+                lines = out.getvalue().splitlines()
+                self.assertEqual([line.split(":")[0] for line in lines], [one["unit"], two["unit"], three["unit"]])
+                self.assertIn(message, out.getvalue())
+                if label == "matching strict subset":
+                    self.assertIn(f"{one['unit']}: held to the table's row", out.getvalue())
+                    self.assertIn(f"{three['unit']}: missing from the attached run", out.getvalue())
+
+            unrecorded = Path(tmp) / "draft-800-b" / "run"
+            unrecorded.mkdir(parents=True)
+            (unrecorded / noise.KLT_SEALED_REPORT).write_text("{}")
+            with patch.object(sys, "argv", ["draft_plant.py", "fine", "held", "draft-800-b"]), \
                     patch.object(sys, "stdout", new=io.StringIO()) as out:
-                self.assertEqual(draft.fine_held("draft-800-a"), [(one["unit"], True), (two["unit"], False)])
-            self.assertEqual(out.getvalue().splitlines(), [
-                f"{one['unit']}: held to the table's row, pass in the run; deck {one['deck_sha256']} {one['deck_sha256']} "
-                f"jit {one['jit_sha256']} {one['jit_sha256']} ss {one['ss_sha256']} {one['ss_sha256']}",
-                f"{two['unit']}: differs from the table's row, pass in the run; deck {two['deck_sha256']} {two['deck_sha256']} "
-                f"jit {two['jit_sha256']} {'0' * 16} ss {two['ss_sha256']} {two['ss_sha256']}"])
-            # A unit that did not pass exported nothing, and is not held.
-            units[two["unit"]].update(status="fail", files={})
-            with patch.object(draft, "BUILD", build), patch.object(draft.noise, "collected_units", return_value={two["unit"]: units[two["unit"]]}), \
-                    patch.object(sys, "stdout", new=io.StringIO()) as out:
-                self.assertEqual(draft.fine_held("draft-800-a"), [(two["unit"], False)])
-            self.assertEqual(len(out.getvalue().splitlines()), 1)
-            self.assertIn("differs from the table's row, fail in the run", out.getvalue())
-            # A run none of whose units is in the table says so; without an attached run there is nothing to hold to; and only a pool of
-            # the campaign or one of its units names a run.
-            with patch.object(draft, "BUILD", build), patch.object(draft.noise, "collected_units", return_value={draft.fine_unit(6): attached(one)}), \
-                    patch.object(sys, "stdout", new=io.StringIO()) as out:
-                self.assertEqual(draft.fine_held("draft-800-a"), [])
-            self.assertEqual(out.getvalue().splitlines(), ["draft-800-a: none of its units is in the table"])
-            report.unlink()
-            with patch.object(draft, "BUILD", build), self.assertRaises(SystemExit):
-                draft.fine_held("draft-800-a")
-            with patch.object(draft, "BUILD", build), self.assertRaises(SystemExit):
+                self.assertEqual(draft.main(), 1)
+            self.assertIn("none of its units is in the table", out.getvalue())
+            with self.assertRaisesRegex(SystemExit, "no attached run"):
+                draft.fine_held("draft-800-c")
+            with self.assertRaisesRegex(SystemExit, "neither a pool nor a unit"):
                 draft.fine_held("draft-800-x")
-            # A probed unit's own run is read from the probe's directory.
-            probe = build / "probe" / one["unit"] / "run"
-            probe.mkdir(parents=True)
-            (probe / noise.KLT_SEALED_REPORT).write_text("{}")
-            with patch.object(draft, "BUILD", build), patch.object(draft.noise, "collected_units", return_value={one["unit"]: attached(one)}), \
+
+            # A single probe uses its own sealed run and only its own archived row.
+            probe = Path(tmp) / "probe" / one["unit"]
+            (probe / "run").mkdir(parents=True)
+            (probe / "run" / noise.KLT_SEALED_REPORT).write_text("{}")
+            with patch.object(draft.noise, "collected_units", return_value=complete) as collect, \
                     patch.object(sys, "stdout", new=io.StringIO()):
                 self.assertEqual(draft.fine_held(one["unit"]), [(one["unit"], True)])
+            collect.assert_called_once_with({}, probe / "run", probe / "decks")
 
-    def test_fine_held_cli_requires_at_least_one_comparison_and_all_to_match(self):
+    def test_fine_held_refuses_duplicate_archived_rows(self):
         draft = self.draft
-        one, two = draft.fine_unit(1), draft.fine_unit(2)
-        argv = ["draft_plant.py", "fine", "held", "draft-800-a"]
-        for compared, expected_status in (
-            ([(one, True), (two, True)], 0),
-            ([(one, True), (two, False)], 1),
-            ([], 1),
-        ):
-            with self.subTest(compared=compared), patch.object(sys, "argv", argv.copy()), \
-                    patch.object(draft, "fine_held", return_value=compared) as verify:
-                self.assertEqual(draft.main(), expected_status)
-                verify.assert_called_once_with("draft-800-a")
+        header, row, *_ = draft.FINE_RECORD.read_text().splitlines()
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch = Path(tmp)
+            archive = scratch / draft.FINE_RECORD.name
+            archive.write_text(f"{header}\n{row}\n{row}\n")
+            run = scratch / "draft-800-a" / "run"
+            run.mkdir(parents=True)
+            (run / noise.KLT_SEALED_REPORT).write_text("{}")
+            with patch.object(draft, "BUILD", scratch), patch.object(draft, "FINE_RECORD", archive), \
+                    self.assertRaisesRegex(SystemExit, f"duplicate archived unit {draft.fine_unit(1)}"):
+                draft.fine_held("draft-800-a")
 
     def test_every_record_is_pooled_in_the_row_s_own_bin(self):
         draft = self.draft
@@ -6867,22 +6880,47 @@ class DraftPlantFinePool(unittest.TestCase):
         for row in new:
             four = lambda prefix: " / ".join(row[f"{prefix}_{tag}_dbc_hz"] for tag in tags)  # noqa: E731
             self.stated(text, f"| `{row['unit']}` | {four('nominal')} | {four('phase')} | {four('rising')} | {four('duty')} |")
-        pooled_cells = lambda prefix: " / ".join(  # noqa: E731
-            f"{mean:.2f} ± {error:.2f}" for mean, error in (draft.pooled([float(r[f"{prefix}_{tag}_dbc_hz"]) for r in every]) for tag in tags)
-        )
-        self.stated(text, f"| pooled, the {word} | | " + pooled_cells("phase") + " | " + pooled_cells("rising") + " | " + pooled_cells("duty") + " |")
-        less = lambda key: " / ".join(  # noqa: E731
-            f"{sum(differences) / count:+.2f} ± {draft.pooled(differences)[1]:.2f}"
-            for differences in ([float(r[f"{key}_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in every] for tag in tags))
-        self.stated(text, "| pooled less nominal | | " + less("phase") + " | " + less("rising") + " | |")
-        # The mean of the two edges, the row's quantity, is within the tolerance of section 13 in the first segment's three single bins
-        # below the line, as the section states them.
-        cells = less("phase").split(" / ")
-        self.assertEqual(tuple(x for cell in cells[:3] for x in (float(cell.split(" ± ")[0]), float(cell.split(" ± ")[1]))), self.STATED["segment"])
-        for tag, cell in zip(tags[:3], cells[:3]):
-            differences = [float(r[f"phase_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in every]
-            self.assertLess(abs(sum(differences) / count), plant.TOLERANCE_DB, tag)
-            self.stated(text, f"read the plant to {cell} dB**" if tag == "10k" else cell)
+
+        def levels(key, tag):
+            return [float(row[f"{key}_{tag}_dbc_hz"]) for row in every]
+
+        def residual(key, tag):
+            differences = [level - nominal for level, nominal in zip(levels(key, tag), levels("nominal", tag))]
+            return sum(differences) / count, draft.pooled(differences)[1]
+
+        keys = ("phase", "rising", "duty")
+        pooled = {key: [draft.pooled(levels(key, tag)) for tag in tags] for key in (*keys, "nominal")}
+        nominal = " / ".join(f"{mean:.2f}" for mean, _ in pooled["nominal"])
+        pooled_cells = [" / ".join(f"{mean:.2f} ± {error:.2f}" for mean, error in pooled[key]) for key in keys]
+        self.stated(text, f"| pooled, the {word} | {nominal} | " + " | ".join(pooled_cells) + " |")
+
+        pooled_delta = {
+            key: [measured - reference for (measured, _), (reference, _) in zip(pooled[key], pooled["nominal"])]
+            for key in ("phase", "rising")
+        }
+        delta_cells = [" / ".join(f"{delta:+.2f}" for delta in pooled_delta[key]) for key in pooled_delta]
+        self.stated(text, "| Pooled level - pooled nominal | | " + " | ".join(delta_cells) + " | |")
+
+        residuals = {key: [residual(key, tag) for tag in tags] for key in ("phase", "rising")}
+        residual_cells = [" / ".join(f"{mean:+.2f} ± {error:.2f}" for mean, error in residuals[key]) for key in residuals]
+        self.stated(text, "| Mean per-record difference | | " + " | ".join(residual_cells) + " | |")
+        self.assertEqual(tuple(round(x, 2) for pair in residuals["phase"][:3] for x in pair), self.STATED["segment"])
+        for tag, (mean, _), delta in zip(tags[:3], residuals["phase"], pooled_delta["phase"]):
+            self.assertLess(abs(mean), plant.TOLERANCE_DB, tag)
+            self.assertLess(abs(delta), plant.TOLERANCE_DB, tag)
+        mean, error = residuals["phase"][0]
+        self.stated(text, f"**At +10 kHz the mean per-record difference is {mean:+.2f} ± {error:.2f} dB**")
+        mean, error = residuals["phase"][-1]
+        delta = pooled_delta["phase"][-1]
+        self.assertLess(abs(mean), plant.TOLERANCE_DB)
+        self.assertGreater(delta, plant.TOLERANCE_DB)
+        self.stated(text, f"At +1 MHz the pooled difference is {delta:+.2f} dB, beyond ±{plant.TOLERANCE_DB} dB, "
+                    f"and the mean per-record difference is {mean:+.2f} ± {error:.2f} dB")
+        with patch.object(sys, "stdout", new=io.StringIO()) as out:
+            draft.near_table({row["unit"]: row for row in every}, draft.FINE_PLANTED, "test plant", True)
+        self.assertRegex(out.getvalue(), rf"phase\s+1000 kHz.*pooled difference\s+{re.escape(f'{delta:+.2f}')}"
+                         rf"\s+mean per-record difference\s+{re.escape(f'{mean:+.2f}')}")
+
         # The pulse width carries a tenth of the plant at every offset.
         for tag in tags:
             duty = draft.pooled([float(r[f"duty_{tag}_dbc_hz"]) for r in every])[0]
@@ -6944,9 +6982,10 @@ class DraftPlantFinePool(unittest.TestCase):
         self.stated(text, f"| `{lost}` | `{lost_id}` | `simlong` | m6i.4xlarge | 5 | ", f"`interrupted` at {elapsed} s",
                     "spot reclamation notice received; job did not complete")
         self.assertEqual(tuple(draft.FINE_JOBS[lost]), tuple(draft.fine_unit(r) for r in range(1, 6)))
-        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
+        words = {3: "three", 4: "four", 5: "five"}
         for pool, refused_id, asks in self.REFUSED:
-            self.stated(text, f"| `{pool}` | `{refused_id}` | `simlong` | — | 5 | ", f"# {refused_id}: batch_no_capacity, {words[asks]} asks")
+            prefix = f"| `{pool}` | `{refused_id}` | `simlong` | — | 5 |"
+            self.assertRegex(text, re.escape(prefix) + rf"[^\n]+\| `batch_no_capacity` at {words[asks]} asks")
         self.stated(text, "`--wait-for-capacity 600`")
         # The host's units ran through the harness's own path, and their rows are in the table once.
         for r in self.HOST:

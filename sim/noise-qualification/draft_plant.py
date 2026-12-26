@@ -72,9 +72,10 @@ The two tables carry every record of the campaign as it is read, and
 still refuses among them). A row is appended once a record is read, and never
 twice for one unit. A record read on a host is held to the fleet's export of
 the same deck when its pool runs: ``fine held <job>`` compares the digests of
-an attached pool's units with the rows the table holds for them (a probed
-unit's own run is compared the same way by ``fine held <unit>``). The command
-exits with status 1 if any comparison fails or if it compares zero rows.
+every archived member of the named pool with its attached run. Use
+``fine held <unit>`` to compare a single archived probe with its local run.
+The command exits with status 1 for missing or differing results, or if
+the table has no rows for the pool or probe.
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/draft_plant.py fine compose [job ...]
     ... draft_plant.py fine read <job> <job-id> [--workers N]
@@ -86,6 +87,7 @@ exits with status 1 if any comparison fails or if it compares zero rows.
 from __future__ import annotations
 
 import cmath
+import csv
 import json
 import math
 import sys
@@ -509,22 +511,26 @@ def row_table(rows: dict[str, dict], path: Path, planted: tuple[str, ...] = PLAN
 
 def near_table(rows: dict[str, dict], members: tuple[str, ...], name: str, planted: bool) -> None:
     """The edge spectrum of the first segment of every record of a group at
-    the four offsets: the pooled level of each sequence and, for a planted
-    group, the mean of the per-record differences from the nominal plant."""
+    the four offsets: the level of each sequence pooled in linear power and,
+    for a planted group, its difference from the pooled nominal level and
+    the arithmetic mean of the per-record differences in dB."""
     found = [rows[u] for u in members if u in rows and rows[u]["status"] == "pass"]
     if not found:
         return
     print(f"edge spectrum of the first segment, {name}: {len(found)} records")
     for offset in edges.OFFSETS_HZ:
         tag = f"{offset / 1e3:.0f}k"
+        nominal = [float(r[f"nominal_{tag}_dbc_hz"]) for r in found] if planted else []
         for key in ("phase", "rising", "duty"):
-            read, error = pooled([float(r[f"{key}_{tag}_dbc_hz"]) for r in found])
-            line = f"  {key:12s} {offset / 1e3:7.0f} kHz  read {read:8.2f} +- {error:4.2f}"
-            if planted and key != "duty":
-                differences = [float(r[f"{key}_{tag}_dbc_hz"]) - float(r[f"nominal_{tag}_dbc_hz"]) for r in found]
+            levels = [float(r[f"{key}_{tag}_dbc_hz"]) for r in found]
+            read, error = pooled(levels)
+            line = f"  {key:12s} {offset / 1e3:7.0f} kHz  pooled {read:8.2f} +- {error:4.2f}"
+            if nominal and key != "duty":
+                pooled_nominal, _ = pooled(nominal)
+                differences = [level - reference for level, reference in zip(levels, nominal)]
                 mean = sum(differences) / len(differences)
-                line += (f"  nominal {float(found[0][f'nominal_{tag}_dbc_hz']):8.2f}  read - nominal {mean:+6.2f} +- "
-                         f"{pooled(differences)[1]:4.2f}")
+                line += (f"  pooled nominal {pooled_nominal:8.2f}  pooled difference {read - pooled_nominal:+6.2f}"
+                         f"  mean per-record difference {mean:+6.2f} +- {pooled(differences)[1]:4.2f}")
             print(line)
 
 
@@ -645,35 +651,50 @@ HELD = ("deck", "jit", "ss")
 
 
 def fine_held(name: str) -> list[tuple[str, bool]]:
-    """For every unit of an attached pool (``name``) the table holds a row
-    for, or for that one unit (:func:`fine_probe`'s), whether the export is
-    the row's, deck and outputs by SHA-256 (:data:`HELD`); printed one unit a
-    line. A seeded deck is deterministic (section 20), so a record read on a
-    host is the fleet's own for the same deck, and this holds it to that when
-    the pool runs. A unit without a row is not compared: its row is to be
-    appended."""
-    if name in FINE_POOLS:
-        request, run = BUILD / name / "decks" / "batch.json", BUILD / name / "run"
+    """Check the attached export of every archived member of the named pool
+    or probe. Report missing units and check each present unit's deck and
+    outputs against the archived SHA-256 prefixes."""
+    if name in FINE_JOBS:
+        members, out = FINE_JOBS[name], BUILD / name
     elif name in FINE_PLANTED:
-        request, run = BUILD / "probe" / name / "decks" / "batch.json", BUILD / "probe" / name / "run"
+        members, out = (name,), BUILD / "probe" / name
     else:
         raise SystemExit(f"{name}: neither a pool nor a unit of the fine campaign")
+    run = out / "run"
     sealed = run / noise.KLT_SEALED_REPORT
     if not sealed.is_file():
         raise SystemExit(f"{name}: no attached run under {run}")
-    table = base.recorded(FINE_RECORD)
+
+    table = {}
+    with FINE_RECORD.open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            unit_id = row["unit"]
+            if unit_id in table:
+                raise SystemExit(f"{FINE_RECORD.name}: duplicate archived unit {unit_id}")
+            table[unit_id] = row
+    expected = [unit_id for unit_id in members if unit_id in table]
+    if not expected:
+        print(f"{name}: none of its units is in the table", flush=True)
+        return []
+
+    units = noise.collected_units(json.loads(sealed.read_text()), run, out / "decks")
     held = []
-    for unit_id, unit in noise.collected_units(json.loads(sealed.read_text()), run, request.parent).items():
-        if unit_id not in table:
+    for unit_id in expected:
+        unit = units.get(unit_id)
+        if unit is None:
+            print(f"{unit_id}: missing from the attached run", flush=True)
+            held.append((unit_id, False))
             continue
         row = table[unit_id]
-        found = {"deck": unit.get("deck_sha256", "")[:16], **{f.removesuffix(".txt"): digest[:16] for f, digest in unit["files"].items()}}
-        same = unit["status"] == "pass" and all(row[f"{key}_sha256"] == found.get(key) for key in HELD)
+        found = {
+            "deck": (unit.get("deck_sha256") or "")[:16],
+            "jit": unit["files"].get("jit.txt", "")[:16],
+            "ss": unit["files"].get("ss.txt", "")[:16],
+        }
+        same = unit["status"] == "pass" and all(found[key] and row[f"{key}_sha256"] == found[key] for key in HELD)
         held.append((unit_id, same))
         print(f"{unit_id}: {'held to' if same else 'differs from'} the table's row, {unit['status']} in the run; "
-              + " ".join(f"{key} {row[f'{key}_sha256']} {found.get(key, '-')}" for key in HELD), flush=True)
-    if not held:
-        print(f"{name}: none of its units is in the table", flush=True)
+              + " ".join(f"{key} {row[f'{key}_sha256']} {found[key] or '-'}" for key in HELD), flush=True)
     return held
 
 
@@ -692,7 +713,7 @@ def main() -> int:
         sys.argv.pop(1)
         if sys.argv[1:2] == ["edges"]:
             base.table(fine_edge_row, fine_edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
-        elif len(sys.argv) == 3 and sys.argv[1] == "held" and sys.argv[2] in (*FINE_POOLS, *FINE_PLANTED):
+        elif len(sys.argv) == 3 and sys.argv[1] == "held":
             held = fine_held(sys.argv[2])
             return 0 if held and all(same for _, same in held) else 1
         elif len(sys.argv) == 3 and sys.argv[1] == "probe" and sys.argv[2] in FINE_PLANTED:
