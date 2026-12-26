@@ -73,7 +73,8 @@ still refuses among them). A row is appended once a record is read, and never
 twice for one unit. A record read on a host is held to the fleet's export of
 the same deck when its pool runs: ``fine held <job>`` compares the digests of
 an attached pool's units with the rows the table holds for them (a probed
-unit's own run is compared the same way by ``fine held <unit>``).
+unit's own run is compared the same way by ``fine held <unit>``). The command
+exits with status 1 if any comparison fails or if it compares zero rows.
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/draft_plant.py fine compose [job ...]
     ... draft_plant.py fine read <job> <job-id> [--workers N]
@@ -686,13 +687,14 @@ def fine_summary(path: Path = FINE_RECORD) -> None:
     band_table(FINE_EDGE, FINE_PLANTED, None, fine_plant_of, FINE_RECORD)
 
 
-if __name__ == "__main__":
+def main() -> int:
     if sys.argv[1:2] == ["fine"]:
         sys.argv.pop(1)
         if sys.argv[1:2] == ["edges"]:
             base.table(fine_edge_row, fine_edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
         elif len(sys.argv) == 3 and sys.argv[1] == "held" and sys.argv[2] in (*FINE_POOLS, *FINE_PLANTED):
-            fine_held(sys.argv[2])
+            held = fine_held(sys.argv[2])
+            return 0 if held and all(same for _, same in held) else 1
         elif len(sys.argv) == 3 and sys.argv[1] == "probe" and sys.argv[2] in FINE_PLANTED:
             fine_probe(sys.argv[2])
         else:
@@ -703,3 +705,8 @@ if __name__ == "__main__":
         base.table(sideband_row, sideband_tasks(), SIDE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
     else:
         base.main(CAMPAIGN, summary, __doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

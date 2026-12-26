@@ -6650,8 +6650,6 @@ class DraftPlantFinePool(unittest.TestCase):
                ("draft-800-b", "klt-sim-ce9084f90c56", 5), ("draft-800-a", "klt-sim-5c15f1065783", 5), ("draft-800-b", "klt-sim-ac961972ef1d", 4),
                ("draft-800-a", "klt-sim-c32c1ca0aeb5", 3))
     WORD = "thirteen"
-    NUMBER = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
-              "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty")
     # What the section states of the records its tables hold: the pooled level of every record with its standard
     # error, the 95 % range of the pooled power, the mean of the per-record differences from the closed form with its
     # own, the margins by which the records stand over the row's limit, the mean of the two edges less the closed form
@@ -6800,6 +6798,20 @@ class DraftPlantFinePool(unittest.TestCase):
                     patch.object(sys, "stdout", new=io.StringIO()):
                 self.assertEqual(draft.fine_held(one["unit"]), [(one["unit"], True)])
 
+    def test_fine_held_cli_requires_at_least_one_comparison_and_all_to_match(self):
+        draft = self.draft
+        one, two = draft.fine_unit(1), draft.fine_unit(2)
+        argv = ["draft_plant.py", "fine", "held", "draft-800-a"]
+        for compared, expected_status in (
+            ([(one, True), (two, True)], 0),
+            ([(one, True), (two, False)], 1),
+            ([], 1),
+        ):
+            with self.subTest(compared=compared), patch.object(sys, "argv", argv.copy()), \
+                    patch.object(draft, "fine_held", return_value=compared) as verify:
+                self.assertEqual(draft.main(), expected_status)
+                verify.assert_called_once_with("draft-800-a")
+
     def test_every_record_is_pooled_in_the_row_s_own_bin(self):
         draft = self.draft
         every, text, word = self.every(), self.section(), self.WORD
@@ -6840,10 +6852,10 @@ class DraftPlantFinePool(unittest.TestCase):
         over = sorted(float(r["l_dbc_hz"]) - noise.L_LIMIT for r in every)
         self.assertEqual((round(over[0], 2), round(over[-1], 1)), self.STATED["over"])
         self.stated(text, f"{margin(over[0])} to {margin(over[-1])} dB over -130", "by " + ", ".join(margin(o) for o in over[:-1]) + f" and {margin(over[-1])} dB")
-        near = sorted(int(r["unit"][-2:]) for r in every if float(r["l_dbc_hz"]) - noise.L_LIMIT < 10.0)
-        named = (f"realizations {', '.join(str(r) for r in near[:-1])} and {near[-1]}" if len(near) > 2 else f"realizations {near[0]} and {near[1]}") if len(near) > 1 else f"realization {near[0]}"
-        self.stated(text, f"{self.NUMBER[len(near)].capitalize()} of them {'stands' if len(near) == 1 else 'stand'} within a decibel of the row's limit: {named}" if near
-                    else "None of them stands within a decibel of the row's limit")
+        within_one_db = [int(r["unit"][-2:]) for r in every if abs(float(r["l_dbc_hz"]) - noise.L_LIMIT) < 1.0]
+        self.assertEqual(sorted(within_one_db), [11, 19])
+        self.stated(text, "Two of them stand within a decibel of the row's limit: realizations 11 and 19",
+                    "two of them within a decibel of the row's limit")
         # The estimator is qualified at the draft's count and not before it.
         self.stated(text, "This list replaces that of section 41.")
 
