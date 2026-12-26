@@ -10,8 +10,25 @@ _None yet._
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #111**: feat(noise): read a seventh spectrum of the draft's plant at T/800 and record the pools refused again
+
 ### 2026-12-25
 
+- **PR #108**: feat(sim): select an extracted DUT netlist and compare two DUT records (#97)
+- **PR #110**: feat(layout): check the pierce_osc_v3 supplies with klt erc and publish reports-r4
+- **PR #107**: feat(noise): read the draft's plant in the row's own bin at T/800 in six spectra
+- **PR #105**: feat(dut): keep only the rows that repeat the clock-start result in a new record's clock table
+- **PR #106**: chore(reuse): sync scripts/reuse-check.py with upstream to drop the unrunnable --fleet mode
+- **PR #104**: Add a signoff manifest and CI-checked T1 verdict for pierce_osc_v3
+- **PR #103**: refactor(measure): drop the test-only Verdict and check_* layer
+- **Issue #98** (closed): Add a supply ERC check for pierce_osc_v3
+- **Issue #109** (closed): XOUT reads an antenna ratio of 426 against the limit of 400 on Metal4 and Metal5 in the supply ERC report
+- **Issue #74** (closed): Thin the per-cycle clock tables that make up most of the repository's size
+- **Issue #100** (closed): Sync scripts/reuse-check.py with upstream to drop the unrunnable --fleet mode
+- **Issue #99** (closed): Add a signoff block manifest and a CI-checked T1 verdict for pierce_osc_v3
+- **Issue #86** (closed): Remove the test-only Verdict/check_* layer from sim/harness/measure.py
 - **PR #96**: feat(noise): read the draft's planted control on the candidate at the row's length and find the plant's window in its sidebands
 
 ### 2026-12-24
