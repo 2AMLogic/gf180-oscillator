@@ -635,6 +635,23 @@ segment's edge spectrum and `plant_noise.nominal_level`; `fine edges` for
 the bands, through `edge_row`, which now takes the hold of the plant's
 samples and the deck's step; `fine summary`, `fine probe`).
 
+The other spectra of the draft's plant at the step of the row's records
+([section 41](noise-qualification/README.md#41-the-seventh-spectrum-of-the-drafts-plant-at-t800-seven-read-it-at-12040--114-dbchz-and-the-three-pools-are-refused-the-fleets-capacity-again--2026-12-26)):
+the three pools that section 40 left refused were submitted again as they
+stand, each under `--wait-for-capacity 600`, and refused `batch_no_capacity` a
+second time at six, five and five asks (`klt-sim-d401c3bcb546`,
+`klt-sim-ae35ce3635e1`, `klt-sim-ae3808c41fd5`); realization 2 ran on this
+host as section 40's realization 1 did (`fine probe`, 5623 s), and its row is
+appended to the two tables of section 40, whose own rows are unchanged. In the
+row's own bin the seven spectra of 986.8 Hz ENBW read the plant at
+−120.40 ± 1.14 dBc/Hz, the records −9.14 to +2.84 dB from the closed form, and
+the limit rejects it in every record; seven spectra leave the estimator
+unqualified against the draft's twenty. In the row's band the mean of the two
+edges reads +0.98 ± 0.52 dB from the closed form over 28 segments, and within
+the ±1.5 dB of section 13 in all five bands. `draft_plant.py` names the
+realizations of each section (`FINE_READ`, `FINE_REST`) and `fine summary`
+pools every record; section 40's tests read its section alone.
+
 On the batch fleet: `compose` writes generated decks for `klt_request`, a
 `klt sim` deck-list request that runs each deck verbatim in isolation and
 returns its engine streams and declared outputs (`deck_outputs`). The request

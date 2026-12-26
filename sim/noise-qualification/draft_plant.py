@@ -65,6 +65,11 @@ record's own motional current and the row's limit on the level. ``fine edges``
 writes the bands of every sequence over the four segments of every record to
 ``draft-plant-800-edges-20261225.csv``.
 
+The two tables carry every record of the campaign as it is read, and
+``fine summary`` pools them all: section 40 read six (``FINE_READ``), section
+41 the next and those the fleet still refuses (``FINE_REST``). A row is
+appended once a record is read, and never twice for one unit.
+
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/draft_plant.py fine compose [job ...]
     ... draft_plant.py fine read <job> <job-id> [--workers N]
     ... draft_plant.py fine summary
@@ -217,6 +222,11 @@ def fine_options() -> dict[str, dict]:
 
 FINE_JOBS = {job: tuple(fine_unit(r) for r in members) for job, members in FINE_POOLS.items()}
 FINE_PLANTED = tuple(fine_unit(r) for r in FINE_REALIZATIONS)
+# The realizations section 40 read: realization 1 on its host and the five of
+# ``draft-800-c`` on the fleet, while the other three pools were refused the
+# fleet's capacity. The rest are section 41's records, which pools every one.
+FINE_READ = (1, 11, 12, 13, 14, 15)
+FINE_REST = tuple(r for r in FINE_REALIZATIONS if r not in FINE_READ)
 
 
 def fine_deck(unit_id: str) -> str:
