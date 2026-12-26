@@ -67,13 +67,19 @@ writes the bands of every sequence over the four segments of every record to
 
 The two tables carry every record of the campaign as it is read, and
 ``fine summary`` pools them all: section 40 read six (``FINE_READ``), section
-41 the next and those the fleet still refuses (``FINE_REST``). A row is
-appended once a record is read, and never twice for one unit.
+41 the next, on a host, and section 42 a pool the fleet admitted at last
+(``FINE_REST`` is every realization outside section 40's six, those the fleet
+still refuses among them). A row is appended once a record is read, and never
+twice for one unit. A record read on a host is held to the fleet's export of
+the same deck when its pool runs: ``fine held <job>`` compares the digests of
+an attached pool's units with the rows the table holds for them (a probed
+unit's own run is compared the same way by ``fine held <unit>``).
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/draft_plant.py fine compose [job ...]
     ... draft_plant.py fine read <job> <job-id> [--workers N]
     ... draft_plant.py fine summary
     ... draft_plant.py fine edges [workers]
+    ... draft_plant.py fine held <job>
 """
 
 from __future__ import annotations
@@ -224,7 +230,9 @@ FINE_JOBS = {job: tuple(fine_unit(r) for r in members) for job, members in FINE_
 FINE_PLANTED = tuple(fine_unit(r) for r in FINE_REALIZATIONS)
 # The realizations section 40 read: realization 1 on its host and the five of
 # ``draft-800-c`` on the fleet, while the other three pools were refused the
-# fleet's capacity. The rest are section 41's records, which pools every one.
+# fleet's capacity. The rest are every realization outside those six: those
+# sections 41 and 42 read since, on a host or from a pool the fleet admitted
+# at last, and those it still refuses.
 FINE_READ = (1, 11, 12, 13, 14, 15)
 FINE_REST = tuple(r for r in FINE_REALIZATIONS if r not in FINE_READ)
 
@@ -630,6 +638,44 @@ def fine_probe(unit_id: str) -> None:
     base.table(fine_reading, [(unit_id, found[unit_id], 0.5 * dut.NOMINAL.vdd)], FINE_FIELDS, 1)
 
 
+# What of a unit an attached pool's export is compared by with the row the
+# table holds for it: the deck it ran and its two outputs.
+HELD = ("deck", "jit", "ss")
+
+
+def fine_held(name: str) -> list[tuple[str, bool]]:
+    """For every unit of an attached pool (``name``) the table holds a row
+    for, or for that one unit (:func:`fine_probe`'s), whether the export is
+    the row's, deck and outputs by SHA-256 (:data:`HELD`); printed one unit a
+    line. A seeded deck is deterministic (section 20), so a record read on a
+    host is the fleet's own for the same deck, and this holds it to that when
+    the pool runs. A unit without a row is not compared: its row is to be
+    appended."""
+    if name in FINE_POOLS:
+        request, run = BUILD / name / "decks" / "batch.json", BUILD / name / "run"
+    elif name in FINE_PLANTED:
+        request, run = BUILD / "probe" / name / "decks" / "batch.json", BUILD / "probe" / name / "run"
+    else:
+        raise SystemExit(f"{name}: neither a pool nor a unit of the fine campaign")
+    sealed = run / noise.KLT_SEALED_REPORT
+    if not sealed.is_file():
+        raise SystemExit(f"{name}: no attached run under {run}")
+    table = base.recorded(FINE_RECORD)
+    held = []
+    for unit_id, unit in noise.collected_units(json.loads(sealed.read_text()), run, request.parent).items():
+        if unit_id not in table:
+            continue
+        row = table[unit_id]
+        found = {"deck": unit.get("deck_sha256", "")[:16], **{f.removesuffix(".txt"): digest[:16] for f, digest in unit["files"].items()}}
+        same = unit["status"] == "pass" and all(row[f"{key}_sha256"] == found.get(key) for key in HELD)
+        held.append((unit_id, same))
+        print(f"{unit_id}: {'held to' if same else 'differs from'} the table's row, {unit['status']} in the run; "
+              + " ".join(f"{key} {row[f'{key}_sha256']} {found.get(key, '-')}" for key in HELD), flush=True)
+    if not held:
+        print(f"{name}: none of its units is in the table", flush=True)
+    return held
+
+
 def fine_summary(path: Path = FINE_RECORD) -> None:
     """The row's estimator on the twenty planted records at ``T/800``, the
     edge spectrum of their first segment at every offset and, from
@@ -645,6 +691,8 @@ if __name__ == "__main__":
         sys.argv.pop(1)
         if sys.argv[1:2] == ["edges"]:
             base.table(fine_edge_row, fine_edge_tasks(), plant.EDGE_FIELDS, int(sys.argv[2]) if len(sys.argv) > 2 else 2)
+        elif len(sys.argv) == 3 and sys.argv[1] == "held" and sys.argv[2] in (*FINE_POOLS, *FINE_PLANTED):
+            fine_held(sys.argv[2])
         elif len(sys.argv) == 3 and sys.argv[1] == "probe" and sys.argv[2] in FINE_PLANTED:
             fine_probe(sys.argv[2])
         else:

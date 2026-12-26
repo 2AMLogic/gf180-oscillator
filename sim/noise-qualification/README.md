@@ -4060,3 +4060,158 @@ mv "$record/_build/edges.csv" "$record/draft-plant-800-edges-20261225.csv"
 python3 "$record/draft_plant.py" fine summary
 cd sim/tests && python3 -m unittest test_noise.DraftPlantFine test_noise.DraftPlantFineRest
 ```
+## 42. Pool `draft-800-d` runs on the fleet and a Spot reclamation takes pool `draft-800-a`: thirteen spectra of the draft's plant at `T/800` read it at −120.55 ± 0.75 dBc/Hz — 2026-12-26
+
+**In the row's own bin, at the step of the row's records, thirteen spectra of the draft's `Sφ = 2e-12 rad²/Hz` plant read −120.55 ± 0.75 dBc/Hz.** Section 41 read seven at −120.40 ± 1.14 dBc/Hz, two of them on a host, and left the three pools refused the fleet's capacity. Here the fleet admitted `draft-800-a` at the second ask of its third submission and `draft-800-d` at the first ask of its fourth: a Spot reclamation took the first 1745 s in, its five units at about half of what they need, and the second's five units ran on an m6i.4xlarge in 3259 s. Realization 3, which the reclaimed pool was to run, was read on this host meanwhile (`fine probe`, 5390 s), and realizations 3 and 16 to 20 are new. The plant is alone in the candidate at `T/800` (`trtol` 1/16, the dense streams, 800 exported samples per period), over the length of a phase record. Each record is one spectrum of 986.8 Hz ENBW through the row's estimator, on the last 41,880 CLK_OUT periods before EN falls. Pooled (`noise.phase_ensemble`): **−120.55 ± 0.75 dBc/Hz**, 0.55 dB under the closed form at the records' own motional current. Record by record the thirteen stand −9.98 to +2.84 dB from it, −2.02 ± 1.19 dB in the mean: a bin of two degrees of freedom puts −2.5 dB on the mean in dB of any number of them, and thirteen pooled lie from 0.53 to 1.61 of a level in 95 % of the cases, −2.7 to 2.1 dB. **The row's limit rejects the plant in every record:** the thirteen levels, −129.97 to −117.16 dBc/Hz, stand 0.03 to 12.8 dB over −130. Thirteen spectra leave the estimator `qualified` false against the draft's twenty; the row's check on the pooled level is `incomplete` and not `fail` until seven more are read.
+
+**In the row's band, over 52 segments, the mean of the two edges of CLK_OUT stands +0.92 ± 0.34 dB from the closed form from 7 to 20 kHz** and +0.25 ± 0.24 dB from 20 to 60 kHz, +1.06 ± 0.18 dB in the band of the line (60 to 200 kHz), +0.34 ± 0.10 dB from 200 to 600 kHz and +0.35 ± 0.05 dB from 600 kHz to 1.8 MHz: within the ±1.5 dB of section 13 in all five. Six records move section 41's band means by −0.06 and −0.18 dB in the two lowest bands.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800`, `trtol` 1/16, the dense streams and 800 exported samples per period, over the length of a phase record: section 40's deck, composed to the digests its table carries (`fine compose`). Sections 40 and 41's seven rows are read from the tables as they recorded them and nothing of those sections is changed; the six new rows are appended to each of the same two tables, [draft-plant-800-20261225.csv](draft-plant-800-20261225.csv) and [draft-plant-800-edges-20261225.csv](draft-plant-800-edges-20261225.csv), and this section pools every record. `draft_plant.py fine summary` prints everything below; `fine held <job>`, which compares the export of an attached run with the rows the table holds for its units, is to hold this host's record of realization 3 to the fleet's export when `draft-800-a` runs.
+
+### The control
+
+Section 40's twenty realizations of the −120 plant, `phase_plant800_m120_r01` to `r20`, in four pools of five. Thirteen are recorded: realizations 1, 2 and 3 on the hosts of sections 40, 41 and this one, each as one deck through `klt sim`'s local backend; the five of `draft-800-c` on the fleet (section 40); and realizations 16 to 20 from `draft-800-d` on the fleet. Each is read as in section 40: by the row's estimator (`noise.phase_row`, which discards 0.18 ms and reads one segment of 1.51 ms, 986.8 Hz ENBW, one bin at +10 kHz), by the edge spectrum of its first segment (`edge_steps.near_carrier`, 10,000 cycles, 3.6 kHz ENBW) and of its four segments (`fine edges`, `plant_noise.edge_row`), and is compared with the closed form at its own motional current (`plant_noise.nominal_level`; `nominal_band` for a band). The plant's baseband samples are not read (section 39).
+
+### The records
+
+| Unit | Run (s) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw / filtered RMS (ps) | Steps accepted / rejected | Deck / `jit.txt` / `ss.txt` (first 16) |
+|---|---:|---|---:|---:|---:|---|---|---|
+| `phase_plant800_m120_r03` | 5390 | yes | +0.013 | 4.635444 | 2.740576 | 0.0974 / 0.0927 | 43,388,971 / 2,813,572 | `ae2bc9bd750ea268` / `a0973f85fb1412be` / `6381c9dc0608d22a` |
+| `phase_plant800_m120_r16` | 3222 | yes | +0.539 | 4.634386 | 2.739939 | 0.0984 / 0.0919 | 43,302,943 / 2,765,085 | `f5fe57f34d97ef30` / `cbf8697a14bdba6b` / `e6a8652be23068c4` |
+| `phase_plant800_m120_r17` | 3235 | yes | +0.245 | 4.634559 | 2.740049 | 0.0985 / 0.0920 | 43,340,174 / 2,783,071 | `3c9b11c1ea40fd6e` / `e2b924a9dae93394` / `a19f69d7d226663b` |
+| `phase_plant800_m120_r18` | 3239 | yes | +0.160 | 4.634639 | 2.740094 | 0.0982 / 0.0913 | 43,350,780 / 2,825,539 | `70bb3c976a8e54df` / `275d26155926c32d` / `c3e5f0a619adedde` |
+| `phase_plant800_m120_r19` | 3234 | yes | +0.056 | 4.627221 | 2.735673 | 0.0974 / 0.0900 | 43,417,064 / 2,822,677 | `ce10677208f5f6a3` / `20792b9b248fcc52` / `2c2f0ddc61dc2f5e` |
+| `phase_plant800_m120_r20` | 3237 | yes | −0.552 | 4.635653 | 2.740694 | 0.0981 / 0.0922 | 43,201,535 / 2,757,402 | `50b7c4c9a74a122d` / `3b8f7812ba6f8b7b` / `1eda33f7c2277363` |
+
+1. All thirteen are settled at one operating point: swing 4.624177 to 4.635653 V against the 4.6321 V of the deterministic deck and motional RMS current 2.733862 to 2.740694 mA against 2.7386, adjacent-window period change −0.552 to +0.539 ppm against the 1 ppm limit. The plant moves the period little: the filtered period RMS is 0.090 to 0.094 ps with it, where a white period jitter alone would read −120 dBc/Hz at 6.6 ps; the raw RMS is 0.096 to 0.099 ps against 0.187 at `T/400`, the halved export spacing of section 23. The fleet's five units took 3222 to 3239 s each, inside the 7000 s unit bound; the host's probe of realization 3 took 5390 s.
+2. The carriers stand at 23999914.668 to 23999915.643 Hz, 3.51 to 3.56 ppm under the nominal 24 MHz.
+3. The line of section 33 stands at the beat of each carrier with the deck's maximum step, to within a bin of the 1464.9 Hz search: the thirteen beats are 67,100 to 68,582 Hz. On the falling edge the line's bin is 67,383 Hz in 11 records and 68,847 Hz in realizations 11 and 18, at −117.71 to −118.93 dBc/Hz. On the rising edge it is 67,383 Hz in 10 records and 68,847 Hz in realizations 11 and 18, at −119.96 to −122.28 dBc/Hz (11.4 to 15.1 dB over its neighbourhood); in realization 15 the rising edge's strongest bin of the search is another, 24,902 Hz at −123.15 dBc/Hz, 3.7 dB over its own. The levels are the step's of sections 35 to 38.
+
+### The host's record
+
+Realization 3 ran on this host as one operating point through the harness's own path (`fine probe`), as sections 40 and 41 ran realizations 1 and 2: 5390 s under a load of 19 to 57 on 16 cores, against 3222 to 3239 s for one of the fleet's. Its deck composes to the digest of `draft-800-a`'s third unit (`ae2bc9bd750ea268` / `a0973f85fb1412be` / `6381c9dc0608d22a`), which the fleet has not run: the pool was reclaimed before its units finished. A seeded deck is deterministic (section 20), so when the pool runs, that unit's export is this record's, to be held to its `jit.txt` digest by `fine held draft-800-a`; until then no record read on a host has been held to the fleet's export of the same deck, and `fine held` is shown by its test alone.
+
+### The row's estimator
+
+One spectrum of 986.8 Hz ENBW a record: the row's level and the closed form at the record's own current, the thirteen records pooled. Levels in dBc/Hz at +10 kHz.
+
+| Realization | Carrier (Hz) | The row's estimator | Nominal | Record − nominal | Over −130 |
+|---|---:|---:|---:|---:|---|
+| 1 | 23999915.643 | −117.1576 | −120.00 | +2.84 | yes |
+| 2 | 23999915.448 | −124.0262 | −120.00 | −4.03 | yes |
+| 3 | 23999915.324 | −119.6664 | −120.01 | +0.34 | yes |
+| 11 | 23999914.668 | −129.1368 | −120.00 | −9.14 | yes |
+| 12 | 23999915.369 | −118.5467 | −119.99 | +1.45 | yes |
+| 13 | 23999915.633 | −117.9238 | −119.99 | +2.07 | yes |
+| 14 | 23999915.472 | −121.4587 | −119.99 | −1.46 | yes |
+| 15 | 23999915.202 | −126.7312 | −119.98 | −6.75 | yes |
+| 16 | 23999915.136 | −120.3786 | −120.00 | −0.37 | yes |
+| 17 | 23999915.158 | −118.6817 | −120.00 | +1.32 | yes |
+| 18 | 23999915.354 | −123.0077 | −120.00 | −3.00 | yes |
+| 19 | 23999915.173 | −129.9678 | −119.99 | −9.98 | yes |
+| 20 | 23999915.317 | −119.5441 | −120.01 | +0.46 | yes |
+
+1. **Thirteen spectra read the plant at −120.55 ± 0.75 dBc/Hz.** Pooled over the thirteen: 0.55 dB under the closed form. The standard error is the scatter of the thirteen record values as a standard error of their mean, 0.75 dB, where two degrees of freedom alone give 1.20 dB for thirteen and 0.97 dB for twenty; thirteen pooled lie from 0.53 to 1.61 of a level in 95 % of the cases, −2.7 to 2.1 dB; this pooled power is 0.88 of the closed form's. Sections 40 and 41's seven pool to −120.40 ± 1.14 dBc/Hz recomputed from their own rows; the six new records move the pooled level by −0.15 dB, inside the scatter the seven already show (−9.14 to +2.84 dB).
+2. **The limit rejects the plant in every record.** Each record's level stands over −130 dBc/Hz (`limit_rejects`: `noise.check_phase_noise` on the level; a candidate deck is not an eligible row deck until its sources are calibrated, section 26): by 0.03, 0.9, 3.3, 6.0, 7.0, 8.5, 9.6, 10.3, 10.5, 11.3, 11.5, 12.1 and 12.8 dB. Seven of them stand within a decibel of the row's limit: realizations 2, 11, 14, 15, 16, 18 and 19, which is why the draft asks for twenty and why the row's level is their pooled power and no single one of them.
+3. **The estimator is not qualified on thirteen.** `qualified` is false with fewer than `MIN_SPECTRA` spectra and the row's check on the pooled level is `incomplete` (§2 of the flow): the draft's planted control is shown at the row's step in thirteen spectra, and its rejection by a qualified row check waits for the other seven.
+
+### The first segment, the four offsets
+
+The edge spectrum of a record's first 10,000 cycles (3.6 kHz ENBW): the mean of the two edges, the rising edge alone and half their distance, for the new records; and for the thirteen records their pooled level and the mean of the per-record differences from the closed form with the standard error of its mean. Levels in dBc/Hz at +10 / 30 / 100 / 1000 kHz.
+
+| Unit | Nominal | Mean of the two edges | Rising edge | Half their distance |
+|---|---|---|---|---|
+| `phase_plant800_m120_r03` | −120.01 / −129.55 / −140.01 / −160.01 | −116.76 / −131.66 / −138.67 / −159.07 | −114.61 / −131.56 / −145.92 / −156.78 | −134.88 / −137.30 / −148.08 / −166.79 |
+| `phase_plant800_m120_r16` | −120.00 / −129.55 / −140.00 / −160.00 | −124.78 / −126.59 / −135.53 / −155.65 | −124.82 / −124.20 / −136.51 / −151.91 | −134.61 / −139.30 / −154.48 / −169.59 |
+| `phase_plant800_m120_r17` | −120.00 / −129.55 / −140.00 / −160.00 | −118.52 / −132.69 / −139.76 / −158.20 | −119.59 / −132.46 / −142.61 / −159.16 | −132.14 / −140.02 / −147.77 / −164.50 |
+| `phase_plant800_m120_r18` | −120.00 / −129.55 / −140.00 / −160.00 | −123.76 / −136.55 / −139.35 / −159.34 | −128.27 / −131.07 / −138.50 / −163.70 | −132.02 / −138.52 / −150.41 / −170.37 |
+| `phase_plant800_m120_r19` | −119.99 / −129.53 / −139.99 / −159.99 | −116.89 / −127.31 / −141.19 / −157.67 | −118.38 / −126.25 / −138.81 / −155.44 | −133.08 / −140.31 / −149.99 / −172.35 |
+| `phase_plant800_m120_r20` | −120.01 / −129.55 / −140.01 / −160.01 | −118.14 / −130.65 / −139.28 / −160.76 | −114.07 / −128.54 / −139.68 / −156.46 | −129.87 / −142.29 / −148.98 / −167.48 |
+| pooled, the thirteen | | −118.75 ± 0.76 / −128.78 ± 0.96 / −138.95 ± 0.48 / −157.97 ± 0.71 | −116.97 ± 1.25 / −127.25 ± 1.77 / −140.03 ± 1.45 / −156.95 ± 1.41 | −132.47 ± 0.64 / −139.79 ± 0.46 / −149.10 ± 0.75 / −167.71 ± 0.66 |
+| pooled less nominal | | +0.56 ± 0.76 / −0.26 ± 0.96 / +0.71 ± 0.48 / +1.45 ± 0.71 | +1.31 ± 1.25 / −0.49 ± 1.77 / −1.65 ± 1.45 / +1.15 ± 1.41 | |
+
+1. **Thirteen single bins at +10 kHz read the plant to +0.56 ± 0.76 dB**, and at +30 and +100 kHz to −0.26 ± 0.96 and +0.71 ± 0.48 dB, within the tolerance of section 13. Each record's bin is two degrees of freedom, as the row's own bin is. Realization 3's stands +3.25 dB from the plant at +10 kHz, the host's record scattering as the fleet's do. At +1 MHz the thirteen stand +1.45 ± 0.71 dB from the plant, 10 of them over it, where the mean over 600 kHz to 1.8 MHz is +0.35 ± 0.05 dB: a third of a decibel of the band's mean power in one of its 2.4 kHz bins, or thirteen bins' scatter; the source-free deck's own reading is committed to 200 kHz (section 35) and does not decide it.
+2. **A tenth of the plant reaches the clock as pulse width, as at `T/400`:** half the distance of the edges reads −132.47 ± 0.64 dBc/Hz at +10 kHz, 12.5 dB under the plant, and 7.7 to 10.3 dB under it at the other offsets. The row's quantity, the mean of the two edges, is not moved by it.
+
+### The bands, 52 segments
+
+The power mean over the thirteen records of every sequence, with the standard error of the mean from their scatter; the closed form of the plant over each band at the records' current; and the mean of the two edges less it, the mean of the per-record differences with the standard error of its mean. Levels in dBc/Hz.
+
+| Band | Rising edge | Falling edge | Mean of the two edges | Half their distance | Nominal plant | Mean − nominal | Per record |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 7 to 20 kHz | −119.44 ± 0.37 | −120.39 ± 0.31 | −120.10 ± 0.34 | −133.05 ± 0.39 | −121.18 | **+0.92 ± 0.34** | +1.60, +1.22, +1.31, −0.45, −0.91, +3.26, +0.81, +1.34, −0.65, +0.88, −0.31, +2.22, +1.58 |
+| 20 to 60 kHz | −129.53 ± 0.23 | −130.49 ± 0.22 | −130.37 ± 0.24 | −140.71 ± 0.30 | −130.70 | **+0.25 ± 0.24** | +1.25, +0.97, +0.77, +0.50, −0.02, +0.47, −1.07, +0.93, +0.84, −1.78, −0.09, +0.12, +0.41 |
+| 60 to 200 kHz | −135.01 ± 0.16 | −132.89 ± 0.12 | −139.63 ± 0.18 | −135.14 ± 0.05 | −140.74 | +1.06 ± 0.18 | −0.36, +0.85, +1.08, +1.56, +1.06, +1.96, +1.03, +2.07, +1.30, +1.45, +1.00, +0.65, +0.18 |
+| 200 to 600 kHz | −149.41 ± 0.10 | −150.58 ± 0.10 | −150.43 ± 0.10 | −159.80 ± 0.12 | −150.79 | +0.34 ± 0.10 | −0.35, +0.53, +0.09, +0.03, +0.32, −0.13, +0.40, +0.31, +0.49, +0.65, +0.98, +0.27, +0.80 |
+| 600 kHz to 1.8 MHz | −159.03 ± 0.05 | −159.87 ± 0.05 | −159.98 ± 0.05 | −168.67 ± 0.05 | −160.33 | +0.35 ± 0.05 | −0.04, +0.35, +0.33, +0.59, +0.33, +0.21, +0.13, +0.41, +0.54, +0.47, +0.33, +0.42, +0.43 |
+
+1. **In the row's band the flow reads the draft's plant to +0.92 ± 0.34 dB** from 7 to 20 kHz and +0.25 ± 0.24 dB from 20 to 60 kHz: within the ±1.5 dB of section 13, over 52 segments that hold 190 and 571 independent bins (`plant_noise.independent`). The thirteen records' values (−0.91 to +3.26 dB) scatter about their mean with 1.21 dB of standard deviation, as thirteen such values do.
+2. **The candidate without a source is out of the plant's way at this step.** The source-free `T/800` deck reads −163.55, −156.24 and −153.61 dBc/Hz in the band over the row's length (section 37, the reference's first three windows; −156.21 ± 2.97 in power), 35 dB under the plant and 20 dB under the −136.59 the deck reads at `T/400` (section 39): added to the plant in power it gives +0.00 dB, and the thirteen records read +0.92 ± 0.34.
+3. **In the band of the line the records read the plant and the line together.** The line stands at 67 to 69 kHz at −119.96 to −122.28 dBc/Hz on the rising edge and −117.71 to −118.93 on the falling; as the mean of the two edges the part of the band's mean that is not the plant is −146.1 dBc/Hz, 0.29 of the plant's own power there, and the band reads +1.06 ± 0.18 dB over it. At `T/400` the line stood at 172.8 kHz at −104.9 dBc/Hz and the band read +19.47 ± 0.08 dB over the plant.
+4. **The mean of the two edges reads the plant and each edge alone reads it too**: in the two lowest bands the rising edge stands +1.74 and +1.16 dB over it and the falling edge +0.79 and +0.21, and their half-distance 11.9 and 10.0 dB under it. The pulse width carries a tenth of the plant and the phase all of it.
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Launched (UTC) | Outcome |
+|---|---|---|---|---:|---|---|
+| `draft-800-a` | `klt-sim-04b4b434af97` | `simlong` | m6i.4xlarge | 5 | 11:19:08 | `interrupted` at 1745 s, 11:48:16: spot reclamation notice received; job did not complete |
+| `draft-800-d` | `klt-sim-850d44f9ea41` | `simlong` | m6i.4xlarge | 5 | 11:29:23 | 3259 s |
+| `fine probe phase_plant800_m120_r03` | — | local (`klt sim --backend local`) | `loom-crew-5` | 1 | 11:13:01 | 5390 s |
+| `draft-800-b` | `klt-sim-ca50f8d28250` | `simlong` | — | 5 | 11:15:46 | `batch_no_capacity` at five asks, 11:26:29 |
+| `draft-800-d` | `klt-sim-0491725fc12e` | `simlong` | — | 5 | 11:15:46 | `batch_no_capacity` at four asks, 11:25:58 |
+| `draft-800-b` | `klt-sim-bdac1210c05f` | `simlong` | — | 5 | 11:27:30 | `batch_no_capacity` at four asks, 11:38:15 |
+| `draft-800-b` | `klt-sim-ce9084f90c56` | `simlong` | — | 5 | 11:40:13 | `batch_no_capacity` at five asks, 11:51:10 |
+| `draft-800-a` | `klt-sim-5c15f1065783` | `simlong` | — | 5 | 11:53:31 | `batch_no_capacity` at five asks, 12:04:18 |
+| `draft-800-b` | `klt-sim-ac961972ef1d` | `simlong` | — | 5 | 11:52:30 | `batch_no_capacity` at four asks, 12:03:23 |
+| `draft-800-a` | `klt-sim-c32c1ca0aeb5` | `simlong` | — | 5 | 12:19:38 | `batch_no_capacity` at three asks, 12:32:45 |
+
+1. The three requests were submitted a third time as they stand at 11:15:46 UTC, each under `--wait-for-capacity 600`. `draft-800-a` was refused once (`batch_no_capacity`: 96 vCPU running, 128 in flight and 160 held by five other launches, against the 224 vCPU budget) and admitted at its second ask, at 11:19:08; `draft-800-b` (`klt-sim-ca50f8d28250`) and `draft-800-d` (`klt-sim-0491725fc12e`) were refused at five and four asks, to 11:26:29 and 11:25:58. Submitted again at 11:27:30 UTC, `draft-800-d` was admitted at its first ask (`klt-sim-850d44f9ea41`, 11:29:23) and `draft-800-b` (`klt-sim-bdac1210c05f`) refused at four asks, two of them by the `simlong` profile's own slice of 64 vCPU, in which the two admitted pools ran. After the reclamation `draft-800-a` was submitted twice more, at 11:53:31 and 12:19:38 UTC, and refused at five and three asks (`klt-sim-5c15f1065783`, `klt-sim-c32c1ca0aeb5`); `draft-800-b` twice more, at five and four (`klt-sim-ce9084f90c56`, `klt-sim-ac961972ef1d`). At every refused ask 64 to 96 vCPU were running and 128 to 160 in flight, 128 of them launches admitted but not yet in the inventory (2am#9936), with 0 to 160 held by other launches of unconfirmed admission (2am#10327), against the 224 vCPU budget. `klt sim --list-jobs` read 64 vCPU in use and 192 reserved by 6 launch reservations at 11:12 UTC, the oldest 33 h 5 min old, and 96 in use and 224 reserved by 7 at 11:57. Nothing of this record is in flight or queued.
+2. **A Spot reclamation took `draft-800-a`.** The job started at 11:19:11 UTC on an m6i.4xlarge Spot instance and was reported `interrupted` at 11:48:16 UTC, 1745 s in ("spot reclamation notice received; job did not complete — re-run it"): its five units need about 3200 s each, and none finished. Nothing of the pool is attached and none of its rows is in the tables: realizations 4 and 5 are unread, and realizations 1 and 2 are not held to its exports. A pool of five phase records is a 55-minute Spot job, and the row's own records, at 8200 to 8600 s a unit, would be a longer one.
+3. `draft-800-d`'s five units took 3222 to 3239 s each on the m6i.4xlarge (8 physical cores, Xeon Platinum 8375C), against section 40's 3172 to 3258 s for the same instance type. All five `pass`; the worker's engine is ngspice-47, its PDK revision matched the pin (`open_pdks f6eeac7d`, `require_pdk_match`), and the decks compose to the digests the fleet ran.
+4. Realization 3 ran on this host through the harness's own path, as sections 35 to 37 and 40 and 41 ran theirs: 5390 s for the record under a load of 19 to 57 on 16 cores, started at 11:13:01 UTC before the three pools were submitted, on the precedent of sections 40 and 41, whose every ask the fleet had refused, and still running when the pool was reclaimed; against 3222 to 3239 s for one of the fleet's. Its deck composes to the digest of `draft-800-a`'s third unit, which the fleet has not run. `fine held draft-800-d` reads the pool's five units held to their rows by deck and outputs, and `fine held phase_plant800_m120_r03` the probe's own run held to its row.
+
+### What this makes of the flow
+
+1. **Each new spectrum is one more of the draft's twenty, read where sections 40 and 41 read the first seven.** Realizations 3 and 16 to 20 stand −9.98 to +1.32 dB from the closed form in their row's bins and −0.65 to +2.22 dB from it over their segments in the band the row reads; the thirteen pool to −120.55 ± 0.75 dBc/Hz in the bin and +0.92 ± 0.34 dB in the band, and the limit rejects the plant in every record.
+2. **The bin is scattered, the band is not.** The thirteen spectra stand −9.98 to +2.84 dB from the plant and seven of them within a decibel of the row's limit, while the same records over the same length read the plant to +0.92 ± 0.34 dB in the band and to 1.06 at most in any band. The row's level is the pooled power of twenty spectra (the draft's count, ±0.7 dB), and thirteen are not a reading of it: seven more are to be made before the row's check on the pooled level is `fail`.
+3. **Three records read on a host stand for units the fleet has not run, and are to be held to them.** Realization 3 is the third record read on a host through `fine probe`, and the pool that carries all three decks was reclaimed before its units finished. `fine held` compares a run's exports with the table by deck and outputs; no pool has yet run a unit a host had read, so the identity of section 20 over the length of a phase record is still to be shown on realizations 1 to 3.
+4. **What a record costs at the row's step.** A phase record with the plant alone takes 3222 to 3239 s at `T/800` on the fleet's m6i.4xlarge (section 40: 3172 to 3258 s) and 5390 s on this host, inside the fleet's 7000 s unit bound. With the 48 sources at 78 to 86 s a source (section 39) the every-source record is about 7300 s and over it, as sections 39 to 41 priced it: the row's own records are still refused by the ceiling, and a unit of that length is a two-and-a-half-hour Spot job.
+
+### What remains
+
+This list replaces that of section 41.
+
+1. The other seven spectra of this control at `T/800`: realizations 4 to 10 (`draft-800-a` and `draft-800-b`). `draft-800-a`, reclaimed by Spot 1745 s in, is to be submitted again as it stands (`fine compose`; the Reproduce block), and when it runs its first three units' exports are to be held to the three host records with `fine held draft-800-a`: realizations 1 and 2's digests are `e7b99bc537df9e8c` and `56dca4695c5ff899` (sections 40 and 41) and realization 3's is `a0973f85fb1412be`. `draft-800-b` was refused at 5, 4, 5 and 4 asks in four submissions and `draft-800-a` at 5 and 3 after the reclamation. The bin is read to ±0.75 dB on thirteen and to ±0.7 dB on twenty (±1.0 dB from two degrees of freedom alone), and the row's check on the pooled level turns `fail` at twenty.
+2. The PHASE-NOISE row at `T/800`: twelve more records at the row's length from the reference's start, each over the fleet's 7200 s unit ceiling as one unit (8200 to 8600 s, section 29). Fewer sources in the deck does not bring it under the ceiling at that step (section 39); a longer unit ceiling or the continuation of one transient across jobs remain, and a continued start is to be read first in its own source-free windows, which are to stand under about −155 dBc/Hz at +10 kHz.
+3. Section 38's items 2 and 3: what the sources leave in the mean of the two edges at +10 kHz, 4.8 ± 0.5 dB above the −151.4 dBc/Hz computed for the decks' content; and the red departure under 6 kHz, which does not fall with the sources.
+4. Section 41's item 3 under the band of the line states the part of the band's mean that is not the plant as 0.25 of the plant's own power. Its own band mean there, +1.17 ± 0.31 dB over the plant, gives 0.33, as section 40 has it; the level it states, −145.6 dBc/Hz, stands.
+5. Corners, supply and load for both rows; the sources that follow the switching in the fifteen instances outside the output chain (section 34's item 5). Both rows stay `incomplete`.
+
+### Reproduce
+
+```sh
+export PDK_ROOT=$HOME/.ciel
+record=sim/noise-qualification
+python3 "$record/draft_plant.py" fine compose   # the four pools; each request dry-runs valid
+klt sim "$record/_build/fleet/draft/draft-800-a/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-04b4b434af97: admitted at its second ask; interrupted by a Spot reclamation at 1745 s
+klt sim "$record/_build/fleet/draft/draft-800-b/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-ca50f8d28250: batch_no_capacity, five asks
+klt sim "$record/_build/fleet/draft/draft-800-d/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-0491725fc12e: batch_no_capacity, four asks
+klt sim "$record/_build/fleet/draft/draft-800-d/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-850d44f9ea41: admitted at its first ask
+klt sim "$record/_build/fleet/draft/draft-800-b/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-bdac1210c05f: batch_no_capacity, four asks
+klt sim "$record/_build/fleet/draft/draft-800-b/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-ce9084f90c56: batch_no_capacity, five asks
+klt sim "$record/_build/fleet/draft/draft-800-a/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-5c15f1065783: batch_no_capacity, five asks
+klt sim "$record/_build/fleet/draft/draft-800-b/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-ac961972ef1d: batch_no_capacity, four asks
+klt sim "$record/_build/fleet/draft/draft-800-a/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-c32c1ca0aeb5: batch_no_capacity, three asks
+python3 "$record/draft_plant.py" fine read draft-800-d klt-sim-850d44f9ea41 --workers 3 > "$record/_build/logs/fleet.csv"   # attaches the finished job; nothing is launched
+python3 "$record/draft_plant.py" fine probe phase_plant800_m120_r03 > "$record/_build/logs/probe.log"   # 5390 s on this host, one deck
+grep -h "^phase_plant800_m120_" "$record/_build/logs/fleet.csv" "$record/_build/logs/probe.log" > "$record/_build/logs/new.csv"   # the six rows, none in the table yet: the fleet's five, then the host's
+{ cat "$record/draft-plant-800-20261225.csv"; cat "$record/_build/logs/new.csv"; } > "$record/_build/record.csv"
+mv "$record/_build/record.csv" "$record/draft-plant-800-20261225.csv"   # the six rows appended to the table
+python3 "$record/draft_plant.py" fine held draft-800-d   # the pool's five units held to their rows, deck and outputs by SHA-256
+python3 "$record/draft_plant.py" fine held phase_plant800_m120_r03   # the probe's run held to its row
+python3 "$record/draft_plant.py" fine edges 2 > "$record/_build/logs/edges.csv"   # every record whose export is attached, a row each
+{ cat "$record/draft-plant-800-edges-20261225.csv"; grep -E "^phase_plant800_m120_r(16|17|18|19|20)," "$record/_build/logs/edges.csv"; grep "^phase_plant800_m120_r03," "$record/_build/logs/edges.csv"; } > "$record/_build/edges.csv"
+mv "$record/_build/edges.csv" "$record/draft-plant-800-edges-20261225.csv"
+python3 "$record/draft_plant.py" fine summary
+cd sim/tests && python3 -m unittest test_noise.DraftPlantFine test_noise.DraftPlantFineRest test_noise.DraftPlantFinePool
+```
