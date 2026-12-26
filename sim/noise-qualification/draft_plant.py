@@ -58,11 +58,11 @@ record); ``sidebands`` writes ``draft-plant-sidebands-20261224.csv``.
 ``fine`` is the same control at the step the row's records are to be made at
 (README section 40): the -120 plant alone in the candidate at ``T/800``, over
 the row's length and with 800 exported samples per period, in twenty
-realizations, ``draft-800-a`` to ``draft-800-d``, the draft's twenty spectra
-in the row's own bin. Section 39's five did not resolve the bin (+-1.4 dB on
-five, +-0.7 on twenty). A record is compared with the closed form alone
-(section 39): its level through the row's estimator, the nominal plant at the
-record's own motional current and the row's limit on the level. ``fine edges``
+realizations, ``draft-800-a`` to ``draft-800-d``. The twenty spectra meet the
+count and ENBW requirements. The planted source uses shifted windows of one
+stream. Independence of the spectra at +10 kHz remains unverified. Each
+record gives the row estimator's level, the closed form at the record's own
+motional current (section 39) and the limit comparison. ``fine edges``
 writes the bands of every sequence over the four segments of every record to
 ``draft-plant-800-edges-20261225.csv``. Sections 40 to 43 record the twenty:
 the last seven from the two pools the fleet ran at last and two units read on a
@@ -511,7 +511,9 @@ def row_table(rows: dict[str, dict], path: Path, planted: tuple[str, ...] = PLAN
     # One spectrum a record; the error is first-order, as for every pooled level here, not the ensemble's upper side.
     _, error = pooled_level([10.0 * math.log10(float(r["s_phi"]) / 2.0) for r in found])
     print(f"  pooled: L = {ensemble['l_dbc_hz']:.2f} +- {error:.2f} dBc/Hz from {ensemble['spectra']} spectra, "
-          f"qualified {ensemble['qualified']}; carrier {ensemble['carrier_hz']:.1f} Hz")
+          f"carrier {ensemble['carrier_hz']:.1f} Hz")
+    print(f"  L - limit = {ensemble['l_dbc_hz'] - noise.L_LIMIT:+.2f} dB, count and ENBW met: {ensemble['qualified']}, "
+          f"independence at +{noise.OFFSET / 1e3:g} kHz unverified")
     for key in (("baseband_dbc_hz",) if baseband else ()) + ("nominal_dbc_hz",):
         mean, error = pooled_level([float(r[key]) for r in found])
         print(f"  pooled {key}: {mean:.2f} +- {error:.2f}")

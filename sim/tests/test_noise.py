@@ -7125,11 +7125,7 @@ class DraftPlantFinePool(unittest.TestCase):
 
 
 class DraftPlantFineTwenty(unittest.TestCase):
-    """The draft's planted control at the step of the row's records from the
-    pool the fleet ran and the two units read on a host meanwhile: the draft's
-    twenty spectra in the row's own bin, which qualify the estimator, and the
-    row's check on their pooled level, which rejects the plant: the noise
-    record's section 43."""
+    """Section 43 pools twenty shifted records of the planted control at T/800."""
 
     THIRTEEN = (1, 2, 3, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
     # The realizations this section records; those of them read on this host through ``fine probe``; the pool the fleet ran; the pool it admitted last, with the time it
@@ -7267,10 +7263,21 @@ class DraftPlantFineTwenty(unittest.TestCase):
         count = len(every)
         self.stated(text, *(f"| {int(row['unit'][-2:])} | {row['carrier_hz']} | {row['l_dbc_hz']} | {row['nominal_dbc_hz']} | "
                             f"{row['row_minus_nominal_db']} | yes |" for row in every))
-        records = lambda rows: [{"offset_hz": noise.OFFSET, "segment_s": noise.HANN_ENBW / float(r["enbw_hz"]), "spectra": 1,  # noqa: E731
-                                 **{key: float(r[key]) for key in ("enbw_hz", "carrier_hz", "s_phi")}} for r in rows]
+
+        def records(rows):
+            return [
+                {
+                    "offset_hz": noise.OFFSET,
+                    "segment_s": noise.HANN_ENBW / float(row["enbw_hz"]),
+                    "spectra": int(row["spectra"]),
+                    **{key: float(row[key]) for key in ("enbw_hz", "carrier_hz", "s_phi")},
+                }
+                for row in rows
+            ]
+
         pooled = noise.phase_ensemble(records(every))
-        self.assertEqual((pooled["records"], pooled["spectra"], pooled["qualified"]), (count, count, count >= noise.MIN_SPECTRA))
+        self.assertEqual((pooled["records"], pooled["spectra"]), (count, noise.MIN_SPECTRA))
+        self.assertLessEqual(pooled["enbw_hz"], noise.ENBW_MAX)
         # The stated uncertainty is first-order in the linear powers, worked from the CSV apart from the ensemble's upper-side figure.
         levels = lambda rows: [10.0 * math.log10(float(r["s_phi"]) / 2.0) for r in rows]  # noqa: E731
         level, error = self.expected_pool(levels(every))
@@ -7281,32 +7288,36 @@ class DraftPlantFineTwenty(unittest.TestCase):
         self.stated(text, f"**{level:.2f} ± {error:.2f} dBc/Hz**",
                     f"{abs(pooled['l_dbc_hz'] + 120):.2f} dB {'under' if pooled['l_dbc_hz'] < -120 else 'over'} the closed form",
                     f"**In the row's own bin, at the step of the row's records, {word} spectra")
-        # At the draft's count the estimator is qualified, and the row's check on the pooled level rejects the plant.
-        self.assertTrue(pooled["qualified"])
-        self.assertEqual((pooled["enbw_hz"] <= noise.ENBW_MAX, pooled["l_dbc_hz"] > noise.L_LIMIT), (True, True))
-        self.assertEqual(noise.check_phase_noise(pooled["l_dbc_hz"], pooled["qualified"], enabled=True), "fail")
-        self.assertEqual(noise.check_phase_noise(pooled["l_dbc_hz"], False, enabled=True), "incomplete")
-        self.stated(text, f"**{Word} spectra read the plant at {level:.2f} ± {error:.2f} dBc/Hz.**",
-                    f"`fail`, {-130.0 - pooled['l_dbc_hz']:.2f} dB over the limit: the draft's planted control is rejected by the row's own "
-                    "check at the step of the row's records")
+        excess = pooled["l_dbc_hz"] - noise.L_LIMIT
+        self.assertGreater(excess, 0)
+        paragraphs = (self.base.HERE.parent / "README.md").read_text().replace("−", "-").split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#43-" in p)
+        for report in (text, overview):
+            margins = re.findall(r"([+-]?\d+\.\d+) dB above the limit of (-?\d+) dBc/Hz", report)
+            self.assertEqual(set(margins), {(f"{excess:.2f}", f"{noise.L_LIMIT:.0f}")})
+            self.stated(report, "independence at +10 kHz is unverified", "draft qualification remains `incomplete`")
+        self.stated(text, f"**{Word} spectra read the plant at {level:.2f} ± {error:.2f} dBc/Hz.**")
         with patch.object(sys, "stdout", new=io.StringIO()) as out:
             self.draft.row_table({row["unit"]: row for row in every}, self.draft.FINE_RECORD,
                                  tuple(row["unit"] for row in every), 800)
-        self.stated(out.getvalue(), f"pooled: L = {level:.2f} +- {error:.2f} dBc/Hz")
+        self.stated(out.getvalue(), f"pooled: L = {level:.2f} +- {error:.2f} dBc/Hz",
+                    f"L - limit = {excess:+.2f} dB", "count and ENBW met: True", "independence at +10 kHz unverified")
         # Section 42's thirteen pool to what it read, from their own rows.
         thirteen = noise.phase_ensemble(records(self.found(self.THIRTEEN)))
         thirteen_error = self.expected_pool(levels(self.found(self.THIRTEEN)))[1]
         self.assertEqual((round(thirteen["l_dbc_hz"], 2), round(thirteen_error, 2)), (-120.55, 0.81))
         self.stated(text, "-120.55 ± 0.81 dBc/Hz recomputed from their own rows",
                     f"{R7[len(self.NEW)]} new records move the pooled level by {pooled['l_dbc_hz'] - thirteen['l_dbc_hz']:+.2f} dB")
-        # The pooled power lies inside the 95 % range of the records' spectra of two degrees of freedom each.
+        # The reference range and theoretical SEM assume independent periodograms.
         low, high = DraftPlantFine.range_of(count)
         self.assertEqual((round(low, 2), round(high, 2)), self.STATED["range"])
         self.assertTrue(low <= 10 ** (pooled["l_dbc_hz"] / 10) / 1e-12 <= high)
-        self.stated(text, f"{low:.2f} to {high:.2f} of a level", f"this pooled power is {10 ** (pooled['l_dbc_hz'] / 10) / 1e-12:.2f} of the closed form's")
-        # The scatter two degrees of freedom alone give, on these and on twenty.
-        self.assertEqual(round(10.0 / math.log(10) / math.sqrt(count), 2), self.STATED["dof"])
-        self.stated(text, f"{10.0 / math.log(10) / math.sqrt(count):.2f} dB for {word}")
+        self.stated(text, f"{low:.2f} to {high:.2f} of the true power", f"observed pooled power is {10 ** (pooled['l_dbc_hz'] / 10) / 1e-12:.2f} of the closed form's")
+        theoretical_error = (10.0 / math.log(10)) / math.sqrt(count)
+        self.assertEqual(round(theoretical_error, 2), self.STATED["dof"])
+        self.stated(text, f"observed record-to-record scatter gives {error:.2f} dB first-order standard error")
+        for report in (text, overview):
+            self.stated(report, f"independent-periodogram model predicts {theoretical_error:.2f} dB")
         # The records scatter about the plant as bins of two degrees of freedom do.
         differences = [float(r["row_minus_nominal_db"]) for r in every]
         mean, error = self.expected_residual(differences)
@@ -7321,6 +7332,20 @@ class DraftPlantFineTwenty(unittest.TestCase):
         within_one_db = sorted(int(r["unit"][-2:]) for r in every if float(r["l_dbc_hz"]) - noise.L_LIMIT < 1.0)
         self.assertEqual(within_one_db, sorted(self.NEAR))
         self.stated(text, "This list replaces that of section 42.")
+
+    def test_shifted_windows_leave_independence_unverified(self):
+        plants = [entry["plant"] for entry in self.draft.fine_options().values()]
+        self.assertEqual({plant.stream for plant in plants}, {5})
+        self.assertEqual(len({plant.shift for plant in plants}), noise.MIN_SPECTRA)
+        self.assertIn("shifted windows of stream 5", self.section())
+
+        # Negative control: repeat one spectrum. This meets count and ENBW
+        # even though the pool has only one realization.
+        row = self.every()[0]
+        unit = row["unit"]
+        with patch.object(sys, "stdout", new=io.StringIO()) as out:
+            self.draft.row_table({unit: row}, self.draft.FINE_RECORD, (unit,) * noise.MIN_SPECTRA, 800)
+        self.stated(out.getvalue(), "count and ENBW met: True", "independence at +10 kHz unverified")
 
     def test_the_row_s_window_is_the_one_the_estimator_reads(self):
         # The extractor's own settings at the deck's export step: the decimated rate, the settling samples and the segment.
@@ -7348,6 +7373,11 @@ class DraftPlantFineTwenty(unittest.TestCase):
         for row in new:
             four = lambda prefix: " / ".join(row[f"{prefix}_{tag}_dbc_hz"] for tag in tags)  # noqa: E731
             self.stated(text, f"| `{row['unit']}` | {four('nominal')} | {four('phase')} | {four('rising')} | {four('duty')} |")
+
+        row7, row6 = self.found((7, 6))
+        delta7, delta6 = (float(r["rising_10k_dbc_hz"]) - float(r["nominal_10k_dbc_hz"]) for r in (row7, row6))
+        self.stated(text, f"first-segment rising edge is {delta7:+.2f} dB above nominal for realization 7 "
+                    f"and {delta6:+.2f} dB above nominal for realization 6")
 
         def levels(key, tag):
             return [float(row[f"{key}_{tag}_dbc_hz"]) for row in every]
