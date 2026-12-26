@@ -64,7 +64,9 @@ five, +-0.7 on twenty). A record is compared with the closed form alone
 (section 39): its level through the row's estimator, the nominal plant at the
 record's own motional current and the row's limit on the level. ``fine edges``
 writes the bands of every sequence over the four segments of every record to
-``draft-plant-800-edges-20261225.csv``.
+``draft-plant-800-edges-20261225.csv``. Sections 40 to 43 record the twenty:
+the last seven from the two pools the fleet ran at last and two units read on a
+host, which ``fine held`` then holds to the fleet's exports of their decks.
 
 The two tables carry every record of the campaign as it is read, and
 ``fine summary`` pools them all: section 40 read six (``FINE_READ``), section
