@@ -4511,3 +4511,102 @@ python3 "$record/shifted_windows.py" summary
 cd sim/tests
 python3 -m unittest test_noise.ShiftedWindows test_noise.PhaseNoiseControls
 ```
+
+## 45. What the two lowest records carry beside the plant: its amplitude half, an eleventh of its phase half and a quarter turn from it, in every one of the twenty records — 2026-12-27
+
+**Realizations 11 and 15 carry the plant's amplitude half, at the factor it has in the other eighteen.** Section 44 read each record's coefficient at +10 kHz as the quadrature half of the plant's two sidebands at its window and left open what the two lowest records carry beside it: 0.1268 and 0.0879 times that half where eighteen stand 0.0248 to 0.0537, "a component about 10 dB under the plant's mean" that it did not name. Read on the two halves of the same sidebands at once, the quadrature half (the upper less the lower, the phase of a carrier) and the in-phase half (their sum, its amplitude), every record is two complex factors of the plant's own sequence: **the phase half at 0.0404 and the amplitude half at 0.0111, −11.19 ± 0.09 dB under the first and +85.5 ± 0.5 degrees from it** (jackknife over the twenty). What the two leave is 0.26 % of the records' mean power at +10 kHz (coherence 0.9987) and 0.08 to 0.91 % at the six bins of section 44, where the phase half alone leaves 3.4 to 11.9 % and halves that are not the records' leave 71 to 98 %. In realizations 11 and 15 the plant's phase half is at its two lowest draws (0.013 and 0.046 of the mean power) and its amplitude half is not (0.127 and 0.118): their coefficients are the amplitude half's, and what is left of them is 0.44 and 0.11 %. **The deck's own reading is not what they carry**: the source-free `T/800` deck reads −153.61 dBc/Hz at its highest in six windows (section 37), 20.7 dB under the amplitude half's −132.88 pooled.
+
+**The amplitude half follows the phase half's law.** Over the offset and the six bins, 4.61 to 20.39 kHz, the phase factor times the frequency stands at 402.0 to 407.2 and the amplitude factor's at 100.6 to 135.6: both fall as `1/Δf`, the closed form's law for the plant's phase, and the amplitude factor stands −12.03 to −9.55 dB under the phase factor at +84.3 to +92.7 degrees from it. A static conversion of amplitude into timing, an offset threshold in the buffer such as section 43 reads in the pulse width, stands at 0 or 180 degrees from the amplitude; a quarter turn is what the integral of a frequency modulation is from the modulation. The reading the two factors admit, recorded as a hypothesis: the plant's in-phase component moves the amplitude of the oscillation, the amplitude moves the frequency through the sustaining stage, and the integral of that is a phase noise of the same `1/Δf` law a quarter turn from the amplitude's. Nothing here computes that conversion; the two factors are what the records read.
+
+**Section 44's two-sideband fit is corrected.** `two_sidebands` paired the Gram matrix `Σ a_i conj(a_j)` with the right-hand side `Σ y conj(a_i)`, two conjugations that do not make the normal equations, and solved a system that is not the least-squares fit: its weights kept 0.5 to 85 % of the records' power where the least-squares ones keep 0.08 to 0.91 %, and the coherence it reported, 0.8962 to 0.9978, was that fit's. Corrected, the lower sideband's weight stands 0.951 to 1.029 times the upper's (section 44 recorded 0.957 to 1.225) at a coherence of 0.9954 to 0.9996. The ratio is the fit's own and the conclusion it carried stands with more margin. Nothing else in section 44 reads that function: the independence, the coherence with the quadrature pair and the controls are `agreement`'s and `pair_correlation`'s, which are correct.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800`, `trtol` 1/16, the dense streams and 800 exported samples per period, over the length of a phase record: the twenty records of sections 40 to 44 as the four pools ran them, and nothing is run here. The two tables of section 44 are read as they stand: each record's coefficient at +10 kHz and the six bins ([shifted-windows-records-20261226.csv](shifted-windows-records-20261226.csv)), and the plant's stream at the same windows with its two sidebands ([shifted-windows-stream-20261226.csv](shifted-windows-stream-20261226.csv)). This section appends [two-halves-records-20261227.csv](two-halves-records-20261227.csv) and [two-halves-bins-20261227.csv](two-halves-bins-20261227.csv); `two_halves.py summary` prints everything below.
+
+### The control
+
+Each record's coefficient at a frequency is fitted on the two halves of the plant's stream at its window: `found ~ p × (upper − lower) + a × (upper + lower)`, the complex weights of least squares (`two_halves.least_squares`, the normal equations `Σ conj(c_i) c_j w = Σ conj(c_i) y`), over the twenty records at a time. `p` is the phase factor and `a` the amplitude factor; the fit's value of a record is the two halves through them, and its rest is the record less that. A share is a power over the twenty's mean record power. The level of a component in a record is the record's own `l_dbc_hz` moved by its share of the record's power; the pooled level of a component is the pooled `l_dbc_hz` of section 43, −120.12 dBc/Hz, moved by its share of the mean power. The phase factor times the frequency is the closed form's invariant: a phase PSD that falls as `1/Δf²` is a factor that falls as `1/Δf`. Two controls fit the records on halves that are not theirs: the stream's first twenty disjoint windows of the lattice (`p000` to `p019`), and the halves of the bin three on from each frequency's. A fit of two complex factors on twenty complex coefficients keeps nine tenths of the power by chance. The jackknife refits the twenty twenty times, each without one record, and quotes the spread of the amplitude factor's ratio to the phase factor's and of their angle.
+
+### The records
+
+The twenty at +10 kHz: the row's level, the shares of the mean power of the record's own coefficient, of the phase half's and the amplitude half's in it and of its rest, and the amplitude half's and the rest's levels in the record. Levels in dBc/Hz.
+
+| Unit | The row | Own | Phase half | Amplitude half | Rest | Amplitude | Rest |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `phase_plant800_m120_r01` | −117.1576 | 1.9800 | 1.7437 | 0.0200 | 0.0014 | −137.11 | −148.82 |
+| `phase_plant800_m120_r02` | −124.0262 | 0.4072 | 0.7896 | 0.0748 | 0.0023 | −131.38 | −146.47 |
+| `phase_plant800_m120_r03` | −119.6664 | 1.1112 | 1.1157 | 0.0542 | 0.0021 | −132.78 | −146.85 |
+| `phase_plant800_m120_r04` | −128.0889 | 0.1598 | 0.4242 | 0.0694 | 0.0036 | −131.71 | −144.56 |
+| `phase_plant800_m120_r05` | −118.8970 | 1.3265 | 0.7536 | 0.1297 | 0.0007 | −129.00 | −151.47 |
+| `phase_plant800_m120_r06` | −115.5748 | 2.8507 | 2.8376 | 0.1013 | 0.0016 | −130.07 | −147.96 |
+| `phase_plant800_m120_r07` | −116.9791 | 2.0631 | 1.7201 | 0.0320 | 0.0006 | −135.07 | −152.46 |
+| `phase_plant800_m120_r08` | −123.9727 | 0.4122 | 0.3455 | 0.0229 | 0.0021 | −136.53 | −146.81 |
+| `phase_plant800_m120_r09` | −119.5436 | 1.1431 | 0.9513 | 0.0267 | 0.0092 | −135.86 | −140.47 |
+| `phase_plant800_m120_r10` | −125.8016 | 0.2706 | 0.3101 | 0.0006 | 0.0025 | −152.36 | −146.17 |
+| `phase_plant800_m120_r11` | −129.1368 | 0.1255 | 0.0128 | 0.1271 | 0.0044 | −129.08 | −143.66 |
+| `phase_plant800_m120_r12` | −118.5467 | 1.4380 | 1.6113 | 0.0009 | 0.0022 | −150.74 | −146.76 |
+| `phase_plant800_m120_r13` | −117.9238 | 1.6598 | 2.3938 | 0.1622 | 0.0071 | −128.02 | −141.60 |
+| `phase_plant800_m120_r14` | −121.4587 | 0.7355 | 0.9608 | 0.0177 | 0.0056 | −137.64 | −142.62 |
+| `phase_plant800_m120_r15` | −126.7312 | 0.2184 | 0.0463 | 0.1176 | 0.0011 | −129.42 | −149.90 |
+| `phase_plant800_m120_r16` | −120.3786 | 0.9431 | 0.9106 | 0.0257 | 0.0005 | −136.02 | −152.93 |
+| `phase_plant800_m120_r17` | −118.6817 | 1.3940 | 1.3393 | 0.0108 | 0.0002 | −139.80 | −156.70 |
+| `phase_plant800_m120_r18` | −123.0077 | 0.5148 | 0.5791 | 0.0408 | 0.0015 | −134.02 | −148.45 |
+| `phase_plant800_m120_r19` | −129.9678 | 0.1037 | 0.0843 | 0.0170 | 0.0022 | −137.82 | −146.70 |
+| `phase_plant800_m120_r20` | −119.5441 | 1.1429 | 1.0228 | 0.0099 | 0.0001 | −140.19 | −158.83 |
+
+1. **Two factors and a quarter turn.** At +10 kHz the phase factor is 0.0404 at −1.7 degrees and the amplitude factor 0.0111 at +83.7 degrees: −11.19 dB under the first and +85.5 degrees from it. The jackknife over the twenty gives −11.19 ± 0.09 dB (−11.48 to −11.01) and +85.5 ± 0.5 degrees (+84.4 to +86.7): twenty records fix the two to a tenth of a decibel and half a degree. The phase half alone leaves 5.29 % of the mean power (coherence 0.9732, section 44's); the two leave 0.26 % (coherence 0.9987).
+2. **The shares and the levels.** Of the twenty's mean record power the phase half is 99.76 %, the amplitude half 5.31 % and the rest 0.26 %; the two halves' shares sum to more than the record's because the halves have a chance correlation over twenty windows (−5.07 %) that the fit accounts for. On the pooled level of section 43, −120.12 dBc/Hz, the phase half alone is −120.13 and the amplitude half −132.88: the closed form's −120.00 at the records' current is met to 0.13 dB by the phase half, and the amplitude half stands 12.9 dB under it. The rest pools to −146.0 dBc/Hz.
+3. **Realizations 11 and 15.** Their phase halves are the two lowest draws of the twenty, 0.0128 and 0.0463 of the mean power (−18.9 and −13.3 dB), and their amplitude halves the third and fourth highest, 0.1271 and 0.1176 (+3.8 and +3.5 dB over the twenty's mean amplitude share): the amplitude half is realization 11's coefficient to 0.1 dB, and in realization 15 it stands 2.7 dB under the record's coefficient with the phase half 6.7 dB under it. What is left of the two is 0.44 and 0.11 % of the mean power, −143.66 and −149.90 dBc/Hz in their records. Realization 19, the other record within a decibel of the limit (−9.98 dB in its bin), is a low phase draw with a low amplitude draw (0.0843 and 0.0170): its ratio to the stream's pair was the twenty's own, 0.0449. The amplitude half's own draw in the twenty records runs from −128.02 to −152.36 dBc/Hz.
+4. **The rest is not the deck's reading either.** It is 0.01 to 0.92 % of the mean power in the twenty, −140.47 to −158.83 dBc/Hz in their records, and no record's rest stands out: realization 9's 0.92 % (−140.47) is the largest, realization 13's 0.71 % the next. The source-free `T/800` deck's six windows read −163.55 to −153.61 dBc/Hz (section 37), 20.7 dB or more under the amplitude half's pooled level.
+
+### The bins
+
+The same fit at the row's offset and the six bins of section 44 (4.61 to 20.39 kHz): each factor's magnitude times its frequency, the amplitude factor over the phase factor, the share of the mean power the phase half alone leaves and the two leave, the coherences of the two fits, and the two controls' shares.
+
+| Bin | Frequency (kHz) | \|P\| f | \|A\| f | A over P (dB) | Angle (deg) | Left by P | Left by both | Coherence of P | Coherence of both | The lattice's windows | Another bin's halves |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| the offset | 10.00 | 404.422 | 111.473 | −11.19 | +85.5 | 5.29 % | 0.26 % | 0.9732 | 0.9987 | 90.33 % | 95.87 % |
+| bin 7 | 4.61 | 407.173 | 135.562 | −9.55 | +92.7 | 11.91 % | 0.91 % | 0.9386 | 0.9954 | 87.51 % | 71.04 % |
+| bin 11 | 7.24 | 404.619 | 119.741 | −10.58 | +88.5 | 7.23 % | 0.22 % | 0.9632 | 0.9989 | 93.22 % | 94.62 % |
+| bin 19 | 12.50 | 403.322 | 108.853 | −11.38 | +84.3 | 3.42 % | 0.09 % | 0.9827 | 0.9995 | 89.28 % | 92.80 % |
+| bin 23 | 15.13 | 405.667 | 104.674 | −11.77 | +85.0 | 6.61 % | 0.11 % | 0.9664 | 0.9995 | 74.57 % | 97.05 % |
+| bin 27 | 17.76 | 402.011 | 107.319 | −11.47 | +86.0 | 8.45 % | 0.08 % | 0.9568 | 0.9996 | 94.82 % | 93.39 % |
+| bin 31 | 20.39 | 402.189 | 100.628 | −12.03 | +86.7 | 4.04 % | 0.19 % | 0.9796 | 0.9990 | 93.01 % | 98.34 % |
+
+1. **Both factors fall as `1/Δf`.** The phase factor times its frequency stands at 402.0 to 407.2 (within 0.8 % of 404.2) at −2.7 to −0.2 degrees, and the amplitude factor's at 100.6 to 135.6: the closed form's law for the plant's phase, for the plant's amplitude as well. The amplitude factor stands −12.03 to −9.55 dB under the phase factor at +84.3 to +92.7 degrees from it; at the row's offset, −11.19 dB and +85.5 degrees. Bin 7, 4.61 kHz, is the one that stands off the rest (−9.55 dB and +92.7 degrees), and it is where the phase half alone leaves the most, 11.91 %.
+2. **The two halves are the records'.** The phase half alone leaves 3.42 to 11.91 % of the mean power at a coherence of 0.9386 to 0.9827; the two leave 0.08 to 0.91 % at 0.9954 to 0.9996. The stream's first twenty disjoint windows leave 74.6 to 94.8 % and the halves of the bin three on 71.0 to 98.3 %: halves that are not the records' keep the nine tenths chance gives a fit of two complex factors on twenty complex coefficients, and the records' own leave a fortieth of it at most.
+
+### What this makes of the flow
+
+1. **Section 44's item 4 is closed.** The two lowest records carry the plant's amplitude half, at the factor it has in the other eighteen. Nothing in the twenty stands out once the two halves are taken out: the rest is 0.01 to 0.92 % of the mean power, and the deck's own reading stands 20 dB or more under the amplitude half. Section 44's "component about 10 dB under the plant's mean" is the amplitude half at −132.88 dBc/Hz pooled, 12.9 dB under the plant.
+2. **The flow reads the plant's phase to 0.13 dB.** With the amplitude half out, the phase half pools to −120.13 dBc/Hz against the closed form's −120.00; with it in, the records read −120.12 (section 43). The amplitude half is 5.31 % of the mean power and its cross term with the phase half over these twenty windows −5.07 %: the two halves are independent draws of the sequence and the records' pooled level is the plant's either way, within the ±1.5 dB of section 13.
+3. **A path the closed form does not have.** The candidate turns the plant's amplitude modulation into phase at −11.19 dB and a quarter turn, in every record at the step of the row's records. It reaches a real deck the same way: the in-phase noise of the loop, the sustaining stage's and the bias network's, arrives at CLK_OUT's phase by it at −11.2 dB under its own direct path. From section 31's −184.22 dBc/Hz at +10 kHz for the sustaining stage's white noise that is −195.4 dBc/Hz, 54.6 dB under the every-source `T/400` records' −140.78 ± 1.41 (section 28) and 48.9 dB under the `T/800` ones' −146.53 ± 0.54 (section 33): it is not what section 38's item 2 asks for, and the computed content of the decks gains nothing material from it. Section 43 found a tenth of the plant in the pulse width of CLK_OUT (−132.43 ± 0.47 dBc/Hz at +10 kHz): the plant's amplitude half is that tenth, and the row's quantity carries it too, at −132.88.
+4. **Section 44's fit, corrected, says what it said.** The lower sideband's weight stands 0.951 to 1.029 times the upper's (0.957 to 1.225 as recorded) at a coherence of 0.9954 to 0.9996 (0.8962 to 0.9978 as recorded): the two sidebands are the records' content at every frequency read, with weights of one magnitude and a quarter turn between their halves. Section 44's conclusions rest on `agreement` and `pair_correlation`, which are correct, and stand.
+
+### What remains
+
+This list replaces that of section 44.
+
+1. The PHASE-NOISE row at `T/800`: twelve more records at the row's length from the reference's start, each over the fleet's 7200 s unit ceiling as one unit (8200 to 8600 s, section 29). Fewer sources in the deck does not bring it under the ceiling at that step (section 39); a longer unit ceiling or the continuation of one transient across jobs remain, and a continued start is to be read first in its own source-free windows, which are to stand under about −155 dBc/Hz at +10 kHz.
+2. Section 38's items 2 and 3: what the sources leave in the mean of the two edges at +10 kHz, 4.8 ± 0.5 dB above the −151.4 dBc/Hz computed for the decks' content; and the red departure under 6 kHz, which does not fall with the sources. The amplitude-to-phase path of this section is bounded 48.9 dB under the `T/800` reading and is not it.
+3. Section 41's item 3 under the band of the line states the part of the band's mean that is not the plant as 0.25 of the plant's own power. Its own band mean there, +1.17 ± 0.31 dB over the plant, gives 0.33, as section 40 has it and section 42's item 4 notes; the level it states, −145.6 dBc/Hz, stands.
+4. What converts the plant's amplitude into phase at a quarter turn. The two factors are read, not computed: a deck that perturbs the amplitude of the oscillation alone, at a known level and rate, would give the conversion's magnitude and sign by itself, and the sustaining stage's amplitude-to-frequency gain is the reading this section admits. Not needed for either row; it is the mechanism behind item 2's bound.
+5. Corners, supply and load for both rows; the sources that follow the switching in the fifteen instances outside the output chain (section 34's item 5). Both rows remain `incomplete`.
+
+### Reproduce
+
+The two tables of section 44 are the input and nothing is run. From the root of a fresh checkout, regenerate this section's two tables from them into a scratch directory and compare them with the committed ones; the tables carry no wall time, so the comparison is exact.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+mkdir -p "$record/_build"
+scratch=$(mktemp -d "$record/_build/reproduce-45.XXXXXX")
+python3 "$record/two_halves.py" fit --out "$scratch"
+diff -u "$record/two-halves-records-20261227.csv" "$scratch/two-halves-records-20261227.csv"
+diff -u "$record/two-halves-bins-20261227.csv" "$scratch/two-halves-bins-20261227.csv"
+python3 "$record/two_halves.py" summary
+python3 "$record/shifted_windows.py" summary | tail -7
+cd sim/tests
+python3 -m unittest test_noise.TwoHalves test_noise.ShiftedWindows
+```

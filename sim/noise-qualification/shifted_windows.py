@@ -342,11 +342,13 @@ def two_sidebands(found: list[complex], upper: list[complex], lower: list[comple
     fit with ``found``. ``a`` and ``b`` are the fit's; ``ratio`` is ``|b / a|``.
     A carrier's phase at one offset is the quadrature half of its sidebands
     there, so a record's coefficient is one combination of the two with weights
-    of one magnitude."""
+    of one magnitude. The normal equations pair ``conj(a_i) a_j`` with
+    ``conj(a_i) y``; section 44's fit paired the first with ``y conj(a_i)``,
+    a system of two conjugations that is not the least-squares one (section 45)."""
     n = len(found)
     if n < 2 or len(upper) != n or len(lower) != n:
         raise ValueError("two_sidebands needs two or more paired windows")
-    gram = [[sum(c[i] * d[i].conjugate() for i in range(n)) for d in (upper, lower)] for c in (upper, lower)]
+    gram = [[sum(c[i].conjugate() * d[i] for i in range(n)) for d in (upper, lower)] for c in (upper, lower)]
     right = [sum(found[i] * c[i].conjugate() for i in range(n)) for c in (upper, lower)]
     matrix = [row + [value] for row, value in zip(gram, right)]
     for col in range(2):
