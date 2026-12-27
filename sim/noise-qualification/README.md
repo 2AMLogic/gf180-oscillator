@@ -4610,3 +4610,105 @@ python3 "$record/shifted_windows.py" summary | tail -7
 cd sim/tests
 python3 -m unittest test_noise.TwoHalves test_noise.ShiftedWindows
 ```
+
+## 46. The two halves in the current's frame, and the amplitude's conversion read by a deck that perturbs the amplitude alone: the quarter turn is the crystal's own and the conversion is static at −10.2 dB — 2026-12-27
+
+**The two halves of section 45 are the motional current's own, and the quarter turn is the crystal's.** Section 45 read each of the twenty records as 0.0404∠−1.7° times the quadrature half of the plant's sidebands and 0.0111∠+83.7° times their in-phase half, +85.5° apart, and asked what converts amplitude into phase at a quarter turn. The halves are named in the frame the stream is demodulated in, and `shifted_windows.stream_row` demodulates it in the absolute time's ("the mixer's phase is the absolute time's, the stream's own frame"). In that frame the motional current's phase is the seed's: the deck starts with the inductor's `ic` at the settled peak. Read from each record's own `ss.txt` (the current and the terminal voltage by least squares on the cosine and the sine at the record's carrier, the clock by its edges), the current's absolute phase stands at **+0.010° ± 0.045° over the twenty** (−0.049° to +0.142°), the clock's from its first rising edge at **12.150° ± 0.039°** (12.087° to 12.228°) and its edges in the fine record at the same to 0.008° ± 0.003° of circular RMS, and the terminal voltage's at 88.09° ± 0.04°; the clock leads the current by 12.138° ± 0.023°. The stream's frame is the current's to a twentieth of a degree, so (upper + lower) is the plant's component in phase with the current and (upper − lower) its component in quadrature. Beyond the resonator's half-width the current's envelope is the integral of the series voltage's over the slope of the branch's reactance, `4 π f L_m` (`noise.Modulation.response`): an in-phase voltage modulates the current's *amplitude* and a quadrature one its *phase*, each a quarter turn behind the modulation. Section 45's two factors are therefore the clock's phase responding to the current's phase half at **0.0404∠+88.25°** and to its amplitude half at **0.0111∠+83.73°**: both a quarter turn behind their own envelopes, as the crystal's integral makes them, and the amplitude's **−11.19 dB under the phase's and −4.52° from it** (`am_pm.halves_in_the_current_frame`). The +85.5° of section 45 is the `j` of (upper − lower), the quarter turn both halves share; it is not an integration behind the amplitude's conversion. The record's six mixer poles turn both factors by −1.15° at +10 kHz and the ratio not at all.
+
+**A deck that perturbs the amplitude alone reads the conversion without a frame, and it is static.** The deterministic deck of section 26 at `T/800` and `trtol` 1/16, over the length of a jitter record, with the motional resistor scaled as `Rm (1 + r cos 2 π f_m t)`: a series voltage in phase with the current, the plant's in-phase half alone, at a known level and rate. Its quadrature twin scales the motional inductor, `Lm (1 + l cos 2 π f_m t)`, at the same envelope (`l ω_c L_m = r Rm`), the plant's quadrature half alone. In the resistor decks the current's amplitude reads **9257.9, 4617.5 and 2305.1 ppm at 10, 20 and 40 kHz against the 9225.9, 4613.0 and 2306.5 ppm of the first-order response** (+0.35, +0.10 and −0.06 %), a quarter turn behind the modulation (92.4°, 91.1°, 90.5°), and the clock's phase follows it **at 18.887, 8.664 and 4.146 ps**, within 7.7°, 6.2° and 3.2° of the amplitude's own phase. In the inductor decks the clock's phase reads **61.165, 30.600 and 15.300 ps at 90.04°, 90.08° and 90.17° against the 61.18, 30.59 and 15.30 ps of the first-order response** (−0.03, +0.03 and +0.03 %), the current's amplitude at 1.9 to 4.7 ppm and the clock's pulse width at 0.02 to 0.05 ps. **The amplitude's conversion against the direct path is 0.309 at 10 kHz (−10.2 dB), 0.283 at 20 kHz (−11.0 dB) and 0.271 at 40 kHz (−11.3 dB), at −5.4°, −5.2° and −2.9° from it**, and linear in the depth (the half decks read 0.5008 and 0.5000 of the full ones). The plant's records put it at 0.276 (−11.19 dB) and −4.52° at +10 kHz and at 0.333 to 0.250 from 4.6 to 20.4 kHz: the decks read the records' factor 0.5 dB above at 10 kHz, 0.9 dB above at 20 kHz, and within a degree of its angle. **Section 45's item 4 is closed**: the plant's amplitude reaches the clock's phase by a static conversion of the motional current's amplitude, in phase with the amplitude and a tenth of the direct path, and what stands behind it is the candidate's switching, not the sustaining stage's amplitude-to-frequency gain, which would integrate and stand at a quarter turn from the amplitude. The clock's duty carries the same amplitude at 0.82, 1.04 and 1.14 times the phase (section 43's tenth of the plant in the pulse width). The control without a modulation reads 0.026 ps on the clock's phase, 2.65 ppm on the current's amplitude and 0.016 ps on the pulse width: the lines stand 160 to 2350 times over the deck's own floor. A free LC of the branch alone, with the same source in the same place and no stage, reads the inductor's units at 61.181, 30.591 and 15.295 ps at 90.000°: the candidate reads the branch's own response to its quadrature half, the gain the closed form assumes (section 43's 0.13 dB), and the free LC's to one part in 3000.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800`, `trtol` 1/16, 800 exported samples per period and the last 10,050 CLK_OUT periods before EN falls at 0.55 ms, with the deck's measured windows one `WINDOW_CYCLES` wide so the motional current's envelope is read every 256 periods. The twenty rows of the frames are [am-pm-frames-20261227.csv](am-pm-frames-20261227.csv), the nine decks' rows [am-pm-records-20261227.csv](am-pm-records-20261227.csv) and the free LC's four [am-pm-free-20261227.csv](am-pm-free-20261227.csv); `am_pm.py summary` prints everything below. Nothing of sections 40 to 45 is changed: their tables are read as they stand.
+
+### The frames
+
+The twenty records of sections 40 to 44, attached to `loom-crew-9` as the four pools ran them, and nothing is run. The current and the terminal voltage are `ss.txt`'s `im` and `vd` over its 520 periods; the clock's absolute phase from its first rising edge of `jit.txt` is the record's carrier turned back to the time origin, and from the fine record the mean of its 520 edges'. Phases in degrees, mod 360, in the stream's frame.
+
+| | Mean | Standard deviation | Per record |
+|---|---:|---:|---|
+| The current, `i(lm)` | +0.010 | 0.045 | −0.049 to +0.142 |
+| The clock, first rising edge | 12.150 | 0.039 | 12.087 to 12.228 |
+| The clock, fine record | 12.152 | 0.023 | (circular RMS 0.008 ± 0.003 an edge) |
+| The terminal voltage, `v(xin, xout)` | 88.09 | 0.04 | 88.04 to 88.21 |
+| The current over the clock | −12.138 | 0.023 | −12.16 to −12.09 |
+
+1. **The current's phase is the seed's.** The inductor's `ic` is the settled peak current at the time origin, a cosine's, and the ring's start up to its limit cycle turns it by 0.010° ± 0.045°: the plant's stream, demodulated in the absolute time's frame, is read in the current's own frame, and its halves are the current's.
+2. **The clock leads the current by 12.138°**, 1.4 ns, and the terminal voltage leads it by 88.09°: the clock is the buffered switching of the stage's output and not the terminal voltage's crossings.
+
+### The decks
+
+The nine units: the control `ampm_none`, the resistor's `ampm_r_<f_m>k_d<depth>`, the inductor's `ampm_l_<f_m>k_d<depth>`; `depth` is `r` in per mille of the resistor and, for the inductor, the same per mille of `LAMBDA = 7.688e-6`, chosen so that `l ω_c L_m = r Rm` at the records' carrier. The clock's phase is the mean of its two edges' deviation from the carrier through the record's first and last rising crossings, read at `f_m` by least squares with a constant and a slope, in the estimator's sign (an edge that arrives late is a phase that has gone back), over the last 9599 periods; the rising edge, the falling edge and half their distance are read the same way. The current's amplitude is the engine's own `meas RMS` of `i(lm)` in each 256-period window of the record (38 windows, 93.75 kHz), the rectangular window's `sinc` divided back out. Levels in ps of the clock and ppm of the current; angles in degrees from the deck's own `cos(2 π f_m t)`.
+
+| Unit | Run (s) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw period RMS (ps) | Current's amplitude (ppm) | Angle | Predicted (ppm) | Rising (ps) | Falling (ps) | Mean of the two edges (ps) | Angle | Pulse width (ps) | Predicted (ps) |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ampm_none` | 904.8 | yes | +0.090 | 4.632130 | 2.738598 | 0.0206 | 2.65 | 21.9 | — | 0.0124 | 0.0411 | **0.0260** | −73.6 | 0.0156 | 0 |
+| `ampm_r_10k_d750` | 912.4 | no | −0.544 | 4.619878 | 2.731264 | 0.0665 | **9257.9** | 92.4 | 9225.9 | 33.43 | 8.77 | **18.887** | 84.6 | 15.51 | — |
+| `ampm_r_20k_d750` | 911.4 | no | +2.265 | 4.643902 | 2.745609 | 0.0703 | **4617.5** | 91.1 | 4613.0 | 17.42 | 2.85 | **8.664** | 84.9 | 8.99 | — |
+| `ampm_r_40k_d750` | 917.8 | no | +1.514 | 4.639611 | 2.743041 | 0.0701 | **2305.1** | 90.5 | 2306.5 | 8.86 | 0.92 | **4.146** | 87.3 | 4.74 | — |
+| `ampm_r_10k_d375` | 913.0 | no | −0.089 | 4.626059 | 2.734962 | 0.0389 | **4629.2** | 92.4 | 4613.0 | 16.73 | 4.39 | **9.459** | 84.7 | 7.76 | — |
+| `ampm_l_10k_d750` | 919.5 | no | −1.624 | 4.632130 | 2.738606 | 0.1153 | 1.87 | 161.2 | — | 61.18 | 61.15 | **61.165** | 90.04 | 0.019 | 61.18 |
+| `ampm_l_20k_d750` | 915.1 | no | +4.367 | 4.632139 | 2.738596 | 0.1144 | 4.68 | −170.0 | — | 30.59 | 30.61 | **30.600** | 90.08 | 0.042 | 30.59 |
+| `ampm_l_40k_d750` | 915.3 | no | +2.422 | 4.632136 | 2.738601 | 0.1151 | 3.98 | −149.3 | — | 15.29 | 15.31 | **15.300** | 90.17 | 0.049 | 15.30 |
+| `ampm_l_10k_d375` | 910.5 | yes | −0.663 | 4.632124 | 2.738598 | 0.0645 | 1.12 | 57.5 | — | 30.58 | 30.58 | **30.581** | 90.00 | 0.020 | 30.59 |
+
+1. **The resistor's modulation is the current's amplitude at the first-order response.** 9257.9, 4617.5 and 2305.1 ppm against 9225.9, 4613.0 and 2306.5: the branch takes the in-phase voltage as `r Rm / (4 π f_m L_m)`, falling as `1 / f_m`, to 0.35 % at worst, and the terminal voltage's amplitude with it (8866.7, 4017.4 and 1371.8 ppm at the same angles). The half depth reads 0.5000 of the full one. The amplitude lags the modulation by a quarter turn, 92.4°, 91.1° and 90.5°: the branch's integral.
+2. **The inductor's modulation is the current's phase, and the clock's, at the first-order response.** 61.165, 30.600 and 15.300 ps at 90.04°, 90.08° and 90.17° against 61.18, 30.59 and 15.30 ps, `l ω_c / (4 π f_m)`: the clock's phase is the current's, at the gain the closed form assumes, to 0.03 %; the half depth reads 0.5000 of the full one. The current's amplitude stays at 1.1 to 4.7 ppm and the pulse width at 0.02 to 0.05 ps: the quadrature half is phase alone. The free LC of the branch, the same source in the same place and no stage, reads 61.181, 30.591 and 15.295 ps at 90.000° ([am-pm-free-20261227.csv](am-pm-free-20261227.csv)).
+3. **The modulated decks are not settled by the adjacent-window check, by construction.** The check compares the last two 256-period means of the swing and the current, and the modulation at 10 to 40 kHz moves them: the swing reads 4.6199 to 4.6439 V and the period change −1.6 to +4.4 ppm against the control's 4.632130 V and 0.090 ppm. The motional RMS current over the last window stands at 2.731 to 2.746 mA against the control's 2.7386, the operating point of sections 38 to 45.
+4. **The inductor's source costs the solver its quiet.** The inductor decks' raw period RMS is 0.115 ps against the control's 0.021 at 0.7 % more accepted steps, and no line: the source multiplies a 7.5 kV node voltage and the step control follows it. The lines of the resistor decks stand 160 to 730 times over the control's 0.026 ps, the inductor decks' 590 to 2350 times.
+5. **The fleet's export is the host's own.** `ampm_none` and `ampm_r_10k_d750` also ran on `loom-crew-9` as single decks through `klt sim`'s local backend (805.8 and 822.7 s); their decks and both outputs are the fleet's by SHA-256 (`ce56033764785cc8` / `545f145bccf174d8` / `591485931904a0e60` and `570185b87723122b` / `345c24ed973df8b0` / `8b1924b496966295`), the identity of section 20 over a jitter record.
+
+### The conversion
+
+The resistor deck's mean of the two edges over the inductor deck's at the same rate and depth, the two decks' series-voltage envelopes being equal, and over the current's own amplitude; the angle of the first against the inductor deck's line and against the amplitude's own. The plant's records: section 45's amplitude factor over its phase factor in the current's frame at +10 kHz, and the like ratio of `two-halves-bins-20261227.csv` (`|A| f / |P| f`) at the bins nearest the decks' rates.
+
+| Rate (kHz) | Resistor deck (ps) | Inductor deck (ps) | Ratio | In dB | Angle from the direct path | Angle from the amplitude | Per unit of the current's amplitude | The plant's records |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 18.887 | 61.165 | **0.309** | **−10.2** | **−5.4°** | **−7.7°** | 0.308 (−10.2 dB) | 0.276 (−11.19 dB), −4.52° |
+| 10, half depth | 9.459 | 30.581 | 0.309 | −10.2 | −5.3° | −7.7° | 0.307 (−10.3 dB) | |
+| 20 | 8.664 | 30.600 | **0.283** | **−11.0** | **−5.2°** | **−6.2°** | 0.283 (−11.0 dB) | 0.267 (17.8 kHz), 0.250 (20.4 kHz) |
+| 40 | 4.146 | 15.300 | **0.271** | **−11.3** | **−2.9°** | **−3.2°** | 0.271 (−11.3 dB) | |
+
+1. **The conversion is static.** The clock's phase stands within 7.7° of the current's amplitude's own phase at 10 kHz and within 3.2° at 40 kHz, where an integration of the amplitude would stand at 90° from it and a static threshold at 0° or 180°: the candidate converts the motional current's amplitude into its clock's phase through its switching, and both the clock's edges move with it (the pulse width at 0.82 to 1.14 times the phase).
+2. **Its magnitude is a tenth of the direct path's and falls with the rate**: 0.309, 0.283 and 0.271 at 10, 20 and 40 kHz, −0.9 dB an octave. The plant's twenty records read 0.276 and −4.52° at +10 kHz and 0.333 to 0.250 from 4.6 to 20.4 kHz: the decks stand 0.5 and 0.9 dB above the records at 10 and 20 kHz, within a degree of their angle, and both fall with the rate.
+3. **What section 45 asked is answered**: nothing converts the plant's amplitude into phase at a quarter turn. The plant's amplitude half lags its own envelope by a quarter turn because the crystal integrates it into the current's amplitude, as its phase half lags its own because the crystal integrates it into the current's phase; the conversion from the amplitude to the clock's phase is a static −10 to −11 dB on top. Section 45's hypothesis, the sustaining stage's amplitude-to-frequency gain, would put the conversion at a further quarter turn from the amplitude; the decks read it within 8° of the amplitude's own phase. Section 38's item 2 stands as section 45 left it: the path is −10.2 dB under the sustaining stage's direct path and 48 dB and more under the `T/800` reading.
+
+### What this makes of the flow
+
+1. **The flow's two halves are the crystal's.** The draft's plant reaches the clock as the crystal takes a series voltage: its component in phase with the current as the current's amplitude, its component in quadrature as the current's phase, each `1 / (4 π f L_m)` behind the modulation; the clock's phase is the current's phase to 0.03 % (the inductor decks) and a tenth of its amplitude (the resistor decks). The closed form `planted_phase_psd` is the second of these at the crystal's own level, and the records of sections 43 to 45 read it as such: their two factors are the two paths, in the ratio the decks measure.
+2. **The stream's frame is the current's because the seed is a current.** Any deck started by `noise.settled_seed` reads its plant in the current's frame; a deck started otherwise would read it in a frame turned by the current's own start-up phase, and its halves would mix as section 45's appeared to. `am_pm.py frames` reads the frame of a record from its own exports.
+3. **The deck is a control for the halves at any rate.** The resistor's and the inductor's modulation at a common envelope read the two paths frame-free in one pair of 15-minute units, at a rate of the record's choosing: the +10 kHz pair reads the plant's amplitude factor to 0.5 dB and 0.9°.
+
+### What remains
+
+This list replaces that of section 45.
+
+1. The PHASE-NOISE row at `T/800`: twelve more records at the row's length from the reference's start, each over the fleet's 7200 s unit ceiling as one unit (8200 to 8600 s, section 29). Fewer sources in the deck does not bring it under the ceiling at that step (section 39); a longer unit ceiling or the continuation of one transient across jobs remain, and a continued start is to be read first in its own source-free windows, which are to stand under about −155 dBc/Hz at +10 kHz.
+2. Section 38's items 2 and 3: what the sources leave in the mean of the two edges at +10 kHz, 4.8 ± 0.5 dB above the −151.4 dBc/Hz computed for the decks' content; and the red departure under 6 kHz, which does not fall with the sources. The amplitude-to-phase conversion of this section is −10.2 dB under the direct path and, from section 31's −184.22 dBc/Hz for the sustaining stage's white noise, 48 dB under the `T/800` reading: it is not what leaves the 4.8 dB, as section 45 bounded; what does is still uncomputed, and the switching threshold's offset is where the conversion's magnitude and its fall with rate are to be found.
+3. Section 41's item 3 under the band of the line states the part of the band's mean that is not the plant as 0.25 of the plant's own power. Its own band mean there, +1.17 ± 0.31 dB over the plant, gives 0.33, as section 40 has it and section 42's item 4 notes; the level it states, −145.6 dBc/Hz, stands.
+4. The amplitude's conversion at the plant's level. The decks read it at 0.5 to 0.9 % of the current's amplitude and the plant's records at their own scatter; a planted sinusoid in series with the resistor at the plant's own level, read through the row's estimator beside the plant, would read the conversion where the row reads it.
+5. Corners, supply and load for both rows; the sources that follow the switching in the fifteen instances outside the output chain (section 34's item 5). Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout with the four pools of sections 40 to 42 attached (`draft_plant.py fine read`), the frames are read and nothing is run; the free LC runs four decks of seconds on the host; the two pools are the fleet's, and the two probes the host's.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/am_pm.py" frames --workers 2 > "$record/am-pm-frames-20261227.csv"
+python3 "$record/am_pm.py" free
+python3 "$record/am_pm.py" compose ampm-a ampm-q                # each request dry-runs valid
+klt sim "$record/_build/fleet/ampm/ampm-a/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-cee2ecd50509
+klt sim "$record/_build/fleet/ampm/ampm-q/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-3bd9c2693020
+python3 "$record/am_pm.py" read ampm-a klt-sim-cee2ecd50509 --workers 2 > /tmp/ampm-a.csv   # attaches a finished job; nothing is launched
+python3 "$record/am_pm.py" read ampm-q klt-sim-3bd9c2693020 --workers 2 > /tmp/ampm-q.csv
+{ head -1 /tmp/ampm-a.csv; tail -n +2 /tmp/ampm-a.csv; tail -n +2 /tmp/ampm-q.csv; } > /tmp/records.csv
+diff -u "$record/am-pm-records-20261227.csv" /tmp/records.csv   # unit_s aside, the rows are the table's
+python3 "$record/am_pm.py" probe ampm_none                     # the host's own two units, optional
+python3 "$record/am_pm.py" probe ampm_r_10k_d750
+python3 "$record/am_pm.py" summary
+cd sim/tests
+python3 -m unittest test_noise.AmplitudePhase test_noise.TwoHalves test_noise.ShiftedWindows
+```
+
+The submission attempts are historical: `ampm-q` was admitted at its first ask after the fleet's refusals of the evening and `ampm-a` at its fourth, 02:20:43 UTC.

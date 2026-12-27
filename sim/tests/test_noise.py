@@ -5,6 +5,7 @@ import cmath
 import csv
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import math
@@ -8094,11 +8095,320 @@ class TwoHalves(unittest.TestCase):
         recorded = record[start:].partition("\n## 45.")[0]
         self.stated(recorded, "the lower's stands 0.957 to 1.225 times the upper's and the fit's coherence is 0.8962 to 0.9978",
                     "What the two lowest records carry beside the plant: realizations 11 and 15 stand 0.1268 and 0.0879 times the stream's pair")
-        self.assertNotIn("## 46. ", record)
+        self.assertEqual(record.count("\n## 45. "), 1)
         paragraphs = (windows.base.HERE.parent / "README.md").read_text().replace("−", "-").split("\n\n")
         overview = next(p for p in paragraphs if "(noise-qualification/README.md#45-" in p)
         self.stated(overview, "its amplitude half, at the factor it has in the other eighteen", "-11.19 ± 0.09 dB under the first and +85.5 ± 0.5 degrees",
                     "`shifted_windows.two_sidebands` is corrected", "noise-qualification/two_halves.py`: `fit [--out DIR]`")
+
+
+class AmplitudePhase(unittest.TestCase):
+    """The amplitude half of the planted control on the candidate: the frames of section 45 and the deck that
+    perturbs the amplitude of the oscillation alone, the noise record's section 46."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("am_pm", directory / "am_pm.py")
+            cls.ampm = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.ampm)
+        cls.fixture = dut.FIXTURES["N"]
+
+    def test_the_modulation_scales_one_element_and_is_refused_otherwise(self):
+        for bad in ((0.0, 0.5, 0.0), (10e3, 0.0, 0.0), (10e3, 0.5, 1e-5), (10e3, 1.0, 0.0), (10e3, 0.0, -1.0),
+                    (10e3, math.nan, 0.0), (-1e3, 0.5, 0.0), (math.inf, 0.0, 1e-5)):
+            with self.assertRaises(ValueError):
+                noise.Modulation(*bad)
+        self.assertEqual(noise.Modulation(10e3, r=0.75), noise.Modulation(10e3, 0.75, 0.0))
+        self.assertEqual(noise.Modulation(20e3, l=-3e-5).l, -3e-5)
+        # Beyond the half-width the current's envelope is the integral of the voltage's over the reactance's slope:
+        # the resistor's modulation is the current's amplitude by r Rm / (4 pi f Lm), the inductor's its phase by
+        # l w_c / (4 pi f), and neither is the other.
+        r, l = noise.Modulation(10e3, r=0.75), noise.Modulation(10e3, l=self.ampm.LAMBDA)
+        slope = 4.0 * math.pi * 10e3 * self.fixture.l_m
+        self.assertAlmostEqual(r.response(self.fixture, 24e6)[1], 0.75 * self.fixture.r_m / slope)
+        self.assertEqual(r.response(self.fixture, 24e6)[0], 0.0)
+        self.assertAlmostEqual(l.response(self.fixture, 24e6)[0], self.ampm.LAMBDA * math.tau * 24e6 / (4.0 * math.pi * 10e3))
+        self.assertEqual(l.response(self.fixture, 24e6)[1], 0.0)
+        # The inductor's envelope equals the resistor's at the records' carrier: l w_c Lm = r Rm.
+        self.assertAlmostEqual(abs(l.response(self.fixture, self.ampm.CARRIER)[0] - r.response(self.fixture, self.ampm.CARRIER)[1]), 0.0,
+                               delta=1e-6)
+        self.assertAlmostEqual(noise.Modulation(20e3, r=0.75).response(self.fixture, 24e6)[1] * 2.0,
+                               r.response(self.fixture, 24e6)[1])
+
+    def test_the_modulated_element_keeps_its_first_node_and_gains_its_own_voltage_in_series(self):
+        crystal = dut.crystal_lines(self.fixture, 1e-3)
+        k = [line.split()[0] for line in crystal].index("Rm")
+        lines = noise.modulation_lines(crystal, noise.Modulation(10e3, r=0.5))
+        self.assertEqual(lines[:k], crystal[:k])
+        self.assertEqual(lines[k], "Rm n2 nmodr 20.0")
+        self.assertEqual(lines[k + 1], f"Bmodr nmodr xout V = 0.5 * cos({math.tau * 10e3!r} * time) * v(n2, nmodr)")
+        self.assertEqual(lines[k + 2:], crystal[k + 1:])
+        j = [line.split()[0] for line in crystal].index("Lm")
+        lines = noise.modulation_lines(crystal, noise.Modulation(20e3, l=-2e-5))
+        self.assertEqual(lines[j], "Lm xin nmodl 0.01293810529292808 ic=0.001")
+        self.assertEqual(lines[j + 1], f"Bmodl nmodl n1 V = -2e-05 * cos({math.tau * 20e3!r} * time) * v(xin, nmodl)")
+        self.assertEqual(lines[j + 2:], crystal[j + 1:])
+        self.assertEqual(len(lines), len(crystal) + 1)
+        for without in ([line for line in crystal if not line.startswith("Rm")], [*crystal[:k], crystal[k], *crystal[k:]]):
+            with self.assertRaises(ValueError):
+                noise.modulation_lines(without, noise.Modulation(10e3, r=0.5))
+
+    def test_the_deck_records_its_modulation_and_composes_with_the_plant(self):
+        ampm, seeded = self.ampm, self.ampm.base.seeded_pair
+        options = dict(t_en=30e-6, tail=0.12e-3, window=5e-6, jit_cycles=600)
+        quiet = seeded.deck(200, None, **options)
+        deck = seeded.deck(200, None, modulation=noise.Modulation(10e3, r=0.5), **options)
+        self.assertIn(" modulation_fm=10000.0 modulation_r=0.5 modulation_l=0.0\n", deck)
+        self.assertNotIn("modulation_fm", quiet)
+        self.assertIn("Bmodr nmodr xout V = 0.5 * cos(62831.853071795864 * time) * v(n2, nmodr)", deck)
+        self.assertIn("Rm n2 nmodr 20.0", deck)
+        self.assertEqual(noise.noise_enabled(deck), noise.noise_enabled(quiet))
+        # The other lines are the deterministic deck's: the metadata line without its record of the modulation, and
+        # the motional resistor's line.
+        stripped = [line.replace(" modulation_fm=10000.0 modulation_r=0.5 modulation_l=0.0", "") for line in deck.splitlines()
+                    if not line.startswith("Bmodr ")]
+        self.assertEqual([line for line in stripped if not line.startswith("Rm ")], [line for line in quiet.splitlines() if not line.startswith("Rm ")])
+        planted = seeded.deck(200, "crystal", **options, hold=1.25e-9, plant=noise.Plant(4e-11, 5, 3),
+                              modulation=noise.Modulation(10e3, r=0.5))
+        # With the crystal's own source the plant stands between it and the resistor, and the modulation after.
+        self.assertIn("Bplant nrm npl V = ", planted)
+        self.assertIn("Rm npl nmodr 20.0", planted)
+        self.assertIn("Bmodr nmodr xout V = 0.5 * cos(62831.853071795864 * time) * v(npl, nmodr)", planted)
+
+    def test_the_units_are_the_deterministic_record_with_one_element_modulated(self):
+        ampm = self.ampm
+        units = ampm.unit_options()
+        self.assertEqual(len(units), 9)
+        self.assertEqual(ampm.POOLS["ampm-a"], (ampm.unit("r", 10e3, 0.75), ampm.unit("r", 20e3, 0.75), ampm.unit("r", 40e3, 0.75),
+                                                 ampm.unit("r", 10e3, 0.375), ampm.CONTROL))
+        self.assertEqual(ampm.POOLS["ampm-q"], (ampm.unit("l", 10e3, 0.75), ampm.unit("l", 20e3, 0.75), ampm.unit("l", 40e3, 0.75),
+                                                 ampm.unit("l", 10e3, 0.375)))
+        self.assertEqual(units[ampm.CONTROL].get("modulation"), None)
+        for unit_id, options in units.items():
+            self.assertEqual((options["steps"], options["t_en"], options["solver"]), (800, 0.55e-3, {"trtol": 0.0625}))
+            self.assertNotIn("jit_cycles", options)
+            self.assertEqual(options["window"], dut.WINDOW_CYCLES * self.fixture.t_cycle)
+            self.assertIs(options.get("sources"), None)
+            mod = options.get("modulation")
+            if mod is None:
+                self.assertEqual(unit_id, ampm.CONTROL)
+                continue
+            self.assertEqual(ampm.modulation_of(unit_id), mod)
+            self.assertIn(unit_id.split("_")[1], ("r", "l"))
+            self.assertEqual(abs(mod.r) > 0.0, unit_id.split("_")[1] == "r")
+            self.assertEqual(mod.fm_hz, float(unit_id.split("_")[2][:-1]) * 1e3)
+        self.assertAlmostEqual(ampm.LAMBDA * 0.375 / 0.75, ampm.modulation_of(ampm.unit("l", 10e3, 0.375)).l)
+
+    def test_a_line_is_read_in_the_modulation_s_own_frame(self):
+        ampm, fm = self.ampm, 10e3
+        n = 9600
+        times = [1.0e-4 + k / 24e6 for k in range(n)]
+        rng = random.Random(46)
+        for beta, phase in ((3.5e-12, -95.0), (1.2e-12, 170.0)):
+            values = [beta * math.cos(math.tau * fm * t + math.radians(phase)) + 0.3e-12 + 1e-15 * (t - times[0]) / 1e-6
+                      for t in times]
+            found = ampm.line(times, values, fm)
+            self.assertLess(abs(found), beta * (1 + 1e-5))
+            self.assertGreater(abs(found), beta * (1 - 1e-5))
+            self.assertAlmostEqual(math.degrees(cmath.phase(found)), phase, delta=0.1)
+            # The same fit at another frequency reads the line only through the slope it is fitted with: a few per
+            # cent of it, where a line of its own is read exactly.
+            other = ampm.line(times, values, 20e3)
+            self.assertLess(abs(other), beta * 0.03)
+            self.assertLess(abs(other), beta * 0.005 if phase == 170.0 else beta)
+        noise_line = [rng.gauss(0.0, 0.02e-12) for _ in times]
+        self.assertLess(abs(ampm.line(times, noise_line, fm)), 0.02e-12 * 2.0 / math.sqrt(n) * 3.0)
+        with self.assertRaises(ValueError):
+            ampm.line(times[:7], values[:7], fm)
+
+    def test_a_sinusoid_s_absolute_phase_is_read_by_least_squares(self):
+        ampm, carrier = self.ampm, 23_999_915.643
+        t = [0.0018283333848 + k * 41.6666666666667e-9 / 800.0 for k in range(416_000)]
+        for phase in (0.03, 88.1, -175.0, 12.15):
+            rad = math.radians(phase)
+            y = [3.8724e-3 * math.cos(math.tau * carrier * tk + rad) for tk in t]
+            found, amplitude = ampm.phase_at(t, y, carrier)
+            self.assertAlmostEqual((found - phase + 180.0) % 360.0 - 180.0, 0.0, delta=0.01)
+            self.assertAlmostEqual(amplitude, 3.8724e-3, delta=1e-8)
+
+    def test_the_first_rising_crossing_is_read_from_a_fixed_width_record(self):
+        ampm, level = self.ampm, 1.65
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "jit.txt"
+            rows = []
+            t = 1.05e-4
+            for k in range(3000):
+                value = 0.0 if k < 1234 else 3.3
+                rows.append(f"{t:.9e} {value:.9e}\n")
+                t += 41.6666666666667e-9 / 800.0
+            path.write_text("".join(rows))
+            with patch.object(ampm.base, "LINE", len(rows[0])):
+                found = ampm.first_edge(path, level)
+            self.assertAlmostEqual(found, 1.05e-4 + 1233.5 * 41.6666666666667e-9 / 800.0, delta=1e-13)
+            path.write_text("".join(rows).replace(" 3.3", " 0.0"))
+            with patch.object(ampm.base, "LINE", len(rows[0])), self.assertRaises(ValueError):
+                ampm.first_edge(path, level)
+
+    @classmethod
+    def section(cls) -> str:
+        text = (cls.ampm.base.HERE / "README.md").read_text()
+        start = text.index("\n## 46. ") + 1
+        return text[start:].partition("\n## ")[0].replace("\u2212", "-")
+
+    def stated(self, text: str, *phrases: str) -> None:
+        for phrase in phrases:
+            self.assertTrue(phrase in text, phrase)
+
+    def tables(self) -> tuple[dict, dict, dict]:
+        ampm = self.ampm
+        return ampm.base.recorded(ampm.RECORD), ampm.base.recorded(ampm.FRAMES), ampm.base.recorded(ampm.FREE)
+
+    def test_the_stream_s_frame_is_the_current_s_and_the_halves_are_the_current_s(self):
+        ampm = self.ampm
+        _, frames, _ = self.tables()
+        self.assertEqual(len(frames), 20)
+        self.assertEqual(set(frames), set(self.ampm.windows.TWENTY))
+        found = ampm.frames_summary()
+        self.assertEqual(found["records"], 20)
+        for key, mean, sd in (("current_deg", 0.010, 0.045), ("clock_deg", 12.150, 0.039), ("terminal_deg", 88.09, 0.04),
+                              ("chi_deg", -12.138, 0.023), ("rms_deg", 0.008, 0.003)):
+            self.assertAlmostEqual(found[key][0], mean, delta=0.006, msg=key)
+            self.assertAlmostEqual(found[key][1], sd, delta=0.006, msg=key)
+        self.assertAlmostEqual(min(float(r["current_deg"]) for r in frames.values()), -0.049, delta=0.001)
+        self.assertAlmostEqual(max(float(r["current_deg"]) for r in frames.values()), 0.142, delta=0.001)
+        # Each record's clock phase from its fine record agrees with the one from its first edge.
+        for row in frames.values():
+            clock = (float(row["current_deg"]) - float(row["chi_deg"])) % 360.0
+            self.assertAlmostEqual(clock, float(row["clock_deg"]), delta=0.06)
+        halves = ampm.halves_in_the_current_frame()
+        self.assertAlmostEqual(halves["ratio"], 0.276, delta=0.002)
+        self.assertAlmostEqual(halves["ratio_db"], -11.19, delta=0.1)
+        self.assertAlmostEqual(halves["angle_deg"], -4.52, delta=0.1)
+        self.assertAlmostEqual(halves["phase_half_deg"], 88.25, delta=0.1)
+        self.assertAlmostEqual(halves["amplitude_half_deg"], 83.73, delta=0.1)
+        # The stream's own frame: its mixer's phase is the absolute time's, the record's its first rising edge's.
+        self.assertIn("The mixer's phase is the absolute time's, the stream's own frame", self.ampm.windows.stream_row.__doc__)
+        self.assertIn("edges[0]", noise.__file__ and inspect.getsource(noise.phase_segments))
+
+    def test_the_decks_read_the_two_paths_at_the_first_order_response(self):
+        ampm = self.ampm
+        rows, _, free = self.tables()
+        self.assertEqual(len(rows), 9)
+        self.assertTrue(all(row["status"] == "pass" for row in rows.values()))
+        self.assertEqual(rows[ampm.CONTROL]["settled"], "True")
+        self.assertTrue(all(row["settled"] == "False" for u, row in rows.items() if u != ampm.CONTROL and u != "ampm_l_10k_d375"))
+        control = rows[ampm.CONTROL]
+        self.assertLess(float(control["phase_ps"]), 0.05)
+        self.assertLess(float(control["amplitude_ppm"]), 5.0)
+        self.assertLess(float(control["pulse_ps"]), 0.05)
+        for fm, amplitude, angle, phase, phase_angle, ratio, ratio_db, from_direct, from_amplitude in (
+                (10, 9257.9, 92.4, 61.165, 90.04, 0.309, -10.2, -5.4, -7.7),
+                (20, 4617.5, 91.1, 30.600, 90.08, 0.283, -11.0, -5.2, -6.2),
+                (40, 2305.1, 90.5, 15.300, 90.17, 0.271, -11.3, -2.9, -3.2)):
+            r, l = rows[ampm.unit("r", fm * 1e3, 0.75)], rows[ampm.unit("l", fm * 1e3, 0.75)]
+            self.assertAlmostEqual(float(r["amplitude_ppm"]), amplitude, delta=0.1)
+            self.assertAlmostEqual(float(r["amplitude_deg"]), angle, delta=0.05)
+            self.assertAlmostEqual(float(r["amplitude_ppm"]) / float(r["predicted_ppm"]), 1.0, delta=0.004)
+            self.assertAlmostEqual(float(r["vpp_ppm"]) / float(r["amplitude_ppm"]), 1.0, delta=0.6)
+            self.assertAlmostEqual(float(l["phase_ps"]), phase, delta=0.002)
+            self.assertAlmostEqual(float(l["phase_deg"]), phase_angle, delta=0.01)
+            self.assertAlmostEqual(float(l["phase_ps"]) / float(l["predicted_ps"]), 1.0, delta=0.0005)
+            self.assertLess(float(l["amplitude_ppm"]), 6.0)
+            self.assertLess(float(l["pulse_ps"]), 0.1)
+            self.assertAlmostEqual(abs(float(l["rising_ps"]) - float(l["falling_ps"])), 0.0, delta=0.03)
+            found = ampm.ratio(rows, fm * 1e3)
+            self.assertAlmostEqual(found["ratio"], ratio, delta=0.001)
+            self.assertAlmostEqual(found["ratio_db"], ratio_db, delta=0.05)
+            self.assertAlmostEqual(found["ratio_deg"], from_direct, delta=0.1)
+            self.assertAlmostEqual(float(r["phase_deg"]) - float(r["amplitude_deg"]), from_amplitude, delta=0.1)
+            # The lines stand over the deck's own floor.
+            self.assertGreater(float(r["phase_ps"]), 150.0 * float(control["phase_ps"]))
+            self.assertGreater(float(l["phase_ps"]), 500.0 * float(control["phase_ps"]))
+            # The duty carries the same amplitude at about the phase's size.
+            self.assertTrue(0.8 < float(r["pulse_ps"]) / float(r["phase_ps"]) < 1.2)
+            # The free LC of the branch reads the inductor's unit at the first-order response.
+            f = free[ampm.unit("l", fm * 1e3, 0.75)]
+            self.assertAlmostEqual(float(f["phase_ps"]), float(f["predicted_ps"]), delta=0.004)
+            self.assertAlmostEqual(float(f["phase_deg"]), 90.0, delta=0.005)
+        self.assertLess(abs(float(free[ampm.CONTROL]["phase_ps"])), 0.001)
+        # Linear in the depth.
+        for kind in "rl":
+            half, full = rows[ampm.unit(kind, 10e3, 0.375)], rows[ampm.unit(kind, 10e3, 0.75)]
+            self.assertAlmostEqual(float(half["phase_ps"]) / float(full["phase_ps"]), 0.5, delta=0.002)
+        self.assertAlmostEqual(float(rows[ampm.unit("r", 10e3, 0.375)]["amplitude_ppm"]) / float(rows[ampm.unit("r", 10e3, 0.75)]["amplitude_ppm"]),
+                               0.5, delta=0.002)
+        # The fleet's units and the host's two are the same decks and exports.
+        self.assertEqual((rows[ampm.CONTROL]["deck_sha256"], rows[ampm.CONTROL]["jit_sha256"]),
+                         ("ce56033764785cc8", "545f145bccf174d8"))
+        self.assertEqual((rows[ampm.unit("r", 10e3, 0.75)]["deck_sha256"], rows[ampm.unit("r", 10e3, 0.75)]["ss_sha256"]),
+                         ("570185b87723122b", "8b1924b496966295"))
+        for unit_id, row in rows.items():
+            self.assertEqual(row["deck_sha256"], noise.hashlib.sha256(ampm.deck(unit_id).encode()).hexdigest()[:16], unit_id)
+            self.assertEqual(row["windows"], "38")
+            self.assertEqual(row["edges"], "9599")
+
+    def test_the_free_lc_is_the_branch_alone_with_the_unit_s_source(self):
+        ampm = self.ampm
+        for name in (ampm.CONTROL, ampm.unit("l", 10e3, 0.75)):
+            deck = ampm.free_deck(ampm.modulation_of(name) if name != ampm.CONTROL else None)
+            lines = deck.splitlines()
+            self.assertEqual(lines[1], f"Lm 0 nmodl {self.fixture.l_m!r} ic={ampm.FREE_SEED!r}")
+            self.assertEqual(lines[3], f"Cm n1 0 {self.fixture.c_m!r}")
+            self.assertNotIn("pierce_osc_v1", deck)
+            self.assertIn("wrdata im.txt imj", deck)
+        scale = ampm.LAMBDA
+        self.assertIn(f"Bmodl nmodl n1 V = {scale!r} * cos({math.tau * 10e3!r} * time) * v(0, nmodl)", ampm.free_deck(noise.Modulation(10e3, l=scale)))
+        self.assertIn("V = 0.0 * cos(", ampm.free_deck(None))
+        # The inductor's envelope equals the resistor's: the same per mille of LAMBDA scales Lm as of Rm.
+        self.assertAlmostEqual(ampm.LAMBDA * math.tau * ampm.CARRIER * self.fixture.l_m, 0.75 * self.fixture.r_m, delta=1e-9)
+
+    def test_the_summary_and_the_section_state_the_conversion(self):
+        ampm = self.ampm
+        buffer = io.StringIO()
+        with patch.object(sys, "argv", ["am_pm.py", "summary"]), patch("sys.stdout", buffer):
+            ampm.main()
+        text = buffer.getvalue()
+        for phrase in ('"ratio": 0.30879', '"ratio_db": -10.2067', '"ratio_deg": -5.392', '"current_deg": [0.0098, 0.0446]',
+                       '"clock_deg": [12.1501, 0.0385]', '"ratio": 0.276', '"angle_deg": -4.52'):
+            self.assertTrue(phrase in text, phrase)
+        section, tables = self.section(), self.tables()
+        self.stated(section, "This list replaces that of section 45.", "Both DUT rows remain `incomplete` against the draft at `e51a57f`.",
+                    "**The two halves of section 45 are the motional current's own, and the quarter turn is the crystal's.**",
+                    "+0.010° ± 0.045° over the twenty", "12.150° ± 0.039°", "0.0404∠+88.25°", "0.0111∠+83.73°",
+                    "**-11.19 dB under the phase's and -4.52° from it**", "not an integration behind the amplitude's conversion",
+                    "**A deck that perturbs the amplitude alone reads the conversion without a frame, and it is static.**",
+                    "9257.9, 4617.5 and 2305.1 ppm at 10, 20 and 40 kHz against the 9225.9, 4613.0 and 2306.5 ppm",
+                    "**at 18.887, 8.664 and 4.146 ps**", "**61.165, 30.600 and 15.300 ps at 90.04°, 90.08° and 90.17°",
+                    "**The amplitude's conversion against the direct path is 0.309 at 10 kHz (-10.2 dB), 0.283 at 20 kHz (-11.0 dB) and 0.271 at 40 kHz (-11.3 dB), at -5.4°, -5.2° and -2.9° from it**",
+                    "linear in the depth (the half decks read 0.5008 and 0.5000", "the decks read the records' factor 0.5 dB above at 10 kHz",
+                    "**Section 45's item 4 is closed**", "a static conversion of the motional current's amplitude",
+                    "not the sustaining stage's amplitude-to-frequency gain", "The control without a modulation reads 0.026 ps",
+                    "61.181, 30.591 and 15.295 ps at 90.000°", "**The modulated decks are not settled by the adjacent-window check, by construction.**",
+                    "**The fleet's export is the host's own.**", "**The conversion is static.**", "Section 38's item 2 stands as section 45 left it",
+                    "The stream's frame is the current's because the seed is a current.**", "klt-sim-cee2ecd50509", "klt-sim-3bd9c2693020")
+        # Section 45's text is the record of what it computed and stays.
+        record = (ampm.base.HERE / "README.md").read_text().replace("\u2212", "-")
+        self.assertEqual(record.count("\n## 45. "), 1)
+        self.assertEqual(record.count("\n## 46. "), 1)
+        self.stated(record[record.index("\n## 45. "):record.index("\n## 46. ")], "recorded as a hypothesis: the plant's in-phase component moves the amplitude of the oscillation, the amplitude moves the frequency through the sustaining stage")
+        paragraphs = (ampm.base.HERE.parent / "README.md").read_text().replace("−", "-").split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#46-" in p)
+        self.stated(overview, "by a static conversion a tenth of the direct path", "+0.010° ± 0.045°", "0.309 at 10 kHz (-10.2 dB)",
+                    "Section 45's item 4 is closed", "`frames` reads the twenty records' frames from their attached exports, `free` runs the branch's free LC on the host",
+                    "Both DUT rows remain `incomplete`")
+
+    def test_the_ratio_of_the_two_decks_is_the_conversion(self):
+        ampm = self.ampm
+        rows = {}
+        for kind, magnitude, phase in (("r", 16.9, -96.3), ("l", 61.2, -91.7)):
+            rows[ampm.unit(kind, 10e3, 0.75)] = {"phase_ps": f"{magnitude:.4f}", "phase_deg": f"{phase:.3f}", "amplitude_ppm": "9226",
+                                                 "predicted_ppm": "9225.9", "predicted_ps": "61.2"}
+        found = ampm.ratio(rows, 10e3)
+        self.assertAlmostEqual(found["ratio"], 16.9 / 61.2, delta=2e-4)
+        self.assertAlmostEqual(found["ratio_db"], 20.0 * math.log10(16.9 / 61.2), delta=0.05)
+        self.assertAlmostEqual(found["ratio_deg"], -4.6, delta=0.05)
 
 
 if __name__ == "__main__":
