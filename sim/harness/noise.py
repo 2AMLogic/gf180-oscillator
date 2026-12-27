@@ -983,6 +983,68 @@ def plant_lines(crystal: list[str], plant: Plant, nt: float, t_end: float = 0.0)
     return out
 
 
+@dataclass(frozen=True)
+class Modulation:
+    """A sinusoidal modulation of the motional branch's own impedance, the
+    known perturbation of a deterministic deck: at ``fm_hz`` the motional
+    resistor is ``Rm (1 + r cos 2 pi fm t)`` or the motional inductor
+    ``Lm (1 + l cos 2 pi fm t)``, never both. Each is a series voltage of the
+    branch in step with the motional current: ``r cos(2 pi fm t) Rm i``, in
+    phase with it, and ``l cos(2 pi fm t) Lm di/dt``, in quadrature. Beyond
+    the resonator's half-width the current's envelope is the integral of the
+    voltage's (:func:`response`): the resistor's modulation is the
+    oscillation's amplitude perturbed alone, the inductor's its phase, and
+    each is one half of the plant of :class:`Plant` at a known level and rate."""
+
+    fm_hz: float
+    r: float = 0.0
+    l: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.fm_hz) or self.fm_hz <= 0.0:
+            raise ValueError(f"the modulation needs a positive finite rate, not {self.fm_hz!r} Hz")
+        for name, depth in (("r", self.r), ("l", self.l)):
+            if not math.isfinite(depth) or not (depth == 0.0 or 0.0 < abs(depth) < 1.0):
+                raise ValueError(f"the modulation's {name} = {depth!r} must be zero or a fraction of the element within (-1, 1)")
+        if (self.r == 0.0) == (self.l == 0.0):
+            raise ValueError("a modulation scales the motional resistor or its inductor, one of them")
+
+    def response(self, fixture: dut.Fixture, carrier: float) -> tuple[float, float]:
+        """The first-order response of the motional current to the modulation beyond the resonator's half-width:
+        through the slope of the branch's reactance, ``4 pi f L_m`` (:func:`planted_phase_psd`), the envelope of
+        the current is the integral of the voltage's, so an in-phase voltage modulates its *amplitude* and a
+        quadrature one its *phase*, each by the voltage's peak over the slope, a quarter turn behind the
+        modulation. The peak fractional amplitude modulation when the resistor is modulated, or the peak phase
+        modulation in rad when the inductor is, at a carrier of ``carrier``; the other is zero."""
+        slope = 4.0 * math.pi * self.fm_hz * fixture.l_m
+        if self.r:
+            return 0.0, self.r * fixture.r_m / slope
+        return self.l * math.tau * carrier / (4.0 * math.pi * self.fm_hz), 0.0
+
+
+def modulation_lines(crystal: list[str], mod: Modulation) -> list[str]:
+    """The crystal lines of a deck with the motional resistor or inductor modulated: the element keeps its own
+    first node and a B-source in series with it adds ``depth * cos(2 pi fm t)`` times the element's own voltage,
+    read across the element, so the branch sees the element scaled by ``1 + depth cos(2 pi fm t)``."""
+    out: list[str] = []
+    placed = 0
+    rate = f"{math.tau * mod.fm_hz!r}"
+    for line in crystal:
+        fields = line.split()
+        element, a, b = fields[0], fields[1], fields[2]
+        depth = {"Rm": mod.r, "Lm": mod.l}.get(element, 0.0)
+        if not depth:
+            out.append(line)
+            continue
+        inner = f"nmod{element[0].lower()}"
+        placed += 1
+        out += [f"{element} {a} {inner} {' '.join(fields[3:])}",
+                f"Bmod{element[0].lower()} {inner} {b} V = {depth!r} * cos({rate} * time) * v({a}, {inner})"]
+    if placed != 1 or sum(line.startswith(("Bmodr ", "Bmodl ")) for line in out) != 1:
+        raise ValueError("the crystal lines need the motional resistor or inductor the modulation scales")
+    return out
+
+
 def _control(extra: list[str], tran: str, exports: list[str], seed: int, digits: int = 10) -> list[str]:
     return [
         ".control", f"set numdgt={digits}", "set noaskquit", "set num_threads=1",
@@ -1198,7 +1260,7 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
                       jit_per_cycle: int | None = None, seed_a: float = dut.I_SEED,
                       shift: int = 0, save_exports: bool = False,
                       solver: dict[str, float] | None = None, plant: Plant | None = None,
-                      psd_scale: float = 1.0) -> str:
+                      psd_scale: float = 1.0, modulation: Modulation | None = None) -> str:
     """Physical-Q enable transient of the candidate with EN held until
     ``t_en_fall``: the feasibility deck of :mod:`harness.dut` at a longer
     enabled interval. The simulator measures the swing and motional RMS current
@@ -1250,7 +1312,10 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
     deck is refused), and the header records it (:func:`source_psd_scale`):
     the same deck at a fraction of its sources' level is the amplitude
     control of a reading, and never a row. A ``plant`` is a known source the
-    scale does not reach, so the two together are refused."""
+    scale does not reach, so the two together are refused. ``modulation``
+    (:class:`Modulation`) scales the motional resistor or inductor sinusoidally
+    at a known rate, the known perturbation of a deterministic deck; the
+    deck's metadata line records it."""
     _check_filter(jitter_filter)
     _check_psd_scale(psd_scale)
     if psd_scale != 1.0 and (nt is None or dangling):
@@ -1283,6 +1348,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         extra = []
     if plant is not None:
         crystal = plant_lines(crystal, plant, nt, t_end)
+    if modulation is not None:
+        crystal = modulation_lines(crystal, modulation)
     if nt is not None and source == "trnoise":
         check_noise_interval(nt, [dut.T_RELEASE, dut.T_RAMP, t_en_fall, t_en_fall + dut.T_RAMP, t_end])
     measures = [
@@ -1327,6 +1394,8 @@ def dut_settling_deck(condition: dut.Condition, fixture: dut.Fixture, dut_lines:
         + ("" if jit_per_cycle is None else f" jit_per_cycle={per_cycle}")
         + (f" source_shift={shift}" if shift else "")
         + (f" plant_psd={plant.psd!r} plant_stream={plant.stream} plant_shift={plant.shift}" if plant is not None else "")
+        + (f" modulation_fm={modulation.fm_hz!r} modulation_r={modulation.r!r} modulation_l={modulation.l!r}"
+           if modulation is not None else "")
         + (f" source_psd_scale={psd_scale!r}" if psd_scale != 1.0 else "") + sources,
         *dut.model_lines(condition),
         f".param vdd_val={condition.vdd!r}",
