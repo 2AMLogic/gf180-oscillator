@@ -7531,5 +7531,357 @@ class DraftPlantFineTwenty(unittest.TestCase):
         self.assertEqual([draft.fine_job_of(r["unit"]) for r in hosts], [late] * 5)
         self.assertTrue(all(float(r["unit_s"]) < 3172.096 for r in hosts[-2:]) and all(float(r["unit_s"]) > 3258.107 for r in hosts[:3]))
 
+class ShiftedWindows(unittest.TestCase):
+    """The twenty shifted windows of the planted control are independent at +10 kHz: the noise record's section 44,
+    which reads the twenty collected records through the estimator's own demodulation, the plant's stream at the same
+    windows and 160 disjoint windows of it, and the two controls."""
+
+    STRIDE_LAGS = (1, 2, 3, 5, 10)
+    LATTICE_LAGS = (1, 2, 10, 50)
+    BINS_KHZ = ("4.61", "7.24", "12.50", "15.13", "17.76", "20.39")
+    FIRST_STREAM = tuple(f"s{r:02d}" for r in range(1, 21))
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("shifted_windows", directory / "shifted_windows.py")
+            cls.windows = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.windows)
+        cls.draft, cls.base = cls.windows.draft, cls.windows.base
+        cls.records, cls.stream = cls.windows.records(), cls.windows.stream()
+        cls.fine = cls.base.recorded(cls.draft.FINE_RECORD)
+
+    @classmethod
+    def section(cls) -> str:
+        text = (cls.base.HERE / "README.md").read_text()
+        start = text.index("\n## 44. ") + 1
+        return text[start:].partition("\n## ")[0].replace("\u2212", "-")
+
+    def stated(self, text: str, *phrases: str) -> None:
+        """The text carries each phrase, or names the one it lacks."""
+        for phrase in phrases:
+            self.assertTrue(phrase in text, phrase)
+
+    def coefficients(self, table: dict, order: tuple[str, ...], name: str, side: str = "") -> list[complex]:
+        return self.windows.column(table, order, name, side)
+
+    def group(self, table: dict, order: tuple[str, ...]) -> list[list[complex]]:
+        return self.windows.group(table, order)
+
+    def test_phase_segments_is_the_record_phase_noise_reads(self):
+        t, y = _phased_clock(1e6, 2e-12, 8e-3, 3.3, seed=7)
+        result, record = noise.phase_noise(t, y, 1.65), noise.phase_segments(t, y, 1.65)
+        self.assertEqual([record[k] for k in ("carrier_hz", "offset_hz", "enbw_hz", "segment_s", "spectra")],
+                         [result[k] for k in ("carrier_hz", "offset_hz", "enbw_hz", "segment_s", "spectra")])
+        self.assertEqual(noise._read_spectrum(record, noise.OFFSET), (result["s_phi"], result["l_dbc_hz"]))
+        self.assertEqual((result["qualified"], record["qualified"]), (result["spectra"] >= noise.MIN_SPECTRA,) * 2)
+        self.assertEqual(len(record["segments"]), result["spectra"])
+        self.assertTrue(all(len(seg) == round(record["segment_s"] * record["fs_hz"]) for seg in record["segments"]))
+        # Each segment is detrended: no constant or slope is left in it.
+        for seg in record["segments"]:
+            self.assertAlmostEqual(sum(seg), 0.0, delta=1e-9)
+            self.assertAlmostEqual(sum(i * v for i, v in enumerate(seg)), 0.0, delta=1e-7)
+        # The segment's coefficient is the spectrum before the two responses the estimator divides back out.
+        window, fs = noise._hann(len(record["segments"][0])), record["fs_hz"]
+        psd = sum(2.0 * abs(noise.segment_coefficient(seg, window, fs, noise.OFFSET)) ** 2
+                  for seg in record["segments"]) / (len(record["segments"]) * fs * sum(w * w for w in window))
+        self.assertTrue(1.0 < result["s_phi"] / psd < 3.0, result["s_phi"] / psd)
+        self.assertAlmostEqual(noise._segment_psd(record["segments"][0], window, fs, noise.OFFSET),
+                               2.0 * abs(noise.segment_coefficient(record["segments"][0], window, fs, noise.OFFSET)) ** 2
+                               / (fs * sum(w * w for w in window)))
+        # A record without a spectrum returns the same header and no segment; unequal records are refused.
+        for t, y in (([], []), ([0.0], [1.65]), ([0.0, 1e-6, 2e-6], [1.65, 1.65, 1.65])):
+            empty = noise.phase_segments(t, y, 1.65)
+            self.assertEqual((empty["spectra"], empty["segments"], empty["qualified"]), (0, [], False))
+            bare = noise.phase_noise(t, y, 1.65)
+            self.assertEqual([empty[k] for k in ("carrier_hz", "offset_hz", "enbw_hz", "segment_s", "spectra", "qualified")],
+                             [bare[k] for k in ("carrier_hz", "offset_hz", "enbw_hz", "segment_s", "spectra", "qualified")])
+            self.assertEqual((bare["s_phi"], bare["l_dbc_hz"], bare["bins"]), (math.nan, math.nan, 0))
+        with self.assertRaises(ValueError):
+            noise.phase_segments([0.0], [1.65, 1.7], 1.65)
+
+    def test_the_record_rows_are_the_fine_table_s_own(self):
+        windows, table = self.windows, self.records
+        self.assertEqual(tuple(table), windows.TWENTY)
+        dt = dut.FIXTURES["N"].t_cycle / windows.PER_CYCLE
+        start = (round(self.base.T_PHASE_S / dt) - windows.CYCLES * windows.PER_CYCLE) * dt
+        window = noise._hann(windows.SEGMENT)
+        for unit in windows.TWENTY:
+            row, archived = table[unit], self.fine[unit]
+            self.assertEqual([row[k] for k in ("l_dbc_hz", "carrier_hz", "enbw_hz", "spectra")],
+                             [archived[k] for k in ("l_dbc_hz", "carrier_hz", "enbw_hz", "spectra")])
+            self.assertEqual((row["fs_hz"], row["samples"], row["pool"], int(row["realization"])),
+                             ("100000.000", str(windows.CYCLES * windows.PER_CYCLE + 1), self.draft.fine_job_of(unit), int(unit[-2:])))
+            self.assertAlmostEqual(float(row["first_s"]), start + dt, delta=1e-10)
+            self.assertAlmostEqual(float(row["last_s"]), self.base.T_PHASE_S + dt, delta=1e-9)
+            fs = float(row["fs_hz"])
+            self.assertEqual([f"{f / 1e3:.2f}" for f in windows.frequencies(fs)[1:]], list(self.BINS_KHZ))
+            z = self.coefficients(table, (unit,), "offset")[0]
+            psd = 2.0 * abs(z) ** 2 / (fs * sum(w * w for w in window))
+            self.assertEqual(f"{10.0 * math.log10(psd / 2.0):.2f}", row["offset_dbc_hz"])
+            self.assertTrue(1.0 < float(row["l_dbc_hz"]) - float(row["offset_dbc_hz"]) < 3.0)
+        # The README's table of the records: the level of each, its power over the twenty's mean, and its coefficient
+        # over the quadrature pair of the stream at the same window.
+        found = self.coefficients(table, windows.TWENTY, "offset")
+        mean = sum(abs(z) ** 2 for z in found) / 20
+        ratios = [f / s for f, s in zip(found, self.coefficients(self.stream, windows.REAL, "offset"))]
+        for unit, z, ratio in zip(windows.TWENTY, found, ratios):
+            cells = (f"`{unit}`", f"{float(table[unit]['l_dbc_hz']):.4f}", f"{abs(z) ** 2 / mean:.3f}", f"{abs(ratio):.4f}",
+                     f"{math.degrees(cmath.phase(ratio)):+.1f}")
+            self.stated(self.section(), "| " + " | ".join(cells) + " |")
+        magnitudes = [abs(r) for r in ratios]
+        self.assertEqual((round(sum(magnitudes) / 20, 4), round(stdev(magnitudes) / (sum(magnitudes) / 20), 3)), (0.0466, 0.484))
+        self.stated(self.section(), "0.0466 in magnitude and -3.2 ± 19.1 degrees in phase over the twenty",
+                    "Eighteen of the twenty stand 0.0248 to 0.0537 times the pair", "stand 0.1268 and 0.0879 times it")
+
+    def test_the_stream_table_is_the_records_windows_and_their_controls(self):
+        windows, tables, stride = self.windows, self.stream, noise.REALIZATION_STRIDE
+        nt, dt = self.draft.FINE_HOLD, dut.FIXTURES["N"].t_cycle / windows.PER_CYCLE
+        self.assertEqual(tuple(tables), (*windows.STRIDE, *windows.LATTICE, "overlap", *self.FIRST_STREAM))
+        self.assertEqual((len(windows.STRIDE), len(windows.LATTICE)), (windows.STRIDE_WINDOWS, windows.PACKED))
+        # The stream is read to its reach and no further: the last stride window and the last lattice window end below it.
+        terms = noise.HELD_HASH[self.draft.plant.STREAM * 4:(self.draft.plant.STREAM + 1) * 4]
+        reach = math.ceil(noise.ENGINE_TURNS * math.tau / max(c for c, _ in terms))
+        holds = (windows.DISCARD + windows.SEGMENT) * 32_000
+        self.assertEqual(reach, 1_349_303_771)
+        noise.check_held_reach(nt, self.draft.plant.STREAM, 0, (reach - 0.5) * nt)
+        with self.assertRaises(ValueError):
+            noise.check_held_reach(nt, self.draft.plant.STREAM, 0, (reach + 0.5) * nt)
+        self.assertLess((windows.STRIDE_WINDOWS - 1) * stride + math.floor(1.05e-4 / nt) + holds, reach)
+        self.assertGreater((windows.STRIDE_WINDOWS + 1) * stride + math.floor(1.05e-4 / nt) + holds, reach)
+        self.assertLess((windows.PACKED - 1) * windows.PACK + holds, reach)
+        with self.assertRaises(ValueError):
+            noise.check_held_reach(nt, self.draft.plant.STREAM, (windows.STRIDE_WINDOWS + 1) * stride, 2e-3)
+        for r, name in enumerate(windows.REAL, 1):
+            row, record = tables[name], self.records[windows.TWENTY[r - 1]]
+            self.assertEqual((int(row["shift"]), int(row["stream"]), int(row["realization"])), (r * stride, self.draft.plant.STREAM, r))
+            self.assertEqual(row["carrier_hz"], record["carrier_hz"])
+            self.assertEqual(int(row["first_hold"]), math.floor(float(record["first_s"]) / nt))
+        for r, name in zip(range(21, windows.STRIDE_WINDOWS + 1), windows.STRIDE[20:]):
+            self.assertEqual((int(tables[name]["shift"]), tables[name]["carrier_hz"], int(tables[name]["first_hold"])),
+                             (r * stride, f"{windows.NOMINAL_CARRIER:.3f}", math.floor(1.05e-4 / nt)))
+        for k, name in enumerate(windows.LATTICE):
+            self.assertEqual((int(tables[name]["shift"]), int(tables[name]["stream"]), tables[name]["realization"]),
+                             (k * windows.PACK, self.draft.plant.STREAM, ""))
+        self.assertEqual(int(tables["overlap"]["shift"]), stride + windows.OVERLAP)
+        self.assertEqual(tables["overlap"]["carrier_hz"], tables["r01"]["carrier_hz"])
+        self.assertEqual(int(tables["overlap"]["first_hold"]), int(tables["r01"]["first_hold"]))
+        self.assertEqual(windows.SPARSE, 0)
+        for r, name in enumerate(self.FIRST_STREAM, 1):
+            self.assertEqual((int(tables[name]["shift"]), int(tables[name]["stream"])), (r * stride, windows.SPARSE))
+        # The windows of the lattice do not overlap, and a record's window is the row's.
+        self.assertGreaterEqual(windows.PACK, holds)
+        self.assertEqual((windows.DISCARD, windows.SEGMENT, windows.PER_CYCLE, windows.CYCLES), (22, 152, 800, self.base.PHASE_CYCLES))
+        # Every window's coefficient is the quadrature pair of its two sidebands.
+        for name in ("offset", *windows.COEFFICIENTS[1:]):
+            for row in tables.values():
+                upper = complex(float(row[f"{name}_up_re"]), float(row[f"{name}_up_im"]))
+                lower = complex(float(row[f"{name}_lo_re"]), float(row[f"{name}_lo_im"]))
+                pair = complex(float(row[f"{name}_re"]), float(row[f"{name}_im"]))
+                # The table carries nine significant digits a part.
+                self.assertLess(abs(pair - windows.quadrature_pair(upper, lower)), 1e-8 * (abs(pair) + abs(upper) + abs(lower)))
+        # The unrolled sample is the reference's, on both kinds of stream.
+        for stream in (0, 3, 4, 5, 7):
+            terms = noise.HELD_HASH[stream * 4:(stream + 1) * 4]
+            for n in (0, 1, 999, 50_000_141 * 7 + 3, 1_000_590_000):
+                self.assertEqual(windows.held(n, terms, stream >= noise.DENSE_STREAMS), noise.held_sample(n, stream))
+        # The bins are four apart: the covariance of a white segment's coefficients at two bins is the squared Hann
+        # window's spectrum, which reaches two bins and no further; the one beside the offset is left out.
+        window = noise._hann(windows.SEGMENT)
+        spectrum = lambda k: sum(w * w * cmath.exp(-2j * math.pi * k * n / windows.SEGMENT) for n, w in enumerate(window))  # noqa: E731
+        for k in (1, 2):
+            self.assertGreater(abs(spectrum(k)), 1.0)
+        for k in (3, 4, 8):
+            self.assertAlmostEqual(abs(spectrum(k)), 0.0, delta=1e-12)
+        self.assertEqual(windows.BINS, (7, 11, 19, 23, 27, 31))
+        self.assertEqual([b - a for a, b in zip(windows.BINS, windows.BINS[1:])], [4, 8, 4, 4, 4])
+        self.assertTrue(all(abs(b - noise.OFFSET * windows.SEGMENT / 1e5) >= 3.8 for b in windows.BINS))
+        # A carrier's phase at an offset is half the difference of its sidebands and its amplitude half their mean.
+        upper, lower = 3 + 4j, 5 - 2j
+        self.assertEqual(windows.quadrature_pair(upper, lower), upper - lower)
+        both = windows.sidebands([upper, lower], 1.0)[0]
+        self.assertEqual(both, (noise.segment_coefficient([upper, lower], noise._hann(2), 1.0, noise.OFFSET),
+                                noise.segment_coefficient([upper, lower], noise._hann(2), 1.0, -noise.OFFSET).conjugate()))
+
+    def test_the_stream_windows_pool_to_the_sequence_s_own_psd(self):
+        """The upper sideband of the stream's windows, at every frequency, to the held sequence's own PSD through the
+        decimator's four poles and the periodogram's factor two: a white sequence's level, which the windows scatter
+        about. The pair carries the two sidebands, twice the power."""
+        windows = self.windows
+        window, fs = noise._hann(windows.SEGMENT), 100e3
+        alpha = math.exp(-2.0 * math.pi * noise.FD_FILTER * fs * self.draft.FINE_HOLD)
+        for name, order in (("stride", windows.STRIDE), ("lattice", windows.LATTICE)):
+            upper = [self.coefficients(self.stream, order, n, "up") for n in windows.COEFFICIENTS]
+            pairs = [self.coefficients(self.stream, order, n) for n in windows.COEFFICIENTS]
+            for index, (tag, frequency) in enumerate(zip(windows.COEFFICIENTS, windows.frequencies(fs))):
+                scale = len(order) * fs * sum(w * w for w in window)
+                response = abs((1.0 - alpha) / (1.0 - alpha * cmath.exp(-2j * math.pi * frequency * self.draft.FINE_HOLD))) ** (2 * noise.POLES)
+                own = 10.0 * math.log10(2.0 * self.draft.FINE_HOLD * response)
+                read = 10.0 * math.log10(sum(2.0 * abs(z) ** 2 for z in upper[index]) / scale)
+                pair = 10.0 * math.log10(sum(2.0 * abs(z) ** 2 for z in pairs[index]) / scale)
+                self.assertAlmostEqual(read, own, delta=2.0 if tag == "offset" else 1.05, msg=(name, tag))
+                self.assertAlmostEqual(pair - read, 10.0 * math.log10(2.0), delta=1.5, msg=(name, tag))
+        stride = [self.coefficients(self.stream, windows.STRIDE, n, "up") for n in windows.COEFFICIENTS]
+        lattice = [self.coefficients(self.stream, windows.LATTICE, n, "up") for n in windows.COEFFICIENTS]
+        scale = lambda n: len(n) * fs * sum(w * w for w in window)  # noqa: E731
+        first = lambda columns: 10.0 * math.log10(sum(2.0 * abs(z) ** 2 for z in columns[0]) / scale(columns[0]))  # noqa: E731
+        self.stated(self.section(), f"-95.79 against -93.87 dB at +10 kHz over the stride, -95.40 over the lattice",
+                    "the pair stands 2.1 to 4.4 dB over the upper sideband, where two sidebands give 3.01")
+        self.assertEqual((round(first(stride), 2), round(first(lattice), 2)), (-95.79, -95.40))
+
+    def test_pair_correlation_s_null_and_its_planted_answer(self):
+        pair = self.windows.pair_correlation
+        generator = random.Random(11)
+        k, n = len(self.windows.BINS) + 1, 200
+        columns = [[complex(generator.gauss(0.0, 1.0), generator.gauss(0.0, 1.0)) * math.sqrt(1.0 + f) for _ in range(n)]
+                   for f in range(k)]
+        found = pair(columns)
+        self.assertEqual((found["windows"], found["frequencies"], found["pairs"]), (n, k, n * (n - 1) // 2))
+        self.assertAlmostEqual(found["sd"], math.sqrt(0.5 / (n * (n - 1) // 2 * k)))
+        self.assertAlmostEqual(found["bound"], self.windows.CHI2_95 * found["sd"])
+        self.assertAlmostEqual(self.windows.CHI2_95, math.sqrt(5.991464547107979))
+        self.assertTrue(found["independent"], found)
+        # A planted correlation of one half between every pair of windows is read as one half.
+        planted = [[math.sqrt(0.5) + math.sqrt(0.5) * complex(generator.gauss(0.0, 1 / math.sqrt(2.0)), generator.gauss(0.0, 1 / math.sqrt(2.0)))
+                    for _ in range(40)] for f in range(k)]
+        read = pair(planted)
+        self.assertLess(abs(read["re"] - 0.5), 4.0 * read["sd"], read)
+        self.assertLess(abs(read["im"]), 4.0 * read["sd"], read)
+        self.assertFalse(read["independent"])
+        # The normalization is each frequency's own mean power: the planted answer holds for spectra that fall 20 dB across the bins.
+        shaped = [[z * (10.0 ** (-f / 2.0)) for z in col] for f, col in enumerate(planted)]
+        self.assertAlmostEqual(pair(shaped)["re"], read["re"])
+        for bad in ([], [[1j]], [[1j, 1j], [1j]], [[0j, 0j]]):
+            with self.assertRaises(ValueError):
+                pair(bad)
+        # The nulls of the power scatter are the seeded draws' and hold the exponential's own values.
+        low, high = self.windows.cv_interval(20, draws=2000)
+        self.assertEqual((low, high), self.windows.cv_interval(20, draws=2000))
+        self.assertLess(low, 1.0)
+        self.assertGreater(high, 1.0)
+        lag_low, lag_high = self.windows.lag_interval(20, draws=2000)
+        self.assertLess(lag_low, 0.0)
+        self.assertGreater(lag_high, 0.0)
+        # The lags of a window set are its pairs lag apart, read as pair_correlation reads them.
+        lags = self.windows.lag_correlations(columns, (1, 3))
+        for lag, value in lags.items():
+            self.assertAlmostEqual(value["sd"], math.sqrt(0.5 / ((n - lag) * k)))
+
+    def statistics_row(self, name: str, columns: list[list[complex]]) -> str:
+        offset, every = self.windows.pair_correlation(columns[:1]), self.windows.pair_correlation(columns)
+        powers = self.windows.power_statistics([abs(z) ** 2 for z in columns[0]])
+        return (f"| {name} | {offset['windows']} | {offset['pairs']:,} | {offset['re']:+.4f} {offset['im']:+.4f}i | {offset['magnitude']:.4f} | "
+                f"{offset['bound']:.4f} | {every['re']:+.4f} {every['im']:+.4f}i | {every['magnitude']:.4f} | {every['bound']:.4f} | "
+                f"{powers['cv']:.3f} | {powers['lag1']:+.3f} |")
+
+    def test_the_windows_of_the_stream_pair_to_zero(self):
+        windows, text = self.windows, self.section()
+        for name, order, lags, largest in (("the stream's windows a stride apart", windows.STRIDE, self.STRIDE_LAGS, 0.0510),
+                                           ("the stream's disjoint windows over its reach", windows.LATTICE, self.LATTICE_LAGS, 0.0542)):
+            columns = self.group(self.stream, order)
+            offset, every = windows.pair_correlation(columns[:1]), windows.pair_correlation(columns)
+            self.assertTrue(offset["independent"], (name, offset))
+            self.assertTrue(every["independent"], (name, every))
+            by_lag = windows.lag_correlations(columns, lags)
+            self.assertTrue(all(c["magnitude"] <= c["bound"] for c in by_lag.values()), (name, by_lag))
+            self.assertEqual(round(max(c["magnitude"] for c in by_lag.values()), 4), largest)
+            self.stated(text, self.statistics_row(name, columns))
+        self.stated(text, "the stride's largest 0.0510 against 0.1335, the lattice's 0.0542 against 0.0624",
+                    "26 windows a `REALIZATION_STRIDE` apart, the twenty and six more to the reach, pair to |R| = 0.0167 at the offset (325 pairs, bound 0.0960) and 0.0247 at the seven frequencies (bound 0.0363)",
+                    "160 disjoint windows over the reach pair to 0.0028 (12,720 pairs, bound 0.0153) and 0.0030 (bound 0.0058)")
+        # The bound of the lattice: a correlation between two windows of the stream below 0.0058 at the 95 % contour.
+        lattice = windows.pair_correlation(self.group(self.stream, windows.LATTICE))
+        self.assertEqual((round(lattice["pairs"] / 1000), round(lattice["bound"], 4)), (13, 0.0058))
+        self.assertEqual(lattice["pairs"] * 7, 160 * 159 // 2 * 7)
+
+    def test_the_twenty_records_are_independent_and_scatter_as_two_degree_of_freedom_spectra(self):
+        windows, text = self.windows, self.section()
+        columns = self.group(self.records, windows.TWENTY)
+        offset, every = windows.pair_correlation(columns[:1]), windows.pair_correlation(columns)
+        self.assertTrue(offset["independent"], offset)
+        self.assertTrue(every["independent"], every)
+        powers = windows.power_statistics([abs(z) ** 2 for z in columns[0]])
+        low, high = windows.cv_interval(20)
+        lag_low, lag_high = windows.lag_interval(20)
+        self.assertTrue(low <= powers["cv"] <= high, powers)
+        self.assertTrue(lag_low <= powers["lag1"] <= lag_high, powers)
+        by_lag = windows.lag_correlations(columns, self.STRIDE_LAGS)
+        self.assertTrue(all(c["magnitude"] <= c["bound"] for c in by_lag.values()), by_lag)
+        self.stated(text, self.statistics_row("the twenty records", columns),
+                    "R = -0.0139 + 0.0153i over the 190 pairs: |R| = 0.0207 against the 0.1256", "|R| = 0.0090 against 0.0475",
+                    "coefficient of variation of 0.757, where independent spectra of two degrees of freedom scatter 0.65 to 1.39",
+                    "+0.134, against a null of -0.40 to +0.36", "by lag 0.0845 at most against 0.1501",
+                    "(CV 0.757 in 0.65 to 1.39; lag-1 +0.134 in -0.40 to +0.36)")
+        # With the independence shown, the estimator is qualified on the twenty and the row's check rejects the pooled control.
+        levels = [float(self.records[u]["l_dbc_hz"]) for u in windows.TWENTY]
+        pooled = noise.phase_ensemble([{"offset_hz": noise.OFFSET, "segment_s": noise.HANN_ENBW / float(self.records[u]["enbw_hz"]),
+                                        "spectra": 1, **{key: float(self.records[u][key]) for key in ("enbw_hz", "carrier_hz")},
+                                        "s_phi": 2.0 * 10.0 ** (level / 10.0)} for u, level in zip(windows.TWENTY, levels)])
+        self.assertEqual((round(pooled["l_dbc_hz"], 2), round(pooled["l_dbc_hz"] - noise.L_LIMIT, 2), pooled["qualified"]), (-120.12, 9.88, True))
+        self.assertEqual(noise.check_phase_noise(pooled["l_dbc_hz"], pooled["qualified"], enabled=True), "fail")
+        self.stated(text, "the pooled level is -120.12 dBc/Hz, 9.88 dB over the limit, and the row's check on the pooled level is `fail`")
+        for u, level in zip(windows.TWENTY, levels):
+            self.assertEqual(noise.check_phase_noise(level, True, enabled=True), "fail")
+        # The pooled level's scatter is the records' own and the model's.
+        _, error = self.draft.pooled_level([10.0 * math.log10(2.0 * 10.0 ** (level / 10.0) / 2.0) for level in levels])
+        self.assertEqual(round(error, 2), 0.73)
+        self.stated(text, "0.73 dB from the twenty powers, 0.97 dB from two degrees of freedom each")
+
+    def test_each_record_s_coefficient_is_the_quadrature_half_of_the_plant_s_two_sidebands(self):
+        windows, text = self.windows, self.section()
+        table, tables = self.records, self.stream
+        got = windows.agreement(self.coefficients(table, windows.TWENTY, "offset"), self.coefficients(tables, windows.REAL, "offset"))
+        self.assertEqual(round(got["coherence"], 4), 0.9732)
+        self.stated(text, "coherence of 0.9732 with that difference at the same windows")
+        bins = [windows.agreement(self.coefficients(table, windows.TWENTY, n), self.coefficients(tables, windows.REAL, n))["coherence"]
+                for n in windows.COEFFICIENTS[1:]]
+        self.assertEqual((round(min(bins), 4), round(max(bins), 4)), (0.9386, 0.9827))
+        self.stated(text, "0.9386 to 0.9827 at the six bins")
+        ratios, fits = [], []
+        for n in windows.COEFFICIENTS:
+            fit = windows.two_sidebands(self.coefficients(table, windows.TWENTY, n), self.coefficients(tables, windows.REAL, n, "up"),
+                                        self.coefficients(tables, windows.REAL, n, "lo"))
+            ratios.append(fit["ratio"])
+            fits.append(fit["coherence"])
+            self.assertTrue(0.9 < fit["ratio"] < 1.3, fit)
+            self.assertGreater(fit["coherence"], 0.89, fit)
+        self.assertEqual((round(min(ratios), 3), round(max(ratios), 3)), (0.957, 1.225))
+        self.assertEqual((round(min(fits), 4), round(max(fits), 4)), (0.8962, 0.9978))
+        self.stated(text, "the lower's stands 0.957 to 1.225 times the upper's and the fit's coherence is 0.8962 to 0.9978")
+        # With the upper sideband alone: half the power.
+        upper = windows.agreement(self.coefficients(table, windows.TWENTY, "offset"), self.coefficients(tables, windows.REAL, "offset", "up"))
+        self.assertEqual(round(upper["coherence"], 4), 0.7026)
+        self.assertLess(abs(upper["coherence"] - 1 / math.sqrt(2.0)), 0.02)
+        self.stated(text, "With the upper sideband alone the coherence is 0.7026: half the power")
+        with self.assertRaises(ValueError):
+            windows.two_sidebands([1j], [1j], [1j])
+
+    def test_the_controls_read_dependence_where_it_is(self):
+        windows, text, tables = self.windows, self.section(), self.stream
+        for n in windows.COEFFICIENTS:
+            coherence = windows.agreement(self.coefficients(tables, ("r01",), n), self.coefficients(tables, ("overlap",), n))["coherence"]
+            self.assertEqual(round(coherence, 4), 1.0, n)
+        self.stated(text, "stands at a coherence of 1.0000 with it at every frequency")
+        columns = self.group(tables, self.FIRST_STREAM)
+        offset, every = windows.pair_correlation(columns[:1]), windows.pair_correlation(columns)
+        self.assertTrue(offset["independent"], offset)
+        self.assertFalse(every["independent"], every)
+        lag = windows.lag_correlations(columns, (1,))[1]
+        self.assertGreater(lag["magnitude"], lag["bound"])
+        self.stated(text, self.statistics_row("the first stream at the twenty shifts", columns),
+                    "pairs to |R| = 0.1039 at the seven frequencies against the 0.0475 bound and 0.3336 at lag 1 against 0.1501",
+                    "where the plant's stream reads 0.0247 and 0.0435")
+        self.assertEqual((round(every["magnitude"], 4), round(lag["magnitude"], 4)), (0.1039, 0.3336))
+
+    def test_the_section_closes_the_item_and_corrects_section_41(self):
+        text = self.section()
+        self.stated(text, "This list replaces that of section 43.", "gives 0.33, as section 40 has it", "-145.6 dBc/Hz, stands",
+                    "Both DUT rows remain `incomplete`.", "The draft's planted control is qualified and rejected on the candidate")
+        paragraphs = (self.base.HERE.parent / "README.md").read_text().replace("−", "-").split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#44-" in p)
+        self.stated(overview, "independent spectra at +10 kHz", "the row's check on the pooled level is `fail`")
+
+
 if __name__ == "__main__":
     unittest.main()

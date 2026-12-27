@@ -474,15 +474,23 @@ def _hann(n: int) -> list[float]:
     return [0.5 - 0.5 * math.cos(2.0 * math.pi * i / n) for i in range(n)]
 
 
-def _segment_psd(detrended: list[float], window: list[float], fs: float, frequency: float) -> float:
-    """One-sided Hann periodogram evaluated at a single positive frequency."""
+def segment_coefficient(segment: list[float], window: list[float], fs: float, frequency: float) -> complex:
+    """The discrete Fourier coefficient of one segment of :func:`phase_segments`
+    at ``frequency``, in rad s: what :func:`_segment_psd` takes the squared
+    magnitude of. Its squared magnitude is the complex quantity a spectrum of
+    the row is read from, before the periodogram's factor."""
     rot = cmath.exp(-2j * math.pi * frequency / fs)
     phasor = 1 + 0j
     acc = 0j
-    for value, weight in zip(detrended, window):
+    for value, weight in zip(segment, window):
         acc += value * weight * phasor
         phasor *= rot
-    return 2.0 * abs(acc) ** 2 / (fs * sum(w * w for w in window))
+    return acc
+
+
+def _segment_psd(detrended: list[float], window: list[float], fs: float, frequency: float) -> float:
+    """One-sided Hann periodogram evaluated at a single positive frequency."""
+    return 2.0 * abs(segment_coefficient(detrended, window, fs, frequency)) ** 2 / (fs * sum(w * w for w in window))
 
 
 def _detrend(values: list[float]) -> list[float]:
@@ -538,21 +546,23 @@ def _mix(t: list[float], y: list[float], carrier: float, t_ref: float, blocks: i
     return out, 1.0 / (blocks * dt)
 
 
-def phase_noise(t: list[float], y: list[float], level: float, offset: float = OFFSET,
-                enbw_max: float = ENBW_MAX, min_spectra: int = MIN_SPECTRA) -> dict:
-    """One-sided phase PSD of the fundamental at ``offset`` by demodulation.
+def phase_segments(t: list[float], y: list[float], level: float, offset: float = OFFSET,
+                   enbw_max: float = ENBW_MAX, min_spectra: int = MIN_SPECTRA) -> dict:
+    """The demodulated record of :func:`phase_noise` before it is read.
 
-    ``spectra`` counts non-overlapping segments. Their statistical independence
-    depends on the source. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
-    fewer than ``min_spectra`` segments fit; the row then stays incomplete.
+    The fields that function returns up to ``spectra``, ``fs_hz``, the
+    decimated rate, and ``segments``: the detrended, unwrapped phase of every
+    segment :func:`phase_noise` would read, in rad on that rate, before the
+    window. :func:`segment_coefficient` reads one at any frequency below
+    ``fs_hz / 2``. ``dt_s``, ``fb_hz`` and ``alpha`` are the grid's, for the
+    two response corrections of :func:`_read_spectrum`. ``qualified`` here
+    asks only the count and the ENBW, which are the record's; what the row
+    asks besides is the caller's.
     """
     if len(t) != len(y):
         raise ValueError("need equal-length time and voltage records")
-    result = {
-        "carrier_hz": math.nan, "offset_hz": offset, "enbw_hz": math.nan,
-        "segment_s": math.nan, "spectra": 0, "qualified": False,
-        "s_phi": math.nan, "l_dbc_hz": math.nan, "bins": 0,
-    }
+    result = {"carrier_hz": math.nan, "offset_hz": offset, "enbw_hz": math.nan,
+              "segment_s": math.nan, "spectra": 0, "qualified": False, "fs_hz": math.nan, "segments": []}
     if len(t) < 2:
         return result
     dt = uniform_step(t)
@@ -586,23 +596,47 @@ def phase_noise(t: list[float], y: list[float], level: float, offset: float = OF
     n_seg = max(3, math.ceil(HANN_ENBW * fs / enbw_max) + 1)
     spectra = len(decimated) // n_seg
     result.update(carrier_hz=carrier, enbw_hz=HANN_ENBW * fs / n_seg,
-                  segment_s=n_seg / fs, spectra=spectra)
+                  segment_s=n_seg / fs, spectra=spectra, fs_hz=fs, dt_s=dt, fb_hz=fb, alpha=alpha)
     if spectra < 1 or offset >= fs / 2:
         return result
-    window = _hann(n_seg)
+    result["segments"] = [_detrend(unwrap_phase(decimated[s * n_seg:(s + 1) * n_seg])) for s in range(spectra)]
+    result["qualified"] = result["enbw_hz"] <= enbw_max * (1.0 + 1e-9) and spectra >= min_spectra
+    return result
+
+
+def _read_spectrum(record: dict, offset: float) -> tuple[float, float]:
+    """``s_phi`` and ``l_dbc_hz``, the spectrum of :func:`phase_noise` at ``offset`` of a record of :func:`phase_segments` that holds segments."""
+    fs = record["fs_hz"]
+    window = _hann(len(record["segments"][0]))
     total = 0.0
-    for s in range(spectra):
-        seg = decimated[s * n_seg:(s + 1) * n_seg]
-        total += _segment_psd(_detrend(unwrap_phase(seg)), window, fs, offset)
-    s_phi = total / spectra
+    for seg in record["segments"]:
+        total += _segment_psd(seg, window, fs, offset)
+    s_phi = total / len(record["segments"])
     # Correct the discrete one-pole power response for each anti-alias stage.
-    a_mix = math.exp(-2.0 * math.pi * MIX_FILTER * carrier * dt)
-    s_phi *= (1.0 + 4.0 * a_mix * (math.sin(math.pi * offset * dt) / (1.0 - a_mix)) ** 2) ** MIX_POLES
+    a_mix = math.exp(-2.0 * math.pi * MIX_FILTER * record["carrier_hz"] * record["dt_s"])
+    alpha, fb = record["alpha"], record["fb_hz"]
+    s_phi *= (1.0 + 4.0 * a_mix * (math.sin(math.pi * offset * record["dt_s"]) / (1.0 - a_mix)) ** 2) ** MIX_POLES
     s_phi *= (1.0 + 4.0 * alpha * (math.sin(math.pi * offset / fb) / (1.0 - alpha)) ** 2) ** POLES
-    result.update(
-        s_phi=s_phi, l_dbc_hz=10.0 * math.log10(s_phi / 2.0) if s_phi > 0.0 else -math.inf, bins=1,
-        qualified=result["enbw_hz"] <= enbw_max * (1.0 + 1e-9) and spectra >= min_spectra,
-    )
+    return s_phi, 10.0 * math.log10(s_phi / 2.0) if s_phi > 0.0 else -math.inf
+
+
+def phase_noise(t: list[float], y: list[float], level: float, offset: float = OFFSET,
+                enbw_max: float = ENBW_MAX, min_spectra: int = MIN_SPECTRA) -> dict:
+    """One-sided phase PSD of the fundamental at ``offset`` by demodulation.
+
+    ``spectra`` counts non-overlapping segments. Their statistical independence
+    depends on the source. ``qualified`` is false when the ENBW exceeds ``enbw_max`` or
+    fewer than ``min_spectra`` segments fit; the row then stays incomplete.
+    """
+    record = phase_segments(t, y, level, offset, enbw_max, min_spectra)
+    result = {
+        **{key: record[key] for key in ("carrier_hz", "offset_hz", "enbw_hz", "segment_s", "spectra")},
+        "qualified": False, "s_phi": math.nan, "l_dbc_hz": math.nan, "bins": 0,
+    }
+    if not record["segments"]:
+        return result
+    result.update(zip(("s_phi", "l_dbc_hz"), _read_spectrum(record, offset)))
+    result.update(bins=1, qualified=record["qualified"])
     return result
 
 
