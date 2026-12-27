@@ -7846,8 +7846,10 @@ class ShiftedWindows(unittest.TestCase):
             fits.append(fit["coherence"])
             self.assertTrue(0.9 < fit["ratio"] < 1.3, fit)
             self.assertGreater(fit["coherence"], 0.89, fit)
-        self.assertEqual((round(min(ratios), 3), round(max(ratios), 3)), (0.957, 1.225))
-        self.assertEqual((round(min(fits), 4), round(max(fits), 4)), (0.8962, 0.9978))
+        # The fit is the least-squares one since section 45 corrected its normal equations. Section 44 recorded the
+        # system it solved before, 0.957 to 1.225 at a coherence of 0.8962 to 0.9978, and section 45 states both.
+        self.assertEqual((round(min(ratios), 3), round(max(ratios), 3)), (0.951, 1.029))
+        self.assertEqual((round(min(fits), 4), round(max(fits), 4)), (0.9954, 0.9996))
         self.stated(text, "the lower's stands 0.957 to 1.225 times the upper's and the fit's coherence is 0.8962 to 0.9978")
         # With the upper sideband alone: half the power.
         upper = windows.agreement(self.coefficients(table, windows.TWENTY, "offset"), self.coefficients(tables, windows.REAL, "offset", "up"))
@@ -7881,6 +7883,222 @@ class ShiftedWindows(unittest.TestCase):
         paragraphs = (self.base.HERE.parent / "README.md").read_text().replace("−", "-").split("\n\n")
         overview = next(p for p in paragraphs if "(noise-qualification/README.md#44-" in p)
         self.stated(overview, "independent spectra at +10 kHz", "the row's check on the pooled level is `fail`")
+
+
+class TwoHalves(unittest.TestCase):
+    """What the two lowest records of the planted control carry beside the plant: the noise record's section 45,
+    which fits the twenty records' coefficients on the two halves of the plant's sidebands at their windows, the
+    quadrature half and the in-phase half, at the row's offset and six bins, with two controls."""
+
+    FACTOR = 0.0404
+    AMPLITUDE = 0.0111
+    CHANCE = 1.0 - 2.0 / 20
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("two_halves", directory / "two_halves.py")
+            cls.halves = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.halves)
+        cls.windows = cls.halves.windows
+        cls.table, cls.tables = cls.windows.records(), cls.windows.stream()
+        cls.records = cls.halves.read(cls.halves.RECORD, cls.halves.RECORD_FIELDS)
+        cls.bins = cls.halves.read(cls.halves.BINS, cls.halves.BIN_FIELDS)
+        cls.fine = cls.windows.base.recorded(cls.windows.draft.FINE_RECORD)
+
+    @classmethod
+    def section(cls) -> str:
+        text = (cls.windows.base.HERE / "README.md").read_text()
+        start = text.index("\n## 45. ") + 1
+        return text[start:].partition("\n## ")[0].replace("\u2212", "-")
+
+    def stated(self, text: str, *phrases: str) -> None:
+        for phrase in phrases:
+            self.assertTrue(phrase in text, phrase)
+
+    def test_least_squares_recovers_planted_factors_and_keeps_the_noise_s_share(self):
+        halves = self.halves
+        rng = random.Random(45)
+        gauss = lambda: complex(rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0))
+        phase, amplitude, rest = ([gauss() for _ in range(20)] for _ in range(3))
+        p, a = 0.0404 * cmath.exp(-0.03j), 0.0111 * cmath.exp(1.49j)
+        found = [p * q + a * m + 0.0005 * r for q, m, r in zip(phase, amplitude, rest)]
+        fit = halves.halves(found, phase, amplitude)
+        self.assertLess(abs(fit["phase"] - p), 5e-4)
+        self.assertLess(abs(fit["amplitude"] - a), 5e-4)
+        # The fit's value and its rest reproduce every coefficient, and the rest's share is the noise's: a fortieth
+        # of what the phase half alone leaves, which takes the amplitude half for noise.
+        for f, g, r in zip(found, fit["fitted"], fit["residual"]):
+            self.assertAlmostEqual(f, g + r)
+        self.assertTrue(1e-4 < fit["share"] < 1e-3, fit["share"])
+        (one,) = halves.least_squares(found, [phase])
+        alone = halves.power([f - one * q for f, q in zip(found, phase)]) / halves.power(found)
+        self.assertTrue(0.05 < alone < 0.1, alone)
+        self.assertLess(fit["share"], alone / 20.0)
+        self.assertAlmostEqual(fit["ratio_db"], 10.0 * math.log10(abs(a / p) ** 2), delta=0.2)
+        self.assertAlmostEqual(fit["angle_deg"], math.degrees(cmath.phase(a / p)), delta=3.0)
+        self.assertGreater(fit["coherence"], 0.99)
+        # The normal equations pair one conjugation: a fit on a column with itself is refused, as are ragged lists.
+        with self.assertRaises(ValueError):
+            halves.least_squares(found, [phase, phase])
+        with self.assertRaises(ValueError):
+            halves.least_squares(found, [phase, amplitude[:-1]])
+        with self.assertRaises(ValueError):
+            halves.halves(found[:-1], phase, amplitude)
+        with self.assertRaises(ValueError):
+            halves.least_squares(found, [])
+        # A column's own coefficient: the fit of a list on itself is exact.
+        (w,) = halves.least_squares(found, [found])
+        self.assertEqual(w, 1.0)
+
+    def test_the_half_basis_is_the_two_sideband_fit_s_own(self):
+        halves, windows = self.halves, self.windows
+        for name in windows.COEFFICIENTS:
+            found, phase, amplitude = halves.halves_of(self.table, self.tables, name)
+            fit = halves.halves(found, phase, amplitude)
+            two = windows.two_sidebands(found, windows.column(self.tables, windows.REAL, name, "up"),
+                                        windows.column(self.tables, windows.REAL, name, "lo"))
+            self.assertAlmostEqual(fit["phase"], (two["a"] - two["b"]) / 2.0)
+            self.assertAlmostEqual(fit["amplitude"], (two["a"] + two["b"]) / 2.0)
+            self.assertAlmostEqual(fit["coherence"], two["coherence"])
+        # Section 44's fit is the least-squares one: its residual is the two halves', at every frequency, and
+        # a tenth of the records' power at most.
+        for name in windows.COEFFICIENTS:
+            found = windows.column(self.table, windows.TWENTY, name)
+            up, low = (windows.column(self.tables, windows.REAL, name, s) for s in ("up", "lo"))
+            two = windows.two_sidebands(found, up, low)
+            share = sum(abs(f - two["a"] * u - two["b"] * l) ** 2 for f, u, l in zip(found, up, low)) / sum(abs(f) ** 2 for f in found)
+            self.assertLess(share, 0.01, (name, share))
+
+    def test_the_records_table_is_the_fine_table_s_own_and_the_fit_s(self):
+        halves, text = self.halves, self.section()
+        self.assertEqual(tuple(self.records), self.windows.TWENTY)
+        found, phase, amplitude = halves.halves_of(self.table, self.tables, "offset")
+        fit = halves.halves(found, phase, amplitude)
+        mean = halves.power(found)
+        self.assertEqual((round(abs(fit["phase"]), 4), round(abs(fit["amplitude"]), 4)), (self.FACTOR, self.AMPLITUDE))
+        self.assertEqual((round(fit["ratio_db"], 2), round(fit["angle_deg"], 1)), (-11.19, 85.5))
+        self.assertEqual((round(fit["share"] * 100, 2), round(fit["coherence"], 4)), (0.26, 0.9987))
+        spread = halves.jackknife(self.table, self.tables)
+        self.assertEqual((round(spread["ratio_db"][0], 2), round(spread["ratio_db"][1], 2), round(spread["ratio_db"][2], 2), round(spread["ratio_db"][3], 2)),
+                         (-11.19, 0.09, -11.48, -11.01))
+        self.assertEqual((round(spread["angle_deg"][0], 1), round(spread["angle_deg"][1], 1), round(spread["angle_deg"][2], 1), round(spread["angle_deg"][3], 1)),
+                         (85.5, 0.5, 84.4, 86.7))
+        self.stated(text, "-11.19 ± 0.09 dB under the first and +85.5 ± 0.5 degrees from it", "(-11.48 to -11.01)", "(+84.4 to +86.7)",
+                    "0.0404 at -1.7 degrees", "0.0111 at +83.7 degrees", "The phase half alone leaves 5.29 % of the mean power (coherence 0.9732", "the two leave 0.26 % (coherence 0.9987)",
+                    "The phase half alone leaves 5.29 % of the mean power (coherence 0.9732", "the phase half is 99.76 %, the amplitude half 5.31 % and the rest 0.26 %",
+                    "-120.13 and the amplitude half -132.88", "The rest pools to -146.0 dBc/Hz")
+        # Each row is the fine table's level with the shares recomputed from the fit, and the README's table carries it.
+        for unit, z, q, m, r in zip(self.windows.TWENTY, found, phase, amplitude, fit["residual"]):
+            row = self.records[unit]
+            self.assertEqual(row["l_dbc_hz"], self.fine[unit]["l_dbc_hz"])
+            own, p_share, a_share, r_share = (abs(z) ** 2, abs(fit["phase"] * q) ** 2, abs(fit["amplitude"] * m) ** 2, abs(r) ** 2)
+            self.assertEqual([row[k] for k in ("record_share", "phase_share", "amplitude_share", "residual_share")],
+                             [f"{v / mean:.4f}" for v in (own, p_share, a_share, r_share)])
+            level = float(row["l_dbc_hz"])
+            self.assertEqual((row["amplitude_dbc_hz"], row["residual_dbc_hz"]),
+                             (f"{level + halves.db(a_share / own):.2f}", f"{level + halves.db(r_share / own):.2f}"))
+            cells = [f"`{unit}`", row["l_dbc_hz"], row["record_share"], row["phase_share"], row["amplitude_share"], row["residual_share"],
+                     row["amplitude_dbc_hz"], row["residual_dbc_hz"]]
+            self.stated(text, "| " + " | ".join(cells) + " |")
+        # Realizations 11 and 15: the two lowest phase draws, amplitude draws above the mean, and what is left of them.
+        share = {int(r["realization"]): r for r in self.records.values()}
+        lowest = sorted(share, key=lambda k: float(share[k]["phase_share"]))[:2]
+        self.assertEqual(lowest, [11, 15])
+        self.assertEqual((share[11]["phase_share"], share[15]["phase_share"], share[11]["amplitude_share"], share[15]["amplitude_share"]),
+                         ("0.0128", "0.0463", "0.1271", "0.1176"))
+        self.assertEqual((share[11]["residual_share"], share[15]["residual_share"], share[11]["residual_dbc_hz"], share[15]["residual_dbc_hz"]),
+                         ("0.0044", "0.0011", "-143.66", "-149.90"))
+        self.assertEqual((share[19]["phase_share"], share[19]["amplitude_share"]), ("0.0843", "0.0170"))
+        self.stated(text, "0.0128 and 0.0463 of the mean power (-18.9 and -13.3 dB), and their amplitude halves the third and fourth highest",
+                    "0.1271 and 0.1176 (+3.8 and +3.5 dB over the twenty's mean amplitude share)", "the amplitude half is realization 11's coefficient to 0.1 dB, and in realization 15 it stands 2.7 dB under the record's coefficient with the phase half 6.7 dB under it", "0.44 and 0.11 % of the mean power, -143.66 and -149.90 dBc/Hz",
+                    "(0.0843 and 0.0170): its ratio to the stream's pair was the twenty's own, 0.0449",
+                    "from -128.02 to -152.36 dBc/Hz", "realization 9's 0.92 % (-140.47) is the largest, realization 13's 0.71 % the next",
+                    "-163.55 to -153.61 dBc/Hz (section 37), 20.7 dB or more under the amplitude half's pooled level")
+        self.assertEqual((min(float(r["residual_dbc_hz"]) for r in self.records.values()), max(float(r["residual_dbc_hz"]) for r in self.records.values())),
+                         (-158.83, -140.47))
+
+    def test_the_bins_table_and_its_controls_regenerate(self):
+        halves, windows, text = self.halves, self.windows, self.section()
+        self.assertEqual([r["name"] for r in self.bins.values()], list(windows.COEFFICIENTS))
+        fs = float(self.table[windows.TWENTY[0]]["fs_hz"])
+        self.assertEqual([float(r["frequency_hz"]) for r in self.bins.values()], [round(f, 4) for f in windows.frequencies(fs)])
+        # Regenerated from the two tables of section 44, each row is the committed one, digit for digit.
+        for want, got in zip(self.bins.values(), halves.bin_rows(self.table, self.tables)):
+            self.assertEqual(want, got)
+        self.assertEqual(list(self.records.values()), halves.record_rows(self.table, self.tables))
+        column = lambda key: [float(r[key]) for r in self.bins.values()]
+        rng = lambda key: (round(min(column(key)), 4 if abs(min(column(key))) < 1 else 1), round(max(column(key)), 4 if abs(max(column(key))) < 1 else 1))
+        self.assertEqual(rng("phase_f"), (402.0, 407.2))
+        self.assertEqual(rng("amplitude_f"), (100.6, 135.6))
+        self.assertEqual((round(min(column("ratio_db")), 2), round(max(column("ratio_db")), 2)), (-12.03, -9.55))
+        self.assertEqual((round(min(column("angle_deg")), 1), round(max(column("angle_deg")), 1)), (84.3, 92.7))
+        self.assertEqual((round(min(column("residual_one")) * 100, 2), round(max(column("residual_one")) * 100, 2)), (3.42, 11.91))
+        self.assertEqual((round(min(column("residual_both")) * 100, 2), round(max(column("residual_both")) * 100, 2)), (0.08, 0.91))
+        self.assertEqual((round(min(column("coherence_one")), 4), round(max(column("coherence_one")), 4)), (0.9386, 0.9827))
+        self.assertEqual((round(min(column("coherence_both")), 4), round(max(column("coherence_both")), 4)), (0.9954, 0.9996))
+        self.assertEqual((round(min(column("wrong_windows_share")) * 100, 1), round(max(column("wrong_windows_share")) * 100, 1)), (74.6, 94.8))
+        self.assertEqual((round(min(column("wrong_bin_share")) * 100, 1), round(max(column("wrong_bin_share")) * 100, 1)), (71.0, 98.3))
+        # Every control keeps at least fifty times what the records' own halves leave at its bin, and more than half
+        # the power: about the nine tenths a fit of two complex factors on twenty complex coefficients keeps by chance.
+        controls = column("wrong_windows_share") + column("wrong_bin_share")
+        self.assertTrue(all(v > 50.0 * r and v > 0.5 * self.CHANCE for v, r in zip(controls, column("residual_both") * 2)), controls)
+        self.stated(text, "stands at 402.0 to 407.2 (within 0.8 % of 404.2) at -2.7 to -0.2 degrees", "100.6 to 135.6",
+                    "-12.03 to -9.55 dB under the phase factor at +84.3 to +92.7 degrees", "Bin 7, 4.61 kHz, is the one that stands off",
+                    "(-9.55 dB and +92.7 degrees)", "leaves 3.42 to 11.91 % of the mean power at a coherence of 0.9386 to 0.9827",
+                    "the two leave 0.08 to 0.91 % at 0.9954 to 0.9996", "leave 74.6 to 94.8 %", "71.0 to 98.3 %",
+                    "halves that are not the records' leave 71 to 98 %", "the phase half alone leaves 3.4 to 11.9 %")
+        # The phase factor's angle falls from -0.2 to -2.7 degrees across the bins, and every factor's magnitude
+        # times its frequency is one invariant to within a percent.
+        angles = [math.degrees(cmath.phase(complex(float(r["phase_re"]), float(r["phase_im"])))) for r in self.bins.values()]
+        self.assertEqual((round(min(angles), 1), round(max(angles), 1)), (-2.7, -0.2))
+        # The README's table of the bins.
+        names = dict(zip(windows.COEFFICIENTS, ("the offset", "bin 7", "bin 11", "bin 19", "bin 23", "bin 27", "bin 31")))
+        for row in self.bins.values():
+            pc = lambda key: f"{float(row[key]) * 100:.2f} %"
+            cells = [names[row["name"]], f"{float(row['frequency_hz']) / 1e3:.2f}", row["phase_f"], row["amplitude_f"], row["ratio_db"],
+                     row["angle_deg"], pc("residual_one"), pc("residual_both"), row["coherence_one"], row["coherence_both"],
+                     pc("wrong_windows_share"), pc("wrong_bin_share")]
+            self.stated(text, "| " + " | ".join(cells) + " |")
+
+    def test_fit_writes_once_and_elsewhere_on_request(self):
+        halves = self.halves
+        with tempfile.TemporaryDirectory() as scratch:
+            out = Path(scratch)
+            with patch.object(sys, "argv", ["two_halves.py", "fit", "--out", scratch]):
+                self.assertEqual(halves.main(), 0)
+            for path in (halves.RECORD, halves.BINS):
+                self.assertTrue((out / path.name).is_file())
+                self.assertEqual((out / path.name).read_text(), path.read_text())
+            with patch.object(sys, "argv", ["two_halves.py", "fit", "--out", scratch]):
+                with self.assertRaises(SystemExit):
+                    halves.main()
+            with patch.object(sys, "argv", ["two_halves.py", "summary"]):
+                buffer = io.StringIO()
+                with patch("sys.stdout", buffer):
+                    self.assertEqual(halves.main(), 0)
+            self.stated(buffer.getvalue(), "amplitude over phase: -11.19 dB, +85.5 deg", "residual 0.26 % of the mean power")
+
+    def test_the_section_closes_the_item_and_corrects_section_44_s_fit(self):
+        text, windows = self.section(), self.windows
+        self.stated(text, "This list replaces that of section 44.", "Both DUT rows remain `incomplete` against the draft at `e51a57f`.", "**Realizations 11 and 15 carry the plant's amplitude half",
+                    "The deck's own reading is not what they carry**", "**Section 44's two-sideband fit is corrected.**",
+                    "0.951 to 1.029 times the upper's (section 44 recorded 0.957 to 1.225) at a coherence of 0.9954 to 0.9996",
+                    "recorded as a hypothesis", "**Section 44's item 4 is closed.**", "The flow reads the plant's phase to 0.13 dB.**",
+                    "A path the closed form does not have.**", "54.6 dB under the every-source `T/400` records' -140.78 ± 1.41 (section 28)",
+                    "48.9 dB under the `T/800` ones' -146.53 ± 0.54 (section 33)", "it is not what section 38's item 2 asks for")
+        # Section 44's text is the record of what it computed and stays; its fit is corrected in the code.
+        record = (windows.base.HERE / "README.md").read_text().replace("\u2212", "-")
+        start = record.index("\n## 44. ") + 1
+        recorded = record[start:].partition("\n## 45.")[0]
+        self.stated(recorded, "the lower's stands 0.957 to 1.225 times the upper's and the fit's coherence is 0.8962 to 0.9978",
+                    "What the two lowest records carry beside the plant: realizations 11 and 15 stand 0.1268 and 0.0879 times the stream's pair")
+        self.assertNotIn("## 46. ", record)
+        paragraphs = (windows.base.HERE.parent / "README.md").read_text().replace("−", "-").split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#45-" in p)
+        self.stated(overview, "its amplitude half, at the factor it has in the other eighteen", "-11.19 ± 0.09 dB under the first and +85.5 ± 0.5 degrees",
+                    "`shifted_windows.two_sidebands` is corrected", "noise-qualification/two_halves.py`: `fit [--out DIR]`")
 
 
 if __name__ == "__main__":
