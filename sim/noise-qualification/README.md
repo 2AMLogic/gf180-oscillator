@@ -5249,3 +5249,250 @@ done
 python3 "$record/bias_groups.py" collect --workers 2
 python3 "$record/bias_groups.py" verify --workers 2
 ```
+
+## 50. The three leads in two sets at `T/800`, and the transfer at four more offsets: the pulse-width modulation of CLK_OUT is the NMOS bias branch's, the PMOS diode's sources 2.5 % of its power in each edge, and the transfer of `vref` to each edge saturates by 60 kHz, the path predicting the edges to within 1 dB from 200 kHz to 1.8 MHz — 2026-12-27
+
+**The pulse-width modulation of CLK_OUT at +10 kHz is the NMOS bias branch's.** Section 49 found the three leads' sources to hold the modulation and left the leads undivided: its bench put the noise the PMOS diode `mpbd` gives `vref` 15 dB under the NMOS mirror `mnm` and its diode `mnbd` together, and its item 2 asked whether the decks read that split. Here the three are read in two sets, each deck being section 49's `leads` deck with nothing changed but which of its instances carry their sources: the NMOS bias branch (`mnm` and `mnbd`: 4 sources) and the PMOS diode (`mpbd`: 2 sources). With the branch's sources alone the rising edge from 7 to 20 kHz reads **−133.55 ± 1.53 dBc/Hz against the leads' −133.27 ± 1.48 and the falling edge −132.33 ± 1.87 against −132.28 ± 1.86** (93.8 and 99.0 % of their power; record by record −0.30 ± 0.05 and −0.05 ± 0.01 dB), and from 20 to 60 kHz −136.81 ± 0.47 and −134.70 ± 0.42 against −137.08 ± 0.40 and −135.03 ± 0.06 (106.3 and 107.8 %). With the diode's sources alone each edge reads **−149.24 ± 2.22 and −147.90 ± 3.00**, 15.7 and 15.6 dB under the branch's (2.5 and 2.7 % of the leads' power), 16.0 and 17.4 dB over their own mean, −165.28 ± 0.44: the same modulation at a fortieth of the power, in the same opposition. The filtered period RMS is **0.5250 ± 0.0043 ps with the branch's sources and 0.2670 ± 0.0006 ps with the diode's, against the leads' 0.5907 ± 0.0052 (79.0 and 20.4 % of the variance); the two add in quadrature to 0.5890 ps, 99.4 % of it.** Section 49's path, given the two sets, puts their edges 2.3 to 3.5 dB over the records at +10 kHz and 1.2 to 2.9 dB over at +30 kHz, and their ordering 15.2 dB apart where the records read 15.6 to 16.7 dB.
+
+**The transfer of `vref` to each edge saturates by 60 kHz, and the path predicts each edge to within 1 dB from 200 kHz to 1.8 MHz.** Section 49 read the transfer on deterministic decks at 10 kHz and 30 kHz alone. Here the same deck, section 35's `T/800` reference with a 0.5 µA sinusoid into `vref`, runs at 60 kHz, 100 kHz, 350 kHz and 1 MHz on the fleet. Per 11.19 mV of `vref` the rising edge carries **65.28, 65.38, 65.05 and 62.30 ps and the falling 75.15, 75.41, 75.10 and 71.83 ps, 5.83 and 6.71 ns/V at 60 kHz, 5.84 and 6.74 at 100 kHz, 5.83 and 6.73 at 350 kHz and 5.74 and 6.62 at 1 MHz**, against 5.49 and 5.86 at 10 kHz: the transfer rises 0.5 and 1.2 dB from the row's offset to 60 kHz and holds to 350 kHz within 0.2 dB. The two edges stay in antiphase (3.07 to 3.12 rad apart) and their mean 21 to 24 dB under them. With the transfer at each band's own offset, the path predicts the three sets' edges from 200 to 600 kHz **to within 0.4 dB** (−152.40, −151.15 for the reference against its −152.28, −151.13; −143.91, −142.66 for the leads against −144.27, −142.27; −143.34, −142.09 for the network against −143.66, −141.74) **and from 600 kHz to 1.8 MHz to within 1.0 dB**, where at +10 kHz and +30 kHz it stands 0.1 to 4.0 dB over the records. The mean of the edges the path under-reads by 3.5 to 6.9 dB in those bands, as it does at the row's offset.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every noise deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800` with `trtol` 1/16 on the dense streams, 800 exported samples per period and the last 10,050 CLK_OUT periods before EN falls at 0.55 ms: section 49's `dbn_t800_leads_r01` and `r02` with their instances read in sets. The settling rows are [lead-groups-20261227.csv](lead-groups-20261227.csv), the block states [lead-groups-states-20261227.csv](lead-groups-states-20261227.csv), the single bins [lead-groups-offsets-20261227.csv](lead-groups-offsets-20261227.csv) and the two edges over the bands [lead-groups-edges-20261227.csv](lead-groups-edges-20261227.csv); the four deterministic decks' rows are [vref-offsets-20261227.csv](vref-offsets-20261227.csv) and the path's prediction in every band [vref-offset-transfer-20261227.csv](vref-offset-transfer-20261227.csv). `lead_groups.py summary` prints the sets beside the leads' records at the same realizations, the bias network's and the every-source ones, and the path's prediction for each; `vref_offsets.py summary` the transfer at every offset and the prediction beside the records in every band. A level over two records is their power mean; the ± beside it is the standard error of the arithmetic mean of the two dB values.
+
+### The sets
+
+`noise.dut_injection` takes `only` (section 47) and `seeded_pair.deck` passes it with `crystal=False`; the sets partition section 49's `leads` set: `nmirror` the NMOS mirror `mnm` with its diode `mnbd`, the bias branch `XRBIAS` feeds and whose current the branch sets (2 white and 2 flicker sources), `pdiode` the PMOS diode `mpbd` the branch's current flows in, which mirrors it into the pair's tail and load and into the reference (1 and 1). Every source of the full injection keeps its place whether it is kept or not, so a kept source's card is the leads deck's own, byte for byte, and the header names the subset (`source_only=`). The leads deck of realization 1 still composes to `dd8747a58d6f5e44`.
+
+| Unit | Set | Sources | Deck (first 16) | Run (s) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw period RMS (ps) | `jit.txt` (first 16) |
+|---|---|---:|---|---:|---|---:|---:|---:|---:|---|
+| `dld_t800_nmirror_r01` | nmirror | 4 | `1c76bb10e6a2f448` | 1097.1 | yes | +0.020 | 4.632187 | 2.738635 | 0.5295 | `21b65de0dba0438d` |
+| `dld_t800_nmirror_r02` | nmirror | 4 | `3c649fdec35ea6e9` | 1087.7 | yes | −0.074 | 4.632170 | 2.738620 | 0.5203 | `cda2a29a8d44b38b` |
+| `dld_t800_pdiode_r01` | pdiode | 2 | `a5e6473e4462f62e` | 1020.4 | yes | +0.079 | 4.632119 | 2.738592 | 0.2679 | `0c8f850ecc8b90e6` |
+| `dld_t800_pdiode_r02` | pdiode | 2 | `bf5041989991abaf` | 1012.7 | yes | +0.037 | 4.632118 | 2.738592 | 0.2668 | `a21e79b07d2a29c8` |
+| `dbn_t800_leads_r01` (section 49) | every lead | 6 | `dd8747a58d6f5e44` | 937.6 | yes | +0.069 | 4.632181 | 2.738630 | 0.5960 | `fd97e71bba289a82` |
+| `dbn_t800_leads_r02` (section 49) | every lead | 6 | `7291e48fb15e51bd` | 886.6 | yes | −0.106 | 4.632158 | 2.738612 | 0.5856 | `10e47c729af29015` |
+
+1. **The sets' decks are settled at the leads' operating point.** Swing 4.632118 to 4.632187 V and motional RMS current 2.738592 to 2.738635 mA against the leads' 4.632158 to 4.632181 V and 2.738612 to 2.738630 mA; adjacent-window period change −0.074 to +0.079 ppm, and no block of 1000 raw periods alternates in any record. The decks cost 1088 to 1097 s with the branch's four sources and 1013 to 1020 s with the diode's two on an m6i.4xlarge, where the leads' six cost 887 to 938 s on a c7i.4xlarge: the host is the difference, not the sources, and about 35 s a source separates the two sets on the same host.
+2. **The line of section 33 is in every record of every set**, at 67,383 Hz on both edges (−120.91 to −122.33 dBc/Hz rising, 14.8 to 17.6 dB over its neighbours with the branch's sources and 32.2 to 34.4 with the diode's), the deck's own, at one level in both.
+3. **No set gives the solver a step pattern of its own.** The sets' decks accept 12,783,394 to 12,941,056 steps against the leads' 12,787,682 to 12,895,167 and the every-source 12,869,901 to 12,883,697: within 0.7 % of the every-source count.
+
+### The period jitter
+
+Filtered period RMS over 10,000 adjacent periods of the rising half-supply crossings of CLK_OUT, after the 200 MHz measurement filter; the twins are section 49's leads records at the same realizations. The share is the set's variance over its twins'; the remainder is what is left in quadrature.
+
+| Realization | Branch (ps) | Leads (ps) | Share | Diode (ps) | Leads (ps) | Share |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.5293 | 0.5959 | 0.7893 | 0.2676 | 0.5959 | 0.2017 |
+| 2 | 0.5206 | 0.5854 | 0.7895 | 0.2663 | 0.5854 | 0.2071 |
+| **pooled** | **0.5250 ± 0.0043** | **0.5907 ± 0.0052** | **0.7899** | **0.2670 ± 0.0006** | **0.5907 ± 0.0052** | **0.2043** |
+
+1. **The NMOS bias branch's sources hold four fifths of the leads' period jitter and the PMOS diode's the rest.** 0.5250 ± 0.0043 and 0.2670 ± 0.0006 ps of 0.5907 ± 0.0052; in quadrature 0.5890 ps, 99.4 % of the variance (99.3 % in the first realization and 99.7 % in the second). The white floor of the branch's own jitter is −161.85 dBc/Hz, the diode's −167.73 and the leads' −160.83. In every block of 1000 raw periods the branch's decks read 0.49 to 0.56 ps and the diode's 0.26 to 0.28.
+2. **Of the every-source reading (1.8876 ± 0.0007 ps) the branch holds 7.7 % of the variance and the diode 2.0 %**: the leads' 9.8 % (section 49) is the branch's 7.7 and the diode's 2.0.
+3. **The diode's jitter is its own.** 0.2670 ps is 5 to 13 times the source-free `T/800` deck's raw wander (0.0206 to 0.0469 ps, sections 35 to 37), in every block alike, and its blocks' lag-1 autocorrelation (−0.04 to −0.14) is the branch's (−0.12 to −0.22).
+
+### The two edges over the bands
+
+The bands and the four sequences are those of section 33: the rising edge, the falling edge, their mean (`fundamental`, the row's quantity) and half their distance (`duty`). `set` is the power mean of the set's two records and `leads` that of section 49's leads records at the same realizations, each with the standard error of its mean; `share` is the set's power over the leads'; `left` is what the leads' records read beyond the set, in quadrature (`under 0` where the set holds the whole); `twins` is the difference record by record. Levels in dBc/Hz.
+
+| Band | Sequence | Branch | Leads | Share | Left | Twins |
+|---|---|---:|---:|---:|---:|---:|
+| `7k` | rising | −133.55 ± 1.53 | −133.27 ± 1.48 | 93.8 % | −145.37 | −0.30 ± 0.05 |
+| `7k` | falling | −132.33 ± 1.87 | −132.28 ± 1.86 | 99.0 % | −152.35 | −0.05 ± 0.01 |
+| `7k` | **fundamental** | **−150.88 ± 2.06** | **−152.69 ± 0.19** | **151.7 %** | **under 0** | **+1.34 ± 2.26** |
+| `7k` | duty | −132.96 ± 1.71 | −132.79 ± 1.71 | 96.1 % | −146.87 | −0.17 ± 0.00 |
+| `20k` | rising | −136.81 ± 0.47 | −137.08 ± 0.40 | 106.3 % | under 0 | +0.26 ± 0.07 |
+| `20k` | falling | −134.70 ± 0.42 | −135.03 ± 0.06 | 107.8 % | under 0 | +0.30 ± 0.36 |
+| `20k` | **fundamental** | **−152.04 ± 0.62** | **−152.28 ± 0.52** | **105.9 %** | **under 0** | **+0.24 ± 1.13** |
+| `20k` | duty | −135.73 ± 0.44 | −136.03 ± 0.21 | 107.2 % | under 0 | +0.29 ± 0.23 |
+| `200k` | rising | −144.67 ± 0.37 | −144.27 ± 0.30 | 91.3 % | −154.89 | −0.40 ± 0.07 |
+| `200k` | falling | −142.59 ± 0.52 | −142.27 ± 0.45 | 92.9 % | −153.79 | −0.32 ± 0.06 |
+| `200k` | **fundamental** | **−159.25 ± 0.50** | **−159.33 ± 0.49** | **102.0 %** | **under 0** | **+0.08 ± 0.01** |
+| `200k` | duty | −143.63 ± 0.46 | −143.26 ± 0.39 | 92.0 % | −154.22 | −0.37 ± 0.07 |
+| `600k` | rising | −149.34 ± 0.15 | −148.55 ± 0.08 | 83.4 % | −156.35 | −0.79 ± 0.07 |
+| `600k` | falling | −147.16 ± 0.17 | −146.50 ± 0.13 | 86.0 % | −155.05 | −0.66 ± 0.04 |
+| `600k` | **fundamental** | **−162.39 ± 0.02** | **−162.00 ± 0.11** | **91.4 %** | **−172.65** | **−0.39 ± 0.09** |
+| `600k` | duty | −148.28 ± 0.16 | −147.56 ± 0.11 | 84.7 % | −155.70 | −0.73 ± 0.05 |
+
+The diode beside the same twins:
+
+| Band | Sequence | Diode | Leads | Share | Left | Twins |
+|---|---|---:|---:|---:|---:|---:|
+| `7k` | rising | −149.24 ± 2.22 | −133.27 ± 1.48 | 2.5 % | −133.38 | −16.26 ± 0.74 |
+| `7k` | falling | −147.90 ± 3.00 | −132.28 ± 1.86 | 2.7 % | −132.40 | −16.19 ± 1.14 |
+| `7k` | **fundamental** | **−165.28 ± 0.44** | **−152.69 ± 0.19** | **5.5 %** | **−152.94** | **−12.61 ± 0.25** |
+| `7k` | duty | −148.61 ± 2.73 | −132.79 ± 1.71 | 2.6 % | −132.91 | −16.30 ± 1.02 |
+| `20k` | rising | −152.72 ± 1.05 | −137.08 ± 0.40 | 2.7 % | −137.20 | −15.76 ± 0.65 |
+| `20k` | falling | −151.37 ± 1.32 | −135.03 ± 0.06 | 2.3 % | −135.13 | −16.54 ± 1.26 |
+| `20k` | **fundamental** | **−170.54 ± 0.74** | **−152.28 ± 0.52** | **1.5 %** | **−152.35** | **−18.29 ± 1.26** |
+| `20k` | duty | −152.05 ± 1.21 | −136.03 ± 0.21 | 2.5 % | −136.14 | −16.18 ± 1.00 |
+| `200k` | rising | −154.69 ± 0.05 | −144.27 ± 0.30 | 9.1 % | −144.69 | −10.41 ± 0.34 |
+| `200k` | falling | −153.50 ± 0.12 | −142.27 ± 0.45 | 7.5 % | −142.61 | −11.20 ± 0.58 |
+| `200k` | **fundamental** | **−169.42 ± 0.23** | **−159.33 ± 0.49** | **9.8 %** | **−159.78** | **−10.06 ± 0.72** |
+| `200k` | duty | −154.19 ± 0.08 | −143.26 ± 0.39 | 8.1 % | −143.63 | −10.91 ± 0.47 |
+| `600k` | rising | −156.30 ± 0.02 | −148.55 ± 0.08 | 16.8 % | −149.35 | −7.75 ± 0.09 |
+| `600k` | falling | −155.18 ± 0.12 | −146.50 ± 0.13 | 13.6 % | −147.14 | −8.68 ± 0.01 |
+| `600k` | **fundamental** | **−174.31 ± 0.32** | **−162.00 ± 0.11** | **5.9 %** | **−162.26** | **−12.32 ± 0.21** |
+| `600k` | duty | −155.77 ± 0.06 | −147.56 ± 0.11 | 15.1 % | −148.27 | −8.21 ± 0.05 |
+
+In the band from 60 to 200 kHz both sets read the deck's line at the leads' level: the branch 101.3 to 102.1 % of its power in each edge, in their mean and in their half-distance (−136.24 ± 0.32, −133.45 ± 0.03, −147.73 ± 1.02 and −134.84 ± 0.15), the diode 89.3 to 95.2 % (−136.78 ± 0.10, −133.75 ± 0.03, −147.98 ± 0.04 and −135.23 ± 0.07), the two together 2.8 to 3.0 dB above it; the band is not the sources', as section 49 found it for the network.
+
+The single bins of the fundamental (`edge_steps.near_carrier`, one segment of 3.6 kHz ENBW a record), beside the leads twins:
+
+| Offset | Branch | Leads | Share | Diode | Leads | Share |
+|---|---:|---:|---:|---:|---:|---:|
+| +10 kHz | −148.63 ± 1.12 | −148.74 ± 2.66 | 102.5 % | −167.74 ± 1.76 | −148.74 ± 2.66 | 1.3 % |
+| +30 kHz | −148.64 ± 4.23 | −150.26 ± 4.79 | 145.0 % | −171.01 ± 3.69 | −150.26 ± 4.79 | 0.8 % |
+| +100 kHz | −153.10 ± 0.53 | −153.70 ± 0.93 | 114.8 % | −174.24 ± 0.25 | −153.70 ± 0.93 | 0.9 % |
+| +1 MHz | −157.96 ± 2.28 | −156.62 ± 3.33 | 73.6 % | −172.57 ± 4.90 | −156.62 ± 3.33 | 2.5 % |
+
+1. **Each edge is the NMOS bias branch's at the frequencies of the row.** From 7 to 20 kHz the branch holds 93.8 to 99.0 % of the leads' power in each edge, record by record within −0.30 ± 0.05 and −0.05 ± 0.01 dB of their twins, and from 20 to 60 kHz 106.3 to 107.8 %. The diode's sources hold 2.5 to 2.7 % of each edge's power in the two bands, record by record 15.8 to 16.5 dB under their twins. Beside the every-source records of section 29 the branch holds 98.3 to 108.7 % of each edge's power from 7 to 20 kHz and the diode 2.7 to 3.0 %.
+2. **The split is the bench's.** Section 49's AC bench puts the diode's noise at `vref` 15.18 dB under the branch's at +10 kHz and at +30 kHz alike (0.08e-13 against 2.54e-13 and 0.27e-14 against 0.90e-13 V²/Hz); the records read the diode's edges 15.69 and 15.57 dB under the branch's from 7 to 20 kHz and 15.91 and 16.67 dB from 20 to 60 kHz: within 0.4 to 1.5 dB of it, in the same ordering and the same opposition (the diode's edges 16.0 and 17.4 dB over their mean, the branch's 17.3 and 18.6 over theirs, the leads' 19.4 and 20.4 in section 49).
+3. **The two sets add in power in each edge and in their half-distance, and over two realizations not in their mean.** In each edge from 7 to 60 kHz the shares sum to −0.16 to +0.42 dB of the leads' records; from 200 kHz to 1.8 MHz to −0.02 to +0.02 dB. In the mean of the edges the branch holds 151.7 % of the leads' power from 7 to 20 kHz (−150.88 ± 2.06 against −152.69 ± 0.19, record by record +1.34 ± 2.26 dB) and the diode 5.5 %, 1.96 dB together; from 20 to 60 kHz 105.9 and 1.5 % (+0.31 dB). The branch's two records read −153.42 and −149.29 in the mean, 4.1 dB apart, where the leads' read −152.69 ± 0.19: the scatter of two realizations, as section 48 found for the pair's set.
+4. **The diode's mean stands at the deck's own reading.** −165.28 ± 0.44 dBc/Hz from 7 to 20 kHz, within the −153.61 to −166.30 the source-free `T/800` deck reads in its six windows (section 37), and −170.54 ± 0.74 from 20 to 60 kHz, under it; 12.6 to 18.3 dB under the leads' records. Its edges, −149.24 ± 2.22 and −147.90 ± 3.00, stand 11 dB over the enable set's (section 48), which read the deck alone. What the diode's sources add is the modulation of the edges at a fortieth of the power, and the row's quantity is not theirs to move over two records.
+
+### The path beside the two sets
+
+Section 49's path: the AC bench of the candidate at its operating point with a unit current across each instance's drain-source port gives the noise each set gives `vref` from the PSDs the decks inject, and the sinusoid decks' transfer of `vref` to each sequence turns it into the row's units. Given here for the two new sets at the two offsets the decks had run for:
+
+| Set | Offset | `vref` (dB V²/Hz) | Rising, predicted | Rising, record | Falling, predicted | Falling, record | Mean, predicted | Mean, record |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| branch | +10 kHz (7 to 20 kHz) | −125.95 | −130.61 | −133.55 ± 1.53 | −130.04 | −132.33 ± 1.87 | −154.74 | −150.88 ± 2.06 |
+| diode | +10 kHz (7 to 20 kHz) | −141.13 | −145.78 | −149.24 ± 2.22 | −145.22 | −147.90 ± 3.00 | −169.92 | −165.28 ± 0.44 |
+| leads | +10 kHz (7 to 20 kHz) | −125.82 | −130.48 | −133.27 ± 1.48 | −129.91 | −132.28 ± 1.86 | −154.61 | −152.69 ± 0.19 |
+| branch | +30 kHz (20 to 60 kHz) | −130.45 | −134.63 | −136.81 ± 0.47 | −133.49 | −134.70 ± 0.42 | −157.05 | −152.04 ± 0.62 |
+| diode | +30 kHz (20 to 60 kHz) | −145.62 | −149.81 | −152.72 ± 1.05 | −148.66 | −151.37 ± 1.32 | −172.23 | −170.54 ± 0.74 |
+| leads | +30 kHz (20 to 60 kHz) | −130.32 | −134.50 | −137.08 ± 0.40 | −133.36 | −135.03 ± 0.06 | −156.92 | −152.28 ± 0.52 |
+
+1. **The prediction stands over both sets' edges as it stands over the leads'**: at +10 kHz 2.94 and 2.29 dB over the branch's records and 3.46 and 2.68 over the diode's, against the leads' 2.79 and 2.37 (section 49); at +30 kHz 2.18 and 1.21 over the branch's and 2.91 and 2.71 over the diode's, against the leads' 2.58 and 1.67. The over-prediction is not one instance's: it is 1.2 to 3.5 dB for a set of four sources, for one of two and for the six together, at the two offsets alike. The bench reads each instance's current at the static operating point, and the decks' PSDs are period averages over the switching trajectory (section 49's item 3); the two sets do not separate that.
+2. **The ordering and the opposition are the path's.** The bench puts the diode's `vref` noise 15.18 dB under the branch's at both offsets, and the records read its edges 15.6 to 16.7 dB under the branch's; the path gives each set's mean 24 dB under its edges and the records 16.0 and 17.4 dB under them for the diode's, 17.3 and 18.6 for the branch's.
+3. **The mean of the edges is not the path's for either set**: −154.74 and −169.92 predicted against −150.88 ± 2.06 and −165.28 ± 0.44 read at +10 kHz (3.9 and 4.6 dB under), −157.05 and −172.23 against −152.04 ± 0.62 and −170.54 ± 0.74 at +30 kHz (5.0 and 1.7 dB under). What section 31 computes for the two sets in the crystal's phase is −175.14 and −188.52 (`lead_groups.py computed`: the branch's 1/f noise through the carrier's shift at −175.54, the diode's thermal noise of the motional branch at −188.81), 24.3 and 23.2 dB under the records' means: the leads' 22.25 dB (section 49) is each set's alike.
+
+### The transfer at four more offsets
+
+Four deterministic decks on the fleet as one pool, each section 35's `T/800` reference (`sbase_t800`: no source, `trtol` 1/16, 800 samples a period, the settled start and the 0.55 ms enabled interval of section 29's `split-800` decks) with section 49's current source `Idis 0 vref` carrying a sinusoid and nothing else changed; through the same composition section 49's 10 kHz deck is reproduced byte for byte (`b4ed833d66d5e40f`). The crossings of CLK_OUT at half supply are read per period over the first 10,000 (`settled_records.grid_edges`) and the sinusoid fitted to each sequence on the uniform grid of the periods beside a line, as section 49 does.
+
+| Unit | Card | Deck (first 16) | Run (s) | `jit.txt` (first 16) | Period (ps) | Half the distance of the edges (ps) |
+|---|---|---|---:|---|---:|---:|
+| `vref_t800_60k` | a 60 kHz sinusoid of 0.5 µA | `c1664aea81d9cacc` | 905.5 | `214b3bd2171612f8` | 41666.813678 | 13736.3111 ± 0.4967 |
+| `vref_t800_100k` | a 100 kHz sinusoid of 0.5 µA | `ab2204654dd1a081` | 906.1 | `862f7e6a30f8da3f` | 41666.824591 | 13736.4594 ± 0.4985 |
+| `vref_t800_350k` | a 350 kHz sinusoid of 0.5 µA | `25b8c585ec895fd3` | 892.6 | `2692c10014043422` | 41666.817429 | 13736.4116 ± 0.4954 |
+| `vref_t800_1m` | a 1 MHz sinusoid of 0.5 µA | `1aeca985652155e5` | 900.6 | `fc78e824af1bb3de` | 41666.824984 | 13736.3579 ± 0.4740 |
+
+The fitted amplitudes per the displacement of `vref` the current gives through the reference diode's impedance (11.19 mV at 60 kHz, 100 kHz and 350 kHz, 10.85 mV at 1 MHz), beside section 49's two decks:
+
+| Offset | `vref` impedance (Ω) | Displacement (mV) | Rising (ps) | Falling (ps) | Mean (ps) | Half-distance (ps) | Rising (ns/V) | Falling (ns/V) | Mean (ns/V) | Edges apart (rad) | Mean under (dB) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10 kHz (section 49) | 22388 | 11.194 | 61.43 | 65.57 | 3.82 | 63.42 | 5.49 | 5.86 | 0.34 | 3.24 | 24.1 / 24.7 |
+| 30 kHz (section 49) | 22388 | 11.194 | 64.86 | 74.00 | 4.91 | 69.41 | 5.79 | 6.61 | 0.44 | 3.09 | 22.4 / 23.6 |
+| 60 kHz | 22386 | 11.193 | 65.28 | 75.15 | 5.05 | 70.21 | 5.83 | 6.71 | 0.45 | 3.11 | 22.2 / 23.5 |
+| 100 kHz | 22382 | 11.191 | 65.38 | 75.41 | 5.08 | 70.39 | 5.84 | 6.74 | 0.45 | 3.12 | 22.2 / 23.4 |
+| 350 kHz | 22313 | 11.156 | 65.05 | 75.10 | 5.13 | 70.07 | 5.83 | 6.73 | 0.46 | 3.11 | 22.1 / 23.3 |
+| 1 MHz | 21696 | 10.848 | 62.30 | 71.83 | 5.33 | 67.02 | 5.74 | 6.62 | 0.49 | 3.07 | 21.4 / 22.6 |
+
+1. **The transfer of each edge saturates by 60 kHz.** From 5.49 and 5.86 ns/V at 10 kHz it rises 0.5 and 1.2 dB to 5.83 and 6.71 at 60 kHz, holds to 350 kHz within 0.2 dB (5.84 and 6.74 at 100 kHz, 5.83 and 6.73 at 350 kHz) and falls 0.13 and 0.14 dB at 1 MHz, where the impedance of `vref` begins to fall with its capacitor (22.39 to 21.70 kΩ). The zero the feedback resistor gives the transfer (section 49) is above the row's band and below 60 kHz; in the three higher bands the transfer is a constant to the record's precision.
+2. **The two edges stay in antiphase to 1 MHz and their mean under them.** The rising and the falling edge's fitted sinusoids stand 3.07 to 3.12 rad apart at the four offsets (3.24 at 10 kHz), and the mean of the edges 21.4 to 23.5 dB under them, against 24 at 10 kHz: the mean's transfer rises 2.4 dB from 10 kHz to 60 kHz where the edges' rise 0.5 to 1.2 dB.
+3. **The decks are the reference's clock.** Period 41666.8137 to 41666.8250 ps against section 49's 41666.8087 to 41666.8187, and half the distance of the edges 13736.31 to 13736.46 ps against its 13736.41 to 13737.95: the sinusoid displaces the edges and not the clock. The half-distance's RMS, 47.4 to 49.9 ps, is the sinusoid's, as section 49's 10 kHz and 30 kHz decks' 45.3 and 49.1 ps.
+
+### The path in every band
+
+With the transfer at each band's own offset (10 kHz and 30 kHz for the two lowest, section 49's; 60 kHz, 350 kHz and 1 MHz for the three higher), the path's prediction of each set's levels from the PSDs the decks inject, beside the records of sections 48 and 49 in that band. Levels in dBc/Hz; a record is the power mean of the set's two with the standard error of its mean.
+
+| Set | Band | At | `vref` (dB V²/Hz) | Rising, predicted | Rising, record | Falling, predicted | Falling, record | Mean, predicted | Mean, record |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| reference | `7k` | +10 kHz | −137.37 | −142.03 | −141.98 ± 0.61 | −141.46 | −142.27 ± 0.52 | −166.16 | −156.04 ± 2.56 |
+| leads | `7k` | +10 kHz | −125.82 | −130.48 | −133.27 ± 1.48 | −129.91 | −132.28 ± 1.86 | −154.61 | −152.69 ± 0.19 |
+| network | `7k` | +10 kHz | −125.53 | −130.18 | −134.21 ± 0.13 | −129.62 | −132.48 ± 0.11 | −154.32 | −151.02 ± 1.16 |
+| reference | `20k` | +30 kHz | −141.76 | −145.95 | −149.01 ± 0.33 | −144.80 | −148.09 ± 0.42 | −168.37 | −167.03 ± 0.73 |
+| leads | `20k` | +30 kHz | −130.32 | −134.50 | −137.08 ± 0.40 | −133.36 | −135.03 ± 0.06 | −156.92 | −152.28 ± 0.52 |
+| network | `20k` | +30 kHz | −130.02 | −134.20 | −135.93 ± 0.48 | −133.06 | −134.02 ± 0.27 | −156.62 | −151.94 ± 0.42 |
+| reference | `60k` | +60 kHz | −144.18 | −148.31 | −136.83 ± 0.28 | −147.09 | −133.77 ± 0.30 | −170.54 | −148.20 ± 0.29 |
+| leads | `60k` | +60 kHz | −133.11 | −137.24 | −136.29 ± 0.23 | −136.01 | −133.54 ± 0.02 | −159.47 | −147.73 ± 0.88 |
+| network | `60k` | +60 kHz | −132.78 | −136.91 | −136.30 ± 0.53 | −135.69 | −133.52 ± 0.22 | −159.14 | −147.79 ± 0.52 |
+| reference | `200k` | +350 kHz | −148.27 | −152.40 | −152.28 ± 0.28 | −151.15 | −151.13 ± 0.30 | −174.47 | −168.29 ± 0.33 |
+| leads | `200k` | +350 kHz | −139.78 | −143.91 | −144.27 ± 0.30 | −142.66 | −142.27 ± 0.45 | −165.98 | −159.33 ± 0.49 |
+| network | `200k` | +350 kHz | −139.21 | −143.34 | −143.66 ± 0.28 | −142.09 | −141.74 ± 0.38 | −165.41 | −158.95 ± 0.21 |
+| reference | `600k` | +1 MHz | −149.51 | −153.77 | −153.89 ± 0.05 | −152.53 | −152.71 ± 0.02 | −175.13 | −171.67 ± 0.15 |
+| leads | `600k` | +1 MHz | −143.25 | −147.51 | −148.55 ± 0.08 | −146.27 | −146.50 ± 0.13 | −168.87 | −162.00 ± 0.11 |
+| network | `600k` | +1 MHz | −142.32 | −146.58 | −147.57 ± 0.02 | −145.35 | −145.71 ± 0.12 | −167.95 | −161.69 ± 0.11 |
+
+1. **From 200 kHz to 1.8 MHz the path predicts each edge to within 1 dB.** From 200 to 600 kHz the prediction stands −0.12 to +0.36 dB from the three sets' rising edges and −0.02 to −0.39 from their falling ones; from 600 kHz to 1.8 MHz +0.12 to +1.04 and +0.18 to +0.36. The reference's edges are predicted to within 0.2 dB in both bands and the leads' and the network's to within 0.4 and 1.0 dB, with the bench's `vref` noise from the leads falling 7.3 dB from 10 kHz to 60 kHz and 10.1 dB more to 1 MHz.
+2. **The over-prediction of the edges is the two lowest bands'.** At +10 kHz the prediction stands 0.1 to 4.0 dB over the six sets' records and at +30 kHz 1.0 to 3.3 dB over them; at +350 kHz within 0.4 dB and at +1 MHz within 1.0 dB. Two things separate the bands. The prediction is at one offset and the records are band means, over which the injected 1/f noise falls: 0.6 dB across 7 to 20 kHz and 1.5 dB across 20 to 60 kHz for the leads (section 49), under 0.1 dB across the two highest bands. And the modulation is strongest at the low offsets, each edge at −130 to −137 dBc/Hz against −144 to −154: the bench reads the instances' currents at the static operating point and the decks' PSDs are period averages (section 49's item 3), and what that over-reads shows where the modulation it gives is 10 dB over the high bands' and is within the records' scatter where it is small. The bands are not divided by the noise's colour: the bench's `vref` noise from the leads is 1/f-dominated at every offset (99 % at +10 kHz, 81 % at +350 kHz, 71 % at +1 MHz).
+3. **The band from 60 to 200 kHz is the deck's line's, not the sources'.** The records read each edge at −133.4 to −136.8 dBc/Hz there, whatever the set: section 33's line at 67,383 Hz, which the deck puts in every record, source or no (the source-free `T/800` deck reads it too, sections 35 to 37). The reference's records stand 11.5 and 13.7 dB over what its sources give through the path and the leads' and the network's 0.6 to 2.5 dB over theirs, all three at one level: the band is the line's and not the path's to predict.
+4. **The mean of the edges stays off the path's in every band**: 1.9 to 10.1 dB under the records at +10 kHz (section 49), 1.3 to 5.0 dB at +30 kHz, 6.2 to 6.7 dB at +350 kHz and 3.5 to 6.9 dB at +1 MHz, with the transfer of the mean read at each band's own offset. The path gives the mean as the small residual of two edges that move against each other, 22 to 24 dB under them; the records read it 16 to 20 dB under the edges for the sources that modulate them and at the white floor of the chain's jitter for the rest (sections 47 to 49). The row's quantity has a path through the oscillation that `vref`'s transfer does not read, and it is the one section 48's item 4 names.
+
+### What this makes of section 49's items
+
+1. **Section 49's item 2 is answered: the modulation is the NMOS bias branch's.** Of the leads' modulation of each edge from 7 to 60 kHz the branch's two instances hold 94 to 108 % of the power and the PMOS diode's 2.5 to 2.7 %; of their period jitter 79.0 and 20.4 %; of their mean from 7 to 20 kHz 151.7 and 5.5 % over two realizations. The split is the AC bench's to within 0.4 to 1.5 dB: the diode's 1/f noise at `vref` is a fifteenth of the branch's and its thermal noise a third, and the deck reads the difference. A cheaper deck for the edges may leave the diode's sources out; for the period jitter it may not (a fifth of the leads', 2.0 % of the every-source reading).
+2. **Section 49's item 3 is half answered: the transfer is read at seven offsets, and the prediction holds above 200 kHz.** The transfer of each edge saturates by 60 kHz at 5.83 and 6.71 ns/V and holds to 350 kHz within 0.2 dB; the path predicts the three sets' edges to within 0.4 dB from 200 to 600 kHz and 1.0 dB from 600 kHz to 1.8 MHz, and 0.1 to 4.0 dB over them at +10 kHz and +30 kHz. The other half stands: the instances' currents over the switching trajectory, an over-prediction the higher bands now locate below 200 kHz.
+3. **The mean of the edges is off the path in every band**, by 1.3 to 10.1 dB under the records, with the transfer read at each band's own offset: section 49's item 1 stands as it was, for the leads' two sets alike (24.3 and 23.3 dB over section 31's bench, the leads' 22.25).
+4. **The deck's line owns the band from 60 to 200 kHz in every set**: the branch's and the diode's decks read it at the leads' level, 2.8 to 3.0 dB above it together. No source set divides it; it is the deck's own (section 33).
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Admitted (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `leads-nmirror` | `klt-sim-3c96e0c7006c` | `sim` | m6i.4xlarge | 2 | 12:32:27 | 1109 |
+| `leads-pdiode` | `klt-sim-bc2becc1ef1c` | `sim` | m6i.4xlarge | 2 | 12:33:46 | 1031 |
+| `vref-offsets` | `klt-sim-771930993259` | `sim` | m6i.4xlarge | 4 | 12:39:03 | 920 |
+
+1. **The three pools ran on the fleet, the deterministic four with the noise decks.** Section 49 ran its four deterministic decks on a host four at a time; here the four ran as one pool with a worker per deck on the `sim` profile (893 to 906 s a unit), where the worker's rules put a grid of decks. The noise pools were submitted at 12:25:50 and 12:32:21 UTC under `--wait-for-capacity 600`: the branch's was refused `batch_no_capacity` at four asks (224 vCPU running, or 208 with 32 in flight and 32 held by other launches, against the 224 vCPU budget; the client's log carries the first, third and fourth) and admitted 397 s after its submission; the diode's at one ask and admitted at its second, 70 s after its submission. The deterministic pool, submitted at 12:37:54, was refused at one ask and admitted at its second.
+2. Every record was read from the fleet's export (`read`, `collect`) and `verify` holds the four tables to the two sealed exports, and `vref_offsets.py verify` the decks' table to the pool's sealed export. Nothing ran on this host but the five AC benches of section 49's circuit, under a second each.
+
+### What remains
+
+This list replaces that of section 49.
+
+1. The mean of the edges, the row's quantity: a path that reads it, since `vref`'s transfer stands 1.3 to 10.1 dB under the records in every band with the transfer read at each band's own offset, and section 31's bench 22 to 30 dB under them at +10 kHz for the leads' two sets alike. The harmonics of the impulse sensitivity on the switching trajectory (section 48's item 4) are the uncomputed one.
+2. Section 49's item 3's other half: the instances' currents over the switching trajectory rather than at the static operating point, which the over-prediction of 0.1 to 4.0 dB in the two lowest bands locates below 200 kHz, against the within-1 dB prediction of the two highest bands.
+3. Eight realizations of the pair's, the leads' and the reference's decks at `T/800` (section 48's item 3): whether the mean adds in power between them, and the scatter of the branch's (±2.06 dB in the mean over two records). About 810 to 1390 s a unit.
+4. Section 47's items 3 and 4: the red departure under 6 kHz; the PHASE-NOISE row at `T/800` (twelve more records at the row's length, each over the fleet's unit ceiling as one unit); section 41's item 3 as section 46 states it; the amplitude's conversion at the plant's level; corners, supply and load for both rows. Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout, the three recorded jobs are attached and every unit is read again and held to the committed tables; the five AC benches run on the host; nothing is launched on the fleet.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/lead_groups.py" compose leads-nmirror leads-pdiode   # each request dry-runs valid
+python3 "$record/vref_offsets.py" compose                              # the request dry-runs valid
+python3 "$record/lead_groups.py" read leads-nmirror klt-sim-3c96e0c7006c --workers 2 > /tmp/leads-nmirror.csv
+python3 "$record/lead_groups.py" read leads-pdiode klt-sim-bc2becc1ef1c --workers 2 > /tmp/leads-pdiode.csv
+python3 "$record/lead_groups.py" collect --workers 2
+python3 "$record/lead_groups.py" verify --workers 2   # every row but the wall time, against the archive
+python3 "$record/lead_groups.py" computed
+python3 "$record/lead_groups.py" predicted
+python3 "$record/lead_groups.py" summary
+python3 "$record/vref_offsets.py" read vref-offsets klt-sim-771930993259 > /tmp/vref-offsets.jsonl
+python3 "$record/vref_offsets.py" collect
+python3 "$record/vref_offsets.py" verify
+python3 "$record/vref_offsets.py" table
+python3 "$record/vref_offsets.py" summary
+cd sim/tests
+python3 -m unittest test_noise.LeadGroups test_noise.VrefOffsets
+```
+
+To run the pools again instead, from another fresh checkout (a directory takes one run), submit and attach the ids the submissions return:
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/lead_groups.py" compose leads-nmirror leads-pdiode
+python3 "$record/vref_offsets.py" compose
+for pool in leads/leads-nmirror leads/leads-pdiode vref-offsets/vref-offsets; do
+    id=$(klt sim "$record/_build/fleet/$pool/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json |
+         python3 -c 'import json, sys; print(json.load(sys.stdin)["job_id"])')
+    echo "$pool $id"
+    echo "$id" > "$record/_build/fleet/$pool/job-id"
+done
+# once the three jobs report done (klt sim --job-status):
+python3 "$record/lead_groups.py" read leads-nmirror "$(cat "$record/_build/fleet/leads/leads-nmirror/job-id")" --workers 2 > /tmp/leads-nmirror.csv
+python3 "$record/lead_groups.py" read leads-pdiode "$(cat "$record/_build/fleet/leads/leads-pdiode/job-id")" --workers 2 > /tmp/leads-pdiode.csv
+python3 "$record/vref_offsets.py" read vref-offsets "$(cat "$record/_build/fleet/vref-offsets/vref-offsets/job-id")" > /tmp/vref-offsets.jsonl
+python3 "$record/lead_groups.py" collect --workers 2
+python3 "$record/vref_offsets.py" collect
+python3 "$record/lead_groups.py" verify --workers 2
+python3 "$record/vref_offsets.py" verify
+python3 "$record/vref_offsets.py" table
+```
