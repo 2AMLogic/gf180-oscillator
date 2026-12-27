@@ -4892,3 +4892,166 @@ for job in groups-chain groups-stage groups-passives; do
 done
 python3 "$record/source_groups.py" verify --workers 2
 ```
+
+## 48. The sustaining stage read in three sets on the `T/800` deck: the bias and reference network's sources are the pulse-width modulation of CLK_OUT and four fifths of the stage's period jitter, and the pair's sources are the rest — 2026-12-27
+
+**The pulse-width modulation of CLK_OUT at +10 kHz is the bias and reference network's.** Section 47 read the candidate's sources in three groups and found the sustaining stage's fifteen instances to hold the period jitter the other two groups leave (0.7558 ± 0.0018 ps), the mean of the two edges from 7 to 20 kHz at −150.47 ± 0.56 dBc/Hz and each edge alone at the every-source level, moving against the other. Here those fifteen instances are read in three sets, each deck being section 47's `stage` deck with nothing changed but which of its instances carry their sources, so that every source kept has the stream, shift and level the stage's deck gives it and a set's record is the stage record's twin in what it carries. With the five instances of the bias and reference network alone (`mnm`, `mnbd`, `mpbd`, `miref`, `mref`: 10 sources), the rising edge from 7 to 20 kHz reads **−134.21 ± 0.13 dBc/Hz against the stage's −133.87 ± 1.11, the falling edge −132.48 ± 0.11 against −133.25 ± 2.01 and their half-distance −133.34 ± 0.14 against −133.64 ± 1.59** (92.3, 119.3 and 107.2 % of the stage's power; record by record −0.21 ± 0.97, +1.22 ± 1.90 and +0.59 ± 1.45 dB), **16.8 and 18.5 dB over their mean, −151.02 ± 1.16**: the edges move against each other and their mean is quiet, the modulation section 47 found, whole. With the pair's five instances alone (`mdp1`, `mdp2`, `mtail`, `mlm`, `mlr`: 10 sources) each edge stands 7.3 to 10.4 dB under the stage's records (−144.30 ± 1.83 and −140.57 ± 2.33 against −133.87 ± 1.11 and −133.25 ± 2.01; record by record −10.67 ± 2.93 and −7.47 ± 4.34 dB), as the output chain's sources did in section 47; with the five enable devices alone (6 sources) each edge stands 26 dB under them (−160.19 ± 4.53 and −158.97 ± 3.23; record by record −28.21 ± 3.42 and −26.37 ± 1.22 dB), at the deck's own reading.
+
+**The period jitter is four fifths the bias network's, and the sets add in quadrature.** The filtered period RMS over the two realizations is **0.6760 ± 0.0062 ps with the bias network's sources, against the stage twins' 0.7558 ± 0.0018 ps: 80.0 % of the variance; 0.3285 ± 0.0018 ps with the pair's (18.9 %) and 0.0976 ± 0.0017 ps with the enable devices' (1.7 %)**. The three add in quadrature to **0.7579 ps against the stage's 0.7558 ± 0.0018: 100.6 % of the variance**, and to 16.1 % of the every-source 1.8876 ± 0.0007. In every block of 1000 raw periods the bias network's decks read 0.64 to 0.70 ps, the pair's 0.31 to 0.34 and the enable devices' 0.09 to 0.10.
+
+**The row's quantity stands 23 dB over what section 31 computes for the pair's and the bias network's sources alike, and does not partition in power between them over two realizations.** The mean of the two edges from 7 to 20 kHz reads **−152.80 ± 2.09 dBc/Hz with the pair's sources and −151.02 ± 1.16 with the bias network's**, against the stage's −150.47 ± 0.56 and the every-source −147.08 ± 1.50. What section 31 computes for the two sets in the crystal's phase is alike, −175.71 and −174.63 (`stage_groups.py computed`: the 1/f noise through the carrier's shift at −175.94 and −175.47 with the thermal noise of the motional branch at −188.49 and −182.20), and the readings are alike: **22.91 and 23.61 dB over it**. The pair's set holds 58.5 % of the stage's power in the mean and the bias network's 88.0 %, so together 146.5 %: the three sets add in power to −148.58 dBc/Hz, 1.9 dB above the stage records' −150.47 ± 0.56 and 1.5 dB below the every-source records' −147.08 ± 1.50. Record by record the sum stands +3.54 dB above the stage's record in the first realization and −0.04 dB in the second (+1.31 and −4.15 dB against the every-source twins). The edges do add in power: the three sets' sums from 7 to 20 kHz are −133.80, −131.85 and −132.83 dBc/Hz in the rising edge, the falling edge and their half-distance, against the every-source −133.47 ± 0.67, −132.69 ± 0.68 and −133.23 ± 0.01, record by record −0.92 to +1.75 dB from them.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800` with `trtol` 1/16 on the dense streams, 800 exported samples per period and the last 10,050 CLK_OUT periods before EN falls at 0.55 ms: section 47's `dgrp_t800_stage_r01` and `r02` with their instances read in sets. The settling rows are [stage-groups-20261227.csv](stage-groups-20261227.csv), the block states [stage-groups-states-20261227.csv](stage-groups-states-20261227.csv), the single bins [stage-groups-offsets-20261227.csv](stage-groups-offsets-20261227.csv) and the two edges over the bands [stage-groups-edges-20261227.csv](stage-groups-edges-20261227.csv); `stage_groups.py summary` prints everything below beside the stage's records of section 47 and the every-source records of sections 28, 29 and 33 at the same realizations. A level over two records is their power mean; the ± beside it is the standard error of the arithmetic mean of the two dB values.
+
+### The sets
+
+`noise.dut_injection` takes `only`, the names of the instances and resistors that carry their sources (section 47); `seeded_pair.deck` passes it with `crystal=False` to leave the crystal noiseless under them. Every source of the full injection keeps its place whether it is kept or not, so a kept source's card is the stage deck's own, byte for byte, and the header names the subset (`source_only=`). The sets partition the candidate's fifteen: `pair` the differential pair `mdp1` and `mdp2` with its tail current source `mtail` and its mirror load `mlm` and `mlr` (5 white and 5 flicker sources), `bias` the bias and reference network, `mnm`, `mnbd` and `mpbd` with `miref` and the diode `mref` that make `vref` (5 and 5), and `enable` the five enable devices `menn`, `menp`, `menip`, `menin` and `mpdn` (5 and 1: `menn` alone carries 1/f noise above a hundredth of its thermal noise). Section 47's item 1 named the bias network's leads `mnm`, `miref`, `mnbd` and `mpbd`; `mref` is set with them here, as the diode their current flows in. The every-source deck of realization 1 still composes to `f049327201f42f75` and the stage's to `2d25bcece6efe267`.
+
+| Unit | Set | Sources | Deck (first 16) | Run (s) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw period RMS (ps) | `jit.txt` (first 16) |
+|---|---|---:|---|---:|---|---:|---:|---:|---:|---|
+| `dsub_t800_pair_r01` | pair | 10 | `ab9667f014a977dc` | 1387.4 | yes | +0.055 | 4.632198 | 2.738635 | 0.3303 | `abc0a34e0b0100bb` |
+| `dsub_t800_pair_r02` | pair | 10 | `b7af3cde481fc007` | 1382.3 | yes | +0.093 | 4.632095 | 2.738580 | 0.3258 | `d1f61a485ac8cfd1` |
+| `dsub_t800_bias_r01` | bias | 10 | `be3226178b051235` | 1367.8 | yes | +0.140 | 4.632188 | 2.738635 | 0.6824 | `cb7b9305100a753a` |
+| `dsub_t800_bias_r02` | bias | 10 | `d06fe6a7260caf6d` | 1373.7 | yes | −0.111 | 4.632169 | 2.738621 | 0.6709 | `497b1d9505603138` |
+| `dsub_t800_enable_r01` | enable | 6 | `cbb3bd37f4f45437` | 1130.2 | yes | +0.043 | 4.632129 | 2.738598 | 0.0925 | `314d762842d081ab` |
+| `dsub_t800_enable_r02` | enable | 6 | `d6d39d7c76be5466` | 1122.4 | yes | +0.113 | 4.632131 | 2.738597 | 0.0938 | `69d4fc3a25ad593a` |
+| `dgrp_t800_stage_r01` (section 47) | every instance of the stage | 26 | `2d25bcece6efe267` | 2205.8 | yes | +0.102 | 4.632257 | 2.738670 | 0.7595 | `d02605bf6031d8c3` |
+| `dgrp_t800_stage_r02` (section 47) | every instance of the stage | 26 | `b376457ebfba8cca` | 2108.8 | yes | +0.006 | 4.632134 | 2.738598 | 0.7555 | `7ea511e5560bbfef` |
+
+1. **The sets' decks are settled at the stage's operating point.** Swing 4.632095 to 4.632198 V and motional RMS current 2.738580 to 2.738635 mA against the stage's 4.632134 to 4.632257 V and 2.738598 to 2.738670 mA; adjacent-window period change −0.111 to +0.140 ppm, and no block of 1000 raw periods alternates in any record. The decks cost 1382 to 1387 s with the pair's ten sources, 1368 to 1374 s with the bias network's ten and 1122 to 1130 s with the enable devices' six, where the stage's twenty-six cost 2109 to 2206 s: about 60 s a source over a 750 s deck.
+2. **The line of section 33 is in every record of every set**, at 67,383 Hz on both edges (−120.91 to −122.65 dBc/Hz rising, 14 to 46 dB over its neighbours), the deck's own: in its band from 60 to 200 kHz the sets' records read 87 to 92 % (pair), 99.6 % (bias) and 90.0 % (enable) of their stage twins' power in the mean, and in the two lowest bands the three sets read apart, the bias set at the stage's level in each edge and the enable set 26 dB under it.
+3. **No set gives the solver a step pattern of its own.** The sets' decks accept 12,791,154 to 12,916,611 steps against their stage twins' 12,734,177 to 12,877,974 and the every-source 12,869,901 to 12,883,697: within 1 % of the every-source count, where section 47 found the chain's white sources to set the step at the clock's edges.
+
+### The period jitter
+
+Filtered period RMS over 10,000 adjacent periods of the rising half-supply crossings of CLK_OUT, after the 200 MHz measurement filter; the twins are section 47's stage records at the same realizations. The share is the set's variance over its twins'; the remainder is what is left in quadrature.
+
+| Realization | Pair (ps) | Stage (ps) | Share | Bias (ps) | Stage (ps) | Share | Enable (ps) | Stage (ps) | Share |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.3303 | 0.7576 | 0.1901 | 0.6822 | 0.7576 | 0.8109 | 0.0959 | 0.7576 | 0.0160 |
+| 2 | 0.3266 | 0.7539 | 0.1877 | 0.6697 | 0.7539 | 0.7891 | 0.0993 | 0.7539 | 0.0173 |
+| **pooled** | **0.3285 ± 0.0018** | **0.7558 ± 0.0018** | **0.1889** | **0.6760 ± 0.0062** | **0.7558 ± 0.0018** | **0.8000** | **0.0976 ± 0.0017** | **0.7558 ± 0.0018** | **0.0167** |
+
+1. **The bias network's sources hold four fifths of the stage's period jitter.** 0.6760 ± 0.0062 ps of 0.7558 ± 0.0018; the white floor of the bias network's own jitter is −159.66 dBc/Hz and the stage twins' −158.69. Of the every-source reading (1.8876 ± 0.0007 ps) the set holds 12.8 % of the variance, the pair 3.0 % and the enable devices 0.3 %: section 47's 0.766 ps, what its chain and passives leave of the every-source reading, is the stage's 0.7558, of which 0.676 ps is the bias network's, 0.33 the pair's and 0.10 the enable devices', in quadrature.
+2. **The three sets add in quadrature to the stage's reading**: 0.7579 ps against 0.7558 ± 0.0018, 100.6 % of the variance, where section 47's three groups added to 99.5 % of the every-source reading. The period jitter of the candidate's deck is additive in the variance down to its instances: the output chain 82.9 %, the bias network 12.8 %, the pair 3.0 %, the passives 0.7 % and the enable devices 0.3 % of the every-source variance, 99.7 % together.
+3. **The enable devices' 0.0976 ps is their own and white.** The source-free `T/800` deck wanders 0.0206 to 0.0469 ps raw in its windows (sections 35 to 37) and the enable set's raw RMS is 0.0925 to 0.0938 ps, in every block 0.09 to 0.10 ps: above the deck's own wander, with a white floor of −176.46 dBc/Hz. Of the five only `menn` conducts at the enabled operating point (48.6 µA through the bias branch, section 30); the deck puts its noise current across its own drain-source port, and the set reads 26 dB under the bias network's in each edge: a switch with its gate at VDD, whose channel may take most of that current itself, is a conjecture the record does not test.
+
+### The two edges over the bands
+
+The bands and the four sequences are those of section 33: the rising edge, the falling edge, their mean (`fundamental`, the row's quantity) and half their distance (`duty`). `set` is the power mean of the set's two records and `stage` that of section 47's stage records at the same realizations, each with the standard error of its mean; `share` is the set's power over the stage's; `left` is what the stage's records read beyond the set, in quadrature (`under 0` where the set holds the whole); `twins` is the difference record by record. Levels in dBc/Hz.
+
+| Band | Sequence | Pair | Stage | Share | Left | Twins |
+|---|---|---:|---:|---:|---:|---:|
+| `7k` | rising | −144.30 ± 1.83 | −133.87 ± 1.11 | 9.0 % | −134.28 | −10.67 ± 2.93 |
+| `7k` | falling | −140.57 ± 2.33 | −133.25 ± 2.01 | 18.5 % | −134.14 | −7.47 ± 4.34 |
+| `7k` | **fundamental** | **−152.80 ± 2.09** | **−150.47 ± 0.56** | **58.5 %** | **−154.29** | **−2.78 ± 2.65** |
+| `7k` | duty | −142.43 ± 2.18 | −133.64 ± 1.59 | 13.2 % | −134.25 | −9.03 ± 3.78 |
+| `20k` | rising | −147.53 ± 0.63 | −135.61 ± 0.44 | 6.4 % | −135.90 | −11.95 ± 0.19 |
+| `20k` | falling | −142.88 ± 0.30 | −133.66 ± 0.50 | 11.9 % | −134.21 | −9.21 ± 0.19 |
+| `20k` | **fundamental** | **−154.71 ± 0.33** | **−151.00 ± 0.69** | **42.6 %** | **−153.41** | **−3.66 ± 0.35** |
+| `20k` | duty | −145.07 ± 0.39 | −134.62 ± 0.47 | 9.0 % | −135.04 | −10.43 ± 0.08 |
+| `200k` | fundamental | −160.41 ± 0.24 | −156.51 ± 0.08 | 40.7 % | −158.79 | −3.91 ± 0.31 |
+| `600k` | fundamental | −161.32 ± 0.14 | −158.35 ± 0.23 | 50.5 % | −161.41 | −2.96 ± 0.37 |
+
+The bias network beside the same twins:
+
+| Band | Sequence | Bias | Stage | Share | Left | Twins |
+|---|---|---:|---:|---:|---:|---:|
+| `7k` | rising | −134.21 ± 0.13 | −133.87 ± 1.11 | 92.3 % | −145.01 | −0.21 ± 0.97 |
+| `7k` | falling | −132.48 ± 0.11 | −133.25 ± 2.01 | 119.3 % | under 0 | +1.22 ± 1.90 |
+| `7k` | **fundamental** | **−151.02 ± 1.16** | **−150.47 ± 0.56** | **88.0 %** | **−159.69** | **−0.67 ± 1.71** |
+| `7k` | duty | −133.34 ± 0.14 | −133.64 ± 1.59 | 107.2 % | under 0 | +0.59 ± 1.45 |
+| `20k` | rising | −135.93 ± 0.48 | −135.61 ± 0.44 | 92.9 % | −147.09 | −0.33 ± 0.05 |
+| `20k` | falling | −134.02 ± 0.27 | −133.66 ± 0.50 | 92.0 % | −144.65 | −0.34 ± 0.23 |
+| `20k` | **fundamental** | **−151.94 ± 0.42** | **−151.00 ± 0.69** | **80.6 %** | **−158.13** | **−0.90 ± 1.10** |
+| `20k` | duty | −134.96 ± 0.36 | −134.62 ± 0.47 | 92.6 % | −145.92 | −0.33 ± 0.11 |
+| `200k` | fundamental | −158.95 ± 0.21 | −156.51 ± 0.08 | 57.1 % | −160.19 | −2.44 ± 0.14 |
+| `600k` | fundamental | −161.69 ± 0.11 | −158.35 ± 0.23 | 46.3 % | −161.06 | −3.34 ± 0.12 |
+
+The enable devices beside the same twins: each edge −158.97 ± 3.23 to −163.91 ± 2.47 dBc/Hz from 7 to 20 kHz (0.1 to 0.3 % of the stage's power; record by record −26.37 ± 1.22 to −30.66 ± 0.88 dB under their twins) and −161.73 ± 0.58 to −167.30 ± 0.38 from 20 to 60 kHz; the mean −161.51 ± 4.74 and −168.33 ± 0.49 against the stage's −150.47 ± 0.56 and −151.00 ± 0.69 (7.9 and 1.9 %), −170.87 ± 0.08 and −176.82 ± 0.33 in the two highest bands.
+
+The single bins of the fundamental (`edge_steps.near_carrier`, one segment of 3.6 kHz ENBW a record), beside the stage twins:
+
+| Offset | Pair | Stage | Share | Bias | Stage | Share | Enable | Stage | Share |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| +10 kHz | −153.34 ± 2.56 | −147.45 ± 0.95 | 25.7 % | −149.78 ± 5.71 | −147.45 ± 0.95 | 58.5 % | −161.92 ± 6.41 | −147.45 ± 0.95 | 3.6 % |
+| +30 kHz | −155.31 ± 0.03 | −148.22 ± 4.08 | 19.5 % | −148.47 ± 4.04 | −148.22 ± 4.08 | 94.4 % | −166.17 ± 2.55 | −148.22 ± 4.08 | 1.6 % |
+| +100 kHz | −161.86 ± 1.55 | −156.00 ± 0.80 | 26.0 % | −153.45 ± 0.36 | −156.00 ± 0.80 | 180.2 % | −176.28 ± 1.08 | −156.00 ± 0.80 | 0.9 % |
+| +1 MHz | −163.94 ± 3.38 | −156.16 ± 7.94 | 16.7 % | −156.84 ± 2.81 | −156.16 ± 7.94 | 85.5 % | −179.78 ± 6.64 | −156.16 ± 7.94 | 0.4 % |
+
+1. **Each edge is the bias network's at the frequencies of the row.** From 7 to 20 kHz and from 20 to 60 kHz the bias set holds 92.0 to 92.9 % of the stage's power in the rising edge and 92.0 to 119.3 % in the falling one, record by record within −0.34 ± 0.23 to +1.22 ± 1.90 dB of their twins, tightly where the band has many bins (from 20 to 60 kHz: −0.33 ± 0.05 and −0.34 ± 0.23 dB). The pair's set holds 6.4 to 18.5 % and the enable devices' 0.1 to 0.3 %. Beside the every-source records of section 29 the bias set holds 79.1 to 84.3 % of the rising edge's power and 74.5 to 104.8 % of the falling one's from 7 to 60 kHz, 65.1 to 68.2 % from 200 to 600 kHz and 50.5 to 52.4 % from 600 kHz to 1.8 MHz, and 7.5 to 13.7 % of their mean in the two highest bands.
+2. **What the bias network's sources add is pulse-width modulation and nothing else.** With them alone the rising edge stands 16.81 dB and the falling edge 18.54 dB over their mean (−134.21 and −132.48 against −151.02), and from 20 to 60 kHz 16.01 and 17.92 dB (−135.93 and −134.02 against −151.94). The pair's sources leave 8.50 and 12.23 dB between each edge and their mean (−144.30 and −140.57 against −152.80), the output chain's own 7.55 and 10.26 in section 47 (−143.73 and −141.02 against −151.28).
+3. **In the bin at +10 kHz the sets scatter as single bins do** (two degrees of freedom a segment, section 33): the pair's records read −151.50 and −156.61 dBc/Hz, the bias network's −147.07 and −158.49, against their stage twins' −146.60 and −148.50. The bands are the reading.
+4. **At +1 MHz the bias network's set reads −156.84 ± 2.81 against the stage's −156.16 ± 7.94** (85.5 % of its power) and the pair's −163.94 ± 3.38 (16.7 %), as their shares of the jitter have them: the white floor of each set's own jitter is −159.66 and −165.93 dBc/Hz.
+
+### What this makes of section 47's items 1 and 2
+
+1. **Section 47's item 1 is answered at the level of the stage's three functions.** Of the stage's 0.7558 ps of period jitter the bias and reference network's five instances hold 0.6760, the pair's 0.3285 and the enable devices' 0.0976, in quadrature the whole. Of the pulse-width modulation of CLK_OUT from 7 to 60 kHz, each edge at −133 to −136 dBc/Hz, the bias and reference network holds 92 to 119 % of the power and the other two sets 0.1 to 18.5 %.
+2. **The path of the pulse-width modulation is the reference's, not the crystal's.** Section 31's bench computes the bias network's sources into the crystal's phase at −174.63 dBc/Hz at +10 kHz, and their set reads −151.02 ± 1.16 in the mean of the edges and −134.21 ± 0.13 and −132.48 ± 0.11 in each edge alone: 40 and 42 dB over the computed, with the two edges 16.8 and 18.5 dB over their mean. A noise that moves the two edges against each other and leaves their mean is a displacement of the clock's duty cycle, and the reference is where the candidate sets the DC level of XOUT against the buffer's fixed trip point: `vref` is the diode `mref`'s voltage fed by `miref`, the loop forces XIN to it and the feedback resistor carries it to XOUT. That is the path to compute, and it is a computation still to make (section 47's item 2): a bench that holds the candidate on its switching trajectory and reads the shift of each edge under a slow displacement of `vref`, as `buffer_deck` does for the chain (section 27) and as section 30 read the carrier's shift under a constant current. This section locates the sources; it does not compute the transfer.
+3. **The pair's sources reach the row's quantity by a path 23 dB above section 31's bench, as the bias network's do.** The two sets' computed contents in the crystal's phase are 1.07 dB apart (−175.71 and −174.63) and their readings of the mean 1.78 dB apart (−152.80 ± 2.09 and −151.02 ± 1.16): the bench under-reads both alike. Section 47's 21.65 dB between the stage's reading and its computed content is therefore not one set's transfer that the bench leaves out; it is in the path both sets share to the mean of the edges, through the oscillation. The pair's set also reaches each edge 31 and 35 dB over its computed content (−144.30 and −140.57 against −175.71), 8.5 to 12.2 dB under their mean.
+4. **The mean of the edges does not add in power between the pair and the bias network over two realizations.** The sets hold 58.5 and 88.0 % of the stage's power in the mean from 7 to 20 kHz; the three add to −148.58 dBc/Hz against the stage records' −150.47 ± 0.56, record by record +3.54 dB above the stage's record in r01 and −0.04 dB in r02, and +1.31 and −4.15 dB against the every-source twins. The edges do add in power, to −0.92 to +1.75 dB of the every-source twins record by record. Either the pair's and the bias network's contributions to the phase are not independent over a realization, or the stage record's own scatter over two realizations (r01 −151.06 and r02 −149.95) is the whole of it: the pair's two records read −151.19 and −155.38 in the mean, 4.2 dB apart. Two realizations do not say which; eight would, at 1370 to 1390 s a unit.
+5. **The enable devices are out of both rows' content.** 1.7 % of the stage's period jitter and 0.1 to 0.3 % of each edge's power from 7 to 60 kHz: their deck reads the deck (−161.51 ± 4.74 in the mean, within the −153.61 to −166.30 dBc/Hz the source-free `T/800` deck reads in its six windows, section 37). Their sources may stay out of a cheaper deck for the row's records; the bias network's and the pair's may not.
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Launched (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `stage-pair` | `klt-sim-81af2c226475` | `sim` | m6i.4xlarge | 2 | 07:41:18 | 1400 |
+| `stage-bias` | `klt-sim-1519e9cd0c93` | `sim` | m6i.4xlarge | 2 | 07:41:49 | 1385 |
+| `stage-enable` | `klt-sim-6d5219af8365` | `sim` | none | 2 | 07:41:55 | refused `batch_no_capacity` at six asks over its 600 s wait |
+| `stage-enable` (again) | `klt-sim-88b065a874c0` | `sim` | c6i.4xlarge | 2 | 07:52:32, admitted 07:56:31 | 1142 |
+
+1. **The pools ran on the `sim` profile, not `simlong`.** A set's deck carries a third of the stage's 26 sources, which ran 2109 to 2206 s as one unit (section 47), and section 47's recorded times, about 60 s a source over a 750 s deck, put a set's at 1100 to 1400 s: under the `sim` profile's ceiling with its unit bound at 3000 s. The pools were first composed on `simlong`; the pair's was submitted at 07:37 UTC (`klt-sim-950b59cbf087`) and held at the launch, 64 vCPU already running in the `simlong` slice against its `BATCH_SIMLONG_MAX_VCPU=64`. That submission was withdrawn before any launch, the other two were not submitted on `simlong`, and the pools were recomposed on `sim`, whose slice had room. The units ran 1122 to 1387 s.
+2. **The pair's and the bias network's pools were admitted at their first ask** (07:41:23 and 07:41:55 UTC). The enable pool, submitted at 07:41:55, was refused `batch_no_capacity` at six asks over its 600 s wait (208 to 240 vCPU running against the 224 vCPU budget, with 32 to 96 vCPU held by other launches not yet in the inventory) and was submitted again at 07:52:32 and admitted at 07:56:31, at its first ask.
+3. Every record was read from the fleet's export (`read`, `collect`) and `verify` holds the four tables to the six sealed exports. No unit was repeated on this host.
+
+### What remains
+
+This list replaces that of section 47.
+
+1. The path of the pulse-width modulation, now located in the bias and reference network: a bench that holds the candidate on its switching trajectory and reads the shift of each edge of CLK_OUT under a slow displacement of `vref` and of the bias currents (section 47's item 2), to hold against the bias set's −134.21 ± 0.13 and −132.48 ± 0.11 dBc/Hz in the edges and −151.02 ± 1.16 in their mean.
+2. Within the bias network, the reference (`miref` and `mref`, four sources) against the leads (`mnm`, `mnbd`, `mpbd`, six): two decks at `T/800`, two realizations, about 1300 s a unit on the `sim` profile.
+3. Whether the mean of the edges adds in power between the pair's and the bias network's sources: eight realizations of each at `T/800`, about 1370 to 1390 s a unit.
+4. The path by which the pair's sources reach the mean of the edges 23 dB over section 31's bench, which the bias network's share: the harmonics of the impulse sensitivity that section 30 left uncomputed, on the switching trajectory.
+5. Section 47's items 3 and 4: the red departure under 6 kHz; the PHASE-NOISE row at `T/800` (twelve more records at the row's length, each over the fleet's unit ceiling as one unit); section 41's item 3 as section 46 states it; the amplitude's conversion at the plant's level; corners, supply and load for both rows. Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout, the three recorded jobs are attached and every unit is read again and held to the four committed tables; nothing is launched.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/stage_groups.py" compose stage-pair stage-bias stage-enable   # each request dry-runs valid
+python3 "$record/stage_groups.py" read stage-pair klt-sim-81af2c226475 --workers 2 > /tmp/stage-pair.csv
+python3 "$record/stage_groups.py" read stage-bias klt-sim-1519e9cd0c93 --workers 2 > /tmp/stage-bias.csv
+python3 "$record/stage_groups.py" read stage-enable klt-sim-88b065a874c0 --workers 2 > /tmp/stage-enable.csv
+python3 "$record/stage_groups.py" collect --workers 2
+python3 "$record/stage_groups.py" verify --workers 2   # every row but the wall time, against the archive
+python3 "$record/stage_groups.py" computed
+python3 "$record/stage_groups.py" summary
+cd sim/tests
+python3 -m unittest test_noise.StageGroups
+```
+
+To run the decks again instead, from another fresh checkout (a directory takes one run), submit and attach the ids the submissions return:
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/stage_groups.py" compose stage-pair stage-bias stage-enable
+for job in stage-pair stage-bias stage-enable; do
+    id=$(klt sim "$record/_build/fleet/stage/$job/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json |
+         python3 -c 'import json, sys; print(json.load(sys.stdin)["job_id"])')
+    echo "$job $id"
+    echo "$id" > "$record/_build/fleet/stage/$job/job-id"
+done
+# once all three jobs report done (klt sim --job-status):
+for job in stage-pair stage-bias stage-enable; do
+    python3 "$record/stage_groups.py" read "$job" "$(cat "$record/_build/fleet/stage/$job/job-id")" --workers 2 > "/tmp/$job.csv"
+done
+python3 "$record/stage_groups.py" collect --workers 2
+python3 "$record/stage_groups.py" verify --workers 2
+```
