@@ -334,12 +334,12 @@ def jitter(table: dict[str, dict], kind: str, companion: str = "stage") -> dict 
             "floor_db": {"group": sustaining.floor(x["rms_ps"], CARRIER), companion: sustaining.floor(y["rms_ps"], CARRIER)}}
 
 
-def computed() -> dict[str, dict]:
-    """What section 31 computes for the sources of each set as the decks inject them, at +10 kHz in the
-    crystal's phase: the thermal noise of the candidate in the motional branch per instance
+def computed_instances() -> dict[str, dict[str, float]]:
+    """What section 31 computes for each of the stage's fifteen instances as the decks inject it, at +10 kHz
+    in the crystal's phase: the thermal noise of the candidate in the motional branch per instance
     (``sustaining-noise-20261223.csv`` at ``CARRIER``) and the 1/f noise through the carrier's shift per
     instance (:func:`driver_noise.sensitivity` over ``driver-current-20261223.csv`` and the period-average
-    1/f PSD of ``switching-sources.json``), each set's two totals and the two together."""
+    1/f PSD of ``switching-sources.json``), by the instance's name."""
     thermal = sustaining.recorded()[int(CARRIER)][noise.OFFSET]
     rows = driver.recorded()
     reference = [float(v) for v in rows["driver_ref"]["block_period_ps"].split()]
@@ -350,13 +350,22 @@ def computed() -> dict[str, dict]:
         found = driver.sensitivity(reference, [float(v) for v in plus["block_period_ps"].split()],
                                    [float(v) for v in minus["block_period_ps"].split()], driver.current(name))
         flicker[name] = driver.phase_noise(found["k_hz_per_a"], sources[name]["flicker_at_offset"])
-    out = {}
-    for kind, names in groups_of_stage().items():
-        white = 10.0 * math.log10(sum(10.0 ** (thermal[name]["l_dbc_hz"] / 10.0) for name in names))
-        red = 10.0 * math.log10(sum(10.0 ** (flicker[name] / 10.0) for name in names))
-        out[kind] = {"thermal_dbc_hz": white, "flicker_dbc_hz": red,
-                     "together_dbc_hz": 10.0 * math.log10(10.0 ** (white / 10.0) + 10.0 ** (red / 10.0))}
-    return out
+    return {"thermal": {name: thermal[name]["l_dbc_hz"] for name in flicker}, "flicker": flicker}
+
+
+def summed(instances: dict[str, dict[str, float]], names: tuple[str, ...]) -> dict[str, float]:
+    """A set of instances' two computed totals, each the power sum over the set, and the two together."""
+    white = 10.0 * math.log10(sum(10.0 ** (instances["thermal"][name] / 10.0) for name in names))
+    red = 10.0 * math.log10(sum(10.0 ** (instances["flicker"][name] / 10.0) for name in names))
+    return {"thermal_dbc_hz": white, "flicker_dbc_hz": red,
+            "together_dbc_hz": 10.0 * math.log10(10.0 ** (white / 10.0) + 10.0 ** (red / 10.0))}
+
+
+def computed() -> dict[str, dict]:
+    """What section 31 computes for the sources of each set (:func:`computed_instances` summed over it) and
+    the two together."""
+    instances = computed_instances()
+    return {kind: summed(instances, names) for kind, names in groups_of_stage().items()}
 
 
 def summary() -> None:

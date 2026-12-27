@@ -8444,6 +8444,78 @@ SECTION_47_RECORD: tuple[str, ...] = (
 )
 
 
+SECTION_49_PHRASES: tuple[str, ...] = (
+    "the three leads' sources are the pulse-width modulation of CLK_OUT, the reference's a seventh of it, and a displacement of `vref` moves the two edges against each other by 5 ns/V, which predicts the records to within 0.1 to 4 dB",
+    "the reference `miref`, `mref` (4 sources) and the leads `mnm`, `mnbd`, `mpbd` (6), each at realizations 1 and 2 of `split-800` on the `sim` profile (807 to 938 s a unit on a c7i.4xlarge)",
+    "-133.27 ± 1.48 and -132.28 ± 1.86 dBc/Hz against -134.21 ± 0.13 and -132.48 ± 0.11 (124.2 and 104.7 % of its power; record by record +0.70 ± 1.35 and -0.19 ± 1.75 dB)",
+    "and with the reference's alone -141.98 ± 0.61 and -142.27 ± 0.52, 7.8 and 9.8 dB under them and 14 dB over their own mean (-156.04 ± 2.56)",
+    "0.5907 ± 0.0052 ps with the leads' sources and 0.3313 ± 0.0010 with the reference's, against the network's 0.6760 ± 0.0062 (76.4 and 24.0 % of the variance)",
+    "the two add in quadrature to 0.6773 ps, 100.4 % of it",
+    "68.1 and 31.5 % of the network's power, 99.6 % together (-150.93 against -151.02 ± 1.16)",
+    "within the network the sets add in power, where the pair's and the network's did not in section 48",
+    "Both pools were refused capacity three and five times under `--wait-for-capacity 600` before admission",
+    "`noise-qualification/bias_groups.py`: `compose`, `read`, `collect`, `probe`, `computed` and `summary`, with `verify` holding the tables to the sealed exports",
+    "`noise-qualification/vref_path.py`: `local`, `read`, `bench`, `verify` and `summary`",
+    "Both DUT rows remain `incomplete`",
+)
+
+SECTION_49_RECORD: tuple[str, ...] = (
+    "**The pulse-width modulation of CLK_OUT at +10 kHz is the three leads'.**",
+    "**-133.27 ± 1.48 dBc/Hz against the bias network's -134.21 ± 0.13 and the falling edge -132.28 ± 1.86 against -132.48 ± 0.11**",
+    "**-141.98 ± 0.61 and -142.27 ± 0.52**",
+    "**0.5907 ± 0.0052 ps with the leads' sources and 0.3313 ± 0.0010 ps with the reference's, against the bias network's 0.6760 ± 0.0062 (76.4 and 24.0 % of the variance); the two add in quadrature to 0.6773 ps, 100.4 % of it.**",
+    "**The path is `vref`'s, and it is computed here to within 0.1 to 4 dB.**",
+    "**55.57 ± 0.01 ps, 4.96 ns/V**",
+    "**61.43 ps and the falling 65.57 ps in antiphase (3.24 rad apart), 5.49 and 5.86 ns/V, their mean 3.82 ps**",
+    "**1.83e-14 V²/Hz and the leads' 2.62e-13, 11.6 dB apart**",
+    "**-142.03 and -141.46 dBc/Hz for the reference's edges, against the records' -141.98 ± 0.61 and -142.27 ± 0.52; -130.48 and -129.91 for the leads', against -133.27 ± 1.48 and -132.28 ± 1.86; and -130.18 and -129.62 for the network's, against -134.21 ± 0.13 and -132.48 ± 0.11**",
+    "The mean is not predicted",
+    "`dbn_t800_reference_r01` | reference | 4 | `6eb7ed06c3ede05f` | 807.4",
+    "`dbn_t800_leads_r02` | leads | 6 | `7291e48fb15e51bd` | 886.6",
+    "**The leads' sources hold three quarters of the network's period jitter and the reference's the rest.**",
+    "**Each edge is the leads' at the frequencies of the row.**",
+    "**Within the network the two sets add in power.**",
+    "99.6 % together, -150.93 against -151.02 ± 1.16 dBc/Hz**",
+    "**A constant displacement moves the two edges against each other and not their mean.**",
+    "**At 10 kHz the displacement reaches both edges in antiphase and their mean 24 dB less.**",
+    "**The AC bench puts the leads' noise at `vref` 11.6 dB over the reference's at +10 kHz.**",
+    "**The reference's edges are predicted to within 0.1 and 0.8 dB at the row's offset**",
+    "**The ordering and the opposition are the path's.**",
+    "**The mean of the edges is not the path's.**",
+    "**Section 48's item 2 is answered: the modulation is the leads'.**",
+    "**Section 48's item 1 is answered for the edges: the path is the reference's level at XOUT against the buffer's fixed trip point, and it is computed.**",
+    "`vref_t800_ref` | nothing | `f9e4e3b7765ed55c` | 778.3 | `545f145bccf174d8`",
+    "`vref_t800_30k` | a 30 kHz sinusoid of 0.5 µA | `cdd1274ac72e21ca` | 783.3 | `52c3b306e511962b`",
+    "`bias-reference` | `klt-sim-588081b11e66` | `sim` | c7i.4xlarge | 2 | 10:19:50 | 833",
+    "`bias-leads` | `klt-sim-4d787960ca57` | `sim` | c7i.4xlarge | 2 | 10:27:05 | 949",
+    "This list replaces that of section 48.",
+    "Both rows remain `incomplete`",
+)
+
+SECTION_49_PATH_PHRASES: tuple[str, ...] = (
+    "A constant 11.15 mV moves the rising edge 56.5 ps earlier and the falling edge 54.6 ps later (half the distance of the edges 55.57 ± 0.01 ps, 4.96 ns/V, their mean 1.0 ps)",
+    "at 10 kHz the rising edge carries 61.43 ps and the falling 65.57 ps in antiphase (5.49 and 5.86 ns/V) and their mean 3.82 ps, 24 dB under; at 30 kHz 5.79 and 6.61 ns/V",
+    "gives the impedance of `vref` (22.39 kΩ)",
+    "1.83e-14 V²/Hz from the reference's sources and 2.62e-13 from the leads' (the two NMOS leads' 1/f noise through `mpbd` and `miref`), 11.6 dB apart",
+    "within 0.1 to 4.0 dB, where section 31's bench stands 22 to 30 dB under the same records in the mean of the edges",
+    "The mean is not the path's (-166.16, -154.61 and -154.32 predicted against -156.04 ± 2.56, -152.69 ± 0.19 and -151.02 ± 1.16 read)",
+)
+
+SECTION_49_PATH_RECORD: tuple[str, ...] = (
+    "### The path: `vref` to the two edges",
+    "the deck with no current exports the record `545f145bccf174d8`, section 35's `sbase_t800` byte for byte",
+    "The rising edge of CLK_OUT moves 56.5 ps earlier and the falling edge 54.6 ps later",
+    "**5.49 and 5.86 ns/V**; half their distance 63.42 ps (5.67 ns/V); their mean **3.82 ps (0.34 ns/V), 24.1 and 24.7 dB under the edges**",
+    "**5.79 and 6.61 ns/V**; half their distance 69.41 ps (6.20 ns/V); their mean 4.91 ps (0.44 ns/V), 22.4 and 23.6 dB under",
+    "The transfer rises 1.16 dB from the constant to 10 kHz and 0.78 dB more to 30 kHz",
+    "`miref` 22.38 kΩ, `mpbd` 22.33, `mnm` 22.18, `mnbd` 19.90 kΩ at +10 kHz",
+    "1.9 to 10.1 dB over",
+    "1. **The reference's edges are predicted to within 0.1 and 0.8 dB at the row's offset**",
+    "3. **The mean of the edges is not the path's.**",
+    "those runs are not records",
+)
+
+
 class SourceGroups(unittest.TestCase):
     """The candidate's noise sources read by groups on the ``T/800`` deck of section 29's records: a named subset of
     the injection that keeps every kept source where the full one has it, the group decks, and the reading of a group
@@ -8953,6 +9025,430 @@ class StageGroups(unittest.TestCase):
             self.assertTrue(phrase in section, phrase)
         for phrase in SECTION_48_PHRASES:
             self.assertTrue(phrase in overview, phrase)
+
+
+class BiasGroups(unittest.TestCase):
+    """The bias and reference network's five instances read in two sets on section 48's ``bias`` deck: a partition of
+    the bias set's instances, the set decks as the bias deck's twins in what they carry, the reading of a set beside the
+    bias set's, the stage's and the every-source records, and what section 31 computes for each set (noise record
+    section 49)."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("bias_groups", directory / "bias_groups.py")
+            cls.sets = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.sets)
+
+    def source_lines(self, text: str) -> dict[str, str]:
+        return {line.split()[0]: line for line in text.splitlines()
+                if line[:2] in ("Bw", "Bf", "Bn") and (" I = " in line or " V = " in line)}
+
+    def test_the_sets_partition_the_bias_network_s_own_instances(self):
+        sets = self.sets
+        stage = sets.stage.groups_of_stage()
+        self.assertEqual((sets.KINDS, sets.STEPS, sets.REALIZATIONS, sets.COMPANIONS), (("reference", "leads"), 800, (1, 2),
+                                                                                       ("bias", "stage", "every")))
+        self.assertEqual(set(sets.sets_of_bias()), set(sets.KINDS))
+        self.assertEqual(sorted(name for only in sets.sets_of_bias().values() for name in only), sorted(stage["bias"]))
+        self.assertEqual(len(stage["bias"]), 5)
+        for name, only in sets.sets_of_bias().items():
+            self.assertEqual(len(set(only)), len(only), name)
+            self.assertFalse(set(only) & (set(stage["pair"]) | set(stage["enable"])), name)
+        self.assertEqual(sets.SETS["reference"], ("miref", "mref"))
+        self.assertEqual(sets.SETS["leads"], ("mnm", "mnbd", "mpbd"))
+        self.assertEqual(sets.unit("leads", 2), "dbn_t800_leads_r02")
+        self.assertEqual(sets.kind_of("dbn_t800_reference_r01"), "reference")
+        self.assertEqual(sets.companion_unit("bias", 1), "dsub_t800_bias_r01")
+        self.assertEqual(sets.companion_unit("stage", 2), "dgrp_t800_stage_r02")
+        self.assertEqual(sets.companion_unit("every", 1), "dsplit_t800_r01")
+        with self.assertRaisesRegex(ValueError, "unknown companion"):
+            sets.companion_unit("pair", 1)
+        # A set that is not a partition of the bias network is refused.
+        with patch.object(sets, "SETS", {"reference": ("miref",), "leads": ("mdp1", "mref", "mnbd", "mpbd")}):
+            with self.assertRaisesRegex(ValueError, "partition"):
+                sets.sets_of_bias()
+
+    def test_the_set_decks_are_section_48_s_bias_deck_with_the_other_instances_out(self):
+        sets, stage, groups, dense = self.sets, self.sets.stage, self.sets.groups, self.sets.groups.dense
+        self.assertEqual((sets.PROFILE, dense.BUILD.with_name("bias")), ("sim", sets.BUILD))
+        # Section 48's bias deck and section 47's stage deck still compose as recorded.
+        self.assertEqual(hashlib.sha256(stage.deck(stage.unit("bias", 1)).encode()).hexdigest()[:16], "be3226178b051235")
+        self.assertEqual(hashlib.sha256(groups.deck(groups.unit("stage", 2)).encode()).hexdigest()[:16], "b376457ebfba8cca")
+        recorded = {"reference": ("6eb7ed06c3ede05f", "ebda3edd4d077ec9"), "leads": ("dd8747a58d6f5e44", "7291e48fb15e51bd")}
+        sources = {"reference": 4, "leads": 6}
+        for kind in sets.KINDS:
+            for r in sets.REALIZATIONS:
+                bias = self.source_lines(stage.deck(stage.unit("bias", r)))
+                every = self.source_lines(dense.deck(dense.split_unit(800, r)))
+                options = sets.unit_options()[sets.unit(kind, r)]
+                twin = dense.unit_options()[dense.split_unit(800, r)]
+                self.assertEqual({k: v for k, v in options.items() if k not in ("only", "crystal")},
+                                 {k: v for k, v in twin.items() if k != "dense"} | {"dense": True})
+                self.assertEqual(options["only"], sets.sets_of_bias()[kind])
+                self.assertFalse(options["crystal"])
+                text = sets.deck(sets.unit(kind, r))
+                header = next(line for line in text.splitlines() if line.startswith("* dut="))
+                self.assertIn(f"source_shift={r * noise.REALIZATION_STRIDE} ", header)
+                self.assertIn(f"source_only={','.join(sets.sets_of_bias()[kind])} ", header)
+                self.assertIn(" held_streams=dense ", header)
+                self.assertTrue(header.endswith("sources=devices"))
+                self.assertIn(" nt=None ", header)
+                found = self.source_lines(text)
+                self.assertEqual(len(found), sources[kind], (kind, r))
+                self.assertEqual(sum(name.startswith("Bw") for name in found), sources[kind] // 2)
+                self.assertEqual(sum(name.startswith("Bf") for name in found), sources[kind] // 2)
+                # Every card the set renders is the every-source deck's own and the bias deck's own, and no other.
+                self.assertTrue(all(every.get(name) == line for name, line in found.items()), kind)
+                self.assertTrue(all(bias.get(name) == line for name, line in found.items()), kind)
+                self.assertNotIn("Bnrm", text)
+                self.assertIn("Rm n2 xout 20.0", text.splitlines())
+                self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16], recorded[kind][r - 1], (kind, r))
+        self.assertEqual(sets.JOBS, {f"bias-{kind}": tuple(sets.unit(kind, r) for r in (1, 2)) for kind in sets.KINDS})
+        self.assertEqual(set(sets.TIMEOUT_S), set(sets.KINDS))
+        # Every deck's timeout and the reserve fit the ``sim`` profile's whole-job ceiling, the request's bound.
+        self.assertLessEqual(max(sets.TIMEOUT_S.values()) + noise.KLT_RESERVE_S, sets.base.JOB_S)
+        self.assertLessEqual(sets.base.JOB_S, noise.KLT_PROFILE_JOB_S[sets.PROFILE])
+        self.assertEqual(tuple(sets.UNITS), tuple(sets.unit(kind, r) for kind in sets.KINDS for r in (1, 2)))
+
+    def test_a_subset_of_the_bias_network_keeps_its_sources_where_the_bias_deck_has_them(self):
+        lines = dut.load_dut()
+        table = json.loads((Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "switching-sources.json").read_text())
+        quiet = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+        common = (table["devices"], lines, {"xrbias": 87768.778854, "xrf": 1030678.919}, dut.NOMINAL.temp_c, 0.3125e-9)
+        bias = noise.dut_injection(*common, shift=50000141, dense=True, only=self.sets.stage.groups_of_stage()["bias"], **quiet)
+        self.assertEqual(len(bias.sources), 10)
+        by_source = {(record["device"], record["kind"]): record for record in bias.sources}
+        for kind, only in self.sets.sets_of_bias().items():
+            kept = noise.dut_injection(*common, shift=50000141, dense=True, only=only, **quiet)
+            for record in kept.sources:
+                self.assertEqual(record, by_source[record["device"], record["kind"]])
+                self.assertTrue(all(record["device"] in only for record in kept.sources))
+            self.assertEqual(kept.lines, tuple(line for line in bias.lines if line in set(kept.lines)))
+        cards = [line for only in self.sets.sets_of_bias().values()
+                 for line in noise.dut_injection(*common, shift=50000141, dense=True, only=only, **quiet).lines]
+        self.assertEqual(sorted(cards), sorted(bias.lines))
+
+    def test_a_set_is_read_beside_its_twins(self):
+        sets, stage, dense = self.sets, self.sets.stage, self.sets.groups.dense
+        rows = {}
+        for r in (1, 2):
+            rows[dense.split_unit(800, r)] = {"filtered_rms_ps": "1.8888", "settled": "True", "band": "-147.00"}
+            rows[sets.groups.unit("stage", r)] = {"filtered_rms_ps": "0.7600", "settled": "True", "band": "-150.00"}
+            rows[stage.unit("bias", r)] = {"filtered_rms_ps": "0.6800", "settled": "True", "band": "-151.00" if r == 1 else "-151.50"}
+            rows[sets.unit("reference", r)] = {"filtered_rms_ps": "0.3300", "settled": "True", "band": "-137.00" if r == 1 else "-137.50"}
+        rows[sets.unit("leads", 1)] = {"filtered_rms_ps": "0.5900", "settled": "True", "band": "-135.00"}
+        rows[dense.split_unit(800, 3)] = {"filtered_rms_ps": "9.0", "settled": "True", "band": "9.0"}
+        self.assertEqual(sets.set_of(rows, "reference"), {r: rows[sets.unit("reference", r)] for r in (1, 2)})
+        self.assertEqual(sets.twins_of(rows, "reference", "bias"), {r: rows[stage.unit("bias", r)] for r in (1, 2)})
+        self.assertEqual(sets.twins_of(rows, "reference", "stage"), {r: rows[sets.groups.unit("stage", r)] for r in (1, 2)})
+        self.assertEqual(sets.twins_of(rows, "leads", "every"), {1: rows[dense.split_unit(800, 1)]})
+        self.assertEqual(sets.set_of(rows, "leads"), {1: rows[sets.unit("leads", 1)]})
+        found = sets.levels(rows, "reference", "band", "bias")
+        self.assertEqual(found["records"], 2)
+        self.assertAlmostEqual(found["group"][0], 10 * math.log10((10 ** -13.7 + 10 ** -13.75) / 2))
+        self.assertAlmostEqual(found["bias"][0], 10 * math.log10((10 ** -15.1 + 10 ** -15.15) / 2))
+        self.assertAlmostEqual(found["share"], 10 ** ((found["group"][0] - found["bias"][0]) / 10.0))
+        self.assertAlmostEqual(found["difference_db"], found["group"][0] - found["bias"][0])
+        # The reference's records stand over the bias set's: nothing is left in quadrature.
+        self.assertEqual(found["remainder_db"], -math.inf)
+        self.assertEqual(sets.groups.remainder_text(found["remainder_db"]), "under 0")
+        self.assertEqual(found["twins"]["records"], 2)
+        self.assertAlmostEqual(found["twins"]["change_db"], 14.0)
+        self.assertAlmostEqual(found["twins"]["change_error_db"], 0.0)
+        every = sets.levels(rows, "reference", "band", "every")
+        self.assertEqual(every["every"], (-147.0, 0.0))
+        self.assertAlmostEqual(every["remainder_db"], sets.groups.remainder(-147.0, every["group"][0]))
+        # A set with one record is read beside that realization's companion alone.
+        leads = sets.levels(rows, "leads", "band", "bias")
+        self.assertEqual((leads["records"], leads["group"], leads["bias"], leads["difference_db"]), (1, (-135.0, 0.0), (-151.0, 0.0), 16.0))
+        jitter = sets.jitter(rows, "reference", "bias")
+        self.assertAlmostEqual(jitter["group"]["rms_ps"], 0.33)
+        self.assertAlmostEqual(jitter["bias"]["rms_ps"], 0.68)
+        self.assertAlmostEqual(jitter["share"], (0.33 / 0.68) ** 2)
+        self.assertAlmostEqual(jitter["remainder_ps"], math.sqrt(0.68 ** 2 - 0.33 ** 2))
+        self.assertAlmostEqual(jitter["floor_db"]["group"], 10 * math.log10(math.pi ** 2 * sets.CARRIER * (0.33e-12) ** 2))
+        self.assertAlmostEqual(sets.jitter(rows, "reference", "every")["share"], (0.33 / 1.8888) ** 2)
+        self.assertIsNone(sets.jitter({sets.unit("reference", 1): {"status": "timeout"}}, "reference"))
+        self.assertIsNone(sets.jitter({}, "reference"))
+
+    def test_what_section_31_computes_for_the_sets(self):
+        computed = self.sets.computed()
+        self.assertEqual(set(computed), {"reference", "leads", "bias"})
+        # The two sets make the bias network's computed content of section 48: -174.63 at +10 kHz.
+        self.assertAlmostEqual(10 * math.log10(sum(10 ** (computed[k]["together_dbc_hz"] / 10) for k in ("reference", "leads"))),
+                               computed["bias"]["together_dbc_hz"], delta=1e-9)
+        self.assertAlmostEqual(computed["bias"]["together_dbc_hz"], -174.63, delta=0.02)
+        self.assertAlmostEqual(computed["bias"]["flicker_dbc_hz"], -175.47, delta=0.02)
+        self.assertAlmostEqual(computed["bias"]["thermal_dbc_hz"], -182.20, delta=0.02)
+        self.assertLess(computed["reference"]["together_dbc_hz"], computed["leads"]["together_dbc_hz"] + 20.0)
+        self.assertLess(computed["reference"]["flicker_dbc_hz"], computed["leads"]["flicker_dbc_hz"])
+
+    def sealed_run(self, root: Path, statuses: dict[str, str]) -> dict:
+        """Sealed runs under ``root`` of job ``klt-sim-a``, each unit in its own pool's directory (``bias-<set>``),
+        its units of the given statuses."""
+        report = {}
+        for job in dict.fromkeys(f"bias-{self.sets.kind_of(name)}" for name in statuses):
+            decks, run = root / job / "decks", root / job / "run"
+            decks.mkdir(parents=True)
+            units = []
+            for name, status in statuses.items():
+                if f"bias-{self.sets.kind_of(name)}" != job:
+                    continue
+                (decks / f"{name}.spice").write_text(name)
+                udir = run / name
+                udir.mkdir(parents=True)
+                digests = {}
+                for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                    (udir / file).write_text(f"{name} {file}")
+                    digests[file] = noise._sha256(udir / file)
+                passed = status == "pass"
+                units.append({"id": name, "status": status, "deck": f"{name}.spice", "outputs": ["jit.txt"],
+                              "deck_sha256": noise._sha256(decks / f"{name}.spice"),
+                              "manifest": {"version": noise._MANIFEST_VERSION,
+                                           "outputs": {"jit.txt": digests["jit.txt"]} if passed else {},
+                                           "streams": {f: digests[f] for f in noise._UNIT_STREAMS}}})
+            report = {"units": units, "environment": {"remote": {"job_id": "klt-sim-a"}}}
+            (run / noise.KLT_SEALED_REPORT).write_text(json.dumps(report))
+        return report
+
+    def test_a_sealed_run_is_read_only_under_its_own_job_id(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.sets, "BUILD", Path(directory)):
+            self.sealed_run(Path(directory), {self.sets.unit("leads", 1): "timeout"})
+            with self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b"):
+                self.sets.read("bias-leads", "klt-sim-b")
+
+    def test_collection_keeps_failed_runs_and_fills_missing_tables_once(self):
+        sets, root = self.sets, None
+        passed, failed = sets.unit("reference", 1), sets.unit("reference", 2)
+
+        def table(function, tasks, fields, workers):
+            print(",".join(fields))
+            for task in tasks:
+                name = task[0] if isinstance(task, tuple) else task.parent.name
+                row = {"unit": name}
+                if "status" in fields:
+                    row.update(status=task[1]["status"], jit_sha256=task[1]["files"].get("jit.txt", "")[:16])
+                print(",".join(row.get(field, "") for field in fields))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sealed_run(root, {passed: "pass", failed: "timeout"})
+            paths = {key: root / f"{key}.csv" for key in ("RECORD", "STATES", "OFFSET", "EDGE")}
+            with patch.multiple(sets, BUILD=root, **paths), patch.object(sets.base, "table", table), \
+                    patch("sys.stdout", io.StringIO()):
+                sets.collect()
+                self.assertEqual({k: r["status"] for k, r in sets.base.recorded(paths["RECORD"]).items()}, {passed: "pass", failed: "timeout"})
+                complete = {key: path.read_text() for key, path in paths.items()}
+                for key in ("STATES", "OFFSET", "EDGE"):
+                    self.assertEqual(list(sets.base.recorded(paths[key])), [passed])
+                    paths[key].unlink()
+                sets.collect()
+                sets.collect()
+                self.assertEqual({key: path.read_text() for key, path in paths.items()}, complete)
+                # A waveform with no sealed report is no record.
+                (root / "bias-reference" / "run" / noise.KLT_SEALED_REPORT).unlink()
+                self.assertEqual(sets.collected(), [])
+                self.assertEqual(sets.waveforms(sets.exports(sets.collected())), [])
+
+    def test_the_committed_tables_hold_the_sealed_exports(self):
+        """``verify`` over the two recorded pools: every row of the four tables against its sealed export."""
+        sets = self.sets
+        if not sets.RECORD.is_file() or not all((sets.BUILD / job / "run" / noise.KLT_SEALED_REPORT).is_file() for job in sets.JOBS):
+            self.skipTest("the fleet's sealed runs are not under this checkout's _build")
+        with patch("sys.stdout", io.StringIO()):
+            sets.verify(2)
+
+    def test_the_section_states_the_sets_reading(self):
+        text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
+        paragraphs = text.split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#49-" in p)
+        self.assertTrue(overview.startswith("The bias and reference network's five instances read in two sets"), overview[:90])
+        self.assertNotIn("(noise-qualification/README.md#48-", overview)
+        record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
+        section = record[record.index("\n## 49. "):record.index("\n## 50. ") if "\n## 50. " in record else None]
+        for phrase in SECTION_49_RECORD:
+            self.assertTrue(phrase in section, phrase)
+        for phrase in SECTION_49_PHRASES:
+            self.assertTrue(phrase in overview, phrase)
+
+
+class VrefPath(unittest.TestCase):
+    """The path of the pulse-width modulation: ``vref`` to the two edges on a deterministic deck (noise record
+    section 49). The decks are section 35's ``T/800`` reference with a current source into ``vref`` and nothing
+    else changed, the sinusoid of a sequence is fitted beside a line, the AC bench gives the impedance of
+    ``vref`` and each instance's transfer to it, and the level of an edge is the row's own quantity."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("vref_path", directory / "vref_path.py")
+            cls.path = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.path)
+
+    def test_the_decks_are_section_35_s_reference_with_a_current_into_vref(self):
+        path, groups = self.path, self.path.groups
+        self.assertEqual((path.STEPS, path.CURRENT_A, sorted(path.DECKS)), (800, 0.5e-6, sorted(
+            ("vref_t800_ref", "vref_t800_dc", "vref_t800_10k", "vref_t800_30k"))))
+        self.assertEqual(path.FREQUENCIES, {"vref_t800_10k": 10e3, "vref_t800_30k": 30e3})
+        # Without its card a deck is section 29's deterministic ``split-800`` deck: section 35's ``sbase_t800``.
+        twin = path.twin()
+        self.assertEqual(hashlib.sha256(twin.encode()).hexdigest()[:16], "397a9daafe864bc6")
+        self.assertEqual(hashlib.sha256(groups.dense.deck(groups.dense.split_unit(800, 1)).encode()).hexdigest()[:16],
+                         "f049327201f42f75")
+        recorded = {"vref_t800_ref": "f9e4e3b7765ed55c", "vref_t800_dc": "f0ffd315c24418de",
+                    "vref_t800_10k": "b4ed833d66d5e40f", "vref_t800_30k": "cdd1274ac72e21ca"}
+        for unit_id, (current, _) in path.DECKS.items():
+            text = path.deck(unit_id)
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16], recorded[unit_id], unit_id)
+            self.assertEqual(text.splitlines().count(f"Idis 0 vref {current}"), 1)
+            self.assertLess(text.index("Idis 0 vref"), text.index(".ends pierce_osc_v1"))
+            self.assertLess(text.index("MOUTP CLKOUT"), text.index("Idis 0 vref"))
+            self.assertIn(" nt=None ", text.splitlines()[1])
+            self.assertTrue(text.splitlines()[1].endswith(" jit_per_cycle=800"), text.splitlines()[1][-40:])
+            self.assertIn(" jitter_filter=digital ", text.splitlines()[1])
+            self.assertIn("save v(xin) v(xout) v(clk) i(lm) i(vdd) v(x1.vref)", text.splitlines())
+            self.assertIn("wrdata nodes.txt n_x1_vref", text.splitlines())
+            self.assertNotIn("Bnrm", text)
+            # The card, the saved vector and its export are the deck's whole difference from its twin.
+            restored = ["save v(xin) v(xout) v(clk) i(lm) i(vdd)" if line.startswith("save ") else line
+                        for line in text.splitlines()
+                        if not line.startswith("Idis ") and not line.startswith("let n_x1_vref") and "nodes.txt" not in line]
+            self.assertEqual(restored, twin.splitlines())
+            self.assertEqual(len(text.splitlines()), len(twin.splitlines()) + 3)
+        self.assertEqual(path.DECKS["vref_t800_ref"][0], "0")
+        self.assertEqual(path.DECKS["vref_t800_10k"][0], "SIN(0 5e-07 10e3)")
+
+    def test_a_sinusoid_is_fitted_beside_a_line(self):
+        fit, solve = self.path.fit, self.path.solve
+        self.assertEqual(solve([[2.0, 0.0], [0.0, 4.0]], [6.0, 8.0]), (3.0, 2.0))
+        # A system that needs a pivot.
+        self.assertEqual(solve([[0.0, 1.0], [1.0, 0.0]], [2.0, 3.0]), (3.0, 2.0))
+        self.assertEqual(solve([[2.0, 1.0], [1.0, 3.0]], [5.0, 10.0]), (1.0, 3.0))
+        times = [n * 1e-6 for n in range(4000)]
+        values = [3e-12 + 1e-15 * t / 1e-6 + 2e-12 * math.cos(2 * math.pi * 1e5 * t) - 1e-12 * math.sin(2 * math.pi * 1e5 * t)
+                  for t in times]
+        constant, slope, cosine, sine = fit(values, times, 1e5)
+        self.assertAlmostEqual(constant, 3e-12, delta=1e-15)
+        self.assertAlmostEqual(slope, 1e-9, delta=1e-11)
+        self.assertAlmostEqual(cosine, 2e-12, delta=1e-17)
+        self.assertAlmostEqual(sine, -1e-12, delta=1e-17)
+        self.assertAlmostEqual(math.hypot(cosine, sine), math.sqrt(5) * 1e-12, delta=1e-17)
+        self.assertAlmostEqual(math.atan2(sine, cosine), -math.atan(0.5), delta=1e-5)
+
+    def test_the_sequences_are_the_two_edges_their_mean_and_half_their_distance(self):
+        path = self.path
+        count = 200
+        period = 41.666666666666664e-9
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / "jit.txt"
+            # A clock of ``count`` periods at the harness's 40 samples a period, high from sample 10 to sample 30:
+            # its rising crossing at 9.5 samples and its falling one at 29.5.
+            lines = []
+            for n in range(count):
+                for s in range(40):
+                    lines.append(f"{(n + s / 40) * period:17.9e} {(3.3 if 10 <= s < 30 else 0.0):18.9e}\n")
+            record.write_text("".join(lines))
+            found = path.sequences(record, count - 2)
+            self.assertEqual(list(found), ["rising", "falling", "fundamental", "duty", "times", "period"])
+            self.assertAlmostEqual(found["rising"][0], 9.5 / 40 * period, delta=1e-16)
+            self.assertAlmostEqual(found["falling"][0], 29.5 / 40 * period, delta=1e-16)
+            self.assertAlmostEqual(found["duty"][0], 10.0 / 40 * period, delta=1e-16)
+            self.assertAlmostEqual(found["fundamental"][0], 19.5 / 40 * period, delta=1e-16)
+            self.assertAlmostEqual(found["period"], period, delta=1e-15)
+
+    def test_the_level_of_an_edge_is_the_row_s_own_quantity(self):
+        path, plant = self.path, self.path.plant
+        # A transfer of 1 ns/V and a ``vref`` noise of 1e-12 V^2/Hz: S_t = 1e-21 s^2/Hz.
+        level = path.edge_level(1e-9, 1e-12)
+        # The row's estimator of a white spectrum of that time PSD, :func:`plant_noise.band_level`, reads the same.
+        power = [1e-9 ** 2 * 1e-12] + [0.0] * plant.PAD
+        expected, _ = plant.band_level(power, 1.0 / path.sets.CARRIER, slice(0, 1), 10_000, 1)
+        self.assertAlmostEqual(level, expected, delta=1e-9)
+        self.assertLess(level, -100.0)
+        self.assertAlmostEqual(path.edge_level(1e-9, 1e-11), level + 10.0, delta=1e-9)
+        self.assertAlmostEqual(path.edge_level(2e-9, 1e-12), level + 6.02, delta=0.01)
+
+    def test_the_bench_reads_the_impedance_of_vref_and_each_instance_s_transfer(self):
+        path = self.path
+        self.assertEqual(set(path.PORTS), set(self.path.sets.stage.groups_of_stage()["bias"]))
+        self.assertEqual(path.PORTS["mref"], ("x1.vref", "0"))
+        text = path.bench_deck(path.PORTS["mnm"])
+        self.assertIn("Iinj x1.nbss x1.pbias DC 0 AC 1", text.splitlines())
+        self.assertIn(f"ac dec {path.AC_POINTS} {path.AC_LOW_HZ!r} {path.AC_HIGH_HZ!r}", text.splitlines())
+        self.assertIn("wrdata transfer.txt v(x1.vref)", text.splitlines())
+        self.assertIn("op", text.splitlines())
+        thermal, flicker = path.injected("mref", 10e3)
+        self.assertAlmostEqual(thermal, 6.736497583690729e-25, delta=1e-34)
+        self.assertAlmostEqual(flicker, 1.9411281642090287e-23, delta=1e-31)
+        self.assertGreater(path.injected("mnm", 10e3)[1], 10 * path.injected("mref", 10e3)[1])
+        self.assertAlmostEqual(path.injected("mnm", 30e3)[1] * (3.0 ** 0.95), path.injected("mnm", 10e3)[1], delta=1e-24)
+        freqs = [10.0 ** k for k in range(-6, 7)]
+        self.assertEqual(path.at(freqs, [f for f in freqs], 1e4), 1e4)
+        self.assertEqual(path.at(freqs, [f for f in freqs], 2e4), 1e4)
+        self.assertEqual(path.at(freqs, [f for f in freqs], 4e4), 1e5)
+
+    def test_the_committed_tables_hold_the_sealed_runs(self):
+        path = self.path
+        if not path.RECORD.is_file() or not all((path.BUILD / u / "run" / noise.KLT_SEALED_REPORT).is_file() for u in path.DECKS):
+            self.skipTest("the sealed runs are not under this checkout's _build")
+        with patch("sys.stdout", io.StringIO()):
+            path.verify()
+
+    def test_the_committed_tables_state_the_decks_and_the_bench(self):
+        path, plant = self.path, self.path.plant
+        rows = path.base.recorded(path.RECORD)
+        self.assertEqual(list(rows), list(path.DECKS))
+        for unit_id, row in rows.items():
+            self.assertEqual(row["status"], "pass", unit_id)
+            self.assertEqual(row["periods"], str(path.OFFSET_PERIODS))
+            self.assertLess(abs(float(row["period_ps"]) - 41666.8), 0.05, unit_id)
+            if unit_id in path.FREQUENCIES:
+                # The half-distance's RMS is the sinusoid's.
+                self.assertGreater(float(row["duty_rms_ps"]), 30.0, unit_id)
+            else:
+                # The half-distance's own RMS is the export's interpolation of the crossing on its 52 ps grid.
+                self.assertLess(float(row["duty_rms_ps"]), 0.7, unit_id)
+            if unit_id in path.FREQUENCIES:
+                for key in path.SEQUENCES:
+                    self.assertIn(f"amplitude_{key}", row)
+                self.assertLess(float(row["amplitude_fundamental"]), 0.1 * float(row["amplitude_duty"]))
+            else:
+                self.assertEqual((row["amplitude_duty"], row["phase_fundamental"]), ("", ""))
+        # The reference and the constant are the same clock within the constant's shift of half the distance
+        # of the edges, which is positive: the falling edge moves away from the rising one.
+        shift = float(rows[path.CONSTANT]["duty_mean_ps"]) - float(rows[path.REFERENCE]["duty_mean_ps"])
+        self.assertGreater(shift, 5.0)
+        self.assertLess(shift, 100.0)
+        table = path.transfer_rows()
+        self.assertEqual(len(table), 5 * 4 + 3 * 4)
+        for kind in ("reference", "leads", "bias"):
+            self.assertIn((kind, "10000"), table)
+            self.assertGreater(float(table[(kind, "10000")]["s_vref_v2_hz"]), 0.0)
+        self.assertAlmostEqual(float(table[("bias", "10000")]["s_vref_v2_hz"]),
+                               float(table[("reference", "10000")]["s_vref_v2_hz"]) + float(table[("leads", "10000")]["s_vref_v2_hz"]),
+                               delta=1e-19)
+        for name in path.PORTS:
+            self.assertIn((name, "10000"), table)
+            expected = ((float(table[(name, "10000")]["thermal_a2_hz"]) + float(table[(name, "10000")]["flicker_a2_hz"]))
+                        * float(table[(name, "10000")]["transfer_v_per_a"]) ** 2)
+            self.assertAlmostEqual(float(table[(name, "10000")]["s_vref_v2_hz"]), expected, delta=1e-6 * expected)
+            self.assertAlmostEqual(float(table[(name, "10000")]["z_vref_ohm"]), float(table[("mref", "10000")]["z_vref_ohm"]), delta=1e-2)
+            if "rising_dbc_hz" in table[(name, "10000")]:
+                self.assertLess(float(table[(name, "10000")]["rising_dbc_hz"]), -100.0)
+
+    def test_the_section_states_the_path(self):
+        text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
+        paragraphs = text.split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#49-" in p)
+        for phrase in SECTION_49_PATH_PHRASES:
+            self.assertTrue(phrase in overview, phrase)
+        record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
+        section = record[record.index("\n## 49. "):]
+        for phrase in SECTION_49_PATH_RECORD:
+            self.assertTrue(phrase in section, phrase)
 
 
 if __name__ == "__main__":
