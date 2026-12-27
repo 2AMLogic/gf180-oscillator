@@ -4394,3 +4394,120 @@ python3 "$record/draft_plant.py" fine summary
 cd sim/tests
 python3 -m unittest test_noise.DraftPlantFine test_noise.DraftPlantFineRest test_noise.DraftPlantFinePool test_noise.DraftPlantFineTwenty
 ```
+
+## 44. The twenty shifted windows are independent at +10 kHz: each record's coefficient is the quadrature half of the plant's two sidebands at its window, the pairs scatter to zero, and the row's check rejects the pooled control — 2026-12-26
+
+**The twenty records of the planted control are independent spectra at +10 kHz, and the row's check rejects their pooled level.** Section 43 read the draft's −120 plant in twenty records at `T/800` that differ in one thing alone, the shift of the plant's stream, and left their independence unverified. Read through the estimator's own demodulation (`noise.phase_segments`, the record `noise.phase_noise` reads), the complex coefficient of the row's segment at +10 kHz, whose squared magnitude is the record's spectrum, pairs to R = −0.0139 + 0.0153i over the 190 pairs: |R| = 0.0207 against the 0.1256 that independent windows exceed in 5 % of the cases. At +10 kHz and six bins of the segment, four apart and bin 15 left out beside the offset, further than the squared Hann window's spectrum reaches, so each bin's coefficient is an independent spectrum's, |R| = 0.0090 against 0.0475. The twenty single-bin powers scatter with a coefficient of variation of 0.757, where independent spectra of two degrees of freedom scatter 0.65 to 1.39, and their lag-1 correlation in the order of the shifts is +0.134, against a null of −0.40 to +0.36. With the count and the bandwidth of section 43 and the independence shown here the estimator is qualified on the twenty: the pooled level is −120.12 dBc/Hz, 9.88 dB over the limit, and the row's check on the pooled level is `fail`. The draft's planted control, `Sφ = 2e-12 rad²/Hz`, is rejected by the row's check on the candidate at the step of its records. Both DUT rows remain `incomplete`.
+
+**Each record's coefficient is the quadrature half of the plant's two sidebands at its window.** The plant's own sequence, read as the estimator reads a record (mixed at the record's carrier, through the decimator's four poles and its decimation, the first 22 samples dropped and the next 152 the segment), gives at +10 kHz the coefficient of its upper sideband and that of its lower one; a carrier's phase at an offset is half the difference of the two, where their mean is its amplitude. The twenty records' coefficients stand at a coherence of 0.9732 with that difference at the same windows, 0.9386 to 0.9827 at the six bins, and their ratio to it is one complex factor: 0.0466 in magnitude and −3.2 ± 19.1 degrees in phase over the twenty. Fitted on the two sidebands with weights of their own, the lower's stands 0.957 to 1.225 times the upper's and the fit's coherence is 0.8962 to 0.9978. With the upper sideband alone the coherence is 0.7026: half the power, the half the closed form counts as phase (`noise.planted_phase_psd`).
+
+**In the plant's stream the windows pair to zero as well.** The stream is dense and the engine counts a sine's turns in 32 bits, so a record can read it to the index 1,349,303,771 (`noise.check_held_reach`): 26 windows a `REALIZATION_STRIDE` apart, the twenty and six more to the reach, pair to |R| = 0.0167 at the offset (325 pairs, bound 0.0960) and 0.0247 at the seven frequencies (bound 0.0363), and 160 disjoint windows over the reach pair to 0.0028 (12,720 pairs, bound 0.0153) and 0.0030 (bound 0.0058); by lag every one is within its bound (the stride's largest 0.0510 against 0.1335, the lattice's 0.0542 against 0.0624). The sequence is white where the row reads it: the upper sideband's pooled level stands within 2 dB of the sequence's own PSD through the poles at every frequency read (−95.79 against −93.87 dB at +10 kHz over the stride, −95.40 over the lattice, and within 1 dB at the bins), and the pair stands 2.1 to 4.4 dB over the upper sideband, where two sidebands give 3.01.
+
+**Two controls read as they should.** Realization 1's window moved 100,000 holds on (31 µs, a 48th of its length) stands at a coherence of 1.0000 with it at every frequency. The first stream, whose lines stand about as far apart as the row's bin (section 27), read at the twenty shifts, pairs to |R| = 0.1039 at the seven frequencies against the 0.0475 bound and 0.3336 at lag 1 against 0.1501: dependent, where the plant's stream reads 0.0247 and 0.0435.
+
+Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800`, `trtol` 1/16, the dense streams and 800 exported samples per period, over the length of a phase record: section 40's deck. Nothing of sections 40 to 43 is changed. The four pools are attached to `loom-crew-9` as the fleet ran them, and the twenty rows of [shifted-windows-records-20261226.csv](shifted-windows-records-20261226.csv) carry, beside the coefficients, the estimator's level, carrier and bandwidth of each record, equal to the fine table's to the printed digit: the refactored estimator (`noise.phase_segments` and `noise._read_spectrum`, which `noise.phase_noise` now reads through) is the recorded one. The 207 windows of the plant's stream and of the two controls are [shifted-windows-stream-20261226.csv](shifted-windows-stream-20261226.csv), each read on `loom-crew-9` in about 10 s. `shifted_windows.py summary` prints everything below.
+
+### The control
+
+The twenty realizations of section 40, `phase_plant800_m120_r01` to `r20`, as the four pools ran them: `draft-800-a` (`klt-sim-2136786c0839`), `draft-800-b` (`klt-sim-5064be08ae5d`), `draft-800-c` (`klt-sim-e4fa8f557d2d`) and `draft-800-d` (`klt-sim-850d44f9ea41`). Each record is demodulated as `noise.phase_noise` demodulates it, and the segment the row reads is kept before the window: its coefficients at +10 kHz and at the bins 7, 11, 19, 23, 27 and 31 of the 152, 4.61 to 20.39 kHz. The power of a coefficient is the spectrum the row would read at its frequency, before the two filter responses the estimator divides back out. The plant's stream is read at each record's carrier and first exported time, and at the other windows of the stream table at the nominal carrier and the export's nominal start. A window of the stream is the quadrature pair of its two sidebands (`quadrature_pair`), the quantity a record's coefficient is; the table carries the two sidebands beside it.
+
+`pair_correlation` pools `Z_i conj(Z_j)` over every pair of windows and every frequency, each frequency by its own mean power. For independent windows of two degrees of freedom a spectrum, its real and imaginary parts each scatter with the standard deviation `1 / sqrt(2 × pairs × frequencies)`, and the two lie outside `CHI2_95` standard deviations in 5 % of the cases. `power_statistics` reads the scatter of the single-bin powers and their lag-1 correlation in the order of the shifts; `cv_interval` and `lag_interval` are the nulls of both for independent exponential powers, from 100,000 seeded draws. `two_sidebands` fits a record's coefficients on the two sidebands of its windows.
+
+### The records
+
+The row's level of each record, its power at +10 kHz over the twenty's mean, and its coefficient over the quadrature pair of the stream at the same window: one complex factor if the record's coefficient is the plant's own.
+
+| Unit | The row's estimator (dBc/Hz) | Power / the twenty's mean | |record / pair| | arg(record / pair) |
+|---|---:|---:|---:|---:|
+| `phase_plant800_m120_r01` | −117.1576 | 1.980 | 0.0431 | +2.2 |
+| `phase_plant800_m120_r02` | −124.0262 | 0.407 | 0.0290 | +13.7 |
+| `phase_plant800_m120_r03` | −119.6664 | 1.111 | 0.0404 | −12.3 |
+| `phase_plant800_m120_r04` | −128.0889 | 0.160 | 0.0248 | +13.7 |
+| `phase_plant800_m120_r05` | −118.8970 | 1.327 | 0.0537 | −11.9 |
+| `phase_plant800_m120_r06` | −115.5748 | 2.851 | 0.0405 | −11.8 |
+| `phase_plant800_m120_r07` | −116.9791 | 2.063 | 0.0443 | +4.7 |
+| `phase_plant800_m120_r08` | −123.9727 | 0.412 | 0.0442 | −19.4 |
+| `phase_plant800_m120_r09` | −119.5436 | 1.143 | 0.0443 | −11.8 |
+| `phase_plant800_m120_r10` | −125.8016 | 0.271 | 0.0378 | +5.1 |
+| `phase_plant800_m120_r11` | −129.1368 | 0.126 | 0.1268 | −58.8 |
+| `phase_plant800_m120_r12` | −118.5467 | 1.438 | 0.0382 | −3.1 |
+| `phase_plant800_m120_r13` | −117.9238 | 1.660 | 0.0337 | −17.7 |
+| `phase_plant800_m120_r14` | −121.4587 | 0.735 | 0.0354 | −0.8 |
+| `phase_plant800_m120_r15` | −126.7312 | 0.218 | 0.0879 | +36.7 |
+| `phase_plant800_m120_r16` | −120.3786 | 0.943 | 0.0412 | +7.5 |
+| `phase_plant800_m120_r17` | −118.6817 | 1.394 | 0.0413 | +3.0 |
+| `phase_plant800_m120_r18` | −123.0077 | 0.515 | 0.0381 | −19.3 |
+| `phase_plant800_m120_r19` | −129.9678 | 0.104 | 0.0449 | +13.8 |
+| `phase_plant800_m120_r20` | −119.5441 | 1.143 | 0.0428 | +3.2 |
+| the twenty | −120.12 pooled | 1.000 | 0.0466 | −3.2 ± 19.1 |
+
+Eighteen of the twenty stand 0.0248 to 0.0537 times the pair, within ±20 degrees of one phase; realizations 11 and 15, the two lowest powers, stand 0.1268 and 0.0879 times it. Their levels, the carriers and the windows are section 43's.
+
+### The pairs
+
+| Set | Windows | Pairs | R at the offset | \|R\| | Bound | R at seven frequencies | \|R\| | Bound | CV of the powers | Lag-1 |
+|---|---:|---:|---|---:|---:|---|---:|---:|---:|---:|
+| the twenty records | 20 | 190 | −0.0139 +0.0153i | 0.0207 | 0.1256 | +0.0088 −0.0019i | 0.0090 | 0.0475 | 0.757 | +0.134 |
+| the stream's windows a stride apart | 26 | 325 | +0.0017 +0.0166i | 0.0167 | 0.0960 | +0.0153 −0.0194i | 0.0247 | 0.0363 | 0.780 | +0.131 |
+| the stream's disjoint windows over its reach | 160 | 12,720 | −0.0022 +0.0018i | 0.0028 | 0.0153 | −0.0029 +0.0007i | 0.0030 | 0.0058 | 1.141 | +0.057 |
+| the first stream at the twenty shifts | 20 | 190 | −0.0507 −0.0756i | 0.0910 | 0.1256 | +0.0598 −0.0849i | 0.1039 | 0.0475 | 1.072 | +0.174 |
+
+1. **The twenty records pair to zero.** At +10 kHz |R| = 0.0207 against the 0.1256 bound, at the seven frequencies 0.0090 against 0.0475, by lag 0.0845 at most against 0.1501. Their powers scatter as two-degree-of-freedom spectra of independent windows do (CV 0.757 in 0.65 to 1.39; lag-1 +0.134 in −0.40 to +0.36).
+2. **The plant's stream pairs to zero at the stride and over its reach.** The 26 windows a stride apart read 0.0247 at seven frequencies against 0.0363, the 160 disjoint windows 0.0030 against 0.0058, where a bound is 2.45 standard deviations: a correlation between two windows of the stream is below 0.0058 in magnitude at +10 kHz and the six bins, at the 95 % contour.
+3. **The first stream does not pair to zero.** At the twenty shifts the first stream reads 0.1039 against 0.0475 and 0.3336 at lag 1 against 0.1501: the test reads the dependence a stream of resolved lines carries between shifted windows, which is why the dense streams were made (section 27), and reads none in the plant's.
+
+### Where the records came from
+
+| Job | Id | Attached (UTC) | Units | Sealed |
+|---|---|---|---:|---|
+| `draft-800-a` | `klt-sim-2136786c0839` | 22:56:22 | 5 | all five `pass` |
+| `draft-800-b` | `klt-sim-5064be08ae5d` | 22:54:20 | 5 | all five `pass` |
+| `draft-800-c` | `klt-sim-e4fa8f557d2d` | 22:59:44 | 5 | all five `pass` |
+| `draft-800-d` | `klt-sim-850d44f9ea41` | 22:58:49 | 5 | all five `pass` |
+
+1. The four pools were attached to `loom-crew-9` with `klt sim --attach` through `noise.klt_sim`, which seals each report (`noise.seal_report`); nothing was launched. The twenty decks compose to the digests of section 40's table (`draft_plant.py fine compose`), and the sealed manifests hold the `jit.txt` of each unit to its `unit.json`.
+2. The twenty records were read in four processes, about 5 minutes a record; the 207 windows of the stream in six, about 10 s a window.
+
+### What this makes of the flow
+
+1. **The draft's planted control is qualified and rejected on the candidate.** Count (twenty), bandwidth (986.8 Hz ENBW) and independence are met, so `noise.phase_ensemble`'s `qualified` stands on the three, and `noise.check_phase_noise` on the pooled level is `fail`: −120.12 dBc/Hz, 9.88 dB over −130. Every record is over the limit (section 43). The row's check rejects a phase noise it should reject, at the step of its own records.
+2. **The flow's reading at +10 kHz is the plant's, through the candidate.** A record's coefficient is the quadrature half of the plant's two sidebands in its window to a coherence of 0.97, through the engine's sequence, the candidate and the estimator: the demodulator reads the plant's content at the carrier's two sides and nothing else above a coherence of 0.97.
+3. **What the independence is worth to the row.** The pooled level's scatter is its own: 0.73 dB from the twenty powers, 0.97 dB from two degrees of freedom each, and a correlation of 0.0058 between any two windows would widen the second by less than 6 %.
+
+### What remains
+
+This list replaces that of section 43.
+
+1. The PHASE-NOISE row at `T/800`: twelve more records at the row's length from the reference's start, each over the fleet's 7200 s unit ceiling as one unit (8200 to 8600 s, section 29). Fewer sources in the deck does not bring it under the ceiling at that step (section 39); a longer unit ceiling or the continuation of one transient across jobs remain, and a continued start is to be read first in its own source-free windows, which are to stand under about −155 dBc/Hz at +10 kHz.
+2. Section 38's items 2 and 3: what the sources leave in the mean of the two edges at +10 kHz, 4.8 ± 0.5 dB above the −151.4 dBc/Hz computed for the decks' content; and the red departure under 6 kHz, which does not fall with the sources.
+3. Section 41's item 3 under the band of the line states the part of the band's mean that is not the plant as 0.25 of the plant's own power. Its own band mean there, +1.17 ± 0.31 dB over the plant, gives 0.33, as section 40 has it and section 42's item 4 notes; the level it states, −145.6 dBc/Hz, stands.
+4. What the two lowest records carry beside the plant: realizations 11 and 15 stand 0.1268 and 0.0879 times the stream's pair where eighteen stand 0.0248 to 0.0537, a component about 10 dB under the plant's mean in their windows that this section does not name; the deck's own reading stands 24 dB or more under both.
+5. Corners, supply and load for both rows; the sources that follow the switching in the fifteen instances outside the output chain (section 34's item 5). Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`.
+From the root of a fresh checkout, compose the four pools, attach the
+finished jobs (nothing is launched), read the twenty records and the 207
+windows, and compare the regenerated tables with the committed ones. The
+stream's tables carry no wall time, so the comparison is exact.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+mkdir -p "$record/_build"
+scratch=$(mktemp -d "$record/_build/reproduce-44.XXXXXX")
+python3 "$record/draft_plant.py" fine compose draft-800-a draft-800-b draft-800-c draft-800-d
+for pair in "draft-800-a klt-sim-2136786c0839" "draft-800-b klt-sim-5064be08ae5d" "draft-800-c klt-sim-e4fa8f557d2d" "draft-800-d klt-sim-850d44f9ea41"; do
+  set -- $pair
+  klt sim "$record/_build/fleet/draft/$1/decks/batch.json" -o "$record/_build/fleet/draft/$1/run" --backend batch --attach "$2" --format json > /dev/null
+done
+python3 "$record/shifted_windows.py" records --workers 4 > "$scratch/records.csv"
+python3 "$record/shifted_windows.py" stream --workers 4 > "$scratch/stream.csv"
+diff -u "$record/shifted-windows-records-20261226.csv" "$scratch/records.csv"
+diff -u "$record/shifted-windows-stream-20261226.csv" "$scratch/stream.csv"
+python3 "$record/shifted_windows.py" summary
+cd sim/tests
+python3 -m unittest test_noise.ShiftedWindows test_noise.PhaseNoiseControls
+```
