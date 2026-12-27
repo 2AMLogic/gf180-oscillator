@@ -32,6 +32,7 @@ period jitter's.
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/source_groups.py compose [job ...]
     ... source_groups.py read <job> <job-id> [--workers N]
     ... source_groups.py collect [--workers N]
+    ... source_groups.py verify [--workers N]
     ... source_groups.py offsets [workers]
     ... source_groups.py edges [workers]
     ... source_groups.py summary
@@ -43,6 +44,7 @@ and one deck of seconds on this host, a debug probe through ``klt sim``'s local 
 
 from __future__ import annotations
 
+import csv
 import json
 import math
 import sys
@@ -70,7 +72,7 @@ KINDS = ("chain", "stage", "passives")
 # the chain's white thermal noise at the edges with its 1/f noise at the period averages, the
 # fifteen instances' 1/f noise through the carrier's shift with the thermal noise of the candidate
 # in the motional branch, and the resistors' terminals with ``Rm``.
-COMPUTED_DB = {"chain": -151.1, "stage": -172.5, "passives": -200.8}
+COMPUTED_DB = {"chain": -151.1, "stage": -172.12, "passives": -200.8}
 CARRIER = 23_999_915.0
 
 
@@ -136,11 +138,14 @@ def compose(jobs: list[str]) -> None:
 def read(job: str, job_id: str, workers: int = 2) -> None:
     """Attach a finished job and print its units' rows: the settling check, the
     PERIOD-JITTER reading and, for a phase record, the row's estimate. Nothing
-    is launched."""
+    is launched, and a run already sealed here under another job id is refused."""
     request, run = BUILD / job / "decks" / "batch.json", BUILD / job / "run"
     sealed = run / noise.KLT_SEALED_REPORT
     report = (json.loads(sealed.read_text()) if sealed.is_file()
               else noise.klt_sim(request, run, "--backend", "batch", "--attach", job_id))
+    held = report.get("environment", {}).get("remote", {}).get("job_id")
+    if held != job_id:
+        raise ValueError(f"{run} holds the run of job {held}, not of {job_id}: move it aside to attach another")
     units = noise.collected_units(report, run, request.parent)
     base.table(base.reading, [(name, unit, 0.5 * dut.NOMINAL.vdd) for name, unit in units.items()],
                (*base.FIELDS, "accepted", "rejected"), workers)
@@ -179,58 +184,104 @@ def probe(unit_id: str) -> None:
     base.table(base.reading, [(unit_id, found[unit_id], 0.5 * dut.NOMINAL.vdd)], (*base.FIELDS, "accepted", "rejected"), 1)
 
 
-def reading_tasks(fresh: list[tuple[str, Path]]) -> list[tuple]:
-    """The reading tasks of the sealed runs ``fresh`` names: every run directory among them is read from its
-    sealed report once, and a unit of it that ``fresh`` does not name is left out."""
-    wanted = dict(fresh)
-    tasks = []
-    for run in dict.fromkeys(path.parent.parent for _, path in fresh):
+def exports(found: list[tuple[str, Path]]) -> dict[str, dict]:
+    """The verified units of the sealed runs ``found`` names, by id: every run directory among them is read
+    from its sealed report once, each file held to the report's manifest (:func:`noise.collected_units`), and a
+    unit of it that ``found`` does not name is left out."""
+    wanted = dict(found)
+    out = {}
+    for run in dict.fromkeys(path.parent.parent for _, path in found):
         units = noise.collected_units(json.loads((run / noise.KLT_SEALED_REPORT).read_text()), run, run.parent / "decks")
-        tasks += [(name, found, 0.5 * dut.NOMINAL.vdd) for name, found in units.items() if name in wanted]
-    return tasks
+        out.update((name, unit) for name, unit in units.items() if name in wanted)
+    return out
+
+
+def waveforms(units: dict[str, dict]) -> list[tuple[str, Path]]:
+    """The units that passed, each with the path of its verified ``jit.txt``; a failed unit has no record to read."""
+    return [(name, unit["directory"] / "jit.txt") for name, unit in units.items() if unit["status"] == "pass"]
+
+
+def rows_of(function, tasks: list, fields: tuple[str, ...], workers: int) -> list[str]:
+    """The CSV lines of ``function`` over ``tasks``, header first."""
+    return solver.captured_table(lambda: base.table(function, tasks, fields, workers))
+
+
+def reading_rows(units: dict[str, dict], workers: int) -> list[str]:
+    tasks = [(name, unit, 0.5 * dut.NOMINAL.vdd) for name, unit in units.items()]
+    return rows_of(base.reading, tasks, (*base.FIELDS, "accepted", "rejected"), workers)
+
+
+def companions(rows: dict[str, dict]) -> tuple:
+    """The three waveform tables: the path, the function, its fields and the task of one record."""
+    offset_fields = ("unit", "segments", "carrier_hz", *(f"{name}_{offset / 1e3:.0f}k_dbc_hz" for name in ("phase", "duty")
+                                                       for offset in edges.OFFSETS_HZ))
+    return ((STATES, base.state, base.STATE_FIELDS, lambda name, record: record),
+            (OFFSET, edges.near_carrier, offset_fields, lambda name, record: record),
+            (EDGE, edge_row, plant.EDGE_FIELDS, lambda name, record: (name, record, rows[name]["jit_sha256"])))
 
 
 def collect(workers: int = 2) -> None:
-    """Add to the four tables the rows of every sealed run the settling table
-    does not hold yet; a row is written once. What was added is printed."""
+    """Add to the four tables the rows they do not hold yet: the settling row of every unit of a sealed run,
+    failed ones included, and the waveform tables' rows of every passed one. Each table is completed on its own,
+    so a retry after an interruption fills what is missing and writes no row twice. What was added is printed."""
+    units = exports(collected())
     recorded = base.recorded(RECORD) if RECORD.is_file() else {}
-    fresh = [(name, path) for name, path in collected() if name not in recorded]
-    if not fresh:
-        raise SystemExit("nothing to collect: every sealed run has its row")
-    fields = (*base.FIELDS, "accepted", "rejected")
-    solver.appended(RECORD, solver.captured_table(lambda: base.table(base.reading, reading_tasks(fresh), fields, workers)))
-    rows = base.recorded(RECORD)
-    held = [(name, path) for name, path in fresh if name in rows]
-    offset_fields = ("unit", "segments", "carrier_hz", *(f"{name}_{offset / 1e3:.0f}k_dbc_hz" for name in ("phase", "duty")
-                                                       for offset in edges.OFFSETS_HZ))
-    for path, function, fields, task in ((STATES, base.state, base.STATE_FIELDS, lambda name, record: record),
-                                         (OFFSET, edges.near_carrier, offset_fields, lambda name, record: record),
-                                         (EDGE, edge_row, plant.EDGE_FIELDS,
-                                          lambda name, record: (name, record, rows[name]["jit_sha256"]))):
+    added = set()
+    if fresh := {name: unit for name, unit in units.items() if name not in recorded}:
+        solver.appended(RECORD, reading_rows(fresh, workers))
+        added.update(fresh)
+    rows = base.recorded(RECORD) if RECORD.is_file() else {}
+    for name, unit in units.items():
+        row = rows[name]
+        if row["status"] != unit["status"] or (unit["status"] == "pass" and row["jit_sha256"] != unit["files"]["jit.txt"][:16]):
+            raise ValueError(f"unit {name!r}: its recorded row is of another run than the sealed one")
+    for path, function, fields, task in companions(rows):
         known = base.recorded(path) if path.is_file() else {}
-        if new := [(name, record) for name, record in held if name not in known]:
-            solver.appended(path, solver.captured_table(lambda: base.table(function, [task(*item) for item in new], fields, workers)))
-    print("collected", *(name for name, _ in held))
+        if new := [(name, record) for name, record in waveforms(units) if name not in known]:
+            solver.appended(path, rows_of(function, [task(*item) for item in new], fields, workers))
+            added.update(name for name, _ in new)
+    print(*(("collected", *sorted(added)) if added else ("nothing to collect: every sealed run has its rows",)))
+
+
+def verify(workers: int = 2) -> None:
+    """Read every unit again from its verified export and hold the rows to the four committed tables, every
+    column but the unit's wall time. Nothing is written; a missing unit or a differing row is an error."""
+    units = exports(collected())
+    if missing := [name for name in UNITS if name not in units]:
+        raise SystemExit(f"no sealed run of {' '.join(missing)}")
+    committed = base.recorded(RECORD)
+    tables = [(RECORD, reading_rows(units, workers))]
+    tables += [(path, rows_of(function, [task(*item) for item in waveforms(units)], fields, workers))
+               for path, function, fields, task in companions(committed)]
+    differing = []
+    for path, lines in tables:
+        held = base.recorded(path)
+        for row in csv.DictReader(lines):
+            old = held.get(row["unit"])
+            if old is None or {**old, "unit_s": ""} != {**row, "unit_s": ""}:
+                differing.append(f"{path.name}:{row['unit']}")
+    if differing:
+        raise SystemExit("differs from the archive: " + " ".join(differing))
+    print(f"verified {len(units)} units against the four tables")
 
 
 def offsets(workers: int) -> None:
-    """:func:`edge_steps.near_carrier` of every collected record of the groups."""
-    records = [BUILD / job / "run" / name / "jit.txt" for job in JOBS for name in JOBS[job]]
-    fields = ("unit", "segments", "carrier_hz", *(f"{name}_{offset / 1e3:.0f}k_dbc_hz" for name in ("phase", "duty")
-                                                 for offset in edges.OFFSETS_HZ))
-    base.table(edges.near_carrier, [record for record in records if record.is_file()], fields, workers)
+    """:func:`edge_steps.near_carrier` of every passed record of the groups, from its verified export."""
+    fields = companions({})[1][2]
+    base.table(edges.near_carrier, [record for _, record in waveforms(exports(collected()))], fields, workers)
 
 
 def edges_table(workers: int) -> None:
-    """The two-edge rows of every collected record of the groups."""
+    """The two-edge rows of every passed record of the groups, from its verified export."""
     recorded = base.recorded(RECORD)
-    base.table(edge_row, [(name, path, recorded[name]["jit_sha256"]) for name, path in collected() if name in recorded],
-               plant.EDGE_FIELDS, workers)
+    base.table(edge_row, [(name, path, recorded[name]["jit_sha256"]) for name, path in waveforms(exports(collected()))
+                          if name in recorded], plant.EDGE_FIELDS, workers)
 
 
 def group(table: dict[str, dict], kind: str) -> dict[int, dict]:
-    """A group's records by realization, those the table holds."""
-    return {r: table[unit(kind, r)] for r in REALIZATIONS if unit(kind, r) in table}
+    """A group's records by realization, those the table holds; a failed run's row is no record."""
+    return {r: table[unit(kind, r)] for r in REALIZATIONS
+            if unit(kind, r) in table and table[unit(kind, r)].get("status", "pass") == "pass"}
 
 
 def every(table: dict[str, dict], kind: str) -> dict[int, dict]:
@@ -343,8 +394,8 @@ def main() -> None:
     reader.add_argument("job", choices=JOBS)
     reader.add_argument("job_id")
     reader.add_argument("--workers", type=int, default=2)
-    collector = commands.add_parser("collect")
-    collector.add_argument("--workers", type=int, default=2)
+    for name in ("collect", "verify"):
+        commands.add_parser(name).add_argument("--workers", type=int, default=2)
     for name in ("offsets", "edges"):
         commands.add_parser(name).add_argument("workers", nargs="?", type=int, default=2)
     prober = commands.add_parser("probe")
@@ -357,6 +408,8 @@ def main() -> None:
         read(args.job, args.job_id, args.workers)
     elif args.command == "collect":
         collect(args.workers)
+    elif args.command == "verify":
+        verify(args.workers)
     elif args.command == "offsets":
         offsets(args.workers)
     elif args.command == "edges":

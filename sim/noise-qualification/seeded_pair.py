@@ -87,6 +87,8 @@ def deck(steps: int, sources: str | None, **overrides) -> str:
                    jit_per_cycle=steps, seed_a=noise.settled_seed()) | overrides
     if sources is not None:
         options["shift"] = shift
+    if not crystal and (sources == "crystal" or {"nt", "source", "stream"} & overrides.keys()):
+        raise ValueError("crystal=False leaves the crystal noiseless: it takes no crystal source setting")
     if sources is not None and crystal:
         options.update(nt=hold, source="held", stream=noise.DENSE_STREAMS if dense else 0)
     if sources == "all":

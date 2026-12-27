@@ -8435,7 +8435,9 @@ SECTION_47_RECORD: tuple[str, ...] = (
     "`dgrp_t800_stage_r01` | stage | 26 | `2d25bcece6efe267` | 2205.8",
     "0.7576 and 0.7539 ps of filtered period jitter, 0.7558 ± 0.0018 pooled",
     "-150.47 ± 0.56 dBc/Hz against -147.08 ± 1.50 with every source",
-    "22.0 dB over the -172.5 dBc/Hz section 31 computes for these sources",
+    "1.17 dB above its every-source twin in the first realization and 1.87 dB below it in the second",
+    "The red departure under 6 kHz",
+    "21.65 dB over the -172.12 dBc/Hz section 31 computes for these sources",
     "three groups add in quadrature to 1.8833 ps against the every-source 1.8876 ± 0.0007, 99.5 % of the variance",
     "This list replaces that of section 46.",
     "Both DUT rows remain `incomplete`",
@@ -8592,7 +8594,77 @@ class SourceGroups(unittest.TestCase):
         self.assertAlmostEqual(jitter["remainder_ps"], math.sqrt(1.8888 ** 2 - 1.7 ** 2))
         self.assertAlmostEqual(jitter["floor_db"]["group"], 10 * math.log10(math.pi ** 2 * groups.CARRIER * (1.7e-12) ** 2))
         self.assertIsNone(groups.jitter(rows, "passives"))
-        self.assertEqual(groups.COMPUTED_DB, {"chain": -151.1, "stage": -172.5, "passives": -200.8})
+        self.assertEqual(groups.COMPUTED_DB, {"chain": -151.1, "stage": -172.12, "passives": -200.8})
+
+    def test_the_crystal_switch_refuses_a_crystal_source_setting(self):
+        options = self.groups.unit_options()[self.groups.unit("chain", 1)]
+        for bad in ({"nt": options["hold"]}, {"source": "held"}, {"stream": 0}, {"sources": "crystal"}):
+            with self.assertRaisesRegex(ValueError, "noiseless"):
+                self.groups.base.seeded_pair.deck(**(options | bad))
+
+    def sealed_run(self, root: Path, statuses: dict[str, str]) -> dict:
+        """A sealed ``groups-stage`` run of job ``klt-sim-a`` under ``root``, its units of the given statuses."""
+        out = root / "groups-stage"
+        decks, run = out / "decks", out / "run"
+        decks.mkdir(parents=True)
+        units = []
+        for name, status in statuses.items():
+            (decks / f"{name}.spice").write_text(name)
+            udir = run / name
+            udir.mkdir(parents=True)
+            digests = {}
+            for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                (udir / file).write_text(f"{name} {file}")
+                digests[file] = noise._sha256(udir / file)
+            passed = status == "pass"
+            units.append({"id": name, "status": status, "deck": f"{name}.spice", "outputs": ["jit.txt"],
+                          "deck_sha256": noise._sha256(decks / f"{name}.spice"),
+                          "manifest": {"version": noise._MANIFEST_VERSION,
+                                       "outputs": {"jit.txt": digests["jit.txt"]} if passed else {},
+                                       "streams": {f: digests[f] for f in noise._UNIT_STREAMS}}})
+        report = {"units": units, "environment": {"remote": {"job_id": "klt-sim-a"}}}
+        (run / noise.KLT_SEALED_REPORT).write_text(json.dumps(report))
+        return report
+
+    def test_a_sealed_run_is_read_only_under_its_own_job_id(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.groups, "BUILD", Path(directory)):
+            self.sealed_run(Path(directory), {self.groups.unit("stage", 1): "timeout"})
+            with self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b"):
+                self.groups.read("groups-stage", "klt-sim-b")
+
+    def test_collection_keeps_failed_runs_and_fills_missing_tables_once(self):
+        groups, root = self.groups, None
+        passed, failed = groups.unit("stage", 1), groups.unit("stage", 2)
+
+        def table(function, tasks, fields, workers):
+            print(",".join(fields))
+            for task in tasks:
+                name = task[0] if isinstance(task, tuple) else task.parent.name
+                row = {"unit": name}
+                if "status" in fields:
+                    row.update(status=task[1]["status"], jit_sha256=task[1]["files"].get("jit.txt", "")[:16])
+                print(",".join(row.get(field, "") for field in fields))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sealed_run(root, {passed: "pass", failed: "timeout"})
+            paths = {key: root / f"{key}.csv" for key in ("RECORD", "STATES", "OFFSET", "EDGE")}
+            with patch.multiple(groups, BUILD=root, **paths), patch.object(groups.base, "table", table), \
+                    patch("sys.stdout", io.StringIO()):
+                groups.collect()
+                self.assertEqual({k: r["status"] for k, r in groups.base.recorded(paths["RECORD"]).items()},
+                                 {passed: "pass", failed: "timeout"})
+                complete = {key: path.read_text() for key, path in paths.items()}
+                for key in ("STATES", "OFFSET", "EDGE"):
+                    self.assertEqual(list(groups.base.recorded(paths[key])), [passed])
+                    paths[key].unlink()
+                groups.collect()
+                groups.collect()
+                self.assertEqual({key: path.read_text() for key, path in paths.items()}, complete)
+                # A waveform with no sealed report is no record.
+                (root / "groups-stage" / "run" / noise.KLT_SEALED_REPORT).unlink()
+                self.assertEqual(groups.collected(), [])
+                self.assertEqual(groups.waveforms(groups.exports(groups.collected())), [])
 
     def test_the_section_states_the_groups_reading(self):
         text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
