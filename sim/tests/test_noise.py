@@ -8451,7 +8451,7 @@ SECTION_49_PHRASES: tuple[str, ...] = (
     "and with the reference's alone -141.98 ± 0.61 and -142.27 ± 0.52, 7.8 and 9.8 dB under them and 14 dB over their own mean (-156.04 ± 2.56)",
     "0.5907 ± 0.0052 ps with the leads' sources and 0.3313 ± 0.0010 with the reference's, against the network's 0.6760 ± 0.0062 (76.4 and 24.0 % of the variance)",
     "the two add in quadrature to 0.6773 ps, 100.4 % of it",
-    "68.1 and 31.5 % of the network's power, 99.6 % together (-150.93 against -151.02 ± 1.16)",
+    "68.1 and 31.5 % of the network's power, 99.6 % together (-151.04 against -151.02 ± 1.16)",
     "within the network the sets add in power, where the pair's and the network's did not in section 48",
     "Both pools were refused capacity three and five times under `--wait-for-capacity 600` before admission",
     "`noise-qualification/bias_groups.py`: `compose`, `read`, `collect`, `probe`, `computed` and `summary`, with `verify` holding the tables to the sealed exports",
@@ -8475,7 +8475,7 @@ SECTION_49_RECORD: tuple[str, ...] = (
     "**The leads' sources hold three quarters of the network's period jitter and the reference's the rest.**",
     "**Each edge is the leads' at the frequencies of the row.**",
     "**Within the network the two sets add in power.**",
-    "99.6 % together, -150.93 against -151.02 ± 1.16 dBc/Hz**",
+    "99.6 % together, -151.04 against -151.02 ± 1.16 dBc/Hz**",
     "**A constant displacement moves the two edges against each other and not their mean.**",
     "**At 10 kHz the displacement reaches both edges in antiphase and their mean 24 dB less.**",
     "**The AC bench puts the leads' noise at `vref` 11.6 dB over the reference's at +10 kHz.**",
@@ -9260,6 +9260,20 @@ class BiasGroups(unittest.TestCase):
         with patch("sys.stdout", io.StringIO()):
             sets.verify(2)
 
+    def test_the_stated_power_sum_follows_from_the_committed_tables(self):
+        sets, plant = self.sets, self.sets.plant
+
+        def level(path, prefix):
+            return plant.power_mean([float(r["band_fundamental_7k_dbc_hz"]) for unit, r in sets.base.recorded(path).items()
+                                     if unit.startswith(prefix)])[0]
+
+        total = sum(10.0 ** (level(sets.EDGE, f"dbn_t800_{kind}_") / 10.0) for kind in sets.KINDS)
+        network = level(sets.stage.EDGE, "dsub_t800_bias_")
+        stated = (f"{100.0 * total / 10.0 ** (network / 10.0):.1f} % together",
+                  f"{10.0 * math.log10(total):.2f} against {network:.2f}")
+        for phrases in (SECTION_49_PHRASES, SECTION_49_RECORD):
+            self.assertTrue(any(all(part in phrase for part in stated) for phrase in phrases), stated)
+
     def test_the_section_states_the_sets_reading(self):
         text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
         paragraphs = text.split("\n\n")
@@ -9424,6 +9438,8 @@ class VrefPath(unittest.TestCase):
         self.assertLess(shift, 100.0)
         table = path.transfer_rows()
         self.assertEqual(len(table), 5 * 4 + 3 * 4)
+        for column in next(iter(table.values())):
+            self.assertTrue(any(row[column] for row in table.values()), f"empty column {column}")
         for kind in ("reference", "leads", "bias"):
             self.assertIn((kind, "10000"), table)
             self.assertGreater(float(table[(kind, "10000")]["s_vref_v2_hz"]), 0.0)

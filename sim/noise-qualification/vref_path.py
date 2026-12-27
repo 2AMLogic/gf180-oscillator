@@ -77,7 +77,7 @@ FIELDS = ("unit", "status", "unit_s", "deck_sha256", "jit_sha256", "periods", "p
           "duty_rms_ps", *(f"{key}_{name}" for key in ("amplitude", "phase") for name in SEQUENCES),
           "vref_v")
 TRANSFER_FIELDS = ("instance", "offset_hz", "z_vref_ohm", "transfer_v_per_a", "thermal_a2_hz", "flicker_a2_hz",
-                   "s_vref_v2_hz", "edge_dbc_hz", "set_edge_dbc_hz")
+                   "s_vref_v2_hz")
 OFFSET_PERIODS = edges.OFFSET_PERIODS
 
 
@@ -350,7 +350,7 @@ def edge_transfer(offset: float, transfers: dict[tuple[str, float], float]) -> d
     diode's impedance; None before the deck has run."""
     unit_id = next((name for name, f in FREQUENCIES.items() if f == offset), None)
     table = base.recorded(RECORD) if RECORD.is_file() else {}
-    if unit_id not in table or f"amplitude_duty" not in table[unit_id]:
+    if unit_id not in table or "amplitude_duty" not in table[unit_id]:
         return None
     displacement = CURRENT_A * transfers[("mref", offset)]
     return {key: 1e-12 * float(table[unit_id][f"amplitude_{key}"]) / displacement for key in SEQUENCES}
