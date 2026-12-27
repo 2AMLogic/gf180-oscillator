@@ -10454,5 +10454,513 @@ class MoreRealizations(unittest.TestCase):
             self.assertTrue(phrase in overview, phrase)
 
 
+SECTION_52_PHRASES: tuple[str, ...] = (
+    "the three sets' edges and period jitter add in power to the stage's own records over eight realizations, their means stand +1.94 ± 1.03 dB over "
+    "them at the row's band with a record's scatter of 2.9 dB, and the branch's record scatters 3.07 dB in the mean, the estimator's own",
+    "one pool a kind with a worker per deck on the `sim` profile (809 to 1637 s a unit on a c7i.4xlarge and a c6i.4xlarge), all eighteen settled",
+    "0.7545 ± 0.0010 ps of filtered period RMS (15.95 % of the every-source variance)",
+    "the pair's, the leads' and the reference's power sum stands +0.68 ± 0.44, +0.85 ± 0.39 and +0.71 ± 0.38 dB in the rising edge, the falling edge "
+    "and their half-distance at the row's band, within 0.15 dB from 200 kHz, and the period jitter in quadrature 0.7509 against 0.7545 ps (99.06 % of "
+    "the variance)",
+    "in the mean of the edges the sum stands +1.94 ± 1.03 dB over the stage's own records, record by record from -1.20 to +7.48 dB with a standard "
+    "deviation of 2.91 dB and no correlation (0.28)",
+    "The eighth realization's +7.48 dB is one record's: its pair's record reads -147.39 in the mean, 4.46 dB over the pair's eight",
+    "-149.09 ± 1.09 dBc/Hz in the mean from 7 to 20 kHz with a standard deviation of 3.07 dB against the within-record standard error of 2.27 dB",
+    "hold 90 to 109 % of the leads' power in each edge (0.5264 ± 0.0010 ps of 0.5898 ± 0.0012); the PMOS diode's 3 to 4 % (0.2660 ± 0.0007 ps)",
+    "The cause of a record's departure in the mean is bounded at 2.9 dB and stays open; the mean of the edges is still off every computed path",
+    "`noise-qualification/stage_eight.py`: `compose`, `read`, `collect`, `probe`, `offsets`, `edges` and `summary`, with `verify` holding the four "
+    "tables to the sealed exports",
+    "Both DUT rows remain `incomplete`",
+)
+
+SECTION_52_RECORD: tuple[str, ...] = (
+    "**The stage's own records over eight.**",
+    "**0.7545 ± 0.0010 ps, 15.95 % of the every-source records' variance**",
+    "**In the mean of the edges, the row's quantity, the stage's eight records read -149.05 ± 0.96 dBc/Hz from 7 to 20 kHz**",
+    "**The three sets' edges and period jitter add in power to the stage's own records over eight realizations, and their means do not resolve from "
+    "addition in power at the row's band.**",
+    "**In the mean of the edges the sum stands +1.94 ± 1.03 dB over the stage's own records from 7 to 20 kHz**",
+    "**record by record from -1.20 to +7.48 dB with a standard deviation of 2.91 dB and a correlation of 0.28**",
+    "**The period jitter adds in quadrature: 0.7509 ± 0.0013 ps against the stage's own 0.7545 ± 0.0010, 99.06 % of its variance**",
+    "**What the eighth realization shows of the scatter.**",
+    "**The scatter of the NMOS bias branch's record is the estimator's own.**",
+    "**-149.09 ± 1.09 dBc/Hz in the mean of the edges from 7 to 20 kHz, standard deviation 3.07 dB, from -153.42 to -143.41**",
+    "**Section 50's two records, 4.13 dB apart in the mean, are one draw of it.**",
+    "**The leads' two sets add in power to the leads' records over eight.**",
+    "**-0.11 ± 0.21, +0.17 ± 0.18 and +0.03 ± 0.16 dB in the rising edge, the falling edge and their half-distance from 7 to 20 kHz**",
+    "**In the mean of the edges the sum stands +1.41 ± 0.59 dB over the leads' records at the row's band**",
+    "**The period jitter adds in quadrature to 0.5898 ± 0.0010 ps against the leads' 0.5898 ± 0.0012, 99.99 % of its variance.**",
+    "**Section 51's item 1 is answered in its size and open in its cause.**",
+    "**The scatter of the NMOS bias branch alone is 3.07 dB in the mean over eight, the estimator's own**",
+    "**The row's quantity is still read through a mean that no set holds.**",
+    "**The three pools ran on the `sim` profile, one worker a deck.**",
+    "`eight-stage` | `klt-sim-8032669e1b35` | `sim` | c7i.4xlarge | 6 | 20:12:19 | 1651",
+    "`eight-pdiode` | `klt-sim-0e6c316e99ca` | `sim` | c6i.4xlarge | 6 | 20:14:48 | 1016",
+    "`dgrp_t800_stage_r03` | stage | 26 | `67d1f86585068a88` | 1623.7",
+    "`dld_t800_nmirror_r08` | nmirror | 4 | `24513df317963f69` | 816.0",
+    "`dld_t800_pdiode_r05` | pdiode | 2 | `532054854a2b6a29` | 989.3",
+    "Both DUT rows remain `incomplete`",
+)
+
+
+class StageEight(unittest.TestCase):
+    """The stage's own deck and the NMOS bias branch's at ``T/800`` in six more realizations: section 47's ``stage``
+    deck and section 50's two sets at realizations 3 to 8 of section 29's ``split-800`` decks, each deck the
+    every-source record's twin in what it carries, the three sets' power sum read record by record beside the
+    stage's own records, the leads' two sets' beside the leads' records, and the scatter of the branch's record
+    (noise record section 52)."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("stage_eight", directory / "stage_eight.py")
+            cls.sets = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.sets)
+
+    def source_lines(self, text: str) -> dict[str, str]:
+        return {line.split()[0]: line for line in text.splitlines()
+                if line[:2] in ("Bw", "Bf", "Bn") and (" I = " in line or " V = " in line)}
+
+    def test_the_kinds_are_sections_47_and_50_s_decks_at_six_more_realizations(self):
+        sets = self.sets
+        self.assertEqual((sets.KINDS, sets.STEPS, sets.EIGHT, sets.REALIZATIONS, sets.COMPANIONS),
+                         (("stage", "nmirror", "pdiode"), 800, (1, 2, 3, 4, 5, 6, 7, 8), (3, 4, 5, 6, 7, 8),
+                          ("every", "chain", "stage", "leads")))
+        self.assertEqual((sets.THREE, sets.TWO), (("pair", "leads", "reference"), ("nmirror", "pdiode")))
+        self.assertEqual(sets.REALIZATIONS, tuple(r for r in sets.more.EIGHT if r not in sets.groups.REALIZATIONS))
+        self.assertEqual(sets.SETS, {"stage": sets.groups.groups()["stage"], "nmirror": ("mnm", "mnbd"), "pdiode": ("mpbd",)})
+        self.assertEqual(sorted([name for kind in sets.more.KINDS for name in sets.more.SETS[kind]] + list(sets.stage.SETS["enable"])),
+                         sorted(sets.SETS["stage"]))
+        self.assertEqual(sorted(name for kind in sets.TWO for name in sets.SETS[kind]), sorted(sets.leads.SETS["leads"]))
+        self.assertEqual(sets.unit("stage", 3), "dgrp_t800_stage_r03")
+        self.assertEqual(sets.unit("nmirror", 8), "dld_t800_nmirror_r08")
+        self.assertEqual(sets.unit("pdiode", 5), "dld_t800_pdiode_r05")
+        self.assertEqual(sets.kind_of("dld_t800_pdiode_r03"), "pdiode")
+        self.assertEqual(sets.companion_unit("every", 4), "dsplit_t800_r04")
+        self.assertEqual(sets.companion_unit("chain", 2), "dgrp_t800_chain_r02")
+        self.assertEqual(sets.companion_unit("stage", 7), "dgrp_t800_stage_r07")
+        self.assertEqual(sets.companion_unit("leads", 1), "dbn_t800_leads_r01")
+        with self.assertRaisesRegex(ValueError, "unknown companion"):
+            sets.companion_unit("bias", 1)
+        with self.assertRaisesRegex(ValueError, "unknown companion"):
+            sets.twins_of({}, "stage", "bias")
+
+    def test_the_decks_are_section_29_s_split_800_decks_with_the_other_sources_out(self):
+        sets, dense, groups, pool = self.sets, self.sets.dense, self.sets.groups, self.sets.pool
+        self.assertEqual((sets.PROFILE, dense.BUILD.with_name("eight")), ("sim", sets.BUILD))
+        # A kind's deck at realizations 1 and 2 is its section's own, card for card.
+        for r in (1, 2):
+            self.assertEqual(sets.base.seeded_pair.deck(**dict(dense.unit_options()[dense.split_unit(800, r)], only=sets.SETS["stage"], crystal=False)),
+                             groups.deck(groups.unit("stage", r)), ("stage", r))
+            for kind in sets.TWO:
+                self.assertEqual(sets.base.seeded_pair.deck(**dict(dense.unit_options()[dense.split_unit(800, r)], only=sets.SETS[kind], crystal=False)),
+                                 pool.deck(pool.unit(kind, r)), (kind, r))
+        recorded = {"stage": ("67d1f86585068a88", "85acd394bb13027c", "9a70ef6e940e04d7", "c455a9886985d874", "374028beafa531f7", "a57973c8ee9a8604"),
+                    "nmirror": ("f69d0b260350aaa8", "05eab9f1f61fe986", "c36282a4fd4d1f1f", "8a0a80117dbd0c1b", "351a5b9b84b91516", "24513df317963f69"),
+                    "pdiode": ("7a94ed9748fc8f72", "7533fb41b39cb2d2", "532054854a2b6a29", "82dfefd6efe3375a", "3dc1f36232533b9a", "d272c09efccb9841")}
+        sources = {"stage": 26, "nmirror": 4, "pdiode": 2}
+        for kind in sets.KINDS:
+            for r in sets.REALIZATIONS:
+                every = self.source_lines(dense.deck(dense.split_unit(800, r)))
+                options = sets.unit_options()[sets.unit(kind, r)]
+                twin = dense.unit_options()[dense.split_unit(800, r)]
+                self.assertEqual({k: v for k, v in options.items() if k not in ("only", "crystal")},
+                                 {k: v for k, v in twin.items() if k != "dense"} | {"dense": True})
+                self.assertEqual(tuple(options["only"]), sets.SETS[kind])
+                self.assertFalse(options["crystal"])
+                text = sets.deck(sets.unit(kind, r))
+                header = next(line for line in text.splitlines() if line.startswith("* dut="))
+                self.assertIn(f"source_shift={r * noise.REALIZATION_STRIDE} ", header)
+                self.assertIn(f"source_only={','.join(sets.SETS[kind])} ", header)
+                self.assertIn(" held_streams=dense ", header)
+                self.assertTrue(header.endswith("sources=devices"))
+                self.assertIn(" nt=None ", header)
+                found = self.source_lines(text)
+                self.assertEqual(len(found), sources[kind], (kind, r))
+                self.assertEqual(sum(name.startswith("Bw") for name in found), len(sets.SETS[kind]))
+                # Every card the kind renders is the every-source deck's own, and no other.
+                self.assertTrue(all(every.get(name) == line for name, line in found.items()), kind)
+                self.assertNotIn("Bnrm", text)
+                self.assertIn("Rm n2 xout 20.0", text.splitlines())
+                self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16], recorded[kind][r - 3], (kind, r))
+        self.assertEqual(sets.JOBS, {f"eight-{kind}": tuple(sets.unit(kind, r) for r in range(3, 9)) for kind in sets.KINDS})
+        self.assertEqual(set(sets.TIMEOUT_S), set(sets.KINDS))
+        # Every deck's timeout and the reserve fit the ``sim`` profile's whole-job ceiling, the request's bound.
+        self.assertLessEqual(max(sets.TIMEOUT_S.values()) + noise.KLT_RESERVE_S, sets.base.JOB_S)
+        self.assertLessEqual(sets.base.JOB_S, noise.KLT_PROFILE_JOB_S[sets.PROFILE])
+        self.assertEqual(tuple(sets.UNITS), tuple(sets.unit(kind, r) for kind in sets.KINDS for r in range(3, 9)))
+        self.assertEqual(len(sets.UNITS), 18)
+
+    def test_a_kind_is_read_beside_its_companions_and_the_sums_record_by_record(self):
+        sets, groups, pool, leads, more = self.sets, self.sets.groups, self.sets.pool, self.sets.leads, self.sets.more
+        key = "band_fundamental_x_dbc_hz"
+        rms = {"pair": "0.3300", "leads": "0.5900", "reference": "0.3300"}
+        rows = {}
+
+        def close(actual: tuple, expected: tuple, msg: object = None) -> None:
+            for found, wanted in zip(actual, expected):
+                self.assertAlmostEqual(found, wanted, delta=1e-9, msg=msg)
+            self.assertEqual(len(actual), len(expected))
+        for r in range(1, 9):
+            rows[sets.dense.split_unit(800, r)] = {"filtered_rms_ps": "1.8888", "settled": "True", key: "-147.00"}
+            # The leads' set is section 49's record, the companion of section 50's two sets.
+            self.assertEqual(leads.unit("leads", r), more.unit("leads", r))
+            for kind, level in (("pair", -152.0 + r), ("leads", -150.79), ("reference", -156.0 - 0.5 * r)):
+                rows[more.unit(kind, r)] = {"filtered_rms_ps": rms[kind], "settled": "True", key: f"{level:.2f}"}
+            rows[groups.unit("stage", r)] = {"filtered_rms_ps": "0.7558", "settled": "True", key: "-150.00"}
+            rows[groups.unit("chain", r)] = {"filtered_rms_ps": "1.7100", "settled": "True", key: "-151.28"}
+            rows[pool.unit("nmirror", r)] = {"filtered_rms_ps": "0.5250", "settled": "True", key: f"{-151.0 - 0.5 * r:.2f}"}
+            rows[pool.unit("pdiode", r)] = {"filtered_rms_ps": "0.2670", "settled": "True", key: "-165.28"}
+        self.assertEqual(sets.set_of(rows, "stage"), {r: rows[groups.unit("stage", r)] for r in range(1, 9)})
+        self.assertEqual(sets.twins_of(rows, "stage", "chain"), {r: rows[groups.unit("chain", r)] for r in range(1, 9)})
+        found = sets.levels(rows, "stage", key, "every")
+        self.assertEqual((found["records"], found["group"][0], found["group"][1], found["every"][0]), (8, -150.0, 0.0, -147.0))
+        self.assertAlmostEqual(found["share"], 10 ** (-0.3))
+        self.assertAlmostEqual(found["remainder_db"], groups.remainder(-147.0, -150.0))
+        self.assertEqual((found["twins"]["change_db"], found["companion_scatter_db"]["sd_db"]), (-3.0, 0.0))
+        chain = sets.levels(rows, "stage", key, "chain")
+        self.assertEqual((chain["records"], chain["group"][0], chain["chain"][0]), (8, -150.0, -151.28))
+        self.assertAlmostEqual(chain["share"], 10 ** 0.128)
+        self.assertEqual(chain["remainder_db"], -math.inf)
+        self.assertAlmostEqual(chain["twins"]["change_db"], 1.28)
+        self.assertEqual((chain["group_scatter_db"]["sd_db"], chain["companion_scatter_db"]["sd_db"]), (0.0, 0.0))
+        # A companion that did not run at a realization is left out of the twins, not substituted.
+        del rows[groups.unit("chain", 4)]
+        self.assertEqual(sets.twins_of(rows, "stage", "chain"), {r: rows[groups.unit("chain", r)] for r in range(1, 9) if r != 4})
+        self.assertEqual(sets.levels(rows, "stage", key, "chain")["records"], 7)
+        self.assertEqual(sets.levels({}, "stage", key), {"records": 0})
+        jitter = sets.jitter(rows, "stage", "every")
+        self.assertEqual((jitter["group"]["rms_ps"], jitter["every"]["rms_ps"]), (0.7558, 1.8888))
+        self.assertAlmostEqual(jitter["share"], (0.7558 / 1.8888) ** 2)
+        self.assertAlmostEqual(jitter["remainder_ps"], math.sqrt(1.8888 ** 2 - 0.7558 ** 2))
+        self.assertAlmostEqual(jitter["floor_db"]["group"], 10 * math.log10(math.pi ** 2 * sets.CARRIER * (0.7558e-12) ** 2))
+        self.assertIsNone(sets.jitter({sets.unit("stage", 1): {"status": "timeout"}}, "stage"))
+        self.assertIsNone(sets.jitter({}, "stage", "stage"))
+        self.assertIsNone(sets.jitter({sets.unit("stage", 1): {"filtered_rms_ps": "0.7"}}, "stage", "chain"))
+        # The three sets' power sum beside the stage's own record at each of the eight realizations.
+        sums = [10 * math.log10(10 ** ((-152.0 + r) / 10) + 10 ** (-15.079) + 10 ** ((-156.0 - 0.5 * r) / 10)) for r in range(1, 9)]
+        added = sets.summed(rows, sets.THREE, key, "stage")
+        self.assertEqual(added["realizations"], list(range(1, 9)))
+        close(added["sum"], more.plant.power_mean(sums))
+        close(added["stage"], (-150.0, 0.0))
+        mean = sum(sums) / 8 + 150.0
+        error = math.sqrt(sum((s + 150.0 - mean) ** 2 for s in sums) / 7 / 8)
+        self.assertAlmostEqual(added["twins"]["change_db"], mean)
+        self.assertAlmostEqual(added["difference_db"], added["sum"][0] + 150.0)
+        self.assertAlmostEqual(added["twins"]["change_error_db"], error)
+        # A companion at one level in every record has no correlation with the sum.
+        self.assertTrue(math.isnan(added["twins"]["correlation"]))
+        close((added["least_db"], added["greatest_db"]), (min(sums) + 150.0, max(sums) + 150.0))
+        self.assertAlmostEqual(added["sd_db"], error * math.sqrt(8))
+        # A kind or a companion without a record at a realization leaves it out of the shared realizations.
+        rows[groups.unit("stage", 5)] = {"status": "timeout"}
+        self.assertEqual(sets.summed(rows, sets.THREE, key, "stage")["realizations"], [1, 2, 3, 4, 6, 7, 8])
+        del rows[more.unit("pair", 3)]
+        shared = [1, 2, 4, 6, 7, 8]
+        self.assertEqual(sets.summed(rows, sets.THREE, key, "stage")["realizations"], shared)
+        self.assertEqual(sets.shared(rows, sets.TWO, lambda r: leads.unit("leads", r)), list(range(1, 9)))
+        self.assertEqual(sets.summed({}, sets.THREE, key, "stage"), {"realizations": []})
+        self.assertEqual(sets.summed(rows, (), key, "stage"), {"realizations": []})
+        # The period jitter of the three in quadrature beside the stage's own, record by record.
+        quadrature = math.sqrt(0.33 ** 2 + 0.59 ** 2 + 0.33 ** 2)
+        added = sets.in_quadrature(rows, sets.THREE, "stage")
+        self.assertEqual(added["realizations"], shared)
+        close((added["sum"]["rms_ps"], added["sum"]["standard_error_ps"], added["stage"]["rms_ps"]), (quadrature, 0.0, 0.7558))
+        self.assertAlmostEqual(added["share"], quadrature ** 2 / 0.7558 ** 2)
+        close((added["difference_ps"], added["difference_error_ps"]), (quadrature - 0.7558, 0.0))
+        self.assertEqual((added["each"]["leads"]["rms_ps"], added["each"]["pair"]["records"]), (0.59, len(shared)))
+        self.assertIsNone(sets.in_quadrature({}, sets.THREE, "stage"))
+        # The leads' two sets beside the leads' records.
+        two = [10 * math.log10(10 ** ((-151.0 - 0.5 * r) / 10) + 10 ** (-16.528)) for r in range(1, 9)]
+        added = sets.summed(rows, sets.TWO, key, "leads")
+        self.assertEqual(added["realizations"], list(range(1, 9)))
+        close((added["sum"][0], added["leads"][0]), (more.plant.power_mean(two)[0], -150.79))
+        self.assertAlmostEqual(added["twins"]["change_db"], sum(two) / 8 + 150.79)
+        # The scatter of the branch's record beside the diode's.
+        scatter = sets.branch_scatter(rows, key)
+        values = [-151.0 - 0.5 * r for r in range(1, 9)]
+        self.assertEqual(scatter["nmirror"]["records"], 8)
+        self.assertEqual((scatter["nmirror"]["least_db"], scatter["nmirror"]["greatest_db"]), (-155.0, -151.5))
+        self.assertAlmostEqual(scatter["nmirror"]["sd_db"], math.sqrt(sum((x + 153.25) ** 2 for x in values) / 7))
+        self.assertEqual(sets.set_of(rows, "pair"), {r: rows[more.unit("pair", r)] for r in range(1, 9) if r != 3})
+        close((scatter["nmirror"]["level"][0], scatter["nmirror"]["level"][1]), more.plant.power_mean(values))
+        close((scatter["pdiode"]["sd_db"], scatter["pdiode"]["level"][0]), (0.0, -165.28))
+        self.assertEqual(sets.branch_scatter({}, key), {"nmirror": {"records": 0}, "pdiode": {"records": 0}})
+        self.assertAlmostEqual(sets.power_sum([-150.0, -150.0]), -150.0 + 10 * math.log10(2.0))
+        with self.assertRaises(ValueError):
+            sets.power_sum([])
+
+    def sealed_run(self, root: Path, statuses: dict[str, str]) -> dict:
+        """Sealed runs under ``root`` of job ``klt-sim-a``, each unit in its own pool's directory (``eight-<kind>``),
+        its units of the given statuses."""
+        report = {}
+        for job in dict.fromkeys(f"eight-{self.sets.kind_of(name)}" for name in statuses):
+            decks, run = root / job / "decks", root / job / "run"
+            decks.mkdir(parents=True)
+            units = []
+            for name, status in statuses.items():
+                if f"eight-{self.sets.kind_of(name)}" != job:
+                    continue
+                (decks / f"{name}.spice").write_text(name)
+                udir = run / name
+                udir.mkdir(parents=True)
+                digests = {}
+                for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                    (udir / file).write_text(f"{name} {file}")
+                    digests[file] = noise._sha256(udir / file)
+                passed = status == "pass"
+                units.append({"id": name, "status": status, "deck": f"{name}.spice", "outputs": ["jit.txt"],
+                              "deck_sha256": noise._sha256(decks / f"{name}.spice"),
+                              "manifest": {"version": noise._MANIFEST_VERSION,
+                                           "outputs": {"jit.txt": digests["jit.txt"]} if passed else {},
+                                           "streams": {f: digests[f] for f in noise._UNIT_STREAMS}}})
+            report = {"units": units, "environment": {"remote": {"job_id": "klt-sim-a"}}}
+            (run / noise.KLT_SEALED_REPORT).write_text(json.dumps(report))
+        return report
+
+    def test_a_sealed_run_is_read_only_under_its_own_job_id(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.sets, "BUILD", Path(directory)):
+            self.sealed_run(Path(directory), {self.sets.unit("pdiode", 3): "timeout"})
+            with self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b"):
+                self.sets.read("eight-pdiode", "klt-sim-b")
+
+    def test_collection_keeps_failed_runs_and_fills_missing_tables_once(self):
+        sets, root = self.sets, None
+        passed, failed = sets.unit("nmirror", 3), sets.unit("nmirror", 4)
+
+        def table(function, tasks, fields, workers):
+            print(",".join(fields))
+            for task in tasks:
+                name = task[0] if isinstance(task, tuple) else task.parent.name
+                row = {"unit": name}
+                if "status" in fields:
+                    row.update(status=task[1]["status"], jit_sha256=task[1]["files"].get("jit.txt", "")[:16])
+                print(",".join(row.get(field, "") for field in fields))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sealed_run(root, {passed: "pass", failed: "timeout"})
+            paths = {key: root / f"{key}.csv" for key in ("RECORD", "STATES", "OFFSET", "EDGE")}
+            with patch.multiple(sets, BUILD=root, **paths), patch.object(sets.base, "table", table), \
+                    patch("sys.stdout", io.StringIO()):
+                sets.collect()
+                self.assertEqual({k: r["status"] for k, r in sets.base.recorded(paths["RECORD"]).items()}, {passed: "pass", failed: "timeout"})
+                complete = {key: path.read_text() for key, path in paths.items()}
+                for key in ("STATES", "OFFSET", "EDGE"):
+                    self.assertEqual(list(sets.base.recorded(paths[key])), [passed])
+                    paths[key].unlink()
+                sets.collect()
+                sets.collect()
+                self.assertEqual({key: path.read_text() for key, path in paths.items()}, complete)
+                # A waveform with no sealed report is no record.
+                (root / "eight-nmirror" / "run" / noise.KLT_SEALED_REPORT).unlink()
+                self.assertEqual(sets.collected(), [])
+                self.assertEqual(sets.waveforms(sets.exports(sets.collected())), [])
+
+    def test_verification_holds_each_table_to_exactly_the_sealed_units(self):
+        sets = self.sets
+        statuses = {name: "pass" for name in sets.UNITS}
+        failed = sets.unit("stage", 4)
+        statuses[failed] = "timeout"
+
+        def table(function, tasks, fields, workers):
+            print(",".join(fields))
+            for task in tasks:
+                name = task[0] if isinstance(task, tuple) else task.parent.name
+                row = {"unit": name}
+                if "status" in fields:
+                    row.update(status=task[1]["status"], jit_sha256=task[1]["files"].get("jit.txt", "")[:16])
+                print(",".join(row.get(field, "") for field in fields))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sealed_run(root, statuses)
+            paths = {key: root / f"{key}.csv" for key in ("RECORD", "STATES", "OFFSET", "EDGE")}
+            with patch.multiple(sets, BUILD=root, **paths), patch.object(sets.base, "table", table), \
+                    patch("sys.stdout", io.StringIO()):
+                sets.collect()
+                sets.verify()
+                for key, path in paths.items():
+                    complete = path.read_text()
+                    header, first, *rest = complete.splitlines()
+                    name = first.split(",")[0]
+                    outside = "dgrp_t800_stage_r01" + first[len(name):]
+                    for lines, message in (([header, first, first, *rest], f"repeated rows of {name}"),
+                                           ([header, first, *rest, outside], "outside these pools: dgrp_t800_stage_r01"),
+                                           ([header, *rest], f"missing {name}")):
+                        path.write_text("\n".join(lines) + "\n")
+                        with self.assertRaisesRegex(SystemExit, message, msg=key):
+                            sets.verify()
+                        # The merge behind ``summary`` refuses the two that would displace an earlier record.
+                        if key != "STATES" and "missing" not in message:
+                            with self.assertRaisesRegex(SystemExit, message, msg=key):
+                                sets.tables()
+                    path.write_text(complete)
+                # A waveform row of a unit that did not pass is no record.
+                complete = paths["STATES"].read_text()
+                paths["STATES"].write_text(complete + failed + "," * complete.splitlines()[0].count(",") + "\n")
+                with self.assertRaisesRegex(SystemExit, f"not passed {failed}"):
+                    sets.verify()
+
+    def test_the_committed_tables_hold_the_sealed_exports(self):
+        """``verify`` over the three recorded pools: every row of the four tables against its sealed export."""
+        sets = self.sets
+        if not sets.RECORD.is_file() or not all((sets.BUILD / job / "run" / noise.KLT_SEALED_REPORT).is_file() for job in sets.JOBS):
+            self.skipTest("the fleet's sealed runs are not under this checkout's _build")
+        with patch("sys.stdout", io.StringIO()):
+            sets.verify(2)
+
+    def test_the_committed_tables_state_the_reading(self):
+        """The four committed tables read as section 52 states them: the stage's own records over eight beside the every-source records, the three sets'
+        power sum beside the stage's own record at each realization, the leads' two sets beside the leads' records, the period jitter in quadrature and
+        the scatter of the branch's and the diode's records."""
+        sets, groups, edges = self.sets, self.sets.groups, self.sets.edges
+        rows, near, bands = sets.tables()
+        # The table holds the eighteen units in the order the pools were read: the branch's, the diode's, then the stage's.
+        self.assertEqual(list(sets.base.recorded(sets.RECORD)), [name for kind in ("nmirror", "pdiode", "stage") for name in sets.JOBS[f"eight-{kind}"]])
+        for name, row in sets.base.recorded(sets.RECORD).items():
+            self.assertEqual((row["status"], row["settled"]), ("pass", "True"), name)
+        self.assertEqual({kind: len(sets.set_of(rows, kind)) for kind in sets.KINDS}, {kind: 8 for kind in sets.KINDS})
+        self.assertEqual({kind: len(sets.set_of(rows, kind)) for kind in sets.THREE}, {kind: 8 for kind in sets.THREE})
+
+        def close(actual: tuple, expected: tuple, delta: float, msg: object = None) -> None:
+            for found, wanted in zip(actual, expected):
+                self.assertAlmostEqual(found, wanted, delta=delta, msg=msg)
+            self.assertEqual(len(actual), len(expected))
+
+        # The decks of the table: the stage's 26 sources ran 1613 to 1637 s, the branch's four 809 to 818 and the diode's two 986 to 1001.
+        committed = sets.base.recorded(sets.RECORD)
+        self.assertEqual((committed["dgrp_t800_stage_r03"]["deck_sha256"][:16], float(committed["dgrp_t800_stage_r03"]["unit_s"])), ("67d1f86585068a88", 1623.665))
+        self.assertEqual((committed["dld_t800_nmirror_r08"]["deck_sha256"][:16], float(committed["dld_t800_nmirror_r08"]["unit_s"])), ("24513df317963f69", 815.962))
+        self.assertEqual((committed["dld_t800_pdiode_r05"]["deck_sha256"][:16], float(committed["dld_t800_pdiode_r05"]["unit_s"])), ("532054854a2b6a29", 989.327))
+        for kind, (least, greatest) in (("stage", (1613.356, 1637.057)), ("nmirror", (808.783, 817.745)), ("pdiode", (986.375, 1001.015))):
+            walls = [float(committed[name]["unit_s"]) for name in sets.JOBS[f"eight-{kind}"]]
+            self.assertEqual((min(walls), max(walls)), (least, greatest), kind)
+        self.assertEqual((min(float(row["period_change_ppm"]) for row in committed.values()), max(float(row["period_change_ppm"]) for row in committed.values())),
+                         (-0.372, 0.394))
+        # The record's deck table is the committed rows': these eighteen, and sections 47 and 50's two of each kind before them.
+        section = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text()
+        table = section[section.index("| Unit | Kind | Sources | Deck (first 16) |"):]
+        table = table[:table.index("\n\n")]
+        earlier = {**sets.base.recorded(sets.groups.RECORD), **sets.base.recorded(sets.pool.RECORD), **committed}
+        cells = [line.split("|")[1:-1] for line in table.splitlines()[2:]]
+        self.assertEqual(len(cells), 24)
+        for cell, (kind, r) in zip(cells, [(kind, r) for kind in sets.KINDS for r in range(1, 9)]):
+            name, row = sets.unit(kind, r), earlier[sets.unit(kind, r)]
+            self.assertEqual([c.strip() for c in cell[:4]], [f"`{name}`" + (" (section 47)" if kind == "stage" and r <= 2 else " (section 50)" if r <= 2 else ""),
+                                                               kind, str({"stage": 26, "nmirror": 4, "pdiode": 2}[kind]), f"`{row['deck_sha256'][:16]}`"], (kind, r))
+            self.assertEqual([c.strip() for c in cell[4:]], [f"{float(row['unit_s']):.1f}", "yes", f"{float(row['period_change_ppm']):+.3f}".replace("-", "−"),
+                                                              row["swing_v"], row["irms_ma"], row["raw_rms_ps"], f"`{row['jit_sha256'][:16]}`"], (kind, r))
+        # The line of section 33 is in every record, and every kind's steps are within 1.2 % of its twins'.
+        edge_rows = sets.base.recorded(sets.EDGE)
+        self.assertEqual({float(row["line_rising_hz"]) for row in edge_rows.values()} | {float(row["line_falling_hz"]) for row in edge_rows.values()}, {67383.0})
+        for name, row in committed.items():
+            every = float(sets.base.recorded(sets.dense.RECORD)[sets.companion_unit("every", int(name[-2:]))]["accepted"])
+            self.assertLess(abs(float(row["accepted"]) / every - 1.0), 0.012, name)
+        # The stage's own records over eight beside the every-source records.
+        found = sets.levels(bands, "stage", "band_fundamental_7k_dbc_hz")
+        close(found["group"], (-149.05, 0.96), 0.005)
+        close(found["every"], (-146.53, 0.54), 0.005)
+        self.assertAlmostEqual(found["share"], 0.560, delta=0.001)
+        close((found["twins"]["change_db"], found["twins"]["change_error_db"]), (-3.20, 0.57), 0.005)
+        close((found["group_scatter_db"]["sd_db"], found["group_scatter_db"]["least_db"], found["group_scatter_db"]["greatest_db"]), (2.72, -152.77, -144.03), 0.005)
+        for band, key, level, error, share in (("7k", "rising", -133.43, 1.05, 0.917), ("7k", "falling", -131.96, 1.01, 0.955), ("7k", "duty", -132.73, 1.00, 0.953),
+                                               ("20k", "fundamental", -150.37, 0.82, 0.500), ("60k", "fundamental", -147.49, 0.27, 0.695),
+                                               ("200k", "fundamental", -156.68, 0.13, 0.223), ("600k", "fundamental", -158.57, 0.11, 0.155)):
+            found = sets.levels(bands, "stage", f"band_{key}_{band}_dbc_hz")
+            close(found["group"], (level, error), 0.005, (band, key))
+            self.assertAlmostEqual(found["share"], share, delta=0.001, msg=(band, key))
+        jitter = sets.jitter(rows, "stage")
+        close((jitter["group"]["rms_ps"], jitter["group"]["standard_error_ps"], jitter["every"]["rms_ps"]), (0.7545, 0.0010, 1.8889), 0.00005)
+        self.assertAlmostEqual(jitter["share"], 0.1595, delta=0.0005)
+        close((jitter["floor_db"]["group"], jitter["floor_db"]["every"]), (-158.70, -150.73), 0.005)
+        # The three sets' power sum beside the stage's own record at each of the eight realizations.
+        added = sets.summed(bands, sets.THREE, "band_fundamental_7k_dbc_hz", "stage")
+        self.assertEqual(added["realizations"], list(range(1, 9)))
+        close(added["sum"], (-147.61, 0.73), 0.005)
+        close(added["stage"], (-149.05, 0.96), 0.005)
+        close((added["twins"]["change_db"], added["twins"]["change_error_db"], added["twins"]["correlation"]), (1.94, 1.03, 0.28), 0.005)
+        close((added["sd_db"], added["least_db"], added["greatest_db"]), (2.91, -1.20, 7.48), 0.005)
+        for band, key, change, error, least, greatest, correlation in (
+                ("7k", "rising", 0.68, 0.44, -1.96, 2.02, 0.92), ("7k", "falling", 0.85, 0.39, -0.86, 3.00, 0.92), ("7k", "duty", 0.71, 0.38, -1.49, 2.17, 0.93),
+                ("20k", "fundamental", 0.57, 0.30, -0.36, 2.00, 0.95), ("60k", "fundamental", 4.39, 0.15, 3.93, 5.18, 0.96),
+                ("200k", "fundamental", 0.34, 0.15, -0.15, 0.83, 0.09), ("200k", "rising", 0.08, 0.12, -0.42, 0.73, 0.57),
+                ("600k", "fundamental", 0.15, 0.09, -0.32, 0.45, 0.55), ("600k", "duty", 0.12, 0.09, -0.29, 0.45, 0.71)):
+            added = sets.summed(bands, sets.THREE, f"band_{key}_{band}_dbc_hz", "stage")
+            close((added["twins"]["change_db"], added["twins"]["change_error_db"], added["twins"]["correlation"]), (change, error, correlation), 0.005, (band, key))
+            close((added["least_db"], added["greatest_db"]), (least, greatest), 0.005, (band, key))
+        # Record by record: the eighth's +7.48 dB is its pair's record's mean, the greatest of the pair's eight.
+        self.assertEqual([round(10 * math.log10(sum(10 ** (float(bands[sets.unit(kind, r)]["band_fundamental_7k_dbc_hz"]) / 10) for kind in sets.THREE))
+                                 - float(bands[sets.unit("stage", r)]["band_fundamental_7k_dbc_hz"]), 2) for r in range(1, 9)],
+                         [3.37, -0.41, -0.81, 2.4, 1.08, 3.58, -1.2, 7.48])
+        self.assertEqual(max(range(1, 9), key=lambda r: float(bands[sets.unit("pair", r)]["band_fundamental_7k_dbc_hz"])), 8)
+        self.assertEqual(float(bands[sets.unit("pair", 8)]["band_fundamental_7k_dbc_hz"]), -147.39)
+        self.assertEqual(float(bands[sets.unit("pair", 8)]["band_falling_7k_dbc_hz"]), -136.93)
+        self.assertEqual(float(bands[sets.unit("stage", 8)]["band_fundamental_7k_dbc_hz"]), -152.66)
+        # The period jitter of the three in quadrature beside the stage's own.
+        quadrature = sets.in_quadrature(rows, sets.THREE, "stage")
+        self.assertEqual(quadrature["realizations"], list(range(1, 9)))
+        close((quadrature["sum"]["rms_ps"], quadrature["sum"]["standard_error_ps"], quadrature["stage"]["rms_ps"]), (0.7509, 0.0013, 0.7545), 0.00005)
+        self.assertAlmostEqual(quadrature["share"], 0.9906, delta=0.0005)
+        close((quadrature["difference_ps"], quadrature["difference_error_ps"]), (-0.0036, 0.0009), 0.00005)
+        # The branch's records beside the leads': the scatter of a record in the mean at the row's band.
+        found = sets.levels(bands, "nmirror", "band_fundamental_7k_dbc_hz", "leads")
+        close(found["group"], (-149.09, 1.09), 0.005)
+        close(found["leads"], (-150.79, 0.78), 0.005)
+        close((found["twins"]["change_db"], found["twins"]["change_error_db"]), (1.01, 0.56), 0.005)
+        close((found["group_scatter_db"]["sd_db"], found["group_scatter_db"]["least_db"], found["group_scatter_db"]["greatest_db"]), (3.07, -153.42, -143.41), 0.005)
+        for band, key, level, error, share in (("7k", "rising", -133.80, 1.18, 0.904), ("7k", "falling", -131.85, 1.25, 1.087), ("7k", "duty", -132.82, 1.23, 1.001),
+                                               ("20k", "fundamental", -151.38, 0.97, 1.054), ("200k", "fundamental", -159.35, 0.21, 0.974)):
+            found = sets.levels(bands, "nmirror", f"band_{key}_{band}_dbc_hz", "leads")
+            close(found["group"], (level, error), 0.005, (band, key))
+            self.assertAlmostEqual(found["share"], share, delta=0.001, msg=(band, key))
+        scatter = sets.branch_scatter(bands, "band_fundamental_7k_dbc_hz")
+        self.assertEqual({kind: found["records"] for kind, found in scatter.items()}, {"nmirror": 8, "pdiode": 8})
+        close((scatter["nmirror"]["sd_db"], scatter["nmirror"]["least_db"], scatter["nmirror"]["greatest_db"], *scatter["nmirror"]["level"]),
+              (3.07, -153.42, -143.41, -149.09, 1.09), 0.005)
+        close((scatter["pdiode"]["sd_db"], scatter["pdiode"]["least_db"], scatter["pdiode"]["greatest_db"], *scatter["pdiode"]["level"]),
+              (4.99, -168.94, -154.15, -160.78, 1.77), 0.005)
+        # The two record levels that section 50 read 4.1 dB apart.
+        close(tuple(float(bands[sets.unit("nmirror", r)]["band_fundamental_7k_dbc_hz"]) for r in (1, 2)), (-153.42, -149.29), 0.005)
+        # The leads' two sets beside the leads' records, and their period jitter in quadrature.
+        added = sets.summed(bands, sets.TWO, "band_fundamental_7k_dbc_hz", "leads")
+        close((*added["sum"], *added["leads"]), (-148.81, 1.04, -150.79, 0.78), 0.005)
+        close((added["twins"]["change_db"], added["twins"]["change_error_db"], added["twins"]["correlation"]), (1.41, 0.59, 0.83), 0.005)
+        close((added["least_db"], added["greatest_db"]), (-0.62, 3.70), 0.005)
+        for band, key, change, error, correlation in (("7k", "rising", -0.11, 0.21, 0.98), ("7k", "falling", 0.17, 0.18, 0.99), ("7k", "duty", 0.03, 0.16, 0.99),
+                                                      ("20k", "fundamental", 0.09, 0.32, 0.96), ("200k", "fundamental", 0.31, 0.07, 0.92),
+                                                      ("600k", "fundamental", -0.03, 0.03, 0.96)):
+            added = sets.summed(bands, sets.TWO, f"band_{key}_{band}_dbc_hz", "leads")
+            close((added["twins"]["change_db"], added["twins"]["change_error_db"], added["twins"]["correlation"]), (change, error, correlation), 0.005, (band, key))
+        for kind, rms, error, share in (("nmirror", 0.5264, 0.0010, 0.7964), ("pdiode", 0.2660, 0.0007, 0.2035)):
+            jitter = sets.jitter(rows, kind, "leads")
+            close((jitter["group"]["rms_ps"], jitter["group"]["standard_error_ps"], jitter["leads"]["rms_ps"]), (rms, error, 0.5898), 0.00005, kind)
+            self.assertAlmostEqual(jitter["share"], share, delta=0.0005, msg=kind)
+        quadrature = sets.in_quadrature(rows, sets.TWO, "leads")
+        close((quadrature["sum"]["rms_ps"], quadrature["sum"]["standard_error_ps"], quadrature["leads"]["rms_ps"], quadrature["leads"]["standard_error_ps"]),
+              (0.5898, 0.0010, 0.5898, 0.0012), 0.00005)
+        self.assertAlmostEqual(quadrature["share"], 0.9999, delta=0.0001)
+        # The single bins scatter as single bins do and pool near the bands.
+        for kind, level in (("stage", (-146.86, 1.71)), ("nmirror", (-147.82, 1.67)), ("pdiode", (-160.37, 1.93))):
+            found = sets.levels(near, kind, "phase_10k_dbc_hz")
+            close(found["group"], level, 0.005, kind)
+        self.assertEqual({row["band_fundamental_7k_se_db"] for row in edge_rows.values()}, {"2.27"})
+
+    def test_the_section_states_the_reading(self):
+        text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
+        paragraphs = text.split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#52-" in p)
+        self.assertTrue(overview.startswith("The stage's own deck and the NMOS bias branch's at `T/800` in six more realizations"), overview[:90])
+        self.assertNotIn("(noise-qualification/README.md#51-", overview)
+        record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
+        section = record[record.index("\n## 52. "):]
+        self.assertNotIn("\n## 53. ", section)
+        for phrase in SECTION_52_RECORD:
+            self.assertTrue(phrase in section, phrase)
+        for phrase in SECTION_52_PHRASES:
+            self.assertTrue(phrase in overview, phrase)
+
+
 if __name__ == "__main__":
     unittest.main()
