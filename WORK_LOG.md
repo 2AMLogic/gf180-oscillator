@@ -19,11 +19,11 @@ _None yet._
 - **PR #118**: feat(noise): read the plant's two halves in the current's frame and the amplitude's conversion by a deck that modulates the motional resistor alone
 - **PR #117**: feat(noise): name what the two lowest planted records carry beside the plant (its amplitude half) and correct section 44's two-sideband fit
 - **PR #116**: feat(noise): the twenty shifted windows are independent at +10 kHz; qualify the row's check on the planted control (section 44)
-- **PR #115**: feat(noise): measure the planted control at T/800 across twenty spectra
-- **PR #113**: feat(noise): read six more spectra of the draft's plant at T/800 from the fleet and a host, and record a Spot reclamation
 
 ### 2026-12-26
 
+- **PR #115**: feat(noise): measure the planted control at T/800 across twenty spectra
+- **PR #113**: feat(noise): read six more spectra of the draft's plant at T/800 from the fleet and a host, and record a Spot reclamation
 - **PR #111**: feat(noise): read a seventh spectrum of the draft's plant at T/800 and record the pools refused again
 
 ### 2026-12-25
