@@ -2451,11 +2451,13 @@ class Injection:
     shift: int = 0
     dense: bool = False
     psd_scale: float = 1.0
+    only: tuple[str, ...] | None = None
 
     def deck_metadata(self, dut_lines: list[str], temp_c: float, nt: float | None, *, crystal: bool,
                       shift: int = 0) -> str:
         """Check the rendered cards and describe the sources connected in this
-        deck. ``shift`` is the realization of the deck's crystal source."""
+        deck. ``shift`` is the realization of the deck's crystal source. An
+        injection of a named subset of the sources names them."""
         if self.shift != shift:
             raise ValueError("injection realization differs from the deck's source shift")
         if nt is not None and self.nt != nt:
@@ -2474,6 +2476,8 @@ class Injection:
                        f" flicker_level={self.level!r}")
         if self.dense:
             network += " held_streams=dense"
+        if self.only is not None:
+            network += f" source_only={','.join(self.only)}"
         return f" injection_source=held injection_nt={self.nt!r}{network} sources={','.join(groups)}"
 
     def check_scale(self, psd_scale: float) -> None:
@@ -2724,7 +2728,8 @@ def device_noise_lines(device: dict, white: dict, flicker: dict | None, nt: floa
 def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[str, float],
                   temp_c: float, nt: float, summer: str = "behavioural",
                   poles_per_octave: int = FLICKER_POLES_PER_OCTAVE, level: float = 1.0,
-                  shift: int = 0, dense: bool = False, psd_scale: float = 1.0) -> Injection:
+                  shift: int = 0, dense: bool = False, psd_scale: float = 1.0,
+                  only: Iterable[str] | None = None) -> Injection:
     """The transient noise sources of the candidate for the DUT decks.
     ``summary`` is the ``devices`` list of :func:`switching_noise` (the AC
     noise of every instance at the biases of its settled trajectory, one
@@ -2751,7 +2756,13 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     (:meth:`Injection.check_reach`). ``psd_scale`` multiplies the one-sided
     PSD of every source, white and 1/f alike, leaving each instance's streams,
     shift and hold where they are: a deck's sources at a fraction of their
-    measured level are its amplitude control."""
+    measured level are its amplitude control. ``only`` names the instances
+    and resistors that carry their sources; one that is not named carries
+    none, and every source kept keeps the stream and shift the full injection
+    gives it, so the deck of a subset is the every-source deck's twin in the
+    sources it keeps. ``None`` keeps every source: the recorded decks.
+    Every source of the full injection has its place whether it is kept or
+    not, since a resistor's stream is its place's."""
     _check_summer(summer)
     _check_psd_scale(psd_scale)
     devices = dut_devices("\n".join([*dut_lines, X1_CARD]))
@@ -2761,20 +2772,37 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
     resistors = dut_resistors(dut_lines)
     if set(resistances) != {r["name"] for r in resistors}:
         raise ValueError("every resistor instance of the candidate needs its measured resistance")
+    names = {dev["name"] for dev in devices} | {r["name"] for r in resistors}
+    if only is not None:
+        only = tuple(only)
+        if not only or len(set(only)) != len(only) or not set(only) <= names:
+            raise ValueError(f"the kept sources {only!r} need distinct names among the candidate's {sorted(names)}")
+
+    def keep(name: str) -> bool:
+        return only is None or name in only
+
+    # ``placed`` counts the sources the full injection has placed, kept or not: a source's stream and
+    # shift are its place's in that count, so the full injection's and the subset's agree on them.
     shifts = itertools.count(1)
     offset = DENSE_STREAMS if dense else 0
     sources: list[dict] = []
     lines: list[str] = []
+    placed = 0
     for dev, (white_stream, flicker_stream) in zip(devices, device_streams(devices)):
         entry = by_name[dev["name"]]
         white = {"kind": "white", "device": dev["name"], "psd": psd_scale * entry["thermal_psd"],
                  "stream": offset + white_stream, "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
+        placed += 1
         fit = entry["flicker_fit"]
         flicker = None
         if fit["a"] > 0.0 and entry["flicker_at_offset"] >= FLICKER_SHARE_MIN * entry["thermal_psd"]:
             flicker = {"kind": "flicker", "device": dev["name"], "a": psd_scale * fit["a"], "alpha": fit["alpha"],
                        "psd": psd_scale * entry["flicker_at_offset"], "stream": offset + flicker_stream,
                        "shift": shift + SOURCE_SHIFT_STRIDE * next(shifts)}
+            placed += 1
+        if not keep(dev["name"]):
+            continue
+        if flicker is not None:
             sources.append(flicker)
         sources.append(white)
         lines += device_noise_lines(dev, white, flicker, nt, summer=summer, level=level,
@@ -2785,13 +2813,17 @@ def dut_injection(summary: list[dict], dut_lines: list[str], resistances: dict[s
         if found is None:
             body.append(raw)
             continue
-        stream, index = offset + len(sources) % HELD_SOURCES, shift + SOURCE_SHIFT_STRIDE * next(shifts)
+        stream, index = offset + placed % HELD_SOURCES, shift + SOURCE_SHIFT_STRIDE * next(shifts)
+        placed += 1
+        if not keep(found["name"]):
+            body.append(raw)
+            continue
         psd = psd_scale * resistor_current_psd(resistances[found["name"]], temp_c)
         sources.append({"kind": "resistor", "device": found["name"], "resistance": resistances[found["name"]],
                         "psd": psd, "stream": stream, "shift": index})
         body += resistor_noise_lines(found, resistances[found["name"]], temp_c, nt, stream, index, psd_scale=psd_scale)
     return Injection(tuple(lines), tuple(body), tuple(sources), tuple(dut_lines), temp_c, nt, summer,
-                     poles_per_octave, level, shift, dense, psd_scale)
+                     poles_per_octave, level, shift, dense, psd_scale, only)
 
 
 # The output chain of the candidate behind the first buffer: B1, B2, the

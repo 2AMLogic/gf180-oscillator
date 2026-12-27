@@ -54,13 +54,15 @@ JOBS = (("twins", ("seed_t100_det", "seed_t200_det", "seed_t100_mot", "seed_t200
 
 
 def device_injection(lines: list[str], hold: float, shift: int = 0, dense: bool = False,
-                     psd_scale: float = 1.0) -> noise.Injection:
+                     psd_scale: float = 1.0, only: tuple[str, ...] | None = None) -> noise.Injection:
     """MOS and resistor sources for the seeded nominal deck, at realization
     ``shift``, on the ``dense`` streams or the recorded ones, and at ``psd_scale``
-    of every source's PSD. The fixture adds Rm."""
+    of every source's PSD. ``only`` keeps the sources of the instances and
+    resistors it names and none of the others', each where the full set has it.
+    The fixture adds Rm."""
     table = json.loads((HERE / "switching-sources.json").read_text())
     return noise.dut_injection(table["devices"], lines, RESISTANCES, dut.NOMINAL.temp_c, hold, shift=shift, dense=dense,
-                               psd_scale=psd_scale, **QUIET)
+                               psd_scale=psd_scale, only=only, **QUIET)
 
 
 def deck(steps: int, sources: str | None, **overrides) -> str:
@@ -70,7 +72,9 @@ def deck(steps: int, sources: str | None, **overrides) -> str:
     section 23 decks below and pass any other ``dut_settling_deck`` option:
     ``settled_records.py`` composes the decks of section 26 with them, and
     ``psd_scale`` scales every source the deck carries (the amplitude control
-    of section 32)."""
+    of section 32). ``only`` keeps the injected sources of the instances and
+    resistors it names (``sources="all"``), and ``crystal=False`` leaves the
+    crystal noiseless under them: the deck of one group of the sources."""
     if sources not in (None, "crystal", "all"):
         raise ValueError(f"unknown source set {sources!r}")
     fx, lines = dut.FIXTURES["N"], dut.load_dut()
@@ -78,12 +82,19 @@ def deck(steps: int, sources: str | None, **overrides) -> str:
     t_en, tail, window = (overrides.pop(key, default) for key, default in
                           (("t_en", T_EN_S), ("tail", 0.12e-3), ("window", WINDOW_S)))
     shift, dense = overrides.pop("shift", 0), overrides.pop("dense", False)
+    only, crystal = overrides.pop("only", None), overrides.pop("crystal", True)
     options = dict(tmax_per_cycle=steps, jit_cycles=noise.JIT_CYCLES, jitter_filter="digital",
                    jit_per_cycle=steps, seed_a=noise.settled_seed()) | overrides
     if sources is not None:
-        options.update(nt=hold, source="held", shift=shift, stream=noise.DENSE_STREAMS if dense else 0)
+        options["shift"] = shift
+    if not crystal and (sources == "crystal" or {"nt", "source", "stream"} & overrides.keys()):
+        raise ValueError("crystal=False leaves the crystal noiseless: it takes no crystal source setting")
+    if sources is not None and crystal:
+        options.update(nt=hold, source="held", stream=noise.DENSE_STREAMS if dense else 0)
     if sources == "all":
-        options["injection"] = device_injection(lines, hold, shift, dense, options.get("psd_scale", 1.0))
+        options["injection"] = device_injection(lines, hold, shift, dense, options.get("psd_scale", 1.0), only)
+    elif only is not None:
+        raise ValueError("a subset of the sources needs every source's deck")
     return noise.dut_settling_deck(dut.NOMINAL, fx, lines, t_en, t_en + tail,
                                    noise.settling_windows(t_en, window, fx), **options)
 

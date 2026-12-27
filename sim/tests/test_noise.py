@@ -8411,5 +8411,275 @@ class AmplitudePhase(unittest.TestCase):
         self.assertAlmostEqual(found["ratio_deg"], -4.6, delta=0.05)
 
 
+SECTION_47_PHRASES: tuple[str, ...] = (
+    "the output chain's sources hold five sixths of the period jitter and leave the row's quantity at the white floor",
+    "1.7183 ± 0.0057 ps against the every-source twins' 1.8876 ± 0.0007",
+    "82.9 % of the variance; 0.7812 ps left in quadrature",
+    "the passives read 0.1519 ± 0.0025 ps (0.65 %), so 0.77 ps of the reading is the sustaining stage's sources",
+    "-151.28 ± 0.64 dBc/Hz with the chain's sources, at the white floor of their own jitter (-151.55)",
+    "the 4.8 dB of section 38 are not the chain's",
+    "-10.52 ± 0.98 dB on the rising edge from 7 to 20 kHz",
+    "pulse-width modulation at +10 kHz",
+    "`noise-qualification/source_groups.py`: `compose`, `read`, `collect`, `probe` and `summary`",
+    "Both DUT rows remain `incomplete`",
+)
+
+SECTION_47_RECORD: tuple[str, ...] = (
+    "**The output chain's sources hold five sixths of the PERIOD-JITTER reading and none of the row's quantity above its white floor.**",
+    "1.7183 ± 0.0057 ps against the every-source twins' 1.8876 ± 0.0007 ps: 82.9 % of the variance, and 0.7812 ps left in quadrature",
+    "0.1519 ± 0.0025 ps, 0.65 % of the variance",
+    "**the 4.8 dB of section 38 is not theirs**",
+    "at +10 kHz the sustaining stage's sources reach CLK_OUT as pulse-width modulation, each edge moving against the other, and hardly as phase",
+    "`dgrp_t800_chain_r01` | chain | 19 | `cb906439444016ae` | 2013.4",
+    "`dgrp_t800_passives_r02` | passives | 3 | `0f5b8059ea84fe72` | 1017.6",
+    "`dgrp_t800_stage_r01` | stage | 26 | `2d25bcece6efe267` | 2205.8",
+    "0.7576 and 0.7539 ps of filtered period jitter, 0.7558 ± 0.0018 pooled",
+    "-150.47 ± 0.56 dBc/Hz against -147.08 ± 1.50 with every source",
+    "1.17 dB above its every-source twin in the first realization and 1.87 dB below it in the second",
+    "The red departure under 6 kHz",
+    "21.65 dB over the -172.12 dBc/Hz section 31 computes for these sources",
+    "three groups add in quadrature to 1.8833 ps against the every-source 1.8876 ± 0.0007, 99.5 % of the variance",
+    "This list replaces that of section 46.",
+    "Both DUT rows remain `incomplete`",
+)
+
+
+class SourceGroups(unittest.TestCase):
+    """The candidate's noise sources read by groups on the ``T/800`` deck of section 29's records: a named subset of
+    the injection that keeps every kept source where the full one has it, the group decks, and the reading of a group
+    beside its every-source twins (noise record section 47)."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("source_groups", directory / "source_groups.py")
+            cls.groups = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.groups)
+
+    def source_lines(self, text: str) -> dict[str, str]:
+        return {line.split()[0]: line for line in text.splitlines()
+                if line[:2] in ("Bw", "Bf", "Bn") and (" I = " in line or " V = " in line)}
+
+    def test_the_groups_are_the_candidate_s_own_instances_and_resistors(self):
+        groups, dut_lines = self.groups.groups(), dut.load_dut()
+        names = {dev["name"] for dev in noise.dut_devices("\n".join([*dut_lines, noise.X1_CARD]))}
+        self.assertEqual(set(groups["chain"]), set(noise.BUFFER_DEVICES))
+        self.assertEqual(len(groups["chain"]), 10)
+        self.assertEqual(len(groups["stage"]), 15)
+        self.assertEqual(set(groups["stage"]) | set(groups["chain"]), names)
+        self.assertFalse(set(groups["stage"]) & set(groups["chain"]))
+        self.assertEqual(groups["passives"], ("xrbias", "xrf"))
+        self.assertEqual(set(groups["passives"]), {r["name"] for r in noise.dut_resistors(dut_lines)})
+        self.assertEqual((self.groups.KINDS, self.groups.STEPS, self.groups.REALIZATIONS), (("chain", "stage", "passives"), 800, (1, 2)))
+        self.assertEqual(self.groups.unit("stage", 2), "dgrp_t800_stage_r02")
+        self.assertEqual(self.groups.kind_of("dgrp_t800_passives_r01"), "passives")
+
+    def test_a_subset_keeps_every_kept_source_where_the_full_injection_has_it(self):
+        lines = dut.load_dut()
+        table = json.loads((Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "switching-sources.json").read_text())
+        resistances = {"xrbias": 87768.778854, "xrf": 1030678.919}
+        quiet = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+        common = (table["devices"], lines, resistances, dut.NOMINAL.temp_c, 0.3125e-9)
+        full = noise.dut_injection(*common, shift=3, dense=True, **quiet)
+        chain = [dev["name"] for dev in noise.buffer_devices(lines)]
+        kept = noise.dut_injection(*common, shift=3, dense=True, only=chain, **quiet)
+        self.assertEqual(kept.only, tuple(chain))
+        self.assertIsNone(full.only)
+        by_source = {(record["device"], record["kind"]): record for record in full.sources}
+        for record in kept.sources:
+            self.assertEqual(record, by_source[record["device"], record["kind"]])
+        self.assertTrue(all(record["device"] in chain for record in kept.sources))
+        self.assertEqual(len(full.sources), 47)
+        self.assertEqual(len(kept.sources), 19)
+        self.assertEqual(len(passives_sources := noise.dut_injection(*common, shift=3, dense=True, only=("mdp1", "mtail"), **quiet).sources), 4)
+        # Every line the subset renders is the full injection's own, in its order, and nothing else's.
+        self.assertEqual(kept.lines, tuple(line for line in full.lines if line in set(kept.lines)))
+        self.assertLess(len(kept.lines), len(full.lines))
+        self.assertEqual(sum(line.startswith("Bw") for line in kept.lines), 10)
+        self.assertEqual(sum(line.startswith("Bf") for line in kept.lines), 9)
+        # The passives: both resistors keep the stream and shift the full injection gives them, and the body carries
+        # the resistor with its source.
+        passives = noise.dut_injection(*common, shift=3, dense=True, only=("xrbias", "xrf"), **quiet)
+        self.assertEqual([r["kind"] for r in passives.sources], ["resistor", "resistor"])
+        for record in passives.sources:
+            self.assertEqual(record, by_source[record["device"], record["kind"]])
+        self.assertEqual(passives.lines, ())
+        self.assertEqual(passives.dut_lines, full.dut_lines)
+        # A group's deck with both resistors kept and the rest out is the full body where the resistors are concerned.
+        stage = noise.dut_injection(*common, shift=3, dense=True, only=("mdp1",), **quiet)
+        self.assertNotEqual(stage.dut_lines, full.dut_lines)
+        self.assertEqual([line for line in stage.dut_lines if line.startswith("XR")], [line for line in lines if line.startswith("XR")])
+        for bad in ((), ("mdp1", "mdp1"), ("mdp1", "mdpx"), ("xrbias", "nowhere")):
+            with self.assertRaisesRegex(ValueError, "subset|names"):
+                noise.dut_injection(*common, shift=3, dense=True, only=bad, **quiet)
+
+    def test_the_metadata_names_the_subset_and_refuses_a_mismatched_deck(self):
+        lines = dut.load_dut()
+        table = json.loads((Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "switching-sources.json").read_text())
+        quiet = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+        kept = noise.dut_injection(table["devices"], lines, {"xrbias": 87768.778854, "xrf": 1030678.919}, dut.NOMINAL.temp_c,
+                                  0.3125e-9, shift=7, dense=True, only=("mb1n",), **quiet)
+        text = kept.deck_metadata(lines, dut.NOMINAL.temp_c, 0.3125e-9, crystal=False, shift=7)
+        self.assertIn("source_only=mb1n ", text)
+        self.assertTrue(text.endswith("sources=devices"))
+        with self.assertRaisesRegex(ValueError, "realization"):
+            kept.deck_metadata(lines, dut.NOMINAL.temp_c, 0.3125e-9, crystal=False, shift=0)
+
+    def test_the_group_decks_are_section_29_s_with_the_other_sources_out(self):
+        groups, dense = self.groups, self.groups.dense
+        full = dense.deck(dense.split_unit(800, 1))
+        # The full injection still composes the recorded deck of section 29.
+        self.assertEqual(hashlib.sha256(full.encode()).hexdigest()[:16], "f049327201f42f75")
+        self.assertEqual(len(self.source_lines(full)), 48)
+        for kind in self.groups.KINDS:
+            for r in self.groups.REALIZATIONS:
+                every = self.source_lines(dense.deck(dense.split_unit(800, r)))
+                options = self.groups.unit_options()[self.groups.unit(kind, r)]
+                twin = dense.unit_options()[dense.split_unit(800, r)]
+                self.assertEqual({k: v for k, v in options.items() if k not in ("only", "crystal")},
+                                 {k: v for k, v in twin.items() if k != "dense"} | {"dense": True})
+                self.assertEqual(options["only"], self.groups.groups()[kind])
+                self.assertEqual(options["crystal"], kind == "passives")
+                text = self.groups.deck(self.groups.unit(kind, r))
+                header = next(line for line in text.splitlines() if line.startswith("* dut="))
+                self.assertIn(f"source_shift={r * noise.REALIZATION_STRIDE} ", header)
+                self.assertIn(f"source_only={','.join(self.groups.groups()[kind])} ", header)
+                self.assertIn(" held_streams=dense ", header)
+                found = self.source_lines(text)
+                self.assertTrue(all(every.get(name) == line for name, line in found.items()), kind)
+                if kind == "passives":
+                    self.assertTrue(header.endswith("sources=crystal,resistors"))
+                    self.assertIn(" nt=3.125e-10 source=held ", header)
+                    self.assertEqual(len(found), 3)
+                    self.assertTrue(any(name == "Bnrm" for name in found))
+                else:
+                    self.assertTrue(header.endswith("sources=devices"))
+                    self.assertIn(" nt=None ", header)
+                    self.assertEqual(len(found), {"chain": 19, "stage": 26}[kind])
+                    self.assertFalse(any(name == "Bnrm" for name in found))
+                    self.assertIn("Rm n2 xout 20.0", text.splitlines())
+                    self.assertNotIn("Bnrm", text)
+        self.assertEqual(self.groups.JOBS, {f"groups-{kind}": tuple(self.groups.unit(kind, r) for r in (1, 2)) for kind in self.groups.KINDS})
+        self.assertEqual(set(self.groups.TIMEOUT_S), set(self.groups.KINDS))
+        self.assertLess(max(self.groups.TIMEOUT_S.values()) + noise.KLT_RESERVE_S, self.groups.base.LONG_UNIT_S)
+
+    def test_a_group_is_read_beside_its_twins(self):
+        groups, dense = self.groups, self.groups.dense
+        rows = {}
+        for r in (1, 2):
+            rows[dense.split_unit(800, r)] = {"filtered_rms_ps": "1.8888", "settled": "True", "band": "-146.00"}
+            rows[groups.unit("chain", r)] = {"filtered_rms_ps": "1.7000", "settled": "True", "band": "-146.00" if r == 1 else "-146.50"}
+        rows[groups.unit("stage", 1)] = {"filtered_rms_ps": "0.8000", "settled": "True", "band": "-156.00"}
+        rows[dense.split_unit(800, 3)] = {"filtered_rms_ps": "9.0", "settled": "True", "band": "9.0"}
+        self.assertEqual(groups.group(rows, "chain"), {r: rows[groups.unit("chain", r)] for r in (1, 2)})
+        self.assertEqual(groups.every(rows, "stage"), {1: rows[dense.split_unit(800, 1)]})
+        self.assertEqual(groups.group(rows, "passives"), {})
+        found = groups.levels(rows, "chain", "band")
+        self.assertEqual(found["records"], 2)
+        self.assertAlmostEqual(found["group"][0], 10 * math.log10((10 ** -14.6 + 10 ** -14.65) / 2))
+        self.assertAlmostEqual(found["share"], 10 ** ((found["group"][0] - found["every"][0]) / 10))
+        self.assertAlmostEqual(found["difference_db"], -0.243, delta=1e-3)
+        self.assertAlmostEqual(found["remainder_db"], groups.remainder(-146.0, found["group"][0]))
+        self.assertAlmostEqual(found["remainder_db"], -158.65, delta=0.02)
+        self.assertEqual(found["twins"]["records"], 2)
+        self.assertAlmostEqual(found["twins"]["change_db"], -0.25)
+        self.assertTrue(math.isnan(found["twins"]["correlation"]))
+        self.assertEqual(groups.remainder(-146.0, -146.0), -math.inf)
+        self.assertNotIn("group", groups.levels(rows, "passives", "band"))
+        jitter = groups.jitter(rows, "chain")
+        self.assertAlmostEqual(jitter["group"]["rms_ps"], 1.7)
+        self.assertAlmostEqual(jitter["every"]["rms_ps"], 1.8888)
+        self.assertAlmostEqual(jitter["share"], (1.7 / 1.8888) ** 2)
+        self.assertAlmostEqual(jitter["remainder_ps"], math.sqrt(1.8888 ** 2 - 1.7 ** 2))
+        self.assertAlmostEqual(jitter["floor_db"]["group"], 10 * math.log10(math.pi ** 2 * groups.CARRIER * (1.7e-12) ** 2))
+        self.assertIsNone(groups.jitter(rows, "passives"))
+        self.assertEqual(groups.COMPUTED_DB, {"chain": -151.1, "stage": -172.12, "passives": -200.8})
+
+    def test_the_crystal_switch_refuses_a_crystal_source_setting(self):
+        options = self.groups.unit_options()[self.groups.unit("chain", 1)]
+        for bad in ({"nt": options["hold"]}, {"source": "held"}, {"stream": 0}, {"sources": "crystal"}):
+            with self.assertRaisesRegex(ValueError, "noiseless"):
+                self.groups.base.seeded_pair.deck(**(options | bad))
+
+    def sealed_run(self, root: Path, statuses: dict[str, str]) -> dict:
+        """A sealed ``groups-stage`` run of job ``klt-sim-a`` under ``root``, its units of the given statuses."""
+        out = root / "groups-stage"
+        decks, run = out / "decks", out / "run"
+        decks.mkdir(parents=True)
+        units = []
+        for name, status in statuses.items():
+            (decks / f"{name}.spice").write_text(name)
+            udir = run / name
+            udir.mkdir(parents=True)
+            digests = {}
+            for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                (udir / file).write_text(f"{name} {file}")
+                digests[file] = noise._sha256(udir / file)
+            passed = status == "pass"
+            units.append({"id": name, "status": status, "deck": f"{name}.spice", "outputs": ["jit.txt"],
+                          "deck_sha256": noise._sha256(decks / f"{name}.spice"),
+                          "manifest": {"version": noise._MANIFEST_VERSION,
+                                       "outputs": {"jit.txt": digests["jit.txt"]} if passed else {},
+                                       "streams": {f: digests[f] for f in noise._UNIT_STREAMS}}})
+        report = {"units": units, "environment": {"remote": {"job_id": "klt-sim-a"}}}
+        (run / noise.KLT_SEALED_REPORT).write_text(json.dumps(report))
+        return report
+
+    def test_a_sealed_run_is_read_only_under_its_own_job_id(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.groups, "BUILD", Path(directory)):
+            self.sealed_run(Path(directory), {self.groups.unit("stage", 1): "timeout"})
+            with self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b"):
+                self.groups.read("groups-stage", "klt-sim-b")
+
+    def test_collection_keeps_failed_runs_and_fills_missing_tables_once(self):
+        groups, root = self.groups, None
+        passed, failed = groups.unit("stage", 1), groups.unit("stage", 2)
+
+        def table(function, tasks, fields, workers):
+            print(",".join(fields))
+            for task in tasks:
+                name = task[0] if isinstance(task, tuple) else task.parent.name
+                row = {"unit": name}
+                if "status" in fields:
+                    row.update(status=task[1]["status"], jit_sha256=task[1]["files"].get("jit.txt", "")[:16])
+                print(",".join(row.get(field, "") for field in fields))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sealed_run(root, {passed: "pass", failed: "timeout"})
+            paths = {key: root / f"{key}.csv" for key in ("RECORD", "STATES", "OFFSET", "EDGE")}
+            with patch.multiple(groups, BUILD=root, **paths), patch.object(groups.base, "table", table), \
+                    patch("sys.stdout", io.StringIO()):
+                groups.collect()
+                self.assertEqual({k: r["status"] for k, r in groups.base.recorded(paths["RECORD"]).items()},
+                                 {passed: "pass", failed: "timeout"})
+                complete = {key: path.read_text() for key, path in paths.items()}
+                for key in ("STATES", "OFFSET", "EDGE"):
+                    self.assertEqual(list(groups.base.recorded(paths[key])), [passed])
+                    paths[key].unlink()
+                groups.collect()
+                groups.collect()
+                self.assertEqual({key: path.read_text() for key, path in paths.items()}, complete)
+                # A waveform with no sealed report is no record.
+                (root / "groups-stage" / "run" / noise.KLT_SEALED_REPORT).unlink()
+                self.assertEqual(groups.collected(), [])
+                self.assertEqual(groups.waveforms(groups.exports(groups.collected())), [])
+
+    def test_the_section_states_the_groups_reading(self):
+        text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
+        paragraphs = text.split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#47-" in p)
+        # a paragraph of its own, not run on from section 46's entry
+        self.assertTrue(overview.startswith("The candidate's noise sources read by groups"), overview[:80])
+        self.assertNotIn("(noise-qualification/README.md#46-", overview)
+        record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
+        section = record[record.index("\n## 47. "):]
+        for phrase in SECTION_47_RECORD:
+            self.assertTrue(phrase in section, phrase)
+        for phrase in SECTION_47_PHRASES:
+            self.assertTrue(phrase in overview, phrase)
+
+
 if __name__ == "__main__":
     unittest.main()
