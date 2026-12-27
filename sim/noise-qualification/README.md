@@ -4712,3 +4712,164 @@ python3 -m unittest test_noise.AmplitudePhase test_noise.TwoHalves test_noise.Sh
 ```
 
 The submission attempts are historical: `ampm-q` was admitted at its first ask after the fleet's refusals of the evening and `ampm-a` at its fourth, 02:20:43 UTC.
+
+## 47. The sources read by groups on the `T/800` deck: the output chain's sources hold five sixths of the period jitter and leave the row's quantity at the white floor, and each edge alone stands 10 dB lower without the other sources — 2026-12-27
+
+**The output chain's sources hold five sixths of the PERIOD-JITTER reading and none of the row's quantity above its white floor.** Section 38 found the `T/800` reading at +10 kHz to be the injected sources' and 4.8 ± 0.5 dB above the −151.4 dBc/Hz section 31 computes for the decks' content, and left where it is in the sources' transfer uncomputed. The 48 held sources of section 29's `split-800` deck are read here in three groups, each deck being that deck with nothing changed but which sources it carries, so that every source kept has the stream, shift and level the every-source deck gives it and a group's record is the every-source record's twin in what it carries. With the ten instances of the output chain alone (19 sources, no crystal), the filtered period RMS over the two realizations is **1.7183 ± 0.0057 ps against the every-source twins' 1.8876 ± 0.0007 ps: 82.9 % of the variance, and 0.7812 ps left in quadrature**. Section 27's chain in its own deck computes 1.70 and 1.77 ps at the two holds; section 31's "0.6 to 0.8 ps RMS beyond the chain's computed jitter, with no computed source" is in the sources the chain's deck leaves out. The two resistors and the crystal's `Rm` (3 sources) read **0.1519 ± 0.0025 ps, 0.65 % of the variance**: 3.8 % of what the chain leaves, so **0.77 ps of the reading is the fifteen instances of the sustaining stage and its bias**.
+
+**The row's quantity is at its white floor with the chain's sources alone.** The mean of the two edges of CLK_OUT from 7 to 20 kHz reads **−151.28 ± 0.64 dBc/Hz with the chain's sources, at the white floor of their own jitter (−151.55 from 1.7183 ps) and at the −151.1 computed for them (section 31), against −147.08 ± 1.50 with every source**: the chain holds 38.1 % of the every-source power in that band, what is left is −149.16 dBc/Hz, and record by record the twins differ by −3.99 ± 2.14 dB. From 20 to 60 kHz the chain holds 53.0 % (−149.59 ± 1.75 against −146.83 ± 0.22). The chain's sources, as the decks inject them, leave nothing in the row's quantity above their white floor; **the 4.8 dB of section 38 is not theirs**. In the band of the line (60 to 200 kHz) the two decks read alike, 96.8 % of the power (−146.56 ± 0.37 against −146.42 ± 0.58), and from 200 kHz up 73.2 and 82.5 %: the line is the deck's own and the white floor is the chain's, as sections 33 and 38 found.
+
+**Each edge alone stands 8 to 12 dB lower without the other sources, and what they add reaches the two edges in opposition.** The rising edge from 7 to 20 kHz reads **−143.73 ± 1.66 dBc/Hz with the chain's sources against −133.47 ± 0.67 with every source** (9.4 % of the power; record by record −10.52 ± 0.98 dB), the falling edge −141.02 ± 0.74 against −132.69 ± 0.68 (14.7 %; −8.34 ± 1.42), and from 20 to 60 kHz −10.09 ± 0.02 and −11.56 ± 1.13 dB; their half-distance, the duty, −142.74 ± 1.10 against −133.23 ± 0.01 (−9.64 ± 1.11 dB). What the other sources leave of each edge (−133.90 and −133.38 dBc/Hz in the band) is 15 dB over what they leave of their mean (−149.16): **at +10 kHz the sustaining stage's sources reach CLK_OUT as pulse-width modulation, each edge moving against the other, and hardly as phase**. In the bin at +10 kHz the chain's records read −162.90 and −153.56 dBc/Hz against their twins' −149.83 and −144.01 (−156.09 ± 4.67 against −146.01 ± 2.91 pooled; record by record −11.31 ± 1.76 dB), at +1 MHz −151.53 ± 0.56 against −151.76 ± 0.74.
+
+**The passives' deck reads the deck.** With the two resistors and the crystal's `Rm` alone the fundamental reads −162.11 ± 0.94 dBc/Hz from 7 to 20 kHz (3.1 % of the every-source power) and −168.08 ± 0.08 from 20 to 60 kHz, where the source-free `T/800` deck of section 37 reads −163.55 to −153.61 in its windows: nothing of the row's quantity is measured in them above the deck's own reading, and their 0.15 ps is 3.7 % of the remainder's variance.
+
+**The sustaining stage's sources alone read the period jitter the two other groups leave and the row's quantity at −150.47 ± 0.56 dBc/Hz, and each edge at the every-source level.** The stage's pool was reclaimed by Spot at its first submission (`klt-sim-75e5150cfcdd`, launched 04:20:11 UTC, interrupted at 04:49:04 after 1720 s before either unit finished) and returned at its second (`klt-sim-660c7dbf8f45`, launched 05:18:12 UTC: 2206 and 2109 s on an m6i.4xlarge); the first realization also ran on this host (2416.5 s), its exports the fleet's by SHA-256. The fifteen instances' sources read **0.7576 and 0.7539 ps of filtered period jitter, 0.7558 ± 0.0018 pooled, against the 0.766 ps the chain's and the passives' readings leave them; the three groups add in quadrature to 1.8833 ps against the every-source 1.8876 ± 0.0007, 99.5 % of the variance**. The mean of the two edges from 7 to 20 kHz reads **−150.47 ± 0.56 dBc/Hz against −147.08 ± 1.50 with every source** (45.8 % of its power; record by record −3.17 ± 0.94 dB), **22.0 dB over the −172.5 dBc/Hz section 31 computes for these sources**, and from 20 to 60 kHz −151.00 ± 0.69 against −146.83 ± 0.22. Each edge alone reads **−133.87 ± 1.11 and −133.25 ± 2.01 against −133.47 ± 0.67 and −132.69 ± 0.68** (91.3 and 87.8 % of the power; record by record −0.48 ± 1.78 and −0.96 ± 1.33 dB): at +10 kHz each edge of CLK_OUT is the sustaining stage's sources', moving against the other, while their mean carries 2.2 % of an edge's power. **The three groups' readings of the mean add in power to −147.69 dBc/Hz from 7 to 20 kHz against the every-source records' −147.08 ± 1.50: section 38's item 2 is the sustaining stage's sources as the decks inject them, beside the output chain's white floor.**
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800` with `trtol` 1/16 on the dense streams, 800 exported samples per period and the last 10,050 CLK_OUT periods before EN falls at 0.55 ms: section 29's `dsplit_t800_r01` and `r02` with their sources read in groups. The settling rows are [source-groups-20261227.csv](source-groups-20261227.csv), the block states [source-groups-states-20261227.csv](source-groups-states-20261227.csv), the single bins [source-groups-offsets-20261227.csv](source-groups-offsets-20261227.csv) and the two edges over the bands [source-groups-edges-20261227.csv](source-groups-edges-20261227.csv); `source_groups.py summary` prints everything below beside the every-source records of sections 28, 29 and 33 at the same realizations.
+
+### The groups
+
+`noise.dut_injection` takes `only`, the names of the instances and resistors that carry their sources; `seeded_pair.deck` passes it with `crystal=False` to leave the crystal noiseless under them. Every source of the full injection keeps its place whether it is kept or not (a resistor's stream is its place's), so a kept source's card is the every-source deck's own, byte for byte, and the header names the subset (`source_only=`). The groups are the candidate's own: `chain` the ten instances of `noise.BUFFER_DEVICES` (`mb1n`, `mb1p`, `mb2n`, `mb2p`, `mnda` to `mndd`, `moutn`, `moutp`: 10 white and 9 flicker sources), `stage` the fifteen others (`mdp1`, `mdp2`, `mtail`, `mlm`, `mlr`, `miref`, `mref`, `mpbd`, `mnm`, `mnbd`, `menn`, `menp`, `menip`, `menin`, `mpdn`: 15 white and 11 flicker), and `passives` the two resistors with the crystal's `Rm`. The every-source deck of realization 1 still composes to `f049327201f42f75`.
+
+| Unit | Group | Sources | Deck (first 16) | Run (s) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw period RMS (ps) | `jit.txt` (first 16) |
+|---|---|---:|---|---:|---|---:|---:|---:|---:|---|
+| `dgrp_t800_chain_r01` | chain | 19 | `cb906439444016ae` | 2013.4 | yes | −0.293 | 4.632129 | 2.738598 | 1.7121 | `80d63edf9c4ceec0` |
+| `dgrp_t800_chain_r02` | chain | 19 | `f1c5dd83df190578` | 2006.7 | yes | +0.217 | 4.632127 | 2.738597 | 1.7250 | `865172518a35117c` |
+| `dgrp_t800_passives_r01` | passives | 3 | `3e0f8c10c490c9f3` | 1015.4 | yes | +0.036 | 4.632138 | 2.738603 | 0.1526 | `211abf26c595834e` |
+| `dgrp_t800_passives_r02` | passives | 3 | `0f5b8059ea84fe72` | 1017.6 | yes | +0.039 | 4.632134 | 2.738601 | 0.1490 | `ae8ce5bdf3448441` |
+| `dgrp_t800_stage_r01` | stage | 26 | `2d25bcece6efe267` | 2205.8 | yes | +0.102 | 4.632257 | 2.738670 | 0.7595 | `d02605bf6031d8c3` |
+| `dgrp_t800_stage_r02` | stage | 26 | `b376457ebfba8cca` | 2108.8 | yes | +0.006 | 4.632134 | 2.738598 | 0.7555 | `7ea511e5560bbfef` |
+| `dsplit_t800_r01` (section 29) | every source | 48 | `f049327201f42f75` | 3792.2 | yes | −0.296 | 4.632260 | 2.738671 | 1.8871 | `76b742de0aad903f` |
+| `dsplit_t800_r02` (section 29) | every source | 48 | `cf3b2ba1abbd5271` | 3808.1 | yes | +0.122 | 4.632139 | 2.738601 | 1.8890 | `e1732380b2542d35` |
+
+1. **The groups' decks are settled at the every-source operating point.** Swing 4.632127 to 4.632257 V and motional RMS current 2.738597 to 2.738670 mA against 4.632139 to 4.632260 V and 2.738601 to 2.738671 mA with every source; adjacent-window period change −0.293 to +0.217 ppm, and no block of 1000 raw periods alternates in any record. The chain's decks cost 2013 and 2007 s on an m6i.4xlarge where their twins cost 3792 and 3808 s, the stage's 2206 and 2109 s and the passives' 1015 and 1018 s.
+2. **The fleet's export is the host's own.** `dgrp_t800_chain_r01` and `dgrp_t800_stage_r01` also ran on this host through `klt sim`'s local backend (2638.0 and 2416.5 s): the same decks, and `jit.txt` and `ss.txt` by SHA-256 (`80d63edf9c4ceec0` / `3e627b47463e6958` and `d02605bf6031d8c3` / `9ae9818bf11eaacc`), the identity of section 20 over a group's record.
+3. **The chain's sources give the solver the twins' step pattern.** 12,849,347 and 12,838,982 accepted steps against their twins' 12,883,697 and 12,869,901 (0.3 %), where the passives' decks accept 12,879,142 and 12,936,246: the chain's white sources set the step at the clock's edges, as section 27 found.
+
+### The period jitter
+
+Filtered period RMS over 10,000 adjacent periods of the rising half-supply crossings of CLK_OUT, after the 200 MHz measurement filter; the twins are section 29's records at the same realizations. The share is the group's variance over its twins'; the remainder is what is left in quadrature.
+
+| Realization | Chain (ps) | Every source (ps) | Share | Remainder (ps) | Passives (ps) | Every source (ps) | Share |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1.7126 | 1.8868 | 0.8241 | 0.792 | 0.1544 | 1.8868 | 0.0067 |
+| 2 | 1.7240 | 1.8883 | 0.8355 | 0.770 | 0.1494 | 1.8883 | 0.0063 |
+| **pooled** | **1.7183 ± 0.0057** | **1.8876 ± 0.0007** | **0.8287** | **0.7812** | **0.1519 ± 0.0025** | **1.8876 ± 0.0007** | **0.0065** |
+| | Stage (ps) | Every source (ps) | Share | | | | |
+| 1 | 0.7576 | 1.8868 | 0.1614 | | | | |
+| 2 | 0.7539 | 1.8883 | 0.1595 | | | | |
+| **pooled** | **0.7558 ± 0.0018** | **1.8876 ± 0.0007** | **0.1603** | | | | |
+
+1. **The chain's sources are five sixths of the reading.** 1.7183 ± 0.0057 ps of 1.8876 ± 0.0007: the white floor of the chain's own jitter is −151.55 dBc/Hz and its twins' −150.74. Section 27's output chain in its own deck computes 1.701 and 1.765 ps at the `T/400` and `T/800` holds; in the candidate, at the same hold, the chain's sources read 1.72.
+2. **What is left is the stage's, and the stage's deck reads it.** 0.7812 ps in quadrature, of which the passives hold 0.1519 (3.8 % of its variance): 0.766 ps is left for the fifteen instances of the sustaining stage and its bias, whose thermal path in the motional branch section 31 computes at 0.00005 ps of period RMS and whose 1/f noise is below the white floor at every offset of the row. Their deck reads **0.7558 ± 0.0018 ps** (0.76 in every block of both records; the white floor of it −158.69 dBc/Hz). **The three groups add in quadrature to 1.8833 ps against the every-source 1.8876 ± 0.0007: 99.5 % of the variance, and nothing is left for a path the groups share.**
+3. **The passives' jitter is their own.** 0.15 ps in every block of both records, 0.15 against the 0.0206 ps raw wander of the source-free `T/800` deck (section 35), white: at +1 MHz their fundamental reads −174.29 ± 0.18 dBc/Hz against the −172.62 floor of 0.1519 ps.
+
+### The two edges over the bands
+
+The bands and the four sequences are those of section 33: the rising edge, the falling edge, their mean (`fundamental`, the row's quantity) and half their distance (`duty`). `group` is the power mean of the group's two records and `every` that of their every-source twins, each with the standard error of its mean; `share` is the group's power over the twins'; `left` is what the twins read beyond the group, in quadrature (`under 0` where the group holds the whole); `twins` is the difference record by record. Levels in dBc/Hz.
+
+| Band | Sequence | Chain | Every source | Share | Left | Twins |
+|---|---|---:|---:|---:|---:|---:|
+| `7k` | rising | −143.73 ± 1.66 | −133.47 ± 0.67 | 9.4 % | −133.90 | −10.52 ± 0.98 |
+| `7k` | falling | −141.02 ± 0.74 | −132.69 ± 0.68 | 14.7 % | −133.38 | −8.34 ± 1.42 |
+| `7k` | **fundamental** | **−151.28 ± 0.64** | **−147.08 ± 1.50** | **38.1 %** | **−149.16** | **−3.99 ± 2.14** |
+| `7k` | duty | −142.74 ± 1.10 | −133.23 ± 0.01 | 11.2 % | −133.75 | −9.64 ± 1.11 |
+| `20k` | rising | −145.00 ± 0.06 | −134.91 ± 0.05 | 9.8 % | −135.36 | −10.09 ± 0.02 |
+| `20k` | falling | −144.21 ± 0.91 | −132.74 ± 0.22 | 7.1 % | −133.06 | −11.56 ± 1.13 |
+| `20k` | **fundamental** | **−149.59 ± 1.75** | **−146.83 ± 0.22** | **53.0 %** | **−150.11** | **−3.10 ± 1.54** |
+| `20k` | duty | −146.24 ± 0.02 | −133.90 ± 0.13 | 5.8 % | −134.16 | −12.34 ± 0.12 |
+| `60k` | rising | −136.17 ± 0.11 | −135.69 ± 0.63 | 89.7 % | −145.55 | −0.43 ± 0.52 |
+| `60k` | falling | −133.78 ± 0.27 | −133.35 ± 0.08 | 90.6 % | −143.63 | −0.44 ± 0.34 |
+| `60k` | fundamental | −146.56 ± 0.37 | −146.42 ± 0.58 | 96.8 % | −161.32 | −0.12 ± 0.21 |
+| `60k` | duty | −135.11 ± 0.11 | −134.65 ± 0.34 | 89.9 % | −144.61 | −0.45 ± 0.45 |
+| `200k` | rising | −148.06 ± 0.07 | −141.99 ± 0.11 | 24.7 % | −143.23 | −6.07 ± 0.03 |
+| `200k` | falling | −147.51 ± 0.34 | −139.88 ± 0.20 | 17.3 % | −140.70 | −7.64 ± 0.14 |
+| `200k` | fundamental | −151.67 ± 0.47 | −150.32 ± 0.20 | 73.2 % | −156.03 | −1.37 ± 0.27 |
+| `200k` | duty | −150.06 ± 0.04 | −141.33 ± 0.16 | 13.4 % | −141.95 | −8.73 ± 0.12 |
+| `600k` | rising | −148.57 ± 0.25 | −144.76 ± 0.04 | 41.6 % | −147.10 | −3.82 ± 0.21 |
+| `600k` | falling | −147.56 ± 0.20 | −142.75 ± 0.08 | 33.0 % | −144.49 | −4.82 ± 0.29 |
+| `600k` | fundamental | −151.29 ± 0.25 | −150.46 ± 0.28 | 82.5 % | −158.02 | −0.84 ± 0.03 |
+| `600k` | duty | −150.81 ± 0.21 | −144.66 ± 0.12 | 24.2 % | −145.86 | −6.16 ± 0.33 |
+
+The stage beside the same twins:
+
+| Band | Sequence | Stage | Every source | Share | Twins |
+|---|---|---:|---:|---:|---:|
+| `7k` | rising | −133.87 ± 1.11 | −133.47 ± 0.67 | 91.3 % | −0.48 ± 1.78 |
+| `7k` | falling | −133.25 ± 2.01 | −132.69 ± 0.68 | 87.8 % | −0.96 ± 1.33 |
+| `7k` | **fundamental** | **−150.47 ± 0.56** | **−147.08 ± 1.50** | **45.8 %** | **−3.17 ± 0.94** |
+| `7k` | duty | −133.64 ± 1.59 | −133.23 ± 0.01 | 91.1 % | −0.69 ± 1.59 |
+| `20k` | rising | −135.61 ± 0.44 | −134.91 ± 0.05 | 85.2 % | −0.72 ± 0.49 |
+| `20k` | falling | −133.66 ± 0.50 | −132.74 ± 0.22 | 81.0 % | −0.94 ± 0.27 |
+| `20k` | **fundamental** | **−151.00 ± 0.69** | **−146.83 ± 0.22** | **38.3 %** | **−4.22 ± 0.90** |
+| `20k` | duty | −134.62 ± 0.47 | −133.90 ± 0.13 | 84.7 % | −0.75 ± 0.34 |
+| `60k` | fundamental | −147.77 ± 0.53 | −146.42 ± 0.58 | 73.2 % | −1.35 ± 0.05 |
+| `200k` | fundamental | −156.51 ± 0.08 | −150.32 ± 0.20 | 24.0 % | −6.19 ± 0.12 |
+| `600k` | fundamental | −158.35 ± 0.23 | −150.46 ± 0.28 | 16.2 % | −7.89 ± 0.52 |
+
+The passives beside the same twins: the fundamental −162.11 ± 0.94 against −147.08 ± 1.50 from 7 to 20 kHz (3.1 %), −168.08 ± 0.08 against −146.83 ± 0.22 from 20 to 60 kHz (0.7 %), −169.87 ± 0.09 against −150.32 ± 0.20 and −173.62 ± 0.39 against −150.46 ± 0.28; each edge −155 to −166 dBc/Hz in the four bands outside the line's, and in the line's band (60 to 200 kHz) 68.5 to 92.4 % of the twins: the line at 67,383 Hz is in every record of every group, the deck's own.
+
+The single bins of the fundamental (`edge_steps.near_carrier`, one segment of 3.6 kHz ENBW a record):
+
+| Offset | Chain | Every source | Share | Left | Twins | Passives | Every source | Share |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| +10 kHz | −156.09 ± 4.67 | −146.01 ± 2.91 | 9.8 % | −146.46 | −11.31 ± 1.76 | −162.77 ± 6.89 | −146.01 ± 2.91 | 2.1 % |
+| +30 kHz | −148.82 ± 3.37 | −143.80 ± 0.23 | 31.5 % | −145.45 | −6.20 ± 3.14 | −172.31 ± 0.98 | −143.80 ± 0.23 | 0.1 % |
+| +100 kHz | −156.39 ± 2.73 | −154.62 ± 1.45 | 66.5 % | −159.37 | −2.34 ± 4.19 | −175.52 ± 1.19 | −154.62 ± 1.45 | 0.8 % |
+| +1 MHz | −151.53 ± 0.56 | −151.76 ± 0.74 | 105.4 % | under 0 | +0.26 ± 1.30 | −174.29 ± 0.18 | −151.76 ± 0.74 | 0.6 % |
+
+The stage in the same bins: −147.45 ± 0.95 against −146.01 ± 2.91 at +10 kHz (71.8 %; −146.60 against −149.83 in the first realization and −148.50 against −144.01 in the second), −148.22 ± 4.08 against −143.80 ± 0.23 at +30 kHz, −156.00 ± 0.80 against −154.62 ± 1.45 at +100 kHz and −156.16 ± 7.94 against −151.76 ± 0.74 at +1 MHz.
+
+1. **The row's quantity is the chain's white floor with the chain's sources alone.** From 7 to 20 kHz the chain's records read −150.68 and −151.97 dBc/Hz against their twins' −148.83 and −145.84: at the −151.55 floor of their own jitter and at the −151.1 of section 31's computation (chain's white thermal noise −151.45 with its 1/f noise at the period averages −173.23), within 0.2 dB pooled. Their 1/f noise as the decks inject it leaves nothing above the floor; section 27 found −152.69 for it with the switching, which would add 0.05 dB. What the every-source records read above the floor at +10 kHz is therefore in the other groups' sources.
+2. **Each edge's noise at +10 kHz is nine tenths the other groups'.** The chain holds 9.4 and 14.7 % of the rising and the falling edge's power from 7 to 20 kHz and 5.8 to 9.8 % from 20 to 60 kHz; record by record the twins differ by 8.3 to 12.3 dB, tightly (±0.02 to ±1.4). The output chain's own sources set each edge at −142 to −146 dBc/Hz there; with every source each reads −133 to −135, the level section 33 read.
+3. **What the other groups add is pulse-width modulation.** Taken in quadrature, the other groups leave −133.90 dBc/Hz in the rising edge and −133.38 in the falling one, −133.75 in their half-distance and −149.16 in their mean: 15 dB between each edge and the mean. Section 33 read the correlation of the two edges at −0.92 on the every-source `T/800` records; here it is shown to be the sustaining stage's and the passives' sources that move the edges against each other, the chain's own sources leaving a mean 8 dB under each edge (−143.73 and −141.02 against −151.28).
+4. **Above the line's band the chain's share of each edge falls again**: 24.7 and 17.3 % from 200 to 600 kHz and 41.6 and 33.0 % from 600 kHz to 1.8 MHz, by 3.8 to 7.6 dB record by record, where its share of the mean is 73.2 and 82.5 %. The stage's sources are in the edges' white noise too, to 1.8 MHz.
+5. **In the bin at +10 kHz one chain record stands 13 dB under its twin and the other 9.5 dB** (−162.90 against −149.83 and −153.56 against −144.01): a single bin of one segment has the two degrees of freedom section 33 notes, and the bands are the reading.
+
+### What this makes of section 38's item 2
+
+1. **The 4.8 dB of section 38 are the sustaining stage's sources as the decks inject them.** With the chain's sources alone the row's quantity reads its white floor in the band of the row (−151.28 ± 0.64 against a computed −151.1); with the stage's alone it reads −150.47 ± 0.56, 22.0 dB over the −172.5 computed for them; the passives' deck reads the deck (−162.11 ± 0.94). The three add in power to −147.69 dBc/Hz against the every-source records' −147.08 ± 1.50: within the every-source records' own scatter, and nothing is left over. Section 38's item 2 is closed on the deck: what the sources leave in the mean of the two edges at +10 kHz above the −151.4 dBc/Hz computed for the decks' content is the sustaining stage's and its bias's injected sources, through a transfer section 31's bench does not compute.
+2. **Section 31's computation of the stage's sources' transfer is 22 dB under what they leave in the mean and 39 dB under each edge.** The stage's 1/f noise through the carrier's shift is computed at −172.68 dBc/Hz at +10 kHz and the thermal noise of the candidate in the motional branch at −181.21 (section 31's table), against −150.47 in the mean of the edges and −133.87 and −133.25 in each edge alone. The path the bench holds still, the candidate at its DC operating point with the pair balanced and the crystal complete, does not carry the stage's sources to the output chain's edges as the switching candidate does: the stage's sources stand 8.2 dB over the white floor of their own jitter in the mean (−151.18 dBc/Hz above it) and 24.8 dB over it in each edge.
+3. **The PERIOD-JITTER reading's uncomputed part is the stage's too.** 0.7558 ± 0.0018 of the 1.8876 ps is the stage's sources' (0.1603 of the variance; the chain 0.8287 and the passives 0.0065: 0.9955 together), where section 31 computes 0.00005 ps for the stage's thermal path. Section 34's amplitude control showed this part to fall with the injected sources; it is now placed in one group of them.
+4. **What the chain's sources make of the reading stands.** The white floor of the period jitter, −151.55 dBc/Hz from 1.7183 ps, is the chain's sources' and agrees with section 27's chain in its own deck (1.70 and 1.77 ps at the two holds) and with the −151.45 computed for its period averages. The flow's PERIOD-JITTER reading at nominal N is the output chain's white noise at the edges and the sustaining stage's sources, in the variance 83 to 17.
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Launched (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `groups-chain` | `klt-sim-35d6bc8e9917` | `simlong` | m6i.4xlarge | 2 | 04:19:07 | 2013 to 2007 a unit |
+| `groups-stage` | `klt-sim-75e5150cfcdd` | `simlong` | m6i.4xlarge | 2 | 04:20:11 | reclaimed by Spot at 04:49:04, 1720 s in |
+| `groups-stage` (again) | `klt-sim-660c7dbf8f45` | `simlong` | m6i.4xlarge | 2 | 05:18:12 | 2206 to 2109 a unit |
+| `groups-passives` | `klt-sim-00a3bed47208` | `simlong` | m6i.4xlarge | 2 | 04:39:27 | 1015 to 1018 a unit |
+
+1. The three pools were first submitted together at 04:06 UTC, during the fleet's 600 s capacity wait, and refused `batch_no_capacity` before any launch: 224 vCPU running against the 224 vCPU budget with 32 to 96 vCPU held by the other two asks (2am#10327 counts a sibling ask's unconfirmed admission). Submitted one after the other from 04:17, `groups-chain` was admitted at its second ask (04:19:18 UTC), `groups-stage` at its second (04:20:22) and `groups-passives` at its seventh (04:39:39), each `--submit-only --wait-for-capacity 600`.
+2. `groups-stage` was reclaimed by Spot 1720 s in, before either unit finished (`klt sim --job-status`: `interrupted`, "spot reclamation notice received; job did not complete"), and an attach to it waits on nothing that will come; it was resubmitted as `klt-sim-660c7dbf8f45` at 05:17 UTC and admitted at its first ask.
+3. `dgrp_t800_chain_r01` and `dgrp_t800_stage_r01` also ran on this host through `klt sim`'s local backend, 2638.0 and 2416.5 s, their exports the fleet's by SHA-256.
+
+### What remains
+
+This list replaces that of section 46.
+
+1. Where in the sustaining stage's fifteen instances the reading is: in smaller sets (the bias network's leads `mnm`, `miref`, `mnbd`, `mpbd`, which lead section 31's bench; the pair `mdp1`, `mdp2` with its tail and mirror; the enable devices), each as a group's deck at `T/800`, two realizations and 2100 to 2200 s a unit on the fleet.
+2. The path by which the stage's sources become pulse-width modulation at CLK_OUT, each edge at −133.5 and their mean at −150.5 dBc/Hz, when section 31's bench computes −172.7 for them in the crystal's phase: whether the stage's noise rides the oscillation's amplitude into the buffer's threshold (section 46's conversion, a tenth of the direct path, and the buffer's offset), or the stage's output node's own noise at the buffer's input; a bench that holds the candidate on its switching trajectory, as `buffer_deck` does for the chain (section 27), is the computation to make.
+3. Section 46's items 1, 3, 4 and 5: the PHASE-NOISE row at `T/800` (twelve more records at the row's length, each over the fleet's unit ceiling as one unit); section 41's item 3 as section 46 states it; the amplitude's conversion at the plant's level; corners, supply and load for both rows, and the sources that follow the switching in the fifteen instances. Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout with section 29's `split-800` job attached (`dense_steps.py read split-800 klt-sim-ba6019dc9ad3`); the three pools are the fleet's, and the host's probe optional.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/source_groups.py" compose groups-chain groups-stage groups-passives   # each request dry-runs valid
+klt sim "$record/_build/fleet/groups/groups-chain/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-35d6bc8e9917
+klt sim "$record/_build/fleet/groups/groups-passives/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json   # klt-sim-00a3bed47208
+python3 "$record/source_groups.py" read groups-chain klt-sim-35d6bc8e9917 --workers 2 > /tmp/groups-chain.csv   # attaches a finished job; nothing is launched
+python3 "$record/source_groups.py" read groups-passives klt-sim-00a3bed47208 --workers 2 > /tmp/groups-passives.csv
+python3 "$record/source_groups.py" collect --workers 2   # the settling, state, offset and edge tables, a row once
+python3 "$record/source_groups.py" probe dgrp_t800_chain_r01   # the host's own unit, optional
+python3 "$record/source_groups.py" summary
+cd sim/tests
+python3 -m unittest test_noise.SourceGroups
+```
