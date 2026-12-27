@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-26T17:55:48Z (snapshot; compare against live labels)_
+_Generated: 2026-12-27T19:07:16Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -39,11 +39,13 @@ _None._
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001) — open PR #4 (held)
 
+- **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow — open PR #123 (fix in progress)
+
 ## In Progress
 
 Issues currently being built (`loom:building`).
 
-- **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow
+_None._
 
 ## PRs Awaiting Review
 
@@ -81,7 +83,7 @@ _None._
 | Very important | 1 |
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
