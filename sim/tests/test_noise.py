@@ -9673,7 +9673,7 @@ class LeadGroups(unittest.TestCase):
         self.assertIsNone(sets.jitter({sets.unit("nmirror", 1): {"status": "timeout"}}, "nmirror"))
         self.assertIsNone(sets.jitter({}, "nmirror"))
 
-    def test_what_section_31_and_section_49_compute_for_the_sets(self):
+    def test_what_section_31_computes_for_the_sets(self):
         sets = self.sets
         computed = sets.computed()
         self.assertEqual(set(computed), {"nmirror", "pdiode", "leads"})
@@ -9686,6 +9686,11 @@ class LeadGroups(unittest.TestCase):
         self.assertAlmostEqual(computed["pdiode"]["together_dbc_hz"], computed["pdiode"]["thermal_dbc_hz"], delta=0.3)
         self.assertLess(computed["pdiode"]["flicker_dbc_hz"], computed["pdiode"]["thermal_dbc_hz"] - 10.0)
         self.assertLess(computed["pdiode"]["together_dbc_hz"], computed["nmirror"]["together_dbc_hz"])
+
+    @unittest.skipUnless(shutil.which(spice.NGSPICE) and _pdk_root(), "ngspice or gf180mcuD is not installed")
+    def test_what_section_49_s_path_predicts_for_the_sets(self):
+        """The prediction runs the five AC benches of section 49's circuit on the host, under a second each."""
+        sets = self.sets
         with patch("sys.stdout", io.StringIO()):
             predicted = sets.predicted()
         self.assertEqual(set(predicted), {(kind, offset) for kind in ("nmirror", "pdiode", "leads") for offset in (10e3, 30e3)})
@@ -9940,7 +9945,10 @@ class VrefOffsets(unittest.TestCase):
                     offsets.collect()
                     self.assertEqual(list(offsets.base.recorded(other_root / "table.csv")), ["vref_t800_60k"])
 
-    def test_the_committed_tables_hold_the_sealed_run_and_state_the_transfer(self):
+    @unittest.skipUnless(shutil.which(spice.NGSPICE) and _pdk_root(), "ngspice or gf180mcuD is not installed")
+    def test_the_committed_tables_hold_the_sealed_run(self):
+        """``verify`` over the recorded pool where its sealed export is here, and the transfer at six offsets from the
+        five AC benches of section 49's circuit, under a second each on the host."""
         offsets, path, plant = self.offsets, self.offsets.path, self.offsets.plant
         if not offsets.RECORD.is_file():
             self.skipTest("the fleet's sealed run is not under this checkout's _build")
@@ -9972,6 +9980,8 @@ class VrefOffsets(unittest.TestCase):
             for key in offsets.SEQUENCES:
                 self.assertTrue(row[f"{key}_record_dbc_hz"], (set_name, band, key))
                 self.assertLess(float(row[f"{key}_predicted_dbc_hz"]), -100.0)
+
+    def test_the_section_states_the_transfer(self):
         text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
         record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
         section = record[record.index("\n## 50. "):record.index("\n## 51. ") if "\n## 51. " in record else None]
