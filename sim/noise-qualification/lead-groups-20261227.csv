@@ -1,0 +1,5 @@
+unit,status,unit_s,deck_sha256,jit_sha256,ss_sha256,settled,period_change_ppm,swing_100us_v,swing_v,irms_ma,raw_rms_ps,filtered_rms_ps,filtered_adjacent_ps,periods,carrier_hz,enbw_hz,spectra,s_phi,l_dbc_hz,accepted,rejected
+dld_t800_nmirror_r01,pass,1097.076,1c76bb10e6a2f448,21b65de0dba0438d,336a6b1984e08bb4,True,0.020,4.634120,4.632187,2.738635,0.5295,0.5293,0.8119,10000,,,,,,12922367,853398
+dld_t800_nmirror_r02,pass,1087.674,3c649fdec35ea6e9,cda2a29a8d44b38b,d2180563de22ec49,True,-0.074,4.634030,4.632170,2.738620,0.5203,0.5206,0.7934,10000,,,,,,12783394,792411
+dld_t800_pdiode_r01,pass,1020.394,a5e6473e4462f62e,0c8f850ecc8b90e6,4ab928377ee74f6a,True,0.079,4.633880,4.632119,2.738592,0.2679,0.2676,0.3939,10000,,,,,,12941056,866202
+dld_t800_pdiode_r02,pass,1012.723,bf5041989991abaf,a21e79b07d2a29c8,dfca3123bcbc27d7,True,0.037,4.633930,4.632118,2.738592,0.2668,0.2663,0.3937,10000,,,,,,12939268,865156

@@ -8516,6 +8516,69 @@ SECTION_49_PATH_RECORD: tuple[str, ...] = (
 )
 
 
+SECTION_50_PHRASES: tuple[str, ...] = (
+    "the pulse-width modulation of CLK_OUT is the NMOS bias branch's, the PMOS diode's sources 2.5 % of its power in each edge",
+    "the NMOS bias branch `mnm`, `mnbd` (4 sources) and the PMOS diode `mpbd` (2), each at realizations 1 and 2 of `split-800` on the `sim` profile (1013 to 1097 s a unit on an m6i.4xlarge)",
+    "-133.55 ± 1.53 and -132.33 ± 1.87 dBc/Hz against -133.27 ± 1.48 and -132.28 ± 1.86 (93.8 and 99.0 % of its power; record by record -0.30 ± 0.05 and -0.05 ± 0.01 dB)",
+    "and with the diode's alone -149.24 ± 2.22 and -147.90 ± 3.00, 15.7 and 15.6 dB under them and 16.0 and 17.4 dB over their own mean (-165.28 ± 0.44), as the AC bench's split of 15.18 dB at `vref` has them",
+    "0.5250 ± 0.0043 ps with the branch's sources and 0.2670 ± 0.0006 with the diode's, against the leads' 0.5907 ± 0.0052 (79.0 and 20.4 % of the variance); the two add in quadrature to 0.5890 ps, 99.4 % of it",
+    "The path, given the two sets, stands 1.2 to 3.5 dB over their edges at +10 kHz and +30 kHz, as over the leads'",
+    "`noise-qualification/lead_groups.py`: `compose`, `read`, `collect`, `probe`, `computed`, `predicted` and `summary`, with `verify` holding the tables to the sealed exports",
+    "Both DUT rows remain `incomplete`",
+)
+
+SECTION_50_RECORD: tuple[str, ...] = (
+    "**The pulse-width modulation of CLK_OUT at +10 kHz is the NMOS bias branch's.**",
+    "**-133.55 ± 1.53 dBc/Hz against the leads' -133.27 ± 1.48 and the falling edge -132.33 ± 1.87 against -132.28 ± 1.86**",
+    "**-149.24 ± 2.22 and -147.90 ± 3.00**",
+    "**0.5250 ± 0.0043 ps with the branch's sources and 0.2670 ± 0.0006 ps with the diode's, against the leads' 0.5907 ± 0.0052 (79.0 and 20.4 % of the variance); the two add in quadrature to 0.5890 ps, 99.4 % of it.**",
+    "Section 49's path, given the two sets, puts their edges 2.3 to 3.5 dB over the records at +10 kHz and 1.2 to 2.9 dB over at +30 kHz, and their ordering 15.2 dB apart where the records read 15.6 to 16.7 dB",
+    "`dld_t800_nmirror_r01` | nmirror | 4 | `1c76bb10e6a2f448` | 1097.1",
+    "`dld_t800_pdiode_r02` | pdiode | 2 | `bf5041989991abaf` | 1012.7",
+    "**The NMOS bias branch's sources hold four fifths of the leads' period jitter and the PMOS diode's the rest.**",
+    "**Each edge is the NMOS bias branch's at the frequencies of the row.**",
+    "**The split is the bench's.**",
+    "**The two sets add in power in each edge and in their half-distance, and over two realizations not in their mean.**",
+    "**The prediction stands over both sets' edges as it stands over the leads'**",
+    "**The mean of the edges is not the path's for either set**",
+    "This list replaces that of section 49.",
+    "Both rows remain `incomplete`",
+)
+
+SECTION_50_PATH_PHRASES: tuple[str, ...] = (
+    "and the transfer of `vref` to each edge saturates by 60 kHz, the path predicting the edges to within 1 dB from 200 kHz to 1.8 MHz",
+    "section 49's deterministic deck with its 0.5 µA sinusoid into `vref` at 60 kHz, 100 kHz, 350 kHz and 1 MHz, four decks as one pool on the `sim` profile (893 to 906 s a unit), reproducing section 49's 10 kHz deck byte for byte through the same composition",
+    "Per 11.19 mV of `vref` the rising edge carries 65.28, 65.38, 65.05 and 62.30 ps and the falling 75.15, 75.41, 75.10 and 71.83 (5.83 and 6.71 ns/V at 60 kHz, 5.83 and 6.73 at 350 kHz, 5.74 and 6.62 at 1 MHz) against 5.49 and 5.86 at 10 kHz",
+    "the path predicts the three sets' edges to within 0.4 dB from 200 to 600 kHz and within 1.0 dB from 600 kHz to 1.8 MHz, where at +10 kHz and +30 kHz it stands 0.1 to 4.0 dB over the records, and the mean of the edges 1.3 to 10.1 dB under them in every band",
+    "The band from 60 to 200 kHz is the deck's line's in every set",
+    "The three pools were submitted under `--wait-for-capacity 600` and each admitted within its wait (the branch's at its fifth ask)",
+    "`noise-qualification/vref_offsets.py`: `compose`, `read`, `collect`, `probe`, `table`, `predicted` and `summary`, with `verify`",
+    "Both DUT rows remain `incomplete`",
+)
+
+SECTION_50_PATH_RECORD: tuple[str, ...] = (
+    "**The transfer of `vref` to each edge saturates by 60 kHz, and the path predicts each edge to within 1 dB from 200 kHz to 1.8 MHz.**",
+    "**65.28, 65.38, 65.05 and 62.30 ps and the falling 75.15, 75.41, 75.10 and 71.83 ps, 5.83 and 6.71 ns/V at 60 kHz, 5.84 and 6.74 at 100 kHz, 5.83 and 6.73 at 350 kHz and 5.74 and 6.62 at 1 MHz**",
+    "**to within 0.4 dB**",
+    "**and from 600 kHz to 1.8 MHz to within 1.0 dB**",
+    "`vref_t800_60k` | a 60 kHz sinusoid of 0.5 µA | `c1664aea81d9cacc` | 905.5 | `214b3bd2171612f8`",
+    "`vref_t800_1m` | a 1 MHz sinusoid of 0.5 µA | `1aeca985652155e5` | 900.6 | `fc78e824af1bb3de`",
+    "**The transfer of each edge saturates by 60 kHz.**",
+    "**The two edges stay in antiphase to 1 MHz and their mean under them.**",
+    "**The decks are the reference's clock.**",
+    "**From 200 kHz to 1.8 MHz the path predicts each edge to within 1 dB.**",
+    "**The over-prediction of the edges is the two lowest bands'.**",
+    "**The band from 60 to 200 kHz is the deck's line's, not the sources'.**",
+    "**The mean of the edges stays off the path's in every band**",
+    "**Section 49's item 2 is answered: the modulation is the NMOS bias branch's.**",
+    "**Section 49's item 3 is half answered: the transfer is read at seven offsets, and the prediction holds above 200 kHz.**",
+    "**The three pools ran on the fleet, the deterministic four with the noise decks.**",
+    "`leads-nmirror` | `klt-sim-3c96e0c7006c` | `sim` | m6i.4xlarge | 2 | 12:32:27 | 1109",
+    "`vref-offsets` | `klt-sim-771930993259` | `sim` | m6i.4xlarge | 4 | 12:39:03 | 920",
+    "Both rows remain `incomplete`",
+)
+
+
 class SourceGroups(unittest.TestCase):
     """The candidate's noise sources read by groups on the ``T/800`` deck of section 29's records: a named subset of
     the injection that keeps every kept source where the full one has it, the group decks, and the reading of a group
@@ -9465,6 +9528,459 @@ class VrefPath(unittest.TestCase):
         section = record[record.index("\n## 49. "):]
         for phrase in SECTION_49_PATH_RECORD:
             self.assertTrue(phrase in section, phrase)
+
+
+class LeadGroups(unittest.TestCase):
+    """The three leads of the bias network read in two sets on section 49's ``leads`` deck: a partition of the
+    leads' instances, the set decks as the leads deck's twins in what they carry, the reading of a set beside the
+    leads', the bias network's and the every-source records, what section 31 computes for each set and what
+    section 49's path predicts for it (noise record section 50)."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("lead_groups", directory / "lead_groups.py")
+            cls.sets = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.sets)
+
+    def source_lines(self, text: str) -> dict[str, str]:
+        return {line.split()[0]: line for line in text.splitlines()
+                if line[:2] in ("Bw", "Bf", "Bn") and (" I = " in line or " V = " in line)}
+
+    def test_the_sets_partition_the_leads_own_instances(self):
+        sets = self.sets
+        self.assertEqual((sets.KINDS, sets.STEPS, sets.REALIZATIONS, sets.COMPANIONS), (("nmirror", "pdiode"), 800, (1, 2),
+                                                                                        ("leads", "bias", "every")))
+        self.assertEqual(set(sets.sets_of_leads()), set(sets.KINDS))
+        self.assertEqual(sorted(name for only in sets.sets_of_leads().values() for name in only), sorted(sets.leads.SETS["leads"]))
+        self.assertEqual(len(sets.leads.SETS["leads"]), 3)
+        for name, only in sets.sets_of_leads().items():
+            self.assertEqual(len(set(only)), len(only), name)
+            self.assertFalse(set(only) & set(sets.leads.SETS["reference"]), name)
+        self.assertEqual(sets.SETS["nmirror"], ("mnm", "mnbd"))
+        self.assertEqual(sets.SETS["pdiode"], ("mpbd",))
+        self.assertEqual(sets.unit("pdiode", 2), "dld_t800_pdiode_r02")
+        self.assertEqual(sets.kind_of("dld_t800_nmirror_r01"), "nmirror")
+        self.assertEqual(sets.companion_unit("leads", 1), "dbn_t800_leads_r01")
+        self.assertEqual(sets.companion_unit("bias", 2), "dsub_t800_bias_r02")
+        self.assertEqual(sets.companion_unit("every", 1), "dsplit_t800_r01")
+        with self.assertRaisesRegex(ValueError, "unknown companion"):
+            sets.companion_unit("stage", 1)
+        # A set that is not a partition of the leads is refused.
+        with patch.object(sets, "SETS", {"nmirror": ("mnm", "miref"), "pdiode": ("mpbd",)}):
+            with self.assertRaisesRegex(ValueError, "partition"):
+                sets.sets_of_leads()
+
+    def test_the_set_decks_are_section_49_s_leads_deck_with_the_other_instances_out(self):
+        sets, leads, groups, dense = self.sets, self.sets.leads, self.sets.groups, self.sets.groups.dense
+        self.assertEqual((sets.PROFILE, dense.BUILD.with_name("leads")), ("sim", sets.BUILD))
+        # Section 49's leads deck and section 48's bias deck still compose as recorded.
+        self.assertEqual(hashlib.sha256(leads.deck(leads.unit("leads", 1)).encode()).hexdigest()[:16], "dd8747a58d6f5e44")
+        self.assertEqual(hashlib.sha256(sets.stage.deck(sets.stage.unit("bias", 2)).encode()).hexdigest()[:16], "d06fe6a7260caf6d")
+        recorded = {"nmirror": ("1c76bb10e6a2f448", "3c649fdec35ea6e9"), "pdiode": ("a5e6473e4462f62e", "bf5041989991abaf")}
+        sources = {"nmirror": 4, "pdiode": 2}
+        for kind in sets.KINDS:
+            for r in sets.REALIZATIONS:
+                leads_text = self.source_lines(leads.deck(leads.unit("leads", r)))
+                every = self.source_lines(dense.deck(dense.split_unit(800, r)))
+                options = sets.unit_options()[sets.unit(kind, r)]
+                twin = dense.unit_options()[dense.split_unit(800, r)]
+                self.assertEqual({k: v for k, v in options.items() if k not in ("only", "crystal")},
+                                 {k: v for k, v in twin.items() if k != "dense"} | {"dense": True})
+                self.assertEqual(options["only"], sets.sets_of_leads()[kind])
+                self.assertFalse(options["crystal"])
+                text = sets.deck(sets.unit(kind, r))
+                header = next(line for line in text.splitlines() if line.startswith("* dut="))
+                self.assertIn(f"source_shift={r * noise.REALIZATION_STRIDE} ", header)
+                self.assertIn(f"source_only={','.join(sets.sets_of_leads()[kind])} ", header)
+                self.assertIn(" held_streams=dense ", header)
+                self.assertTrue(header.endswith("sources=devices"))
+                self.assertIn(" nt=None ", header)
+                found = self.source_lines(text)
+                self.assertEqual(len(found), sources[kind], (kind, r))
+                self.assertEqual(sum(name.startswith("Bw") for name in found), sources[kind] // 2)
+                self.assertEqual(sum(name.startswith("Bf") for name in found), sources[kind] // 2)
+                # Every card the set renders is the every-source deck's own and the leads deck's own, and no other.
+                self.assertTrue(all(every.get(name) == line for name, line in found.items()), kind)
+                self.assertTrue(all(leads_text.get(name) == line for name, line in found.items()), kind)
+                self.assertNotIn("Bnrm", text)
+                self.assertIn("Rm n2 xout 20.0", text.splitlines())
+                self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16], recorded[kind][r - 1], (kind, r))
+        self.assertEqual(sets.JOBS, {f"leads-{kind}": tuple(sets.unit(kind, r) for r in (1, 2)) for kind in sets.KINDS})
+        self.assertEqual(set(sets.TIMEOUT_S), set(sets.KINDS))
+        # Every deck's timeout and the reserve fit the ``sim`` profile's whole-job ceiling, the request's bound.
+        self.assertLessEqual(max(sets.TIMEOUT_S.values()) + noise.KLT_RESERVE_S, sets.base.JOB_S)
+        self.assertLessEqual(sets.base.JOB_S, noise.KLT_PROFILE_JOB_S[sets.PROFILE])
+        self.assertEqual(tuple(sets.UNITS), tuple(sets.unit(kind, r) for kind in sets.KINDS for r in (1, 2)))
+
+    def test_a_subset_of_the_leads_keeps_its_sources_where_the_leads_deck_has_them(self):
+        lines = dut.load_dut()
+        table = json.loads((Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "switching-sources.json").read_text())
+        quiet = dict(summer="native", poles_per_octave=noise.FLICKER_POLES_CHEAP, level=noise.FLICKER_LEVEL_QUIET)
+        common = (table["devices"], lines, {"xrbias": 87768.778854, "xrf": 1030678.919}, dut.NOMINAL.temp_c, 0.3125e-9)
+        leads = noise.dut_injection(*common, shift=50000141, dense=True, only=self.sets.leads.SETS["leads"], **quiet)
+        self.assertEqual(len(leads.sources), 6)
+        by_source = {(record["device"], record["kind"]): record for record in leads.sources}
+        for kind, only in self.sets.sets_of_leads().items():
+            kept = noise.dut_injection(*common, shift=50000141, dense=True, only=only, **quiet)
+            for record in kept.sources:
+                self.assertEqual(record, by_source[record["device"], record["kind"]])
+                self.assertTrue(all(record["device"] in only for record in kept.sources))
+            self.assertEqual(kept.lines, tuple(line for line in leads.lines if line in set(kept.lines)))
+        cards = [line for only in self.sets.sets_of_leads().values()
+                 for line in noise.dut_injection(*common, shift=50000141, dense=True, only=only, **quiet).lines]
+        self.assertEqual(sorted(cards), sorted(leads.lines))
+
+    def test_a_set_is_read_beside_its_twins(self):
+        sets, leads, dense = self.sets, self.sets.leads, self.sets.groups.dense
+        rows = {}
+        for r in (1, 2):
+            rows[dense.split_unit(800, r)] = {"filtered_rms_ps": "1.8888", "settled": "True", "band": "-147.00"}
+            rows[sets.stage.unit("bias", r)] = {"filtered_rms_ps": "0.6800", "settled": "True", "band": "-151.00" if r == 1 else "-151.50"}
+            rows[leads.unit("leads", r)] = {"filtered_rms_ps": "0.5900", "settled": "True", "band": "-152.50" if r == 1 else "-153.00"}
+            rows[sets.unit("nmirror", r)] = {"filtered_rms_ps": "0.5800", "settled": "True", "band": "-153.00" if r == 1 else "-153.50"}
+        rows[sets.unit("pdiode", 1)] = {"filtered_rms_ps": "0.1200", "settled": "True", "band": "-160.00"}
+        rows[dense.split_unit(800, 3)] = {"filtered_rms_ps": "9.0", "settled": "True", "band": "9.0"}
+        self.assertEqual(sets.set_of(rows, "nmirror"), {r: rows[sets.unit("nmirror", r)] for r in (1, 2)})
+        self.assertEqual(sets.twins_of(rows, "nmirror", "leads"), {r: rows[leads.unit("leads", r)] for r in (1, 2)})
+        self.assertEqual(sets.twins_of(rows, "nmirror", "bias"), {r: rows[sets.stage.unit("bias", r)] for r in (1, 2)})
+        self.assertEqual(sets.twins_of(rows, "pdiode", "every"), {1: rows[dense.split_unit(800, 1)]})
+        self.assertEqual(sets.set_of(rows, "pdiode"), {1: rows[sets.unit("pdiode", 1)]})
+        found = sets.levels(rows, "nmirror", "band", "leads")
+        self.assertEqual(found["records"], 2)
+        self.assertAlmostEqual(found["group"][0], 10 * math.log10((10 ** -15.3 + 10 ** -15.35) / 2))
+        self.assertAlmostEqual(found["leads"][0], 10 * math.log10((10 ** -15.25 + 10 ** -15.3) / 2))
+        self.assertAlmostEqual(found["share"], 10 ** ((found["group"][0] - found["leads"][0]) / 10.0))
+        self.assertAlmostEqual(found["difference_db"], found["group"][0] - found["leads"][0])
+        self.assertAlmostEqual(found["twins"]["change_db"], -0.5)
+        self.assertAlmostEqual(found["twins"]["change_error_db"], 0.0)
+        # The nmirror set's records stand under the leads': the remainder is what the leads read beyond it.
+        self.assertEqual(found["remainder_db"], sets.groups.remainder(found["leads"][0], found["group"][0]))
+        # A set with one record is read beside that realization's companion alone.
+        pdiode = sets.levels(rows, "pdiode", "band", "every")
+        self.assertEqual((pdiode["records"], pdiode["group"], pdiode["every"], pdiode["difference_db"]), (1, (-160.0, 0.0), (-147.0, 0.0), -13.0))
+        # The every-source record reads beyond the PMOS diode's set: the remainder is what it reads beyond the set.
+        self.assertAlmostEqual(pdiode["remainder_db"], sets.groups.remainder(-147.0, -160.0))
+        jitter = sets.jitter(rows, "nmirror", "leads")
+        self.assertAlmostEqual(jitter["group"]["rms_ps"], 0.58)
+        self.assertAlmostEqual(jitter["leads"]["rms_ps"], 0.59)
+        self.assertAlmostEqual(jitter["share"], (0.58 / 0.59) ** 2)
+        self.assertAlmostEqual(jitter["remainder_ps"], math.sqrt(0.59 ** 2 - 0.58 ** 2))
+        self.assertAlmostEqual(jitter["floor_db"]["group"], 10 * math.log10(math.pi ** 2 * sets.CARRIER * (0.58e-12) ** 2))
+        # A set's jitter beside the bias network's records at the same realizations.
+        self.assertAlmostEqual(sets.jitter(rows, "nmirror", "bias")["share"], (0.58 / 0.68) ** 2)
+        self.assertIsNone(sets.jitter({sets.unit("nmirror", 1): {"status": "timeout"}}, "nmirror"))
+        self.assertIsNone(sets.jitter({}, "nmirror"))
+
+    def test_what_section_31_and_section_49_compute_for_the_sets(self):
+        sets = self.sets
+        computed = sets.computed()
+        self.assertEqual(set(computed), {"nmirror", "pdiode", "leads"})
+        # The two sets make the leads' computed content of section 49: -174.94 at +10 kHz.
+        self.assertAlmostEqual(10 * math.log10(sum(10 ** (computed[k]["together_dbc_hz"] / 10) for k in sets.KINDS)),
+                               computed["leads"]["together_dbc_hz"], delta=1e-9)
+        self.assertAlmostEqual(computed["leads"]["together_dbc_hz"], -174.94, delta=0.02)
+        self.assertAlmostEqual(computed["leads"]["flicker_dbc_hz"], -175.53, delta=0.02)
+        # The PMOS diode's computed content is its thermal noise: its 1/f noise stands 12 dB under it.
+        self.assertAlmostEqual(computed["pdiode"]["together_dbc_hz"], computed["pdiode"]["thermal_dbc_hz"], delta=0.3)
+        self.assertLess(computed["pdiode"]["flicker_dbc_hz"], computed["pdiode"]["thermal_dbc_hz"] - 10.0)
+        self.assertLess(computed["pdiode"]["together_dbc_hz"], computed["nmirror"]["together_dbc_hz"])
+        with patch("sys.stdout", io.StringIO()):
+            predicted = sets.predicted()
+        self.assertEqual(set(predicted), {(kind, offset) for kind in ("nmirror", "pdiode", "leads") for offset in (10e3, 30e3)})
+        rows = sets.path.transfer_rows()
+        for (kind, offset), found in predicted.items():
+            names = sets.leads.SETS["leads"] if kind == "leads" else sets.sets_of_leads()[kind]
+            total = sum(float(rows[(name, f"{offset:.0f}")]["s_vref_v2_hz"]) for name in names)
+            self.assertAlmostEqual(found["s_vref_v2_hz"], total, delta=1e-6 * total)
+            if kind == "leads":
+                # Section 49's own set row: the prediction reproduces the transfer table's.
+                self.assertAlmostEqual(found["s_vref_v2_hz"], float(rows[(kind, f"{offset:.0f}")]["s_vref_v2_hz"]), delta=1e-6 * total)
+                for key in sets.SEQUENCES:
+                    self.assertAlmostEqual(found[key], float(rows[(kind, f"{offset:.0f}")][f"{key}_dbc_hz"]), delta=0.02, msg=(kind, offset, key))
+        # The bench puts the PMOS diode's noise at ``vref`` 15 dB under the NMOS branch's at +10 kHz.
+        self.assertAlmostEqual(10 * math.log10(predicted[("nmirror", 10e3)]["s_vref_v2_hz"] / predicted[("pdiode", 10e3)]["s_vref_v2_hz"]), 15.18, delta=0.02)
+        self.assertAlmostEqual(predicted[("pdiode", 10e3)]["rising"] - predicted[("nmirror", 10e3)]["rising"], -15.18, delta=0.02)
+        # The mean of the edges stands 24 dB under them at +10 kHz and 22 dB at +30 kHz in the prediction, as the
+        # decks' sinusoids put it (section 49).
+        for key, found in predicted.items():
+            under = found["rising"] - found["fundamental"]
+            self.assertAlmostEqual(under, 24.1 if key[1] == 10e3 else 22.4, delta=0.2, msg=key)
+            self.assertGreater(found["falling"] - found["fundamental"], 20.0, msg=key)
+
+    def sealed_run(self, root: Path, statuses: dict[str, str]) -> dict:
+        """Sealed runs under ``root`` of job ``klt-sim-a``, each unit in its own pool's directory (``leads-<set>``),
+        its units of the given statuses."""
+        report = {}
+        for job in dict.fromkeys(f"leads-{self.sets.kind_of(name)}" for name in statuses):
+            decks, run = root / job / "decks", root / job / "run"
+            decks.mkdir(parents=True)
+            units = []
+            for name, status in statuses.items():
+                if f"leads-{self.sets.kind_of(name)}" != job:
+                    continue
+                (decks / f"{name}.spice").write_text(name)
+                udir = run / name
+                udir.mkdir(parents=True)
+                digests = {}
+                for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                    (udir / file).write_text(f"{name} {file}")
+                    digests[file] = noise._sha256(udir / file)
+                passed = status == "pass"
+                units.append({"id": name, "status": status, "deck": f"{name}.spice", "outputs": ["jit.txt"],
+                              "deck_sha256": noise._sha256(decks / f"{name}.spice"),
+                              "manifest": {"version": noise._MANIFEST_VERSION,
+                                           "outputs": {"jit.txt": digests["jit.txt"]} if passed else {},
+                                           "streams": {f: digests[f] for f in noise._UNIT_STREAMS}}})
+            report = {"units": units, "environment": {"remote": {"job_id": "klt-sim-a"}}}
+            (run / noise.KLT_SEALED_REPORT).write_text(json.dumps(report))
+        return report
+
+    def test_a_sealed_run_is_read_only_under_its_own_job_id(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.sets, "BUILD", Path(directory)):
+            self.sealed_run(Path(directory), {self.sets.unit("pdiode", 1): "timeout"})
+            with self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b"):
+                self.sets.read("leads-pdiode", "klt-sim-b")
+
+    def test_collection_keeps_failed_runs_and_fills_missing_tables_once(self):
+        sets, root = self.sets, None
+        passed, failed = sets.unit("nmirror", 1), sets.unit("nmirror", 2)
+
+        def table(function, tasks, fields, workers):
+            print(",".join(fields))
+            for task in tasks:
+                name = task[0] if isinstance(task, tuple) else task.parent.name
+                row = {"unit": name}
+                if "status" in fields:
+                    row.update(status=task[1]["status"], jit_sha256=task[1]["files"].get("jit.txt", "")[:16])
+                print(",".join(row.get(field, "") for field in fields))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sealed_run(root, {passed: "pass", failed: "timeout"})
+            paths = {key: root / f"{key}.csv" for key in ("RECORD", "STATES", "OFFSET", "EDGE")}
+            with patch.multiple(sets, BUILD=root, **paths), patch.object(sets.base, "table", table), \
+                    patch("sys.stdout", io.StringIO()):
+                sets.collect()
+                self.assertEqual({k: r["status"] for k, r in sets.base.recorded(paths["RECORD"]).items()}, {passed: "pass", failed: "timeout"})
+                complete = {key: path.read_text() for key, path in paths.items()}
+                for key in ("STATES", "OFFSET", "EDGE"):
+                    self.assertEqual(list(sets.base.recorded(paths[key])), [passed])
+                    paths[key].unlink()
+                sets.collect()
+                sets.collect()
+                self.assertEqual({key: path.read_text() for key, path in paths.items()}, complete)
+                # A waveform with no sealed report is no record.
+                (root / "leads-nmirror" / "run" / noise.KLT_SEALED_REPORT).unlink()
+                self.assertEqual(sets.collected(), [])
+                self.assertEqual(sets.waveforms(sets.exports(sets.collected())), [])
+
+    def test_the_committed_tables_hold_the_sealed_exports(self):
+        """``verify`` over the two recorded pools: every row of the four tables against its sealed export."""
+        sets = self.sets
+        if not sets.RECORD.is_file() or not all((sets.BUILD / job / "run" / noise.KLT_SEALED_REPORT).is_file() for job in sets.JOBS):
+            self.skipTest("the fleet's sealed runs are not under this checkout's _build")
+        with patch("sys.stdout", io.StringIO()):
+            sets.verify(2)
+
+    def test_the_committed_tables_state_the_sets_reading(self):
+        sets, plant, edges = self.sets, self.sets.plant, self.sets.edges
+        rows = sets.base.recorded(sets.RECORD)
+        self.assertEqual(list(rows), list(sets.UNITS))
+        for row in rows.values():
+            self.assertEqual(row["status"], "pass")
+            self.assertEqual(row["settled"], "True")
+        # The sets' period jitter adds in quadrature to the leads'.
+        kinds = {kind: edges.pooled_jitter(sets.set_of(rows, kind), list(sets.REALIZATIONS)) for kind in sets.KINDS}
+        leads_rows = sets.base.recorded(sets.leads.RECORD)
+        leads = edges.pooled_jitter({r: leads_rows[sets.leads.unit("leads", r)] for r in sets.REALIZATIONS}, list(sets.REALIZATIONS))
+        quadrature = math.sqrt(sum(kinds[k]["rms_ps"] ** 2 for k in sets.KINDS))
+        self.assertAlmostEqual(quadrature / leads["rms_ps"], 1.0, delta=0.05)
+        # Each set's edges in the two lowest bands beside the leads' records: the NMOS branch holds most of each edge.
+        bands = sets.base.recorded(sets.EDGE)
+        for band in ("7k", "20k"):
+            for key in plant.SEQUENCES:
+                nm = plant.power_mean([float(bands[sets.unit("nmirror", r)][f"band_{key}_{band}_dbc_hz"]) for r in sets.REALIZATIONS])
+                pd = plant.power_mean([float(bands[sets.unit("pdiode", r)][f"band_{key}_{band}_dbc_hz"]) for r in sets.REALIZATIONS])
+                if key in ("rising", "falling", "duty"):
+                    self.assertLess(pd[0], nm[0] - 5.0, (band, key))
+        # The PMOS diode's edges stand under the NMOS branch's in the row's band.
+        nm = plant.power_mean([float(bands[sets.unit("nmirror", r)]["band_rising_7k_dbc_hz"]) for r in sets.REALIZATIONS])
+        pd = plant.power_mean([float(bands[sets.unit("pdiode", r)]["band_rising_7k_dbc_hz"]) for r in sets.REALIZATIONS])
+        self.assertLess(pd[0], nm[0] - 5.0)
+
+    def test_the_section_states_the_sets_reading(self):
+        text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
+        paragraphs = text.split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#50-" in p)
+        self.assertTrue(overview.startswith("The three leads of the bias network read in two sets"), overview[:90])
+        self.assertNotIn("(noise-qualification/README.md#49-", overview)
+        record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
+        section = record[record.index("\n## 50. "):record.index("\n## 51. ") if "\n## 51. " in record else None]
+        for phrase in SECTION_50_RECORD:
+            self.assertTrue(phrase in section, phrase)
+        for phrase in SECTION_50_PHRASES:
+            self.assertTrue(phrase in overview, phrase)
+
+
+class VrefOffsets(unittest.TestCase):
+    """The transfer of ``vref`` to the two edges at four more offsets on section 49's deterministic deck (noise
+    record section 50): the decks are section 49's with another sinusoid and nothing else changed, the record is
+    read as section 49's, the transfer at every offset a deck has run for, and the prediction of each set's
+    levels in every band from the transfer at the band's own offset."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("vref_offsets", directory / "vref_offsets.py")
+            cls.offsets = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.offsets)
+
+    def test_the_decks_are_section_49_s_deck_at_four_more_offsets(self):
+        offsets, path = self.offsets, self.offsets.path
+        self.assertEqual((offsets.STEPS, offsets.CURRENT_A, offsets.JOB, offsets.PROFILE), (800, 0.5e-6, "vref-offsets", "sim"))
+        self.assertEqual(sorted(offsets.DECKS), sorted(offsets.FREQUENCIES))
+        self.assertEqual(tuple(offsets.FREQUENCIES.values()), (60e3, 100e3, 350e3, 1e6))
+        self.assertEqual(offsets.BAND_OFFSETS, {"7k": 10e3, "20k": 30e3, "60k": 60e3, "200k": 350e3, "600k": 1e6})
+        # Through the same composition section 49's 10 kHz deck is reproduced byte for byte.
+        with patch.object(offsets, "DECKS", {"vref_t800_10k": path.DECKS["vref_t800_10k"]}):
+            self.assertEqual(hashlib.sha256(offsets.deck("vref_t800_10k").encode()).hexdigest()[:16], "b4ed833d66d5e40f")
+        recorded = {"vref_t800_60k": "c1664aea81d9cacc", "vref_t800_100k": "ab2204654dd1a081",
+                    "vref_t800_350k": "25b8c585ec895fd3", "vref_t800_1m": "1aeca985652155e5"}
+        twin = path.deck(path.REFERENCE)
+        for unit_id, (current, _) in offsets.DECKS.items():
+            text = offsets.deck(unit_id)
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16], recorded[unit_id], unit_id)
+            self.assertEqual(text.splitlines().count(f"Idis 0 vref {current}"), 1)
+            self.assertLess(text.index("Idis 0 vref"), text.index(".ends pierce_osc_v1"))
+            self.assertIn(" nt=None ", text.splitlines()[1])
+            # The card is the deck's whole difference from section 49's reference deck, which carries a dead source.
+            restored = [line.replace(f"Idis 0 vref {current}", "Idis 0 vref 0") for line in text.splitlines()]
+            self.assertEqual(restored, twin.splitlines())
+        self.assertLessEqual(offsets.TIMEOUT_S + noise.KLT_RESERVE_S, offsets.base.JOB_S)
+        self.assertLessEqual(offsets.base.JOB_S, noise.KLT_PROFILE_JOB_S[offsets.PROFILE])
+
+    def sealed_run(self, root: Path, statuses: dict[str, str]) -> dict:
+        run, decks = root / self.offsets.JOB / "run", root / self.offsets.JOB / "decks"
+        decks.mkdir(parents=True)
+        units = []
+        for name, status in statuses.items():
+            (decks / f"{name}.spice").write_text(name)
+            udir = run / name
+            udir.mkdir(parents=True)
+            digests = {}
+            for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                (udir / file).write_text(f"{name} {file}")
+                digests[file] = noise._sha256(udir / file)
+            passed = status == "pass"
+            units.append({"id": name, "status": status, "deck": f"{name}.spice", "outputs": ["jit.txt"],
+                          "deck_sha256": noise._sha256(decks / f"{name}.spice"),
+                          "manifest": {"version": noise._MANIFEST_VERSION,
+                                       "outputs": {"jit.txt": digests["jit.txt"]} if passed else {},
+                                       "streams": {f: digests[f] for f in noise._UNIT_STREAMS}}})
+        report = {"units": units, "environment": {"remote": {"job_id": "klt-sim-a"}}}
+        (run / noise.KLT_SEALED_REPORT).write_text(json.dumps(report))
+        return report
+
+    def test_a_sealed_run_is_read_only_under_its_own_job_id(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.offsets, "BUILD", Path(directory)):
+            self.sealed_run(Path(directory), {"vref_t800_60k": "timeout"})
+            with self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b"):
+                self.offsets.read(self.offsets.JOB, "klt-sim-b")
+
+    def test_the_record_is_read_as_section_49_s_and_collected_once(self):
+        offsets, path = self.offsets, self.offsets.path
+        count = 400
+        period = 41.666666666666664e-9
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            record = root / "jit.txt"
+            # A clock of ``count`` periods at the harness's 40 samples a period, high from sample 10 to sample 30 with
+            # sample 10's value set so that the interpolated half-supply crossing moves by a 60 kHz sinusoid of 20 ps.
+            step = period / 40
+            lines = []
+            for n in range(count):
+                shift = 20e-12 * math.cos(2 * math.pi * 60e3 * n * period)
+                top = 3.3 / (1.0 + 2.0 * shift / step)
+                for s in range(40):
+                    value = (top if s == 10 else 3.3) if 10 <= s < 30 else 0.0
+                    lines.append(f"{(n + s / 40) * period:17.9e} {value:18.9e}\n")
+            record.write_text("".join(lines))
+            found = path.sequences(record, count - 2)
+            times = [k * found["period"] for k in range(count - 2)]
+            *_, cosine, sine = path.fit(found["rising"], times, 60e3)
+            self.assertAlmostEqual(math.hypot(cosine, sine), 20e-12, delta=0.5e-12)
+            self.assertAlmostEqual(math.atan2(sine, cosine), 0.0, delta=0.05)
+            # A failed unit has no record; a passed one's row carries its fitted sinusoid.
+            unit = {"id": "vref_t800_60k", "status": "timeout", "directory": root, "files": {"jit.txt": "x" * 64},
+                    "deck_sha256": "0" * 64}
+            with self.assertRaisesRegex(ValueError, "did not pass"):
+                offsets.reading("vref_t800_60k", unit)
+            with tempfile.TemporaryDirectory() as other:
+                other_root = Path(other)
+                self.sealed_run(other_root, {"vref_t800_60k": "pass", "vref_t800_100k": "timeout"})
+                udir = other_root / self.offsets.JOB / "run" / "vref_t800_60k"
+                shutil.copy(record, udir / "jit.txt")
+                report = json.loads((other_root / self.offsets.JOB / "run" / noise.KLT_SEALED_REPORT).read_text())
+                for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                    (udir / file).write_text(f"vref_t800_60k {file}" if file != "jit.txt" else record.read_text())
+                    if file == "jit.txt":
+                        report["units"][0]["manifest"]["outputs"]["jit.txt"] = noise._sha256(udir / file)
+                (other_root / self.offsets.JOB / "run" / noise.KLT_SEALED_REPORT).write_text(json.dumps(report))
+                with patch.object(offsets, "BUILD", other_root), patch.object(offsets, "RECORD", other_root / "table.csv"), \
+                        patch("sys.stdout", io.StringIO()):
+                    offsets.collect()
+                    rows = offsets.base.recorded(other_root / "table.csv")
+                    self.assertEqual(list(rows), ["vref_t800_60k"])
+                    self.assertEqual(rows["vref_t800_60k"]["status"], "pass")
+                    self.assertGreaterEqual(int(rows["vref_t800_60k"]["periods"]), count - 2)
+                    self.assertGreater(float(rows["vref_t800_60k"]["amplitude_rising"]), 10.0)
+                    offsets.collect()
+                    self.assertEqual(list(offsets.base.recorded(other_root / "table.csv")), ["vref_t800_60k"])
+
+    def test_the_committed_tables_hold_the_sealed_run_and_state_the_transfer(self):
+        offsets, path, plant = self.offsets, self.offsets.path, self.offsets.plant
+        if not offsets.RECORD.is_file():
+            self.skipTest("the fleet's sealed run is not under this checkout's _build")
+        rows = offsets.base.recorded(offsets.RECORD)
+        self.assertEqual(list(rows), list(offsets.DECKS))
+        with patch("sys.stdout", io.StringIO()):
+            if (offsets.BUILD / offsets.JOB / "run" / noise.KLT_SEALED_REPORT).is_file():
+                offsets.verify()
+            transfers = offsets.transfers()
+            table = offsets.predicted()
+        for unit_id, row in rows.items():
+            self.assertEqual(row["status"], "pass", unit_id)
+            self.assertEqual(row["periods"], str(path.OFFSET_PERIODS))
+            self.assertLess(abs(float(row["period_ps"]) - 41666.8), 0.05, unit_id)
+            for key in offsets.SEQUENCES:
+                self.assertGreater(float(row[f"amplitude_{key}"]), 0.0)
+            # The displacement reaches the two edges against each other and their mean less.
+            self.assertGreater(float(row["amplitude_duty"]), 0.5 * float(row["amplitude_rising"]))
+        self.assertEqual(set(transfers), {10e3, 30e3, 60e3, 100e3, 350e3, 1e6})
+        # At every offset the two edges carry the modulation and their mean a twelfth of it or less.
+        for offset, found in transfers.items():
+            self.assertGreater(found["rising"], 2.0e-9, offset)
+            self.assertGreater(found["falling"], 2.0e-9, offset)
+            self.assertLess(found["fundamental"], 0.1 * found["rising"], offset)
+        held = offsets.transfer_rows()
+        self.assertEqual(set(held), {(set_name, band) for set_name in path.SETS for band, _, _ in plant.BANDS})
+        for (set_name, band), row in held.items():
+            self.assertEqual(float(row["offset_hz"]), offsets.BAND_OFFSETS[band])
+            for key in offsets.SEQUENCES:
+                self.assertTrue(row[f"{key}_record_dbc_hz"], (set_name, band, key))
+                self.assertLess(float(row[f"{key}_predicted_dbc_hz"]), -100.0)
+        text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
+        record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
+        section = record[record.index("\n## 50. "):record.index("\n## 51. ") if "\n## 51. " in record else None]
+        for phrase in SECTION_50_PATH_RECORD:
+            self.assertTrue(phrase in section, phrase)
+        paragraphs = text.split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#50-" in p)
+        for phrase in SECTION_50_PATH_PHRASES:
+            self.assertTrue(phrase in overview, phrase)
 
 
 if __name__ == "__main__":
