@@ -10,8 +10,20 @@ _None yet._
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #122**: feat(noise): read the three leads in two sets on the T/800 deck and the transfer of vref at four more offsets on the fleet: the pulse-width modulation of CLK_OUT is the NMOS bias branch's, the PMOS diode's sources 2.5 % of its power in each edge, and the transfer saturates by 60 kHz, the path predicting the edges to within 1 dB from 200 kHz to 1.8 MHz
+- **PR #121**: feat(noise): read the bias and reference network in two sets on the T/800 deck and compute the modulation's path: the three leads' sources are the pulse-width modulation of CLK_OUT, the reference's a seventh of it, and a displacement of vref moves the two edges against each other by 5 ns/V, which predicts the records to within 0.1 to 4 dB
+- **PR #120**: feat(noise): read the sustaining stage in three sets on the T/800 deck: the bias and reference network's sources are the pulse-width modulation of CLK_OUT and four fifths of the stage's period jitter, and the pair's sources are the rest
+- **PR #119**: feat(noise): read the candidate's sources by groups on the T/800 deck: the output chain's sources hold five sixths of the period jitter and leave the row's quantity at the white floor, and the sustaining stage's are the rest
+- **PR #118**: feat(noise): read the plant's two halves in the current's frame and the amplitude's conversion by a deck that modulates the motional resistor alone
+- **PR #117**: feat(noise): name what the two lowest planted records carry beside the plant (its amplitude half) and correct section 44's two-sideband fit
+- **PR #116**: feat(noise): the twenty shifted windows are independent at +10 kHz; qualify the row's check on the planted control (section 44)
+
 ### 2026-12-26
 
+- **PR #115**: feat(noise): measure the planted control at T/800 across twenty spectra
+- **PR #113**: feat(noise): read six more spectra of the draft's plant at T/800 from the fleet and a host, and record a Spot reclamation
 - **PR #111**: feat(noise): read a seventh spectrum of the draft's plant at T/800 and record the pools refused again
 
 ### 2026-12-25
