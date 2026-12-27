@@ -5769,3 +5769,285 @@ for job in more-pair more-leads more-reference; do
 done
 python3 "$record/more_realizations.py" verify --workers 2   # the new exports against the untouched archive
 ```
+
+## 52. The stage's own deck and the NMOS bias branch's at `T/800` in six more realizations: the three sets' edges and period jitter add in power to the stage's own records over eight, their means stand +1.94 ± 1.03 dB over them at the row's band with a record's scatter of 2.9 dB, and the branch's record scatters 3.07 dB in the mean, the estimator's own — 2026-12-27
+
+Section 51 read the pair's, the leads' and the reference's decks in eight realizations and compared the three sets' means with the every-source records, since the stage-only deck had run at realizations 1 and 2 alone: against those two matched records the sum stood +3.37 and −0.41 dB, and what caused the first was not determined. Section 50 read the NMOS bias branch's deck in two realizations 4.1 dB apart in the mean. Section 51's item 1 asks for the stage's own deck at the six other realizations and for the scatter of the branch's record. Here realizations 3 to 8 of three decks run on the `sim` profile, one pool a kind with a worker per deck, each deck section 29's `split-800` deck at that realization with nothing changed but which sources it carries, as realizations 1 and 2 are in sections 47 and 50: section 47's `stage` deck (the fifteen instances of the sustaining stage and its bias, 26 sources), which the three sets of sections 48 and 49 partition, and section 50's two sets of the leads, the NMOS bias branch `mnm`, `mnbd` (4 sources) and the PMOS diode `mpbd` (2). All eighteen passed and settled; each kind is read below over its eight records beside its companions at the same realizations.
+
+**The stage's own records over eight.** The filtered period RMS is **0.7545 ± 0.0010 ps, 15.95 % of the every-source records' variance** (1.8889 ± 0.0059 ps), the white floor of its own jitter −158.70 dBc/Hz; in every block of 1000 raw periods 0.72 to 0.81 ps over the eight, the blocks' lag-1 autocorrelation −0.24 to −0.10. From 7 to 20 kHz each edge reads **−133.43 ± 1.05 (rising) and −131.96 ± 1.01 dBc/Hz (falling), their half-distance −132.73 ± 1.00: 91.7, 95.5 and 95.3 % of the every-source power**, record by record −0.70 ± 0.44, −0.62 ± 0.33 and −0.56 ± 0.37 dB from the every-source twins; from 20 to 60 kHz 92 to 97 %, from 60 to 200 kHz 94 to 97 %, from 200 to 600 kHz 74 to 85 % and from 600 kHz to 1.8 MHz 56 to 74 %, the output chain's white sources holding the rest (section 47). **In the mean of the edges, the row's quantity, the stage's eight records read −149.05 ± 0.96 dBc/Hz from 7 to 20 kHz** (their standard deviation 2.72, from −152.77 to −144.03), 56.0 % of the every-source power, record by record −3.20 ± 0.57 dB from the every-source twins; **−150.37 ± 0.82 from 20 to 60 kHz** (standard deviation 2.33, 50.0 %), −147.49 ± 0.27 from 60 to 200 kHz, **−156.68 ± 0.13 from 200 to 600 kHz and −158.57 ± 0.11 from 600 kHz to 1.8 MHz**. The single bins read −146.86 ± 1.71 dBc/Hz at +10 kHz and −150.21 ± 1.88 at +30 kHz, against the every-source −144.49 ± 0.90 and −145.66 ± 1.75.
+
+**The three sets' edges and period jitter add in power to the stage's own records over eight realizations, and their means do not resolve from addition in power at the row's band.** The three sets' power sum beside the stage's own record at each realization:
+
+- **In each edge and in their half-distance the sum stands +0.68 ± 0.44, +0.85 ± 0.39 and +0.71 ± 0.38 dB over the stage's own records from 7 to 20 kHz**, from −1.96 to +2.02, −0.86 to +3.00 and −1.49 to +2.17 dB, the sum and the stage's record correlated 0.92 to 0.93 over the eight and every record within 3 dB of its twin; from 20 to 60 kHz −0.11 ± 0.30, −0.04 ± 0.25 and −0.08 ± 0.27 dB; **from 200 kHz to 1.8 MHz within 0.15 dB pooled** (+0.07 ± 0.14 to +0.14 ± 0.09 dB).
+- **In the mean of the edges the sum stands +1.94 ± 1.03 dB over the stage's own records from 7 to 20 kHz**, −147.61 ± 0.73 against −149.05 ± 0.96 dBc/Hz, **record by record from −1.20 to +7.48 dB with a standard deviation of 2.91 dB and a correlation of 0.28**: not resolved from addition in power, as against the every-source twins it stood 1.27 ± 0.83 dB under them (section 51). From 20 to 60 kHz +0.57 ± 0.30 dB (correlation 0.95), from 200 to 600 kHz **+0.34 ± 0.15** and from 600 kHz to 1.8 MHz **+0.15 ± 0.09 dB**.
+- **The period jitter adds in quadrature: 0.7509 ± 0.0013 ps against the stage's own 0.7545 ± 0.0010, 99.06 % of its variance**, record by record −0.0036 ± 0.0009 ps, no realization outside ±0.006 ps.
+
+**What the eighth realization shows of the scatter.** The eighth's +7.48 dB is one record's: its pair's record reads −147.39 dBc/Hz in the mean at the row's band, the greatest of the pair's eight and 4.46 dB over their −151.85 ± 1.11, its falling edge −136.93, 3.55 dB over the pair's −140.48 ± 1.27, and its rising edge −143.16 within 1.3 dB of their −144.46 ± 1.04; the stage's own record at the same realization, which carries the same pair's streams, reads −152.66 in the mean and −133.61 and −132.29 in the edges, within its set's scatter. In the edges of the same realization the sum stands +0.09 and +0.78 dB from the stage's record. The first realization's +3.37 dB (section 48) is one of the same scatter, which runs from −1.20 to +7.48 dB over the eight; a band level's standard error within a record is 2.27 dB, and the sum of three records' means and a fourth's own each carry it. The mean of the edges is 17 to 19 dB under each edge (section 51) and is a remainder of two large modulations in antiphase (section 49); the edges repeat between a set's record and the stage's because the leads' sources hold 90 to 95 % of each, and the means do not because no set holds them. **The cause of a record's departure is not determined by these eight; what they determine is its size, 2.9 dB in the record by record difference, and that the stage's sources add in power everywhere the bands resolve a set's share.**
+
+**The scatter of the NMOS bias branch's record is the estimator's own.** Over eight realizations the branch's records read **−149.09 ± 1.09 dBc/Hz in the mean of the edges from 7 to 20 kHz, standard deviation 3.07 dB, from −153.42 to −143.41**, against the within-record standard error of 2.27 dB; each edge scatters 3.34 and 3.52 dB at −133.80 ± 1.18 and −131.85 ± 1.25, their half-distance 3.48 dB at −132.82 ± 1.23; from 20 to 60 kHz the mean −151.38 ± 0.97, standard deviation 2.74; the single bin at +10 kHz −147.82 ± 1.67. **Section 50's two records, 4.13 dB apart in the mean, are one draw of it.** The PMOS diode's records scatter 4.99 dB in the mean at −160.78 ± 1.77 and 3.16 and 2.47 dB in the edges at −147.46 ± 1.12 and −147.95 ± 0.87. Beside the leads' records at the same realizations the branch holds **90.4, 108.7 and 100.1 % of the power in the rising edge, the falling edge and their half-distance** (record by record −0.38 ± 0.18, −0.01 ± 0.19 and −0.19 ± 0.16 dB) and 79.6 % of the leads' period-jitter variance (0.5264 ± 0.0010 against 0.5898 ± 0.0012 ps), the diode **3.9, 2.7 and 3.1 %** (−14.00 ± 1.49, −15.24 ± 1.33 and −14.71 ± 1.42 dB) and 20.35 % (0.2660 ± 0.0007 ps), as section 50 read its two.
+
+**The leads' two sets add in power to the leads' records over eight.** Their sum beside the leads' record at each realization stands **−0.11 ± 0.21, +0.17 ± 0.18 and +0.03 ± 0.16 dB in the rising edge, the falling edge and their half-distance from 7 to 20 kHz**, from −0.70 to +1.02, −0.48 to +1.00 and −0.55 to +0.74 dB, correlated 0.98 to 0.99 with the leads' records; from 20 to 60 kHz within 0.17 ± 0.17 dB and from 200 kHz within 0.09 ± 0.04 dB in every sequence. **In the mean of the edges the sum stands +1.41 ± 0.59 dB over the leads' records at the row's band** (−148.81 ± 1.04 against −150.79 ± 0.78, from −0.62 to +3.70 dB, correlation 0.83), +0.09 ± 0.32 from 20 to 60 kHz, +0.31 ± 0.07 from 200 to 600 kHz and −0.03 ± 0.03 from 600 kHz to 1.8 MHz. **The period jitter adds in quadrature to 0.5898 ± 0.0010 ps against the leads' 0.5898 ± 0.0012, 99.99 % of its variance.** The band from 60 to 200 kHz is the deck's line's, counted twice: +2.60 to +2.87 dB over the leads' records in every sequence.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every noise deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23, `T/800` with `trtol` 1/16 on the dense streams, 800 exported samples per period and the last 10,050 CLK_OUT periods before EN falls at 0.55 ms: section 29's `dsplit_t800_r03` to `r08` with each kind's sources kept and every other source left out. The settling rows are [stage-eight-20261227.csv](stage-eight-20261227.csv), the block states [stage-eight-states-20261227.csv](stage-eight-states-20261227.csv), the single bins [stage-eight-offsets-20261227.csv](stage-eight-offsets-20261227.csv) and the two edges over the bands [stage-eight-edges-20261227.csv](stage-eight-edges-20261227.csv). `stage_eight.py summary` prints each kind over its eight records beside the every-source records, the output chain's, the stage's own and the leads' at the same realizations, the three sets' power sum record by record beside the stage's own records, the leads' two sets' beside the leads' records, the period jitter in quadrature and the scatter of the branch's and the diode's records. A level over eight records is their power mean; the ± beside it is the standard error of the arithmetic mean of the eight dB values.
+
+### The decks
+
+`seeded_pair.deck` takes `only` and `crystal=False` (sections 47 to 51); the three kinds are section 47's `stage` group and section 50's `nmirror` and `pdiode` sets. A kind's deck at realizations 1 and 2 still composes to its section's own, card for card, and at 3 to 8 every card the kind renders is the every-source deck's own and no other: the header names the subset (`source_only=`), the streams (`held_streams=dense`) and the shift (`source_shift=`), and the crystal is noiseless under the kind (`nt=None`).
+
+| Unit | Kind | Sources | Deck (first 16) | Run (s) | Settled | Period change (ppm) | Swing (V) | Motional RMS (mA) | Raw period RMS (ps) | `jit.txt` (first 16) |
+|---|---|---:|---|---:|---|---:|---:|---:|---:|---|
+| `dgrp_t800_stage_r01` (section 47) | stage | 26 | `2d25bcece6efe267` | 2205.8 | yes | +0.102 | 4.632257 | 2.738670 | 0.7595 | `d02605bf6031d8c3` |
+| `dgrp_t800_stage_r02` (section 47) | stage | 26 | `b376457ebfba8cca` | 2108.8 | yes | +0.006 | 4.632134 | 2.738598 | 0.7555 | `7ea511e5560bbfef` |
+| `dgrp_t800_stage_r03` | stage | 26 | `67d1f86585068a88` | 1623.7 | yes | −0.033 | 4.632130 | 2.738593 | 0.7559 | `49f57ad59c94ba51` |
+| `dgrp_t800_stage_r04` | stage | 26 | `85acd394bb13027c` | 1613.4 | yes | −0.372 | 4.632198 | 2.738634 | 0.7585 | `b1a3ab94fc06dd6b` |
+| `dgrp_t800_stage_r05` | stage | 26 | `9a70ef6e940e04d7` | 1622.9 | yes | −0.098 | 4.631987 | 2.738513 | 0.7538 | `b548e21c6a66d02f` |
+| `dgrp_t800_stage_r06` | stage | 26 | `c455a9886985d874` | 1631.8 | yes | +0.369 | 4.632117 | 2.738589 | 0.7564 | `2979be0f122336eb` |
+| `dgrp_t800_stage_r07` | stage | 26 | `374028beafa531f7` | 1637.1 | yes | −0.367 | 4.632263 | 2.738672 | 0.7580 | `67974fdb2b2a46c3` |
+| `dgrp_t800_stage_r08` | stage | 26 | `a57973c8ee9a8604` | 1616.0 | yes | +0.088 | 4.632107 | 2.738583 | 0.7497 | `f690a26a818714af` |
+| `dld_t800_nmirror_r01` (section 50) | nmirror | 4 | `1c76bb10e6a2f448` | 1097.1 | yes | +0.020 | 4.632187 | 2.738635 | 0.5295 | `21b65de0dba0438d` |
+| `dld_t800_nmirror_r02` (section 50) | nmirror | 4 | `3c649fdec35ea6e9` | 1087.7 | yes | −0.074 | 4.632170 | 2.738620 | 0.5203 | `cda2a29a8d44b38b` |
+| `dld_t800_nmirror_r03` | nmirror | 4 | `f69d0b260350aaa8` | 808.8 | yes | +0.126 | 4.632108 | 2.738585 | 0.5268 | `ad8aa03a839df586` |
+| `dld_t800_nmirror_r04` | nmirror | 4 | `05eab9f1f61fe986` | 817.7 | yes | −0.221 | 4.632123 | 2.738594 | 0.5262 | `937ee52de3670082` |
+| `dld_t800_nmirror_r05` | nmirror | 4 | `c36282a4fd4d1f1f` | 809.0 | yes | −0.143 | 4.632018 | 2.738532 | 0.5294 | `d9423e790a93d590` |
+| `dld_t800_nmirror_r06` | nmirror | 4 | `8a0a80117dbd0c1b` | 809.7 | yes | +0.394 | 4.632125 | 2.738595 | 0.5251 | `213700db23e3f19c` |
+| `dld_t800_nmirror_r07` | nmirror | 4 | `351a5b9b84b91516` | 809.8 | yes | −0.315 | 4.632206 | 2.738645 | 0.5289 | `f2fb05611dc15a56` |
+| `dld_t800_nmirror_r08` | nmirror | 4 | `24513df317963f69` | 816.0 | yes | −0.041 | 4.632083 | 2.738570 | 0.5260 | `3e6c96678766f08c` |
+| `dld_t800_pdiode_r01` (section 50) | pdiode | 2 | `a5e6473e4462f62e` | 1020.4 | yes | +0.079 | 4.632119 | 2.738592 | 0.2679 | `0c8f850ecc8b90e6` |
+| `dld_t800_pdiode_r02` (section 50) | pdiode | 2 | `bf5041989991abaf` | 1012.7 | yes | +0.037 | 4.632118 | 2.738592 | 0.2668 | `a21e79b07d2a29c8` |
+| `dld_t800_pdiode_r03` | pdiode | 2 | `7a94ed9748fc8f72` | 998.6 | yes | +0.057 | 4.632130 | 2.738599 | 0.2673 | `ecd9f5d3c5f0b84f` |
+| `dld_t800_pdiode_r04` | pdiode | 2 | `7533fb41b39cb2d2` | 995.9 | yes | +0.034 | 4.632137 | 2.738602 | 0.2622 | `41b2a655f3a9c38a` |
+| `dld_t800_pdiode_r05` | pdiode | 2 | `532054854a2b6a29` | 989.3 | yes | +0.047 | 4.632116 | 2.738591 | 0.2680 | `7fb77c5d0776869e` |
+| `dld_t800_pdiode_r06` | pdiode | 2 | `82dfefd6efe3375a` | 1001.0 | yes | −0.055 | 4.632148 | 2.738610 | 0.2663 | `cf55be68309fd80c` |
+| `dld_t800_pdiode_r07` | pdiode | 2 | `3dc1f36232533b9a` | 989.4 | yes | +0.139 | 4.632131 | 2.738598 | 0.2677 | `d39c1fbbeff69359` |
+| `dld_t800_pdiode_r08` | pdiode | 2 | `d272c09efccb9841` | 986.4 | yes | +0.071 | 4.632126 | 2.738596 | 0.2641 | `13191ddb8e7db405` |
+
+1. **The decks are settled at the stage's operating point.** Swing 4.631987 to 4.632263 V and motional RMS current 2.738513 to 2.738672 mA over the twenty-four; adjacent-window period change −0.372 to +0.394 ppm, and no block of 1000 raw periods alternates in any record. The eighteen new decks cost 1613 to 1637 s with the stage's 26 sources, 809 to 818 s with the branch's four and 986 to 1001 s with the diode's two, the first two kinds on a c7i.4xlarge and the diode's on a c6i.4xlarge; the stage's ran 2109 to 2206 s on an m6i.4xlarge in section 47.
+2. **The line of section 33 is in every record of every kind**, at 67,383 Hz on both edges (−122.94 to −120.54 dBc/Hz rising and −119.74 to −117.62 falling, 15.8 to 20.8 dB over its neighbours with the stage's 26 sources, 16.4 to 21.5 with the branch's four and 30.3 to 37.2 with the diode's two), the deck's own, at one level in all.
+3. **No kind gives the solver a step pattern of its own.** The eighteen decks accept 12,747,846 to 12,938,519 steps against the every-source 12,760,218 to 12,880,583 at the same realizations: within 1.2 % of their twins' counts.
+
+### The stage's own records beside the every-source records
+
+The bands and the four sequences are those of section 33. `set` is the power mean of the stage's eight records and `every` that of section 29's every-source records at the same realizations, each with the standard error of its mean; `share` is the set's power over the every-source records'; `twins` the difference record by record; `scatter` the standard deviation of the eight dB values. Levels in dBc/Hz.
+
+| Band | Sequence | Set | Every | Share | Twins | Scatter |
+|---|---|---:|---:|---:|---:|---:|
+| `7k` | rising | −133.43 ± 1.05 | −133.05 ± 0.87 | 91.7 % | −0.70 ± 0.44 | 2.96 |
+| `7k` | falling | −131.96 ± 1.01 | −131.75 ± 0.77 | 95.5 % | −0.62 ± 0.33 | 2.86 |
+| `7k` | **fundamental** | **−149.05 ± 0.96** | **−146.53 ± 0.54** | **56.0 %** | **−3.20 ± 0.57** | 2.72 |
+| `7k` | duty | −132.73 ± 1.00 | −132.52 ± 0.81 | 95.3 % | −0.56 ± 0.37 | 2.84 |
+| `20k` | rising | −135.58 ± 0.31 | −135.43 ± 0.33 | 96.7 % | −0.14 ± 0.19 | 0.88 |
+| `20k` | falling | −133.53 ± 0.43 | −133.19 ± 0.42 | 92.4 % | −0.36 ± 0.18 | 1.23 |
+| `20k` | **fundamental** | **−150.37 ± 0.82** | **−147.35 ± 0.36** | **50.0 %** | **−3.43 ± 0.63** | 2.33 |
+| `20k` | duty | −134.55 ± 0.38 | −134.38 ± 0.38 | 96.2 % | −0.17 ± 0.17 | 1.07 |
+| `60k` | rising | −135.60 ± 0.23 | −135.32 ± 0.24 | 93.8 % | −0.27 ± 0.07 | 0.65 |
+| `60k` | falling | −132.85 ± 0.22 | −132.69 ± 0.21 | 96.4 % | −0.16 ± 0.07 | 0.61 |
+| `60k` | **fundamental** | **−147.49 ± 0.27** | **−145.91 ± 0.25** | **69.5 %** | **−1.59 ± 0.18** | 0.77 |
+| `60k` | duty | −134.21 ± 0.22 | −134.08 ± 0.23 | 97.2 % | −0.12 ± 0.05 | 0.64 |
+| `200k` | rising | −143.71 ± 0.14 | −142.41 ± 0.19 | 74.1 % | −1.29 ± 0.11 | 0.39 |
+| `200k` | falling | −141.43 ± 0.16 | −140.38 ± 0.18 | 78.5 % | −1.04 ± 0.13 | 0.44 |
+| `200k` | **fundamental** | **−156.68 ± 0.13** | **−150.16 ± 0.29** | **22.3 %** | **−6.47 ± 0.23** | 0.37 |
+| `200k` | duty | −142.59 ± 0.15 | −141.88 ± 0.17 | 85.0 % | −0.70 ± 0.10 | 0.43 |
+| `600k` | rising | −147.11 ± 0.12 | −144.60 ± 0.12 | 56.0 % | −2.52 ± 0.12 | 0.34 |
+| `600k` | falling | −144.67 ± 0.12 | −142.86 ± 0.08 | 65.8 % | −1.82 ± 0.07 | 0.33 |
+| `600k` | **fundamental** | **−158.57 ± 0.11** | **−150.47 ± 0.10** | **15.5 %** | **−8.10 ± 0.16** | 0.31 |
+| `600k` | duty | −145.95 ± 0.12 | −144.65 ± 0.12 | 74.1 % | −1.30 ± 0.07 | 0.34 |
+
+1. **Each edge of the stage's records is the every-source record's to within 1 dB from 7 kHz to 200 kHz**: 92 to 97 % of the every-source power in each edge and in their half-distance over the three lowest bands, record by record −0.70 ± 0.44 to −0.12 ± 0.05 dB. From 200 kHz the chain's set holds 15 to 26 % of each edge's power and 78 to 85 % of the mean's (section 47).
+2. **In the mean the stage's records hold 50 to 70 % of the every-source power below 200 kHz and 16 to 22 % above it**: the stage's eight read −3.20 ± 0.57 and −3.43 ± 0.63 dB from the every-source twins in the two lowest bands, where the output chain's set reads −151.28 to −149.59 dBc/Hz of its own (section 47).
+3. **The scatter of a stage record's mean is 2.72 and 2.33 dB in the two lowest bands**, against the within-record standard error of 2.27 and 1.31 dB: the estimator's, as for the three sets' records (section 51).
+
+### The three sets' sum beside the stage's own records
+
+The pair's, the leads' and the reference's power sum at each realization beside the stage's own record at that realization, the mean of the edges in the two lowest bands and the other three sequences from 7 to 20 kHz; `every` is the every-source record at the realization. Levels in dBc/Hz.
+
+| Realization | Pair | Leads | Reference | Sum of the three | Stage | Sum over the stage | Every | Sum over every | Sum over the stage, rising | falling | duty |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | −151.19 | −152.50 | −154.19 | −147.69 | −151.06 | +3.37 | −148.83 | +1.14 | +1.37 | +3.00 | +2.17 |
+| 2 | −155.38 | −152.89 | −159.32 | −150.36 | −149.95 | −0.41 | −145.84 | −4.52 | +1.47 | +1.42 | +1.48 |
+| 3 | −156.93 | −152.40 | −160.17 | −150.58 | −149.77 | −0.81 | −147.21 | −3.37 | +1.30 | +0.69 | +0.98 |
+| 4 | −150.89 | −150.60 | −164.60 | −147.64 | −150.04 | +2.40 | −146.33 | −1.31 | +0.37 | +1.00 | +0.69 |
+| 5 | −155.89 | −150.73 | −155.18 | −148.52 | −149.60 | +1.08 | −146.71 | −1.81 | +2.02 | +0.81 | +1.22 |
+| 6 | −152.57 | −152.53 | −160.30 | −149.19 | −152.77 | +3.58 | −147.41 | −1.78 | −1.96 | −0.86 | −1.49 |
+| 7 | −152.79 | −146.47 | −156.64 | −145.23 | −144.03 | −1.20 | −143.85 | −1.38 | +0.77 | −0.04 | +0.33 |
+| 8 | −147.39 | −153.05 | −151.45 | −145.18 | −152.66 | +7.48 | −148.07 | +2.89 | +0.09 | +0.78 | +0.30 |
+| **pooled** | **−151.85 ± 1.11** | **−150.79 ± 0.78** | **−156.11 ± 1.48** | **−147.61 ± 0.73** | **−149.05 ± 0.96** | **+1.94 ± 1.03** | **−146.53 ± 0.54** | **−1.27 ± 0.83** | **+0.68 ± 0.44** | **+0.85 ± 0.39** | **+0.71 ± 0.38** |
+
+The three sets' sum beside the stage's own record in every band and sequence over the eight (`record by record` is the sum's difference from the stage's record, with the standard error of its mean over the eight and their standard deviation, least and greatest values):
+
+| Band | Sequence | Sum of the three | Stage | Record by record | Standard deviation | Least to greatest | Correlation |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `7k` | rising | −132.67 | −133.43 ± 1.05 | +0.68 ± 0.44 | 1.24 | −1.96 to +2.02 | +0.92 |
+| `7k` | falling | −131.32 | −131.96 ± 1.01 | +0.85 ± 0.39 | 1.11 | −0.86 to +3.00 | +0.92 |
+| `7k` | **fundamental** | **−147.61** | **−149.05 ± 0.96** | **+1.94 ± 1.03** | **2.91** | **−1.20 to +7.48** | **+0.28** |
+| `7k` | duty | −132.06 | −132.73 ± 1.00 | +0.71 ± 0.38 | 1.08 | −1.49 to +2.17 | +0.93 |
+| `20k` | rising | −135.66 | −135.58 ± 0.31 | −0.11 ± 0.30 | 0.84 | −1.29 to +1.00 | +0.60 |
+| `20k` | falling | −133.58 | −133.53 ± 0.43 | −0.04 ± 0.25 | 0.70 | −1.16 to +0.86 | +0.83 |
+| `20k` | **fundamental** | **−149.99** | **−150.37 ± 0.82** | **+0.57 ± 0.30** | 0.85 | −0.36 to +2.00 | +0.95 |
+| `20k` | duty | −134.63 | −134.55 ± 0.38 | −0.08 ± 0.27 | 0.77 | −1.26 to +0.89 | +0.74 |
+| `60k` | rising | −131.57 | −135.60 ± 0.23 | +4.07 ± 0.13 | 0.38 | +3.44 to +4.75 | +0.96 |
+| `60k` | falling | −128.65 | −132.85 ± 0.22 | +4.22 ± 0.12 | 0.34 | +3.56 to +4.70 | +0.96 |
+| `60k` | **fundamental** | **−143.14** | **−147.49 ± 0.27** | **+4.39 ± 0.15** | 0.43 | +3.93 to +5.18 | +0.96 |
+| `60k` | duty | −130.08 | −134.21 ± 0.22 | +4.16 ± 0.13 | 0.36 | +3.50 to +4.73 | +0.96 |
+| `200k` | rising | −143.63 | −143.71 ± 0.14 | +0.08 ± 0.12 | 0.35 | −0.42 to +0.73 | +0.57 |
+| `200k` | falling | −141.36 | −141.43 ± 0.16 | +0.08 ± 0.14 | 0.41 | −0.40 to +0.91 | +0.49 |
+| `200k` | **fundamental** | **−156.35** | **−156.68 ± 0.13** | **+0.34 ± 0.15** | 0.41 | −0.15 to +0.83 | +0.09 |
+| `200k` | duty | −142.52 | −142.59 ± 0.15 | +0.07 ± 0.14 | 0.39 | −0.42 to +0.84 | +0.53 |
+| `600k` | rising | −147.03 | −147.11 ± 0.12 | +0.09 ± 0.08 | 0.22 | −0.21 to +0.45 | +0.77 |
+| `600k` | falling | −144.54 | −144.67 ± 0.12 | +0.14 ± 0.09 | 0.26 | −0.32 to +0.45 | +0.66 |
+| `600k` | **fundamental** | **−158.43** | **−158.57 ± 0.11** | **+0.15 ± 0.09** | 0.27 | −0.32 to +0.45 | +0.55 |
+| `600k` | duty | −145.84 | −145.95 ± 0.12 | +0.12 ± 0.09 | 0.24 | −0.29 to +0.45 | +0.71 |
+
+Filtered period RMS over 10,000 adjacent periods of the rising half-supply crossings of CLK_OUT, after the 200 MHz measurement filter, the three sets at each realization in quadrature beside the stage's own record:
+
+| Realization | Pair (ps) | Leads (ps) | Reference (ps) | In quadrature (ps) | Stage (ps) | Difference (ps) | Every (ps) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.3303 | 0.5959 | 0.3302 | 0.7571 | 0.7576 | −0.0005 | 1.8868 |
+| 2 | 0.3266 | 0.5854 | 0.3323 | 0.7482 | 0.7539 | −0.0057 | 1.8883 |
+| 3 | 0.3313 | 0.5875 | 0.3258 | 0.7490 | 0.7530 | −0.0040 | 1.9260 |
+| 4 | 0.3273 | 0.5904 | 0.3266 | 0.7499 | 0.7582 | −0.0083 | 1.8876 |
+| 5 | 0.3274 | 0.5913 | 0.3287 | 0.7516 | 0.7529 | −0.0013 | 1.8770 |
+| 6 | 0.3282 | 0.5893 | 0.3339 | 0.7526 | 0.7544 | −0.0018 | 1.8692 |
+| 7 | 0.3320 | 0.5925 | 0.3255 | 0.7531 | 0.7565 | −0.0034 | 1.8867 |
+| 8 | 0.3237 | 0.5861 | 0.3279 | 0.7455 | 0.7492 | −0.0037 | 1.8892 |
+| **pooled** | **0.3284 ± 0.0010** | **0.5898 ± 0.0012** | **0.3289 ± 0.0011** | **0.7509 ± 0.0013** | **0.7545 ± 0.0010** | **−0.0036 ± 0.0009** | **1.8889 ± 0.0059** |
+
+1. **The period jitter adds in the variance to the stage's own records**: in quadrature 0.7509 against 0.7545 ps, 99.5 % of the stage's own RMS and 99.06 % of its variance, record by record −0.0036 ± 0.0009 ps and every realization within 0.0083 ps. Section 51's comparison with the stage's first two records (0.7509 against 0.7558 ± 0.0018) stands over the eight.
+2. **Each edge adds in power to the stage's own records**, with the sum and the stage's record correlated 0.92 to 0.93 at the row's band and 0.96 through the line's band, within 0.3 ± 0.3 dB at the row's band and within 0.15 dB pooled in every sequence from 200 kHz.
+3. **The mean of the edges does not resolve from addition in power at the row's band**: +1.94 ± 1.03 dB over the eight, with a standard deviation of 2.91 dB and no correlation between the sum and the stage's record (0.28), where from 200 kHz the sum stands +0.34 ± 0.15 and +0.15 ± 0.09 dB. Against the every-source twins the same sum stood −1.27 ± 0.83 dB (section 51): the two comparisons bracket addition in power with the same scatter, and neither resolves from it.
+4. **The band from 60 to 200 kHz is the deck's line's, counted three times in the sum and once in the stage's record**: +4.07 to +4.39 ± 0.15 dB over the eight in every sequence. The band is not the sources', and no kind divides it.
+
+### The leads' two sets beside the leads' records
+
+The branch's (`nmirror`) and the diode's (`pdiode`) records over eight realizations, the first two from section 50, beside section 49's `leads` records at the same realizations; `share` is the set's power over the leads' records'; `twins` the difference record by record. Levels in dBc/Hz.
+
+| Band | Sequence | Branch | Leads | Share | Twins | Scatter | Diode | Share | Twins | Scatter |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `7k` | rising | −133.80 ± 1.18 | −133.36 ± 1.16 | 90.4 % | −0.38 ± 0.18 | 3.34 | −147.46 ± 1.12 | 3.9 % | −14.00 ± 1.49 | 3.16 |
+| `7k` | falling | −131.85 ± 1.25 | −132.21 ± 1.09 | 108.7 % | −0.01 ± 0.19 | 3.52 | −147.95 ± 0.87 | 2.7 % | −15.24 ± 1.33 | 2.47 |
+| `7k` | **fundamental** | **−149.09 ± 1.09** | **−150.79 ± 0.78** | **147.7 %** | **+1.01 ± 0.56** | **3.07** | **−160.78 ± 1.77** | **10.0 %** | **−12.39 ± 1.82** | **4.99** |
+| `7k` | duty | −132.82 ± 1.23 | −132.82 ± 1.13 | 100.1 % | −0.19 ± 0.16 | 3.48 | −147.92 ± 0.98 | 3.1 % | −14.71 ± 1.42 | 2.76 |
+| `20k` | rising | −136.23 ± 0.39 | −136.24 ± 0.38 | 100.0 % | −0.02 ± 0.15 | 1.11 | −150.82 ± 0.52 | 3.5 % | −14.66 ± 0.44 | 1.46 |
+| `20k` | falling | −134.17 ± 0.50 | −134.27 ± 0.43 | 102.3 % | +0.03 ± 0.18 | 1.43 | −149.50 ± 0.52 | 3.0 % | −15.26 ± 0.57 | 1.47 |
+| `20k` | **fundamental** | **−151.38 ± 0.97** | **−151.60 ± 0.76** | **105.4 %** | **−0.01 ± 0.33** | **2.74** | **−168.49 ± 0.78** | **2.0 %** | **−16.94 ± 0.67** | **2.22** |
+| `20k` | duty | −135.19 ± 0.45 | −135.25 ± 0.39 | 101.4 % | +0.02 ± 0.16 | 1.27 | −150.18 ± 0.52 | 3.2 % | −14.98 ± 0.51 | 1.46 |
+| `200k` | rising | −145.07 ± 0.16 | −144.69 ± 0.17 | 91.7 % | −0.38 ± 0.04 | 0.45 | −154.60 ± 0.13 | 10.2 % | −9.90 ± 0.19 | 0.36 |
+| `200k` | falling | −142.93 ± 0.18 | −142.63 ± 0.18 | 93.3 % | −0.30 ± 0.04 | 0.52 | −153.52 ± 0.15 | 8.2 % | −10.88 ± 0.23 | 0.43 |
+| `200k` | **fundamental** | **−159.35 ± 0.21** | **−159.23 ± 0.19** | **97.4 %** | **−0.12 ± 0.08** | **0.59** | **−169.31 ± 0.25** | **9.8 %** | **−10.10 ± 0.38** | **0.70** |
+| `200k` | duty | −144.00 ± 0.17 | −143.66 ± 0.18 | 92.5 % | −0.34 ± 0.04 | 0.49 | −154.16 ± 0.14 | 8.9 % | −10.49 ± 0.21 | 0.40 |
+| `600k` | rising | −149.43 ± 0.08 | −148.55 ± 0.10 | 81.6 % | −0.88 ± 0.06 | 0.22 | −156.11 ± 0.05 | 17.5 % | −7.56 ± 0.11 | 0.14 |
+| `600k` | falling | −147.19 ± 0.07 | −146.46 ± 0.09 | 84.7 % | −0.72 ± 0.05 | 0.19 | −154.94 ± 0.07 | 14.2 % | −8.48 ± 0.09 | 0.20 |
+| `600k` | **fundamental** | **−162.42 ± 0.08** | **−162.10 ± 0.10** | **92.7 %** | **−0.33 ± 0.03** | **0.23** | **−173.98 ± 0.15** | **6.5 %** | **−11.90 ± 0.16** | **0.42** |
+| `600k` | duty | −148.33 ± 0.07 | −147.53 ± 0.09 | 83.2 % | −0.80 ± 0.06 | 0.20 | −155.55 ± 0.06 | 15.8 % | −8.02 ± 0.10 | 0.16 |
+
+The two sets' power sum beside the leads' record at each realization over the eight:
+
+| Band | Sequence | Sum of the two | Leads | Sum over the leads | Record by record | Least to greatest | Correlation |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `7k` | rising | −133.62 | −133.36 ± 1.16 | −0.26 | −0.11 ± 0.21 | −0.70 to +1.02 | +0.98 |
+| `7k` | falling | −131.74 | −132.21 ± 1.09 | +0.47 | +0.17 ± 0.18 | −0.48 to +1.00 | +0.99 |
+| `7k` | **fundamental** | **−148.81** | **−150.79 ± 0.78** | **+1.98** | **+1.41 ± 0.59** | **−0.62 to +3.70** | **+0.83** |
+| `7k` | duty | −132.68 | −132.82 ± 1.13 | +0.14 | +0.03 ± 0.16 | −0.55 to +0.74 | +0.99 |
+| `20k` | rising | −136.09 | −136.24 ± 0.38 | +0.15 | +0.14 ± 0.14 | −0.61 to +0.54 | +0.93 |
+| `20k` | falling | −134.05 | −134.27 ± 0.43 | +0.22 | +0.17 ± 0.17 | −0.73 to +0.78 | +0.95 |
+| `20k` | **fundamental** | **−151.29** | **−151.60 ± 0.76** | **+0.31** | **+0.09 ± 0.32** | −1.50 to +1.43 | +0.96 |
+| `20k` | duty | −135.05 | −135.25 ± 0.39 | +0.20 | +0.16 ± 0.15 | −0.67 to +0.63 | +0.94 |
+| `60k` | rising | −133.21 | −135.78 ± 0.22 | +2.57 | +2.60 ± 0.10 | +2.31 to +2.97 | +1.00 |
+| `60k` | falling | −130.31 | −132.98 ± 0.24 | +2.67 | +2.71 ± 0.11 | +2.34 to +3.18 | +0.99 |
+| `60k` | **fundamental** | **−144.82** | **−147.62 ± 0.34** | **+2.80** | **+2.87 ± 0.17** | +2.30 to +3.51 | +0.98 |
+| `60k` | duty | −131.73 | −134.36 ± 0.23 | +2.63 | +2.66 ± 0.11 | +2.33 to +3.09 | +0.99 |
+| `200k` | rising | −144.61 | −144.69 ± 0.17 | +0.08 | +0.09 ± 0.04 | −0.02 to +0.31 | +0.98 |
+| `200k` | falling | −142.57 | −142.63 ± 0.18 | +0.06 | +0.07 ± 0.04 | −0.09 to +0.26 | +0.98 |
+| `200k` | **fundamental** | **−158.93** | **−159.23 ± 0.19** | **+0.30** | **+0.31 ± 0.07** | −0.04 to +0.55 | +0.92 |
+| `200k` | duty | −143.60 | −143.66 ± 0.18 | +0.06 | +0.07 ± 0.04 | −0.06 to +0.26 | +0.98 |
+| `600k` | rising | −148.58 | −148.55 ± 0.10 | −0.03 | −0.03 ± 0.06 | −0.28 to +0.25 | +0.81 |
+| `600k` | falling | −146.51 | −146.46 ± 0.09 | −0.05 | −0.05 ± 0.05 | −0.24 to +0.20 | +0.85 |
+| `600k` | **fundamental** | **−162.13** | **−162.10 ± 0.10** | **−0.03** | **−0.03 ± 0.03** | −0.19 to +0.10 | +0.96 |
+| `600k` | duty | −147.58 | −147.53 ± 0.09 | −0.05 | −0.04 ± 0.05 | −0.27 to +0.22 | +0.83 |
+
+1. **The two sets add in power to the leads' records in each edge and in their half-distance at the row's band**, −0.11 ± 0.21 to +0.17 ± 0.18 dB record by record over eight with correlations of 0.98 to 0.99, and within 0.17 ± 0.17 dB from 20 to 60 kHz and 0.09 ± 0.04 dB from 200 kHz. Section 50's reading over two stands: the pulse-width modulation of CLK_OUT is the branch's (90 to 109 % of the leads' power in each edge, 100.1 % in their half-distance), the diode's sources 3 to 4 % of it, 14 to 15 dB under.
+2. **The period jitter adds in quadrature to the leads' own**: 0.5898 ± 0.0010 against 0.5898 ± 0.0012 ps, 99.99 % of its variance, record by record −0.0000 ± 0.0007 ps; the branch's 0.5264 ± 0.0010 ps hold 79.6 % of the leads' variance and the diode's 0.2660 ± 0.0007 the other 20.35 %, the white floors −161.83 and −167.76 dBc/Hz against the leads' −160.84.
+3. **In the mean of the edges the sum stands +1.41 ± 0.59 dB over the leads' records at the row's band**, from −0.62 to +3.70 dB with a correlation of 0.83, +0.09 ± 0.32 from 20 to 60 kHz and −0.03 ± 0.03 from 600 kHz: the mean of a set's record is 17 to 18 dB under its edges (section 51) and scatters as the mean of a record does, 2.74 to 4.99 dB over the eight in the two sets against 2.20 in the leads' own records.
+4. **The band from 60 to 200 kHz is the deck's line's, counted twice in the sum**: +2.60 to +2.87 ± 0.17 dB over the leads' records in every sequence.
+
+### The scatter of a record
+
+The standard deviation of the eight realizations' dB values in the mean of the edges, with each set's power mean and the standard error of that mean, beside the within-record standard error of the band (`se`, the bands' bin counts):
+
+| Band | Within-record `se` | Pair | Leads | Reference | Stage | Branch | Diode |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `7k` | 2.27 | −151.85 ± 1.11, sd 3.13 | −150.79 ± 0.78, sd 2.20 | −156.11 ± 1.48, sd 4.17 | −149.05 ± 0.96, sd 2.72 | −149.09 ± 1.09, sd 3.07 | −160.78 ± 1.77, sd 4.99 |
+| `20k` | 1.31 | −155.59 ± 0.53, sd 1.49 | −151.60 ± 0.76, sd 2.14 | −164.64 ± 0.66, sd 1.85 | −150.37 ± 0.82, sd 2.33 | −151.38 ± 0.97, sd 2.74 | −168.49 ± 0.78, sd 2.22 |
+| `60k` | 0.69 | −148.01 ± 0.16, sd 0.45 | −147.62 ± 0.34, sd 0.96 | −148.12 ± 0.09, sd 0.27 | −147.49 ± 0.27, sd 0.77 | −147.61 ± 0.32, sd 0.92 | −148.06 ± 0.10, sd 0.29 |
+| `200k` | 0.41 | −160.11 ± 0.18, sd 0.52 | −159.23 ± 0.19, sd 0.54 | −168.32 ± 0.18, sd 0.50 | −156.68 ± 0.13, sd 0.37 | −159.35 ± 0.21, sd 0.59 | −169.31 ± 0.25, sd 0.70 |
+| `600k` | 0.24 | −161.26 ± 0.07, sd 0.20 | −162.10 ± 0.10, sd 0.29 | −171.63 ± 0.12, sd 0.35 | −158.57 ± 0.11, sd 0.31 | −162.42 ± 0.08, sd 0.23 | −173.98 ± 0.15, sd 0.42 |
+
+1. **At the row's band every set's records scatter 2.20 to 4.99 dB in the mean against a within-record standard error of 2.27 dB**, and under 1.0 dB in the three highest bands against 0.69, 0.41 and 0.24: the scatter of a record's mean at the row's band is the estimator's in every set, and the branch's is not its own (3.07 dB against the three sets' 2.20 to 4.17 in section 51 and the stage's own 2.72). In the edges the scatter is 2.84 to 3.52 dB at the row's band for the stage's and the branch's records and under 0.7 dB from 200 kHz.
+2. **Eight records pool the row's band to ±0.78 to ±1.77 dB in the mean of the edges** for the six columns, where the single bins at +10 kHz scatter 4.4 to 5.5 dB across the eight and pool to ±1.67 to ±1.93 (the stage's −146.86 ± 1.71 against the every-source −144.49 ± 0.90, the branch's −147.82 ± 1.67 against the leads' −149.53 ± 1.99 and the diode's −160.37 ± 1.93).
+
+### What this makes of section 51's items
+
+1. **Section 51's item 1 is answered in its size and open in its cause.** Over eight matched realizations the three sets' edges and their half-distance add in power to the stage's own records (+0.68 ± 0.44, +0.85 ± 0.39 and +0.71 ± 0.38 dB at the row's band, within 0.15 dB from 200 kHz) and their period jitter in quadrature to 99.06 % of its variance; in the mean of the edges the sum stands +1.94 ± 1.03 dB over the stage's own records at the row's band, record by record from −1.20 to +7.48 dB (standard deviation 2.91, correlation 0.28), not resolved from addition in power, as the every-source comparison was not (−1.27 ± 0.83 dB). The first realization's +3.37 dB is one of eight that include a +7.48; what a record's mean departs by is the estimator's scatter, and these records do not determine a cause beyond it. **The scatter of the NMOS bias branch alone is 3.07 dB in the mean over eight, the estimator's own**; section 50's two records 4.13 dB apart are one draw of it.
+2. **The leads' two sets add in power to the leads' records in every sequence the bands resolve**, and the branch alone holds 90 to 109 % of each edge's power at the row's band over eight: the pulse-width modulation of CLK_OUT is the NMOS bias branch's in every realization, and its mean, like every set's, scatters 3 dB.
+3. **The row's quantity is still read through a mean that no set holds.** In the mean of the edges at the row's band the stage's own records read −149.05 ± 0.96, the three sets' sum −147.61 ± 0.73 and the every-source records −146.53 ± 0.54 dBc/Hz: the output chain's set holds the 3.2 dB between the first and the last (section 47), and no partition of the stage's sources adds in it to within a record's scatter. The harmonics of the impulse sensitivity on the switching trajectory (section 48's item 4) remain the uncomputed path.
+4. **No cheaper deck for the row's records from section 51's conclusion changes**: the stage's three sets hold 78 % of the every-source power in the mean at the row's band and 15.8 % of the period jitter's variance (0.7509 against 1.8889 ps in quadrature), the stage's own deck 56.0 % of the mean's power and 15.95 % of the jitter's (0.7545 ps).
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Started (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `eight-stage` | `klt-sim-8032669e1b35` | `sim` | c7i.4xlarge | 6 | 20:12:19 | 1651 |
+| `eight-nmirror` | `klt-sim-92f4bfc5d018` | `sim` | c7i.4xlarge | 6 | 20:13:37 | 833 |
+| `eight-pdiode` | `klt-sim-0e6c316e99ca` | `sim` | c6i.4xlarge | 6 | 20:14:48 | 1016 |
+
+1. **The three pools ran on the `sim` profile, one worker a deck.** The decks were composed at 20:10 UTC and the pools submitted one after the other under `--wait-for-capacity 600`, each with a worker per deck, the unit bound at 3000 s for the stage's and 2700 s for the other two and the whole-job bound at the profile's ceiling (3590 s); each submission returned its id within 70 to 87 s of its start (20:12:13, 20:13:34 and 20:14:44 UTC) and the fleet started the jobs within 6 s of that, no refusal in the client's log. The units ran 1613 to 1637, 809 to 818 and 986 to 1001 s.
+2. Every record was read from the fleet's export (`read`, `collect`) and `verify` holds the four tables to the three sealed exports, run again on the host that wrote this section. Nothing ran on this host.
+
+### What remains
+
+This list replaces that of section 51.
+
+1. The cause of a record's departure in the mean of the edges at the row's band, now bounded at 2.9 dB record by record over eight matched pairs (+1.94 ± 1.03 dB over the stage's own records, −1.27 ± 0.83 under the every-source twins): whether the estimator's scatter accounts for all of it, or a record's mean carries an interaction between sets that the edges do not. Twenty records a set would resolve a shortfall of that size; none of the decks here is cheaper for it (section 36).
+2. The mean of the edges, the row's quantity: a path that reads it, against the stage's own −149.05 ± 0.96, the branch's −149.09 ± 1.09 and the three sets' −151.85 ± 1.11, −150.79 ± 0.78 and −156.11 ± 1.48 dBc/Hz from 7 to 20 kHz. The harmonics of the impulse sensitivity on the switching trajectory (section 48's item 4) are the uncomputed one.
+3. Section 49's item 3's other half: the instances' currents over the switching trajectory rather than at the static operating point, the over-prediction of 0.1 to 4.0 dB in the two lowest bands.
+4. The PHASE-NOISE row at `T/800`: twelve more records at the row's length from the reference's start, with every group's sources in the deck, each over the fleet's unit ceiling as one unit: the continuation of one transient across jobs or a longer unit ceiling.
+5. Section 47's items 3 and 4: the red departure under 6 kHz; section 41's item 3 as section 46 states it; the amplitude's conversion at the plant's level; corners, supply and load for both rows. Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout, the three recorded jobs are attached and every unit is read again and held to the committed tables; nothing is launched on the fleet.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/stage_eight.py" compose   # each request dry-runs valid
+python3 "$record/stage_eight.py" read eight-stage klt-sim-8032669e1b35 --workers 2 > /tmp/eight-stage.csv
+python3 "$record/stage_eight.py" read eight-nmirror klt-sim-92f4bfc5d018 --workers 2 > /tmp/eight-nmirror.csv
+python3 "$record/stage_eight.py" read eight-pdiode klt-sim-0e6c316e99ca --workers 2 > /tmp/eight-pdiode.csv
+# the untouched archive first: exact units in each table, every row but the wall time
+python3 "$record/stage_eight.py" verify --workers 2
+python3 "$record/stage_eight.py" summary
+cd sim/tests
+python3 -m unittest test_noise.StageEight
+```
+
+To run the pools again instead, from another fresh checkout (a directory takes one run), submit and attach the ids the submissions return:
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/stage_eight.py" compose
+for job in eight-stage eight-nmirror eight-pdiode; do
+    id=$(klt sim "$record/_build/fleet/eight/$job/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json |
+         python3 -c 'import json, sys; print(json.load(sys.stdin)["job_id"])')
+    echo "$job $id"
+    echo "$id" > "$record/_build/fleet/eight/$job/job-id"
+done
+# once the three jobs report done (klt sim --job-status):
+for job in eight-stage eight-nmirror eight-pdiode; do
+    python3 "$record/stage_eight.py" read "$job" "$(cat "$record/_build/fleet/eight/$job/job-id")" --workers 2 > "/tmp/$job.csv"
+done
+python3 "$record/stage_eight.py" collect --workers 2
+python3 "$record/stage_eight.py" verify --workers 2   # the new exports against the untouched archive
+```
