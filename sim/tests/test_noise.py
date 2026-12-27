@@ -8670,6 +8670,9 @@ class SourceGroups(unittest.TestCase):
         text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
         paragraphs = text.split("\n\n")
         overview = next(p for p in paragraphs if "(noise-qualification/README.md#47-" in p)
+        # a paragraph of its own, not run on from section 46's entry
+        self.assertTrue(overview.startswith("The candidate's noise sources read by groups"), overview[:80])
+        self.assertNotIn("(noise-qualification/README.md#46-", overview)
         record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
         section = record[record.index("\n## 47. "):]
         for phrase in SECTION_47_RECORD:
