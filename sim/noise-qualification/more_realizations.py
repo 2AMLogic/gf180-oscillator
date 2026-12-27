@@ -210,21 +210,42 @@ def collect(workers: int = 2) -> None:
     print(*(("collected", *sorted(added)) if added else ("nothing to collect: every sealed run has its rows",)))
 
 
+def archive(path_: Path) -> dict[str, dict]:
+    """A committed table of these pools by unit, holding each unit once and no unit but theirs: a repeated row, or
+    one of another section's records, is an error, since :func:`tables` lays these rows over the earlier sections'.
+    A table not written yet is empty."""
+    if not path_.is_file():
+        return {}
+    with path_.open() as handle:
+        names = [row["unit"] for row in csv.DictReader(handle)]
+    if repeated := sorted({name for name in names if names.count(name) > 1}):
+        raise SystemExit(f"{path_.name}: repeated rows of {' '.join(repeated)}")
+    if outside := sorted(set(names) - set(UNITS)):
+        raise SystemExit(f"{path_.name}: rows of units outside these pools: {' '.join(outside)}")
+    return base.recorded(path_)
+
+
 def verify(workers: int = 2) -> None:
-    """Read every unit again from its verified export and hold the rows to the four committed tables, every
-    column but the unit's wall time. Nothing is written; a missing unit or a differing row is an error."""
+    """Read every unit again from its verified export and hold the four committed tables to them: the settling table
+    holds every sealed unit once and each waveform table every passed unit once, with no other row, and every row is
+    the export's in every column but the unit's wall time. Nothing is written."""
     units = exports(collected())
     if missing := [name for name in UNITS if name not in units]:
         raise SystemExit(f"no sealed run of {' '.join(missing)}")
-    committed = base.recorded(RECORD)
+    passed = {name for name, _ in waveforms(units)}
+    held = {path_: archive(path_) for path_ in (RECORD, STATES, OFFSET, EDGE)}
+    for path_, rows in held.items():
+        expected = set(units) if path_ == RECORD else passed
+        if set(rows) != expected:
+            raise SystemExit(f"{path_.name}: missing {' '.join(sorted(expected - set(rows))) or 'none'}, "
+                             f"not passed {' '.join(sorted(set(rows) - expected)) or 'none'}")
     tables = [(RECORD, reading_rows(units, workers))]
     tables += [(path_, pool.rows_of(function, [task(*item) for item in waveforms(units)], fields, workers))
-               for path_, function, fields, task in companions(committed)]
+               for path_, function, fields, task in companions(held[RECORD])]
     differing = []
     for path_, lines in tables:
-        held = base.recorded(path_)
         for row in csv.DictReader(lines):
-            old = held.get(row["unit"])
+            old = held[path_].get(row["unit"])
             if old is None or {**old, "unit_s": ""} != {**row, "unit_s": ""}:
                 differing.append(f"{path_.name}:{row['unit']}")
     if differing:
@@ -249,7 +270,7 @@ def tables() -> tuple[dict[str, dict], ...]:
     """The four tables of the sets beside those of their companions: the settling rows, the single bins and
     the two edges over the bands, each a merge of the every-source records (section 29), section 47's groups'
     (the output chain's and the stage's), section 48's sets', section 49's sets' and these."""
-    mine = tuple(base.recorded(p) if p.is_file() else {} for p in (RECORD, OFFSET, EDGE))
+    mine = tuple(archive(p) for p in (RECORD, OFFSET, EDGE))
     merged = []
     for mine_table, every, stage_table, lead_table, chain in zip(
             mine, (base.recorded(dense.RECORD), base.recorded(dense.OFFSET), base.recorded(plant.EDGES)),
@@ -307,11 +328,13 @@ def levels(table: dict[str, dict], kind: str, key: str, companion: str = "every"
 
 
 def jitter(table: dict[str, dict], kind: str, companion: str = "every") -> dict | None:
-    """The PERIOD-JITTER reading of a set beside its companion's records at the same realizations: the pooled
+    """The PERIOD-JITTER reading of a set beside its companion's records at the same realizations, both sides
+    pooled over those the two share: the pooled
     filtered period RMS of each with its standard error, the set's share of the companion's variance, the
     remainder in quadrature, and the white floor each implies (:func:`sustaining_noise.floor`) at ``CARRIER``."""
     a, b = set_of(table, kind), twins_of(table, kind, companion)
-    if not a or not b:
+    a = {r: a[r] for r in b}
+    if not b:
         return None
     x, y = edges.pooled_jitter(a, list(a)), edges.pooled_jitter(b, list(b))
     variance = y["rms_ps"] ** 2 - x["rms_ps"] ** 2

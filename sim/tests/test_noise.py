@@ -8581,11 +8581,11 @@ SECTION_50_PATH_RECORD: tuple[str, ...] = (
 
 SECTION_51_PHRASES: tuple[str, ...] = (
     "the period jitter and each edge add in power across the three sets, the mean of the edges adds in power to the stage's own records "
-    "where the bands resolve it, and a record's mean scatters 2 to 4 dB at +10 kHz, the estimator's own",
+    "where the bands resolve it, and a record's mean scatters 2 to 4 dB at +10 kHz",
     "one pool a set with a worker per deck on the `sim` profile (1080 to 1387 s a unit on an m6i.4xlarge), all eighteen settled",
     "0.3284 ± 0.0010 ps with the pair's sources, 0.5898 ± 0.0012 with the leads' and 0.3289 ± 0.0011 with the reference's, against the "
     "every-source records' 1.8889 ± 0.0059 (3.0, 9.75 and 3.0 % of the variance; in quadrature 0.7509 ps, 99.4 % of the stage's own "
-    "0.7558 ± 0.0018)",
+    "0.7558 ± 0.0018, 98.7 % of its variance)",
     "the leads' set holds 93.0 and 90.0 % of the every-source power in the rising and the falling edge, the pair's 7.2 and 13.4 % and the "
     "reference's 8.9 and 7.2 %, and the three sets' sums stand within 0.5 dB of the every-source records in each edge and in their "
     "half-distance, record by record -0.02 ± 0.52 to +0.23 ± 0.36 dB",
@@ -8594,8 +8594,11 @@ SECTION_51_PHRASES: tuple[str, ...] = (
     "From 200 kHz the three sets' means add in power to the stage's own group records to within 0.2 dB (-156.35 against -156.51 ± 0.08 and "
     "-158.43 against -158.35 ± 0.23), and from 20 to 60 kHz the sum stands 2.87 ± 0.43 dB under the every-source records in eight of eight, "
     "the chain's set's share",
-    "the scatter of the eight realizations' means stands at it in every band (3.13, 2.20 and 4.17 dB in the first band): a record's scatter "
-    "is the estimator's",
+    "against the stage-only deck's two matched records the sum stands +3.37 and -0.41 dB, the six new realizations cannot determine what "
+    "caused the first, and stage additivity from 7 to 20 kHz stays open",
+    "against a measured scatter of the eight realizations' means of 3.13, 2.20 and 4.17 dB: how much of it the estimator causes is open, "
+    "as is the scatter of the NMOS bias branch alone",
+    "would read 6.6 dB low by subtraction, assuming additivity",
     "`noise-qualification/more_realizations.py`: `compose`, `read`, `collect`, `probe`, `offsets`, `edges` and `summary`, with `verify` "
     "holding the four tables to the sealed exports",
     "Both DUT rows remain `incomplete`",
@@ -8606,11 +8609,11 @@ SECTION_51_RECORD: tuple[str, ...] = (
     "**From 7 to 20 kHz the leads' set holds 93.0 and 90.0 % of the every-source power in the rising and the falling edge, the pair's 7.2 and "
     "13.4 % and the reference's 8.9 and 7.2 %, and the three sets' sums stand within 0.5 dB of the every-source records in each edge and in "
     "their half-distance**",
-    "**The mean of the edges adds in power to the stage's own records where the bands resolve it, and at the row's band within the scatter of "
-    "a record.**",
+    "**The mean of the edges adds in power to the stage's own records where the bands resolve it, and at the row's band it is open.**",
     "**-151.85 ± 1.11 (pair), -150.79 ± 0.78 (leads) and -156.11 ± 1.48 dBc/Hz (reference)**",
     "**record by record the sum stands -1.27 ± 0.83 dB from the every-source twins, from -4.52 to +2.89 dB**",
-    "**The scatter of a record is the estimator's, not the realization's.**",
+    "**The measured scatter of a record, beside the within-record error.**",
+    "these figures do not determine how much of the variation the estimator causes",
     "**3.13 dB with the pair's sources, 2.20 with the leads' and 4.17 with the reference's**",
     "`dsub_t800_pair_r03` | pair | 10 | `3777dbd8dab19124` | 1381.6",
     "`dbn_t800_leads_r08` | leads | 6 | `824d12d598eb3ec3` | 1200.4",
@@ -8623,9 +8626,10 @@ SECTION_51_RECORD: tuple[str, ...] = (
     "**From 200 kHz the three sets' means add in power to the stage's own records to within 0.2 dB**",
     "**At the row's band the sum is not resolved from addition in power.**",
     "**From 20 to 60 kHz the three sets leave 45 % of the every-source power in the mean, and the chain's set holds it**",
-    "**Section 48's non-addition was the scatter of two records.**",
-    "**Section 50's item 3 is answered, and section 48's item 3 with it.**",
-    "**The scatter of a record is the estimator's**",
+    "**Stage additivity from 7 to 20 kHz stays open.**",
+    "**Section 50's item 3 and section 48's item 3 are answered in part.**",
+    "**The measured scatter of a record is 2.20 to 4.17 dB at the row's band**",
+    "under an additivity assumption that stays open for the stage at this band",
     "**No cheaper deck for the row's records from leaving a group out.**",
     "**The mean of the edges is still off every computed path**",
     "**The three pools ran on the `sim` profile, one worker a deck.**",
@@ -10179,6 +10183,16 @@ class MoreRealizations(unittest.TestCase):
         self.assertEqual((chain["records"], chain["chain"][0], chain["chain"][1]), (2, -151.28, 0.0))
         self.assertEqual(sets.levels({}, "pair", "band"), {"records": 0})
         self.assertEqual(found := sets.levels({sets.unit("pair", 1): {"band": "1"}}, "pair", "band"), {"records": 0})
+        # A set's jitter beside the chain's records is pooled over the chain's two realizations on both sides.
+        for r, rms in ((1, "0.3000"), (2, "0.4000")):
+            rows[sets.unit("leads", r)]["filtered_rms_ps"] = rms
+            rows[groups.unit("chain", r)].update(filtered_rms_ps="1.0000", settled="True")
+        matched = sets.jitter(rows, "leads", "chain")
+        self.assertEqual((matched["group"]["records"], matched["chain"]["records"]), (2, 2))
+        self.assertAlmostEqual(matched["group"]["rms_ps"], math.sqrt((0.3 ** 2 + 0.4 ** 2) / 2))
+        self.assertAlmostEqual(matched["share"], (0.3 ** 2 + 0.4 ** 2) / 2)
+        for r in (1, 2):
+            rows[sets.unit("leads", r)]["filtered_rms_ps"] = "0.5000"
         jitter = sets.jitter(rows, "leads")
         self.assertAlmostEqual(jitter["group"]["rms_ps"], 0.5)
         self.assertAlmostEqual(jitter["every"]["rms_ps"], 1.8888)
@@ -10274,6 +10288,51 @@ class MoreRealizations(unittest.TestCase):
                 self.assertEqual(sets.collected(), [])
                 self.assertEqual(sets.waveforms(sets.exports(sets.collected())), [])
 
+    def test_verification_holds_each_table_to_exactly_the_sealed_units(self):
+        sets = self.sets
+        statuses = {name: "pass" for name in sets.UNITS}
+        failed = sets.unit("leads", 4)
+        statuses[failed] = "timeout"
+
+        def table(function, tasks, fields, workers):
+            print(",".join(fields))
+            for task in tasks:
+                name = task[0] if isinstance(task, tuple) else task.parent.name
+                row = {"unit": name}
+                if "status" in fields:
+                    row.update(status=task[1]["status"], jit_sha256=task[1]["files"].get("jit.txt", "")[:16])
+                print(",".join(row.get(field, "") for field in fields))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.sealed_run(root, statuses)
+            paths = {key: root / f"{key}.csv" for key in ("RECORD", "STATES", "OFFSET", "EDGE")}
+            with patch.multiple(sets, BUILD=root, **paths), patch.object(sets.base, "table", table), \
+                    patch("sys.stdout", io.StringIO()):
+                sets.collect()
+                sets.verify()
+                for key, path in paths.items():
+                    complete = path.read_text()
+                    header, first, *rest = complete.splitlines()
+                    name = first.split(",")[0]
+                    outside = "dsplit_t800_r01" + first[len(name):]
+                    for lines, message in (([header, first, first, *rest], f"repeated rows of {name}"),
+                                           ([header, first, *rest, outside], "outside these pools: dsplit_t800_r01"),
+                                           ([header, *rest], f"missing {name}")):
+                        path.write_text("\n".join(lines) + "\n")
+                        with self.assertRaisesRegex(SystemExit, message, msg=key):
+                            sets.verify()
+                        # The merge behind ``summary`` refuses the two that would displace an earlier record.
+                        if key != "STATES" and "missing" not in message:
+                            with self.assertRaisesRegex(SystemExit, message, msg=key):
+                                sets.tables()
+                    path.write_text(complete)
+                # A waveform row of a unit that did not pass is no record.
+                complete = paths["STATES"].read_text()
+                paths["STATES"].write_text(complete + failed + "," * complete.splitlines()[0].count(",") + "\n")
+                with self.assertRaisesRegex(SystemExit, f"not passed {failed}"):
+                    sets.verify()
+
     def test_the_committed_tables_hold_the_sealed_exports(self):
         """``verify`` over the three recorded pools: every row of the four tables against its sealed export."""
         sets = self.sets
@@ -10285,7 +10344,7 @@ class MoreRealizations(unittest.TestCase):
     def test_the_committed_tables_state_the_sets_reading(self):
         """The four committed tables read as section 51 states them: the three sets over eight realizations beside the every-source
         records, their period jitter and each edge adding in power, their means adding where the bands resolve them, and the scatter
-        of a record at the estimator's own error."""
+        of a record beside the within-record error."""
         sets, groups, edges = self.sets, self.sets.groups, self.sets.edges
         rows, near, bands = sets.tables()
         self.assertEqual(list(sets.base.recorded(sets.RECORD)), list(sets.UNITS))
@@ -10317,11 +10376,15 @@ class MoreRealizations(unittest.TestCase):
             self.assertAlmostEqual(jitter[kind]["group"]["rms_ps"], rms, delta=5e-5, msg=kind)
             self.assertAlmostEqual(jitter[kind]["share"], share, delta=5e-5, msg=kind)
         self.assertAlmostEqual(jitter["pair"]["every"]["rms_ps"], 1.8889, delta=5e-5)
+        chain = sets.jitter(rows, "reference", "chain")
+        self.assertEqual((chain["group"]["records"], chain["chain"]["records"]), (2, 2))
+        self.assertAlmostEqual(chain["group"]["rms_ps"], 0.331252, delta=5e-7)
         stage_rows = sets.base.recorded(groups.RECORD)
         stage = edges.pooled_jitter({r: stage_rows[groups.unit("stage", r)] for r in groups.REALIZATIONS}, list(groups.REALIZATIONS))
         quadrature = math.sqrt(sum(jitter[kind]["group"]["rms_ps"] ** 2 for kind in sets.KINDS))
         self.assertAlmostEqual(quadrature, 0.7509, delta=5e-5)
         self.assertAlmostEqual(quadrature / stage["rms_ps"], 0.994, delta=0.001)
+        self.assertAlmostEqual((quadrature / stage["rms_ps"]) ** 2, 0.987, delta=0.001)
         # Each edge and their half-distance: the leads' set holds most of the every-source power in the two lowest bands, and the three
         # sets' sums stand within half a decibel of the every-source records there.
         for band, shares in (("7k", (0.930, 0.900, 0.934)), ("20k", (0.831, 0.778, 0.819))):
@@ -10362,7 +10425,7 @@ class MoreRealizations(unittest.TestCase):
         self.assertAlmostEqual(mean_error(difference("60k", "fundamental"))[0], 2.80, delta=0.005)
         committed = sets.base.recorded(sets.EDGE)
         self.assertEqual({row["line_rising_hz"] for row in committed.values()}, {"67383"})
-        # The scatter of a record's mean at the row's band stands at the estimator's own error, 2.27 dB within a record.
+        # The measured scatter of a record's mean at the row's band, beside the 2.27 dB standard error within a record.
         for kind, (scatter, least, greatest) in (("pair", (3.13, -156.93, -147.39)), ("leads", (2.20, -153.05, -146.47)),
                                                  ("reference", (4.17, -164.60, -151.45))):
             found = sets.levels(bands, kind, "band_fundamental_7k_dbc_hz")["group_scatter_db"]
