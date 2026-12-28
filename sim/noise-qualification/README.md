@@ -6051,3 +6051,151 @@ done
 python3 "$record/stage_eight.py" collect --workers 2
 python3 "$record/stage_eight.py" verify --workers 2   # the new exports against the untouched archive
 ```
+
+## 53. The slow transfer of each instance's port current to the two edges on the switching trajectory: every instance of the pair and of the bias network moves the edges directly and flat in the offset, and the direct path predicts the mean of the edges, the row's quantity, to within 0.02 to 0.86 dB where a set's sources hold it — 2026-12-28
+
+Sections 47 to 52 read the mean of the edges, the row's quantity, above every computed path: the pair's eight records at −151.85 ± 1.11 dBc/Hz from 7 to 20 kHz against the −175.7 that the carrier's shift under a constant current gives them (section 30's `K`, section 31's bench), the leads' at −150.79 ± 0.78 and the reference's at −156.11 ± 1.48 against the −154.61 and −166.16 of `vref`'s path (section 49), and section 52 named the harmonics of the impulse sensitivity on the switching trajectory as the uncomputed one. The part of a set's mean above its white floor falls as 1/f from 20 to 60 kHz to 7 to 20 kHz (section 31, section 52), the shape of a displacement that reaches the edges directly and flat in the offset, not the 1/f³ of the carrier's shift nor the 1/f² of the harmonics. Section 49 found such a direct path for the bias network in `vref`, and none for the pair. Here section 35's `T/800` reference deck `sbase_t800` (no source, the settled seed, `trtol` 1/16, 800 samples a period, the deterministic twin of the group records') carries a sinusoidal current across the drain-source port of one instance at a time, at the top level of the deck where section 30 names the ports and at its amplitude (a tenth of the instance's drain current), at 10 kHz for the pair's five instances and the bias network's five and at 30 kHz for the pair's, with the pair's `mdp2` and the network's `mnm` at half their current besides. The fitted sinusoid of each sequence, the rising and the falling edge, their mean and half their distance, is turned about the sequence's own first time onto the axes of the injected current: its sine axis is the part in phase with the current, the direct part, flat in the offset; its cosine axis, a quarter turn behind, is where the carrier's shift would lie, which section 30's `K` predicts in size and sign. Each set's level is then predicted from what the decks inject, the period-average thermal and the 1/f PSDs of `switching-sources.json` at the offset, through the decks' own transfer, in the row's units, and held against the records of sections 48 to 52.
+
+**Every instance moves the edges directly, and flat in the offset.** At 10 kHz the two edges of CLK_OUT move against each other under every instance's current, and in each instance of the pair their mean moves too, 1.5 to 17.9 dB under half the distance of the edges where the network's is 15.0 to 24.4 dB under it. The network's five read as section 49's `vref` decks and bench have them: the reference's two instances, `miref` and `mref`, the rising edge **+306.97 and +306.96 ps, the falling −324.83 and −324.85, their mean −8.90 and −8.92 and half their distance −315.89 and −315.89 ps** for 2.46 µA; the leads `mnm` and `mpbd` −299.21 and −305.38 in the rising edge and +321.06 and +323.66 in the falling, `mnbd` +197.71 and −277.55 with their mean −39.90 ps. The pair's five read **`mdp2` +56.57 and −175.95 ps in the two edges and −59.68 in their mean, `mlr` +97.65 and −179.61 and −40.97, `mtail` +80.86 and −6.54 and +37.17, `mlm` −84.88 and +154.69 and +34.89, `mdp1` −126.22 and +158.74 and +16.25 ps** for 14.48 to 29.02 µA, all in phase with the current. From 10 to 30 kHz the mean's whole slow transfer of the pair's instances stands at ×0.96 (`mtail`) to ×1.23 (`mdp1`), and the in-phase part of each edge above 50 ps at ×1.02 to ×1.11: **flat to within a decibel where a carrier's shift would fall to a third**. The half-current decks read 0.4959 to 0.5003 of the full ones' amplitude in every sequence for `mdp2` and 0.4948 to 0.4993 for `mnm`, their phases the same to 0.002 rad: the response is the current's to a per cent at 60 to 320 ps of a 20.8 ns half-period.
+
+**The direct path is the mean's.** Through the decks' own in-phase transfer the PSDs the decks inject give, in the mean of the edges from 7 to 20 kHz, **the pair −152.21 dBc/Hz against its records' −151.85 ± 1.11, the leads −150.40 against −150.79 ± 0.78, the bias network −150.38 against −151.02 ± 1.16 and the stage's ten instances −148.19 against the stage's −149.05 ± 0.96: within 0.02 to 0.86 dB**; at 30 kHz **the pair −155.57 against −155.59 ± 0.53 from 20 to 60 kHz**, the transfer's rise from 10 to 30 kHz meeting the 1/f PSD's fall. With the quadrature parts in power the four read −151.97, −149.23, −149.14 and −147.32: 0.12 dB under the pair's record and 1.56 to 1.88 dB over the others'. In each edge the direct path stands 1.4 to 3.3 dB over every set's records, the reference's 1.7 and 1.8 dB over its eight where section 49's prediction through the bench stood 0.1 and 0.8 dB under its two: the transfer is now the deck's own and the over-prediction is the injected PSDs'. **The reference's mean is the deck's own reading:** its direct path gives −172.62, and its records read −156.11 ± 1.48, within the −153.61 to −166.30 dBc/Hz the source-free `T/800` deck reads in its windows (section 37), as the enable devices' did (section 48).
+
+**The carrier's shift is not what the quadrature axis reads.** Section 30's `K` puts +4.35 ps of quadrature in the mean of `mdp2`'s deck at 10 kHz, +2.07 in `mlr`'s and +0.31 in `mdp1`'s; the decks read **−9.21, −9.19 and +8.46 ps**, and from 10 to 30 kHz these fall to 0.48, 0.52 and 0.55 of themselves, between the 1 of a flat displacement and the third of a carrier's shift. The quadrature parts are the direct path's own phase lag to within what two offsets resolve (the falling edge's 8.6° against the rising's 3.0° in the network's instances, 8.8° in the mean of `mdp2` and 12.6° in `mlr`'s), and the levels they give in the mean, −164.63 for the pair at 10 kHz and −174.53 at 30 kHz, are 12.8 and 18.9 dB under its records. Whether a constant current in the same port shifts the carrier with the sign and the size of section 30's `K` because it moves the swing as well (up to 1.4 % at a tenth of the drain current, section 30) and a 10 kHz one does not, is not determined here; what is, is that **the 1/f noise of the stage reaches the mean of the edges by the direct path, and section 31's bench under-read it by 23 dB because it computes the carrier's shift alone.**
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, output buffer and 50 fF load, `pierce_osc_v1.spice` as in section 23: section 35's `sbase_t800` with one card, `Idrive <drain> <source> SIN(0 I f)`, before its control block, the deck without the card composing to `397a9daafe864bc6`. The record of the seventeen decks is [port-path-20261228.csv](port-path-20261228.csv) and the predictions beside the records [port-levels-20261228.csv](port-levels-20261228.csv); `port_path.py summary` prints every deck's four sequences in their two parts, the half-current decks beside their full ones, and the prediction table. A sinusoid is fitted to each sequence against the uniform grid of the periods beside a line, the four in one normal system (:func:`port_path.fit`; section 49's fit takes the line first, and over the 4.17 cycles of a 10 kHz record leaves 7 per cent of the sinusoid in it), and turned onto the current's axes at the sequence's own first time. A set's level is the power sum over its instances of the in-phase transfer squared times the PSDs the decks inject at the offset, in the row's units (:func:`vref_path.edge_level`).
+
+### The decks
+
+| Unit | Port | Current (µA) | Deck (first 16) | Run (s) | Period (ps) | Half the distance of the edges (ps) | `jit.txt` (first 16) |
+|---|---|---:|---|---:|---:|---:|---|
+| `port_t800_mdp1_10k` | `x1.ndl x1.vtail` | 14.48 | `4f474638d43195ca` | 1108.2 | 41666.825577 | 13743.9820 ± 1.0068 | `0625128a14421cf3` |
+| `port_t800_mdp2_10k` | `xout x1.vtail` | 14.54 | `23f8378250f10db1` | 1116.8 | 41666.810137 | 13735.9445 ± 0.8193 | `a4e6d834754d50e3` |
+| `port_t800_mtail_10k` | `x1.vtail 0` | 29.02 | `35d2e850b75a1c46` | 1113.7 | 41666.807053 | 13736.2526 ± 0.3093 | `8e82c4c5c5ab6aea` |
+| `port_t800_mlm_10k` | `x1.ndl vdd` | 14.48 | `50bee5cbf77885a9` | 1114.9 | 41666.821348 | 13741.2269 ± 0.8453 | `4f1afb0738917353` |
+| `port_t800_mlr_10k` | `xout vdd` | 14.54 | `3c89f768a84bf9bc` | 1130.4 | 41666.806859 | 13737.9823 ± 0.9778 | `2004c20a32f48524` |
+| `port_t800_mnm_10k` | `x1.pbias x1.nbss` | 2.45 | `a90102b1447c4188` | 1116.3 | 41666.837687 | 13739.5641 ± 2.1873 | `07debdb4cf3c8f31` |
+| `port_t800_mnbd_10k` | `x1.nbias x1.nbss` | 2.42 | `afb80c22c59fd321` | 1117.9 | 41666.797207 | 13729.7002 ± 1.6757 | `b637ed73f6da7d9a` |
+| `port_t800_mpbd_10k` | `x1.pbias vdd` | 2.45 | `976c63848baa502b` | 1121.0 | 41666.838250 | 13739.6195 ± 2.2183 | `d450783c1b16c086` |
+| `port_t800_miref_10k` | `x1.vref vdd` | 2.46 | `f1d525f1f879a862` | 1119.0 | 41666.788055 | 13728.1047 ± 2.2286 | `1b8a67f87c395ebf` |
+| `port_t800_mref_10k` | `x1.vref 0` | 2.46 | `d384fa8fc8092b87` | 1116.3 | 41666.788047 | 13728.1084 ± 2.2286 | `754bfdd0484ae4e8` |
+| `port_t800_mdp1_30k` | `x1.ndl x1.vtail` | 14.48 | `16d3e36551311e74` | 1117.8 | 41666.804813 | 13746.1879 ± 1.0898 | `59fedbf757713892` |
+| `port_t800_mdp2_30k` | `xout x1.vtail` | 14.54 | `b0b15456b8f97f1b` | 1115.1 | 41666.818220 | 13735.6950 ± 0.8845 | `2c61c806cae1ea5a` |
+| `port_t800_mtail_30k` | `x1.vtail 0` | 29.02 | `9198b3fb48b858b0` | 1120.0 | 41666.819220 | 13735.3668 ± 0.3351 | `48ce33b8a1bd2d62` |
+| `port_t800_mlm_30k` | `x1.ndl vdd` | 14.48 | `05649f6937d278cc` | 1116.3 | 41666.807490 | 13742.9158 ± 0.9144 | `87c0ae0828b6d8db` |
+| `port_t800_mlr_30k` | `xout vdd` | 14.54 | `64c38c83856bbecb` | 1115.5 | 41666.821025 | 13737.4102 ± 1.0592 | `afff0f6371976aab` |
+| `port_t800_mdp2_10k_half` | `xout x1.vtail` | 7.27 | `837d7e44f66cd96e` | 1118.4 | 41666.811629 | 13735.8076 ± 0.4081 | `df8f597f064d4b84` |
+| `port_t800_mnm_10k_half` | `x1.pbias x1.nbss` | 1.22 | `8f87e085c4f620aa` | 1101.5 | 41666.826069 | 13738.6185 ± 1.0918 | `004489919a3df37f` |
+
+1. **The decks are the reference's with one card and the response is linear.** Removing its card gives section 35's `sbase_t800` byte for byte; the period is 41666.788 to 41666.838 ps over the seventeen against the reference's 41666.813893, the mean of half the distance of the edges 13728.10 to 13746.19 ps against the reference's 13736.41, and the standard error of that mean 0.31 to 2.23 ps, the export's interpolation of the crossing on a 52 ps grid. The half-current decks read 0.4959 to 0.5003 (`mdp2`) and 0.4948 to 0.4993 (`mnm`) of their full ones in the four sequences.
+2. **The two pools' `mlr` decks read the same edges.** The first pool put its card inside the subcircuit with the top level's node names, and fifteen of its seventeen decks drove a dangling node: their edges read the reference's own 0.016 and 0.077 ps and the pool (`klt-sim-e5c1004cfd12`) is not a record. Its two live decks drew the current from XOUT into VDD (`mlr`) and into a dangling node (`mdp2`) and read the same four sequences to 0.01 ps; the second pool's `mlr` decks, the card at the top level, read +97.647 and −179.614 ps in phase at 10 kHz and +103.112 and −196.082 at 30 kHz: the first pool's own to three decimals.
+
+### The two parts of each sequence's transfer at 10 kHz
+
+The fitted amplitude of each sequence in ps, in phase with the current (the direct part) and a quarter turn behind it (the quadrature part), at the deck's current; the last column what section 30's `K` predicts for the mean's quadrature at the same current and offset.
+
+| Instance | Port | Current (µA) | Rising | Falling | Mean | Half-distance | `K`'s shift of the mean |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `mdp1` | `x1.ndl x1.vtail` | 14.48 | −126.22 / −6.86 | +158.74 / +23.53 | +16.25 / +8.46 | +142.47 / +15.21 | +0.31 |
+| `mdp2` | `xout x1.vtail` | 14.54 | +56.57 / +1.02 | −175.94 / −19.25 | −59.68 / −9.21 | −116.25 / −10.18 | +4.35 |
+| `mtail` | `x1.vtail 0` | 29.02 | +80.86 / +6.03 | −6.54 / −5.76 | +37.17 / +0.10 | −43.70 / −5.87 | −2.20 |
+| `mlm` | `x1.ndl vdd` | 14.48 | −84.88 / −3.62 | +154.69 / +20.42 | +34.89 / +8.50 | +119.78 / +12.05 | −3.05 |
+| `mlr` | `xout vdd` | 14.54 | +97.65 / +4.05 | −179.61 / −22.20 | −40.97 / −9.19 | −138.62 / −13.16 | +2.07 |
+| `mnm` | `x1.pbias x1.nbss` | 2.45 | −299.21 / −15.66 | +321.06 / +48.55 | +10.90 / +16.72 | +310.12 / +32.11 | −0.58 |
+| `mnbd` | `x1.nbias x1.nbss` | 2.42 | +197.71 / +8.89 | −277.55 / −38.20 | −39.90 / −14.86 | −237.62 / −23.58 | +2.22 |
+| `mpbd` | `x1.pbias vdd` | 2.45 | −305.38 / −16.10 | +323.66 / +49.16 | +9.11 / +16.81 | +314.50 / +32.64 | −0.58 |
+| `miref` | `x1.vref vdd` | 2.46 | +306.97 / +16.15 | −324.83 / −49.53 | −8.90 / −16.95 | −315.89 / −32.85 | +0.72 |
+| `mref` | `x1.vref 0` | 2.46 | +306.96 / +16.16 | −324.85 / −49.52 | −8.92 / −16.95 | −315.89 / −32.85 | +0.78 |
+
+The pair's five at 30 kHz, the mean's in-phase and quadrature parts beside their 10 kHz values and the ratio of the whole slow transfer of each sequence between the offsets:
+
+| Instance | Mean, in phase | Mean, quadrature | Rising × | Falling × | Mean × | Half-distance × |
+|---|---:|---:|---:|---:|---:|---:|
+| `mdp1` | +16.25 → +21.98 | +8.46 → +4.69 | 1.04 | 1.10 | 1.23 | 1.07 |
+| `mdp2` | −59.68 → −64.29 | −9.21 → −4.44 | 1.07 | 1.07 | 1.07 | 1.07 |
+| `mtail` | +37.17 → +35.53 | +0.10 → −0.61 | 1.02 | 1.41 | 0.96 | 1.08 |
+| `mlm` | +34.89 → +39.72 | +8.50 → +4.38 | 1.05 | 1.08 | 1.11 | 1.07 |
+| `mlr` | −40.97 → −46.47 | −9.19 → −4.78 | 1.06 | 1.09 | 1.11 | 1.08 |
+
+1. **The network's instances are `vref`'s path as section 49 read it**: the two edges in antiphase at ±300 to ±325 ps for 2.42 to 2.46 µA, the mean 24 to 31 dB under them, the rising edge 3.0° behind the current and the falling 8.6°. `miref` and `mref` read alike to 0.03 ps, as the bench has their ports at `vref` within 1.0 dB of 1:1.
+2. **The pair's instances carry to the mean as well as to the duty.** `mdp2` and `mlr`, whose drains are XOUT, move the falling edge most (−175.95 and −179.61 ps), their means −59.68 and −40.97 ps, 5.7 and 10.4 dB under half the distance of their edges; `mtail` the rising edge +80.86 ps and the falling −6.54 with its mean +37.17 (1.5 dB under); `mdp1` and `mlm`, the mirror's side, −126.22 / +158.74 and −84.88 / +154.69 ps with their means +16.25 and +34.89 (17.9 and 10.5 dB under).
+3. **The mean's slow transfer is flat in the offset**: ×0.96 to ×1.23 from 10 to 30 kHz over the pair's five, each edge's in-phase part ×0.95 to ×1.11, rising as the `vref` transfer rises (section 50); the quadrature parts fall to 0.48 to 0.55 (`mtail`'s +0.10 to −0.61 ps is at the fit's floor).
+
+### The levels beside the records
+
+Each set's level in the row's units from the decks' in-phase transfer and the PSDs the decks inject at the offset (`direct`), from the quadrature parts (`quadrature`), the two in power (`together`), and what the set's records read in the band about the offset (sections 48 to 52; the pair's, the leads' and the reference's eight, the network's two). Levels in dBc/Hz.
+
+| Set | Band | Offset | Mean: direct | quadrature | together | record | Rising: direct / record | Falling | Half-distance |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `pair` | `7k` | 10 kHz | −152.21 | −164.63 | −151.97 | −151.85 ± 1.11 | −142.30 / −144.46 | −139.12 / −140.48 | −140.72 / −142.50 |
+| `pair` | `20k` | 30 kHz | −155.57 | −174.53 | −155.52 | −155.59 ± 0.53 | −146.39 / −147.74 | −142.72 / −143.74 | −144.50 / −145.73 |
+| `reference` | `7k` | 10 kHz | −172.62 | −167.04 | −165.98 | −156.11 ± 1.48 | −141.88 / −143.56 | −141.39 / −143.18 | −141.63 / −143.60 |
+| `leads` | `7k` | 10 kHz | −150.40 | −155.48 | −149.23 | −150.79 ± 0.78 | −131.30 / −133.36 | −129.91 / −132.21 | −130.59 / −132.82 |
+| `bias` | `7k` | 10 kHz | −150.38 | −155.18 | −149.14 | −151.02 ± 1.16 | −130.94 / −134.21 | −129.61 / −132.48 | −130.26 / −133.34 |
+| `stage` (ten) | `7k` | 10 kHz | −148.19 | −154.72 | −147.32 | −149.05 ± 0.96 | −130.63 / −133.43 | −129.15 / −131.96 | −129.89 / −132.73 |
+
+1. **In the mean of the edges the direct path predicts the pair, the leads, the bias network and the stage to within 0.02 to 0.86 dB at the row's band, and the pair to within 0.02 dB at 30 kHz.** Record over direct: the pair +0.36 dB at 10 kHz and −0.02 at 30 kHz, the leads −0.39, the network −0.64 and the stage −0.86. With the quadrature parts in power the prediction stands 0.12 dB under the pair's record and +1.56, +1.88 and +1.73 dB over the leads', the network's and the stage's, within or at the records' standard errors; at 30 kHz +0.07 dB over the pair's.
+2. **In each edge the direct path stands 1.4 to 3.3 dB over every set's records**: the pair's rising −142.30 against −144.46 ± 1.04 and falling −139.12 against −140.48 ± 1.27; the leads' −131.30 and −129.91 against −133.36 ± 1.16 and −132.21 ± 1.09; the network's −130.94 and −129.61 against −134.21 ± 0.13 and −132.48 ± 0.11; the stage's −130.63 and −129.15 against −133.43 ± 1.05 and −131.96 ± 1.01; the reference's −141.88 and −141.39 against −143.56 ± 0.91 and −143.18 ± 0.50, where section 49's prediction through the AC bench stood 0.1 and 0.8 dB under its two records. The transfer was never the over-prediction, and the period-average PSDs at the static bias are (section 52's item 3).
+3. **The reference's mean reads the deck, not its sources.** Its direct path gives −172.62, 16.5 dB under its records' −156.11 ± 1.48, which lies within the source-free deck's own −153.61 to −166.30 dBc/Hz (section 37); its edges, 11.7 dB over the top of that range, are its sources'. The reference's third of the network's power in the mean (section 49) is that reading.
+4. **The 23 dB of sections 47 and 48 between a set's mean and section 31's bench is the path.** The bench computes the carrier's shift under a constant current (section 30's `K`): −175.71 for the pair and −174.63 for the network at +10 kHz. The same sources' slow currents move the edges directly, each instance by its own transfer, and the mean of the edges with them: −152.21 and −150.38 in the row's units. The harmonics of the impulse sensitivity (section 48's item 4) remain the path of white noise from the carrier's harmonics, a 1/f² shape; the records' mean rises above its white floor as 1/f.
+
+### What this makes of section 52's items
+
+1. **Item 2 is answered at the row's band.** The mean of the edges is the direct path's: the slow displacement each instance's own noise current makes at the buffer's input, flat in the offset from 10 to 30 kHz, by which the bias network's sources reach the edges through `vref` (section 49) and the pair's through their drains at XOUT and the mirror's node. It is computed here from the decks' own transfer to within a record's error wherever a set's sources hold its mean.
+2. **The edges' over-prediction is the PSDs'** (section 52's item 3): 1.4 to 3.3 dB in every set with the transfer read on the switching trajectory itself.
+3. **The quadrature axis does not read section 30's `K`** in the pair's instances: −9.21 ps in the mean of `mdp2`'s deck at 10 kHz where `K` puts +4.35, falling to 0.48 of itself at 30 kHz where `K`'s would fall to a third. Whether the difference is the swing's following a constant current and not a 10 kHz one is open; the 1/f sources' path to the mean is not.
+4. **No cheaper deck follows for the row's records.** The stage's three sets hold 78 % of the every-source power in the mean at the row's band (section 52) and each of the ten instances carries a direct transfer of its own.
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Started (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `port` | `klt-sim-7b2235208ced` | `sim` | c7i.4xlarge | 17 | 23:22:17 | 1150 |
+| `port` (inside the subcircuit, not a record) | `klt-sim-e5c1004cfd12` | `sim` | c7i.4xlarge | 17 | 22:46:10 | 1140 |
+
+1. **The pool ran on the `sim` profile with a worker a deck.** The decks were composed at 23:12 UTC and the pool submitted under `--wait-for-capacity 600`, refused `batch_no_capacity` at three asks (320 to 368 vCPU running with 32 to 320 in flight and 160 to 736 held by other launches against the 640 vCPU budget) and admitted at 23:22:11 UTC; the units ran 1101 to 1130 s. The first pool was submitted at 22:34 UTC, refused at four asks (144 to 208 vCPU running, 384 to 512 in flight and 32 to 480 held) and admitted at 22:46:10 UTC, its units 1109 to 1122 s.
+2. Every record was read from the fleet's export (`read`, `collect`) and `verify` holds the table to the sealed export. Nothing ran on this host.
+
+### What remains
+
+This list replaces that of section 52.
+
+1. The white path: the harmonics of the impulse sensitivity on the switching trajectory, the current at `f_0` + Δf and `2f_0` + Δf in each port read as the slow current is here, to hold against the stage's white floor (−158.57 ± 0.11 dBc/Hz from 600 kHz to 1.8 MHz) and section 31's bench of the motional branch. About 20 decks at `T/800`, 1100 s a unit on the `sim` profile.
+2. Section 30's `K` against the quadrature axis at more offsets (100 kHz, 350 kHz and 1 MHz, where the direct transfer has saturated and a carrier's shift would be a tenth or less of its 10 kHz size): three decks an instance for the pair's five, about 1100 s a unit.
+3. Section 52's item 1: the cause of a record's departure in the mean at the row's band, bounded at 2.9 dB record by record over eight; the direct path predicts the sets' means to within that scatter, and twenty records a set would say whether the scatter is the estimator's alone.
+4. Section 52's item 3's other half: the instances' currents over the switching trajectory, the 1.4 to 3.3 dB over-prediction of every set's edges with the transfer now the deck's own.
+5. Section 52's items 4 and 5: the PHASE-NOISE row at `T/800` (twelve more records at the row's length, each over the fleet's unit ceiling as one unit); the red departure under 6 kHz; section 41's item 3 as section 46 states it; the amplitude's conversion at the plant's level; corners, supply and load for both rows. Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout, the recorded job is attached and every unit is read again and held to the committed tables; nothing is launched on the fleet.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/port_path.py" compose   # the request dry-runs valid
+python3 "$record/port_path.py" read klt-sim-7b2235208ced > /tmp/port.jsonl
+python3 "$record/port_path.py" collect
+python3 "$record/port_path.py" verify
+python3 "$record/port_path.py" levels
+python3 "$record/port_path.py" summary
+cd sim/tests
+python3 -m unittest test_noise.PortPath
+```
+
+To run the pool again instead, from another fresh checkout (a directory takes one run), submit and attach the id the submission returns:
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/port_path.py" compose
+id=$(klt sim "$record/_build/fleet/port/port/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json | \
+     python3 -c 'import json, sys; print(json.load(sys.stdin)["job_id"])')
+echo "$id" > "$record/_build/fleet/port/port/job-id"
+# once the job reports done (klt sim --job-status):
+python3 "$record/port_path.py" read "$(cat "$record/_build/fleet/port/port/job-id")" > /tmp/port.jsonl
+python3 "$record/port_path.py" collect
+python3 "$record/port_path.py" verify
+```
+
