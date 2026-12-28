@@ -11265,15 +11265,364 @@ class PortPath(unittest.TestCase):
         self.assertTrue(overview.startswith("The slow transfer of each instance's port current to the two edges on the switching trajectory"), overview[:90])
         self.assertNotIn("(noise-qualification/README.md#52-", overview)
         record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
-        section = record[record.index("\n## 53. "):]
-        self.assertNotIn("\n## 54. ", section)
+        section = record[record.index("\n## 53. "):record.index("\n## 54. ") if "\n## 54. " in record else None]
         for phrase in SECTION_53_RECORD:
             self.assertTrue(phrase in section, phrase)
         for phrase in SECTION_53_PHRASES:
             self.assertTrue(phrase in overview, phrase)
 
 
+class WhitePath(unittest.TestCase):
+    """The harmonics of the impulse sensitivity on section 35's deterministic deck (noise record section 54):
+    the decks are the reference with one sinusoidal card beside the carrier's first or second harmonic in a
+    port, each record's four sequences are fitted at the offset and their amplitudes over the current are the
+    harmonics' transfers, with which the decks' thermal PSDs predict every set's band levels beside its records
+    together with section 53's direct path."""
+
+    @classmethod
+    def setUpClass(cls):
+        directory = Path(noise.__file__).resolve().parents[1] / "noise-qualification"
+        with patch.object(sys, "path", [str(directory), *sys.path]):
+            spec = importlib.util.spec_from_file_location("white_path", directory / "white_path.py")
+            cls.white = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.white)
+
+    def test_the_decks_are_section_35_s_deck_with_one_card_beside_a_harmonic(self):
+        white = self.white
+        self.assertEqual((white.STEPS, white.OFFSET, white.HARMONICS, white.JOBS, white.PROFILE, white.F0),
+                         (800, 30e3, (1, 2), {1: "white1", 2: "white2"}, "sim", 23_999_915.0))
+        self.assertEqual((white.PAIR, white.NETWORK, white.HALF),
+                         (("mdp1", "mdp2", "mtail", "mlm", "mlr"), ("mnm", "mnbd", "mpbd", "miref", "mref"), ("mdp2",)))
+        self.assertEqual(len(white.DECKS), 21)
+        self.assertEqual(white.unit_id("mdp2", 1, 0.5), "port_t800_mdp2_f1p30k_half")
+        self.assertEqual(white.unit_id("mref", 2), "port_t800_mref_f2p30k")
+        self.assertEqual(sorted(white.DECKS), sorted(white.JOB_OF))
+        self.assertEqual(sum(white.JOB_OF[unit] == "white1" for unit in white.DECKS), 11)
+        self.assertEqual(sum(white.JOB_OF[unit] == "white2" for unit in white.DECKS), 10)
+        self.assertEqual(hashlib.sha256(white.port.twin().encode()).hexdigest()[:16], "397a9daafe864bc6")
+        recorded = {"port_t800_mdp1_f1p30k": "81fe08f325f0cabb", "port_t800_mdp2_f1p30k": "3eda3db3d13cd647",
+                    "port_t800_mtail_f1p30k": "51e4a03580bf6555", "port_t800_mlm_f1p30k": "052d72f5bb832331",
+                    "port_t800_mlr_f1p30k": "ff0feb4496fcb84c", "port_t800_mnm_f1p30k": "d044f0755b5d9371",
+                    "port_t800_mnbd_f1p30k": "a4acd021beb7c23e", "port_t800_mpbd_f1p30k": "82025b00346ff071",
+                    "port_t800_miref_f1p30k": "4414d4162bcb1f9a", "port_t800_mref_f1p30k": "7c1c870eefb36ce7",
+                    "port_t800_mdp2_f1p30k_half": "0a24e2b97b6a36d2",
+                    "port_t800_mdp1_f2p30k": "2b6917bcb4fcdf95", "port_t800_mdp2_f2p30k": "218caaf75494698c",
+                    "port_t800_mtail_f2p30k": "91d69e84c7d23663", "port_t800_mlm_f2p30k": "32e241f37efc5853",
+                    "port_t800_mlr_f2p30k": "cc9c482c2a3f8318", "port_t800_mnm_f2p30k": "600a8ebfd3cf5030",
+                    "port_t800_mnbd_f2p30k": "587fddb87342b3a6", "port_t800_mpbd_f2p30k": "467df90b7ed9263a",
+                    "port_t800_miref_f2p30k": "310fa75b60e3f568", "port_t800_mref_f2p30k": "6be3ab647f9ea64a"}
+        twin = white.port.twin()
+        for unit, (name, harmonic, scale) in white.DECKS.items():
+            text = white.deck(unit)
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16], recorded[unit], unit)
+            drain, source = white.port.ports()[name]
+            frequency = harmonic * white.F0 + white.OFFSET
+            self.assertEqual(white.frequency(unit), frequency)
+            card = f"Idrive {drain} {source} SIN(0 {scale * white.CURRENT_A[name]!r} {frequency!r})"
+            self.assertEqual(white.card(unit), card)
+            self.assertEqual(text.splitlines().count(card), 1, unit)
+            # At the top level of the deck, where section 30 names the ports: after the subcircuit and before the control block.
+            self.assertGreater(text.index(card), text.index(".ends pierce_osc_v1"))
+            self.assertLess(text.index(card), text.index(".control"))
+            self.assertIn(" nt=None ", text.splitlines()[1])
+            # The card is the deck's whole difference from section 35's reference deck, and the slow decks' twin too.
+            self.assertEqual([line for line in text.splitlines() if line != card], twin.splitlines())
+            self.assertEqual(white.current(unit), scale * white.driver.current(name) if hasattr(white, "driver") else scale * white.port.driver.current(name))
+        # The sinusoid sits 30 kHz above the carrier's first or second harmonic, at the reference deck's own carrier.
+        self.assertAlmostEqual(white.frequency("port_t800_mdp2_f1p30k"), 1.0 / 41666.813893e-12 + 30e3, delta=2.0)
+        self.assertEqual(white.frequency("port_t800_mref_f2p30k"), 2 * 23_999_915.0 + 30e3)
+        self.assertLessEqual(white.TIMEOUT_S + noise.KLT_RESERVE_S, white.base.JOB_S)
+        self.assertLessEqual(white.base.JOB_S, noise.KLT_PROFILE_JOB_S[white.PROFILE])
+        # The direct path's drive: 10 kHz in the lowest band and for the network above it, the pair's 30 kHz decks above it.
+        self.assertEqual([[white.drive(band, name) for band in white.BAND_TAGS] for name in ("mdp1", "mnm")],
+                         [[10e3, 30e3, 30e3, 30e3, 30e3], [10e3] * 5])
+        self.assertEqual((white.drives("7k", white.INSTANCES), white.drives("600k", white.PAIR), white.drives("600k", white.INSTANCES)),
+                         ("10000", "30000", "30000/10000"))
+
+    def test_a_record_is_read_in_its_harmonic_transfer(self):
+        white = self.white
+        count, offset, t0 = 4000, 30e3, 131.3e-6
+        period, step = 41666.813893e-12, 41666.813893e-12 / 40
+        omega = 2.0 * math.pi * offset
+        # A clock of ``count`` periods at 40 samples a period, high from sample 10 to sample 30, whose two edges each carry a
+        # modulation at the offset with an amplitude and a phase of their own, set at the period grid's index.
+        planted = {"rising": (60.0e-12, 0.7), "falling": (-20.0e-12, -1.9)}
+        lines = []
+        for n in range(count):
+            rise, fall = (amp * math.cos(omega * n * period + psi) for amp, psi in planted.values())
+            top, bottom = 3.3 / (1.0 + 2.0 * rise / step), 3.3 / (1.0 - 2.0 * fall / step)
+            for s in range(40):
+                value = (top if s == 10 else 3.3) if 10 <= s < 30 else 0.0
+                if s == 30:
+                    value = bottom
+                lines.append(f"{t0 + (n + s / 40) * period:17.9e} {value:18.9e}\n")
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / "jit.txt"
+            record.write_text("".join(lines))
+            unit = "port_t800_mdp2_f1p30k"
+            found = white.reading(unit, {"status": "pass", "directory": Path(directory), "files": {"jit.txt": "0" * 64},
+                                         "deck_sha256": "0" * 64, "duration_s": 1.0})
+            self.assertEqual((found["instance"], found["harmonic"], found["offset_hz"], found["frequency_hz"], found["port"]),
+                             ("mdp2", "1", "30000", "24029915.0", "xout x1.vtail"))
+            self.assertEqual(found["periods"], str(len(white.port.sequences(record)["duty"])))
+            mid = (count - 1) * period / 2.0
+            rising_, falling_ = (amp * cmath.exp(1j * psi) for amp, psi in planted.values())
+            for key, expected in (("rising", rising_), ("falling", falling_), ("fundamental", (rising_ + falling_) / 2.0),
+                                  ("duty", (falling_ - rising_) / 2.0)):
+                amplitude = float(found[f"amplitude_{key}"])
+                self.assertAlmostEqual(amplitude, 1e12 * abs(expected), delta=0.005, msg=key)
+                # The transfer is the amplitude over the sinusoid's current.
+                self.assertAlmostEqual(float(found[f"transfer_{key}"]), amplitude * 1e-12 / white.current(unit), delta=1e-12, msg=key)
+                # The fitted phase is minus the planted one, in the frame of the window's middle.
+                self.assertAlmostEqual(float(found[f"phase_{key}"]), math.atan2(-expected.imag * math.cos(omega * mid) - expected.real * math.sin(omega * mid),
+                                                                               expected.real * math.cos(omega * mid) - expected.imag * math.sin(omega * mid)),
+                                       delta=0.01, msg=key)
+            with self.assertRaisesRegex(ValueError, "did not pass"):
+                white.reading(unit, {"status": "timeout", "directory": Path(directory), "files": {"jit.txt": "0" * 64},
+                                     "deck_sha256": "0" * 64})
+
+    def test_the_harmonic_path_counts_each_harmonic_s_two_sidebands(self):
+        white = self.white
+        names = ("mdp2", "mnm")
+        scale = (2.0 * math.pi * white.CARRIER) ** 2 / 2.0
+        with patch.object(white, "harmonic_psd", side_effect=lambda name, harmonic: {"mdp2": 1e-22, "mnm": 4e-24}[name] * harmonic) as psd:
+            with patch.object(white, "transfer", side_effect=lambda name, harmonic, key: {"mdp2": 3e-6, "mnm": 5e-5}[name] / harmonic):
+                power, drawn = white.harmonic_power(names, "fundamental", 1)
+                self.assertEqual([call.args for call in psd.call_args_list], [("mdp2", 1), ("mnm", 1)])
+                # Twice each transfer's square times its PSD, the two sidebands as one, in the row's units.
+                expected = 2.0 * ((3e-6) ** 2 * 1e-22 + (5e-5) ** 2 * 4e-24)
+                self.assertAlmostEqual(power / (expected * scale), 1.0, places=12)
+                self.assertEqual(drawn, 1.04e-22)
+                second, _ = white.harmonic_power(names, "fundamental", 2)
+                self.assertAlmostEqual(second / power, 0.5, places=12)
+        # The harmonic path takes the thermal PSD at the harmonic and nothing of the 1/f noise at the offset.
+        thermal, flicker = white.harmonic_psd("mdp2", 1), None
+        device = {d["name"]: d for d in json.loads((white.base.HERE / "switching-sources.json").read_text())["devices"]}["mdp2"]
+        self.assertTrue(1.0 <= thermal / device["thermal_psd"] < 1.02, thermal / device["thermal_psd"])
+        # A band's prediction: the direct path of section 53 and the harmonic path summed in power, beside the record.
+        row_level = -150.0
+        with patch.object(white.port, "direct", side_effect=lambda name, offset, key: 1e-6 if name == "mdp2" else 2e-6), \
+                patch.object(white, "SETS", {"pair": ("mdp2", "mnm"), "bias": ("mnm",)}), \
+                patch.object(white.port, "band_sources", return_value=({"mdp2": 1e-22, "mnm": 4e-24}, {"mdp2": 1e-22 * scale, "mnm": 4e-24 * scale})), \
+                patch.object(white, "record_rows", return_value=[{"carrier_hz": "23999915.2"}]), \
+                patch.object(white, "record_levels", return_value={key: (row_level, 0.5) for key in white.SEQUENCES}), \
+                patch.object(white, "harmonic_psd", side_effect=lambda name, harmonic: {"mdp2": 1e-22, "mnm": 4e-24}[name]), \
+                patch.object(white, "transfer", side_effect=lambda name, harmonic, key: {"mdp2": 3e-6, "mnm": 5e-5}[name] / harmonic):
+            rows = white.levels()
+            self.assertEqual([(row["set"], row["band"]) for row in rows],
+                             [(set_name, tag) for set_name in ("pair", "bias") for tag in white.BAND_TAGS])
+            row = rows[2]
+            direct = (1e-6) ** 2 * 1e-22 * scale + (2e-6) ** 2 * 4e-24 * scale
+            harmonic = sum(2.0 * ((3e-6 / h) ** 2 * 1e-22 + (5e-5 / h) ** 2 * 4e-24) * scale for h in (1, 2))
+            for key in white.SEQUENCES:
+                self.assertAlmostEqual(float(row[f"{key}_direct_dbc_hz"]), 10.0 * math.log10(direct), places=2)
+                self.assertAlmostEqual(float(row[f"{key}_harmonic_dbc_hz"]), 10.0 * math.log10(harmonic), places=2)
+                self.assertAlmostEqual(float(row[f"{key}_sum_dbc_hz"]), 10.0 * math.log10(direct + harmonic), places=2)
+                # The power-mean transfer over the two harmonics' PSDs at the carrier.
+                self.assertAlmostEqual(float(row[f"{key}_harmonic_s_per_a"]), math.sqrt(harmonic / (2.08e-22 * scale)), delta=1e-11)
+                self.assertAlmostEqual(float(row[f"{key}_record_over_sum"]), row_level - float(row[f"{key}_sum_dbc_hz"]), delta=0.006)
+            self.assertEqual(row["drive_hz"], "30000/10000")
+            self.assertEqual(rows[0]["drive_hz"], "10000")
+            # A set whose second-harmonic decks have not run has no row.
+            with patch.object(white, "transfer", return_value=None):
+                self.assertEqual(white.levels(), [])
+
+    def test_a_sealed_run_is_read_only_under_its_own_job_id(self):
+        white = self.white
+        with tempfile.TemporaryDirectory() as directory, patch.object(white, "BUILD", Path(directory)):
+            run, decks = Path(directory) / "white1" / "run", Path(directory) / "white1" / "decks"
+            decks.mkdir(parents=True)
+            name = "port_t800_mdp1_f1p30k"
+            (decks / f"{name}.spice").write_text(name)
+            udir = run / name
+            udir.mkdir(parents=True)
+            digests = {}
+            for file in (*noise._UNIT_STREAMS, "jit.txt"):
+                (udir / file).write_text(f"{name} {file}")
+                digests[file] = noise._sha256(udir / file)
+            units = [{"id": name, "status": "timeout", "deck": f"{name}.spice", "outputs": ["jit.txt"],
+                      "deck_sha256": noise._sha256(decks / f"{name}.spice"),
+                      "manifest": {"version": noise._MANIFEST_VERSION, "outputs": {},
+                                   "streams": {f: digests[f] for f in noise._UNIT_STREAMS}}}]
+            (run / noise.KLT_SEALED_REPORT).write_text(json.dumps({"units": units, "environment": {"remote": {"job_id": "klt-sim-a"}}}))
+            with self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b"):
+                white.read("white1", "klt-sim-b")
+            with patch("builtins.print") as printed:
+                white.read("white1", "klt-sim-a")
+                printed.assert_called_once()
+                self.assertEqual(json.loads(printed.call_args.args[0]), {"unit": name, "status": "timeout", "error": None})
+            # The second harmonic's pool is another run: it holds nothing until its own job is attached.
+            self.assertEqual([name for name, _ in white.collected()], [name for name in white.DECKS if white.JOB_OF[name] == "white1"])
+            with patch.object(white.noise, "klt_sim", return_value={"units": units, "environment": {}}) as attach, patch("builtins.print"):
+                with self.assertRaisesRegex(ValueError, "holds the run of job None, not of klt-sim-a"):
+                    white.read("white2", "klt-sim-a")
+                attach.assert_called_once()
+            with self.assertRaisesRegex(ValueError, "no unit 'port_t800_mdp1_f1p10k'; expected"):
+                white.probe("port_t800_mdp1_f1p10k")
+
+    def test_verify_requires_all_passing_sealed_units_before_comparing_rows(self):
+        white = self.white
+        archive = white.base.recorded(white.RECORD)
+        missing = next(reversed(white.DECKS))
+        with tempfile.TemporaryDirectory() as directory, patch.object(white, "BUILD", Path(directory)):
+            root = white.BUILD
+            sealed, entries = {}, []
+            for job in white.JOBS.values():
+                (root / job / "decks").mkdir(parents=True)
+                sealed[job] = root / job / "run" / noise.KLT_SEALED_REPORT
+            for name in white.DECKS:
+                run = root / white.JOB_OF[name] / "run"
+                deck = run.parent / "decks" / f"{name}.spice"
+                deck.write_text(name)
+                unit_dir = run / name
+                unit_dir.mkdir(parents=True)
+                files = {}
+                for filename in (*noise._UNIT_STREAMS, "jit.txt"):
+                    output = unit_dir / filename
+                    output.write_text(f"{name} {filename}")
+                    files[filename] = noise._sha256(output)
+                entries.append({"id": name, "status": "pass", "deck": deck.name, "outputs": ["jit.txt"],
+                                "deck_sha256": noise._sha256(deck),
+                                "manifest": {"version": noise._MANIFEST_VERSION, "outputs": {"jit.txt": files["jit.txt"]},
+                                             "streams": {stream: files[stream] for stream in noise._UNIT_STREAMS}}})
+
+            def seal(exclude=(), as_timeout=()):
+                for job in sealed:
+                    sealed[job].write_text(json.dumps({"units": [{**e, "status": "timeout"} if e["id"] in as_timeout else e
+                                                                 for e in entries if white.JOB_OF[e["id"]] == job and e["id"] not in exclude]}))
+
+            # The committed table holds every deck, all passed.
+            self.assertEqual(set(archive), set(white.DECKS))
+            self.assertEqual({row["status"] for row in archive.values()}, {"pass"})
+            with patch.object(white, "reading") as reading, patch("builtins.print") as announce:
+                seal(exclude=(missing,))
+                with self.assertRaisesRegex(SystemExit, f"no sealed result for {missing}"):
+                    white.verify()
+                seal(as_timeout=(missing,))
+                with self.assertRaisesRegex(SystemExit, f"sealed result did not pass: {missing} \\(timeout\\)"):
+                    white.verify()
+                reading.assert_not_called()
+                announce.assert_not_called()
+
+                seal()
+                reading.side_effect = lambda name, unit: {**archive[name], "unit_s": "0.1"}
+                white.verify()
+                self.assertEqual(reading.call_count, len(white.DECKS))
+                announce.assert_called_once_with(f"verified {len(white.DECKS)} units against {white.RECORD.name}")
+
+                first = entries[0]["id"]
+                (root / white.JOB_OF[first] / "run" / first / "jit.txt").write_text("changed output")
+                with self.assertRaisesRegex(ValueError, "differs from the sealed manifest"):
+                    white.verify()
+
+    def test_the_committed_tables_predict_the_records(self):
+        white = self.white
+        base = white.base.recorded(white.RECORD)
+        self.assertEqual(set(base), set(white.DECKS))
+        self.assertEqual({row["status"] for row in base.values()}, {"pass"})
+        self.assertEqual(hashlib.sha256(white.port.twin().encode()).hexdigest()[:16], "397a9daafe864bc6")
+        close = lambda a, b, delta=0.01, msg="": [self.assertAlmostEqual(x, y, delta=delta, msg=msg) for x, y in zip(a, b)]
+        row = lambda unit, field: float(base[unit][field])
+        f1, f2 = (lambda name, harmonic=harmonic: white.unit_id(name, harmonic) for harmonic in (1, 2))
+        # The reference's two instances read alike at both harmonics.
+        for unit in (f1, f2):
+            for key in white.SEQUENCES:
+                self.assertAlmostEqual(row(unit("miref"), f"amplitude_{key}"), row(unit("mref"), f"amplitude_{key}"), delta=0.03, msg=key)
+        # The mean's transfers beside the carrier are the drains at XOUT's, beside the second harmonic the mirror's side's and the tail's, in ps.
+        close([row(f1(name), "amplitude_fundamental") for name in white.PAIR], [3.950, 44.879, 33.119, 20.207, 29.332], 0.002)
+        close([row(f2(name), "amplitude_fundamental") for name in white.PAIR], [31.056, 4.014, 33.372, 16.552, 13.242], 0.002)
+        close([row(f1(name), "amplitude_rising") for name in ("mtail", "mdp1", "mnbd")], [125.522, 91.695, 118.376], 0.002)
+        close([row(f1(name), "amplitude_falling") for name in ("mtail", "mdp1", "mnbd")], [187.015, 83.803, 162.370], 0.002)
+        self.assertAlmostEqual(row(f2("mdp1"), "amplitude_fundamental") / row(f1("mdp1"), "amplitude_fundamental"), 7.863, delta=0.005)
+        self.assertAlmostEqual(row(f2("mdp2"), "amplitude_fundamental") / row(f1("mdp2"), "amplitude_fundamental"), 0.089, delta=0.001)
+        # The response is the current's: the half-current deck reads half, in phase.
+        full, half = base[f1("mdp2")], base[white.unit_id("mdp2", 1, 0.5)]
+        for key, ratio in zip(white.SEQUENCES, (0.4973, 0.4989, 0.4995, 0.4986)):
+            self.assertAlmostEqual(row(white.unit_id("mdp2", 1, 0.5), f"amplitude_{key}") / row(f1("mdp2"), f"amplitude_{key}"), ratio, delta=0.0001, msg=key)
+            self.assertAlmostEqual(float(half[f"phase_{key}"]) - float(full[f"phase_{key}"]), 0.0, delta=0.0015, msg=key)
+        # Every deck is the reference's: its period within 0.6 ppm and its half-distance within 4.7 ps of the reference's.
+        for unit in white.DECKS:
+            self.assertAlmostEqual(row(unit, "period_ps") / 41666.813893, 1.0, delta=7e-7, msg=unit)
+            self.assertAlmostEqual(row(unit, "duty_mean_ps"), 13736.41, delta=4.7, msg=unit)
+            self.assertLessEqual(row(unit, "duty_se_ps"), 1.11, msg=unit)
+        # The transfer is the amplitude over the current.
+        for name in white.INSTANCES:
+            for harmonic in white.HARMONICS:
+                for key in white.SEQUENCES:
+                    self.assertAlmostEqual(white.transfer(name, harmonic, key), row(white.unit_id(name, harmonic), f"transfer_{key}"), delta=1e-17)
+        self.assertIsNone(white.transfer("mdp2", 3, "rising"))
+        with WHITE_LEVELS.open() as handle:
+            table = list(csv.DictReader(handle))
+        self.assertEqual(white.levels(), table)
+        mine = {(r["set"], r["band"]): r for r in table}
+        self.assertEqual(len(mine), len(white.SETS) * len(white.BAND_TAGS))
+        for set_name, band, direct, harmonic, together, record, error in (
+            ("pair", "7k", -152.95, -165.43, -152.72, -151.85, 1.11), ("pair", "20k", -156.26, -165.43, -155.77, -155.59, 0.53),
+            ("pair", "200k", -163.05, -165.43, -161.07, -160.11, 0.18), ("pair", "600k", -164.62, -165.43, -162.00, -161.26, 0.07),
+            ("stage", "7k", -148.94, -163.99, -148.81, -149.05, 0.96), ("stage", "200k", -160.75, -163.99, -159.06, -156.68, 0.13),
+            ("stage", "600k", -163.03, -163.99, -160.47, -158.57, 0.11), ("bias", "600k", -168.16, -169.48, -165.76, -161.69, 0.11),
+            ("reference", "600k", -184.54, -183.27, -180.85, -171.63, 0.12),
+        ):
+            r = mine[(set_name, band)]
+            close([float(r["fundamental_direct_dbc_hz"]), float(r["fundamental_harmonic_dbc_hz"]), float(r["fundamental_sum_dbc_hz"]),
+                   float(r["fundamental_record_dbc_hz"]), float(r["fundamental_record_se"])], [direct, harmonic, together, record, error], 0.005, (set_name, band))
+            self.assertAlmostEqual(float(r["fundamental_record_over_sum"]), record - together, delta=0.006, msg=(set_name, band))
+        # In the mean at the white bands the harmonic path is the direct path's own size for the pair and the stage,
+        # and together they stand 0.74 to 2.38 dB under the records where the direct path alone stood 2.94 to 4.46 dB under them.
+        for set_name, share in (("pair", (0.365, 0.455)), ("stage", (0.315, 0.455))):
+            for band in ("200k", "600k"):
+                r = mine[(set_name, band)]
+                under = 10.0 ** ((float(r["fundamental_harmonic_dbc_hz"]) - float(r["fundamental_direct_dbc_hz"])) / 10.0)
+                self.assertTrue(share[0] <= under / (1.0 + under) <= share[1], (set_name, band, under))
+                self.assertTrue(0.74 <= float(r["fundamental_record_over_sum"]) <= 2.38, (set_name, band))
+                self.assertTrue(2.935 <= float(r["fundamental_record_dbc_hz"]) - float(r["fundamental_direct_dbc_hz"]) <= 4.465, (set_name, band))
+        # In the edges the harmonic path stands 5.0 to 8.6 dB under the pair's records and 9.3 to 13.9 dB under the stage's from 200 kHz.
+        for set_name, low, high in (("pair", 5.0, 8.6), ("stage", 9.3, 13.9)):
+            for band in ("200k", "600k"):
+                for key in ("rising", "falling", "duty"):
+                    r = mine[(set_name, band)]
+                    under = float(r[f"{key}_record_dbc_hz"]) - float(r[f"{key}_harmonic_dbc_hz"])
+                    self.assertTrue(low - 0.005 <= under <= high + 0.03, (set_name, band, key, under))
+                    moved = abs(float(r[f"{key}_record_over_sum"]) - (float(r[f"{key}_record_dbc_hz"]) - float(r[f"{key}_direct_dbc_hz"])))
+                    self.assertLessEqual(moved, 1.81 if set_name == "pair" else 0.61, (set_name, band, key, moved))
+                    if (set_name, band, key) not in (("stage", "200k", "falling"), ("stage", "200k", "duty")):
+                        self.assertLessEqual(abs(float(r[f"{key}_record_over_sum"])), 0.505, (set_name, band, key))
+                    else:
+                        self.assertAlmostEqual(float(r[f"{key}_record_over_sum"]), {"falling": 0.99, "duty": 0.71}[key], delta=0.006)
+        # The network's sets gain nothing in the mean: the records stand 3.57 to 4.43 dB over both paths at the white bands.
+        for set_name in ("nmirror", "leads", "bias"):
+            for band in ("200k", "600k"):
+                r = mine[(set_name, band)]
+                self.assertTrue(3.565 <= float(r["fundamental_record_over_sum"]) <= 4.435, (set_name, band))
+                under = float(r["fundamental_direct_dbc_hz"]) - float(r["fundamental_harmonic_dbc_hz"])
+                self.assertTrue(1.3 <= under <= 5.1, (set_name, band, under))
+        # The harmonic path alone, by harmonic, in the mean of the stage.
+        for harmonic, level in ((1, -165.07), (2, -170.56)):
+            self.assertAlmostEqual(10.0 * math.log10(white.harmonic_power(white.INSTANCES, "fundamental", harmonic)[0]), level, delta=0.005)
+        # The records the predictions are held against are the tables of sections 48 to 52.
+        close(white.records("stage", "600k")["fundamental"], (-158.57, 0.11), 0.005)
+        close(white.records("pair", "200k")["fundamental"], (-160.11, 0.18), 0.005)
+        close(white.records("bias", "600k")["fundamental"], (-161.69, 0.11), 0.005)
+
+    def test_the_section_states_the_reading(self):
+        white = self.white
+        text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
+        paragraphs = text.split("\n\n")
+        overview = next(p for p in paragraphs if "(noise-qualification/README.md#54-" in p)
+        self.assertTrue(overview.startswith("The harmonics of the impulse sensitivity on the switching trajectory, read on section 35's deterministic deck"), overview[:90])
+        self.assertNotIn("(noise-qualification/README.md#53-", overview)
+        record = (Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "README.md").read_text().replace("−", "-")
+        section = record[record.index("\n## 54. "):]
+        self.assertNotIn("\n## 55. ", section)
+        self.assertIn("This list replaces that of section 53.", section)
+        for phrase in SECTION_54_RECORD:
+            self.assertTrue(phrase in section, phrase)
+        for phrase in SECTION_54_PHRASES:
+            self.assertTrue(phrase in overview, phrase)
+
+
 LEVELS = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "port-levels-20261228.csv"
+WHITE_LEVELS = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "white-levels-20261228.csv"
 
 SECTION_53_PHRASES: tuple[str, ...] = (
     "All seventeen units passed on fleet job `klt-sim-7b2235208ced`.",
@@ -11296,6 +11645,28 @@ SECTION_53_RECORD: tuple[str, ...] = (
     "[port-levels-20261228.csv](port-levels-20261228.csv)",
     "`klt-sim-7b2235208ced`",
     "This list replaces that of section 52.",
+)
+
+SECTION_54_PHRASES: tuple[str, ...] = (
+    "a current beside the carrier and beside its second harmonic moves the two edges of CLK_OUT directly, the response the current's",
+    "all twenty-one passed",
+    "`klt-sim-25518b566dd0` and `klt-sim-d9777ae62b7e`",
+    "the harmonic path gives the pair's mean -165.43 dBc/Hz and the stage's -163.99",
+    "the records 0.96 and 0.74 dB over the sum for the pair and 2.38 and 1.90 dB for the stage",
+    "In the edges the harmonic path stands 5.0 to 8.6 dB under the pair's records and 9.3 to 13.9 dB under the stage's",
+    "The transfers are read at 30 kHz alone and held at every band, the lower sidebands taken as the upper ones.",
+)
+
+SECTION_54_RECORD: tuple[str, ...] = (
+    "All ten ports were measured beside the carrier and beside its second harmonic at 30 kHz, with `mdp2` at half its current beside the carrier.",
+    "the harmonic path holds 37 to 45 % of the pair's predicted power at the white bands and 32 to 45 % of the stage's",
+    "the lower sidebands (`n f_0` - Δf) are taken as the upper ones",
+    "**Item 1 is answered in its size.**",
+    "**The transfers are read at one offset and applied at every band.**",
+    "Both DUT rows remain `incomplete` against the draft at `e51a57f`.",
+    "[white-path-20261228.csv](white-path-20261228.csv)",
+    "[white-levels-20261228.csv](white-levels-20261228.csv)",
+    "This list replaces that of section 53.",
 )
 
 

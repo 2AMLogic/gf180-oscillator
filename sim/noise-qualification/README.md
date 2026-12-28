@@ -6194,3 +6194,162 @@ python3 "$record/port_path.py" read "$(cat "$record/_build/fleet/port/port/job-i
 python3 "$record/port_path.py" collect
 python3 "$record/port_path.py" verify
 ```
+## 54. The harmonics of the impulse sensitivity: a current beside the carrier and its second harmonic in each port at `T/800` — 2026-12-28
+
+Section 53 read the DC term of each port's impulse sensitivity, the transfer of a slow current to the two edges, and found it predicting every set's edges in every band and the mean of the edges in the lowest band. In the mean, from 200 kHz up, the records stood 3 to 5 dB over that path, and the harmonics of the sensitivity were the uncomputed one: a current at `f_0` + Δf mixes with the first harmonic and reads as a modulation at Δf, a current at `2f_0` + Δf with the second, and white noise reaches Δf through every harmonic at once while 1/f noise reaches it through the DC term alone. Section 31's AC bench computed the motional current's carrier shift at −181.21 dBc/Hz at +10 kHz falling 20 dB a decade, 39 dB under the reading. Here section 35's deterministic `T/800` reference deck `sbase_t800` carries a sinusoidal current across the drain-source port of one instance at a time at section 30's amplitude and names, at `f_0` + 30 kHz in the ten instances of the pair and the bias network and at `2f_0` + 30 kHz in the same ten, with `mdp2` at half its current beside the carrier. `f_0` is the reference deck's carrier, 23,999,915 Hz. Each record is read as section 53's, at the offset of 30 kHz. All ten ports were measured beside the carrier and beside its second harmonic at 30 kHz, with `mdp2` at half its current beside the carrier.
+
+**A current beside the carrier moves the edges directly, and the response is the current's.** In every port the fitted modulation at 30 kHz stands at 4.0 to 187.0 ps over the window's own 0.05 to 1.11 ps of standard error, the half-current deck reads 0.4973 to 0.4995 of the full one in the four sequences with their phases within 0.0015 rad, and the period and the mean of half the distance of the edges are the reference's own to 0.6 ppm and 4.7 ps. Beside the carrier the edges move most through the tail and the mirror: `mtail` 125.5 and 187.0 ps in the two edges, `mdp1` 91.7 and 83.8, `mnbd` 118.4 and 162.4; in the mean of the edges through the drains at XOUT, `mdp2` 44.9 ps and `mlr` 29.3, against 3.95 in `mdp1` and 20.2 in `mlm`. Beside the second harmonic the mean moves most through the mirror's side and the tail: `mdp1` 31.1 ps (7.9 times its transfer beside the carrier), `mtail` 33.4 (1.01 times), `mlm` 16.6 and `mnbd` 30.6, where `mdp2`'s falls to 4.0 ps, 0.09 of its own beside the carrier. In the edges the second harmonic's transfer is 0.11 to 0.82 of the first's in every instance but `mlm` and `mlr`.
+
+**In the edges the harmonic path is 5 to 25 dB under the records, and in the mean of the pair and the stage it is the direct path's own size.** With the decks' thermal PSDs at the carrier through twice each measured transfer's square (the two sidebands of a harmonic taken as one), the harmonic path gives the pair's mean −165.43 dBc/Hz at every offset and the stage's −163.99, where the direct path of section 53 gives −163.05 and −160.75 at 200 to 600 kHz and −164.62 and −163.03 from 600 kHz to 1.8 MHz. Together the two paths predict the pair's mean at −161.07 and −162.00 against its records' −160.11 ± 0.18 and −161.26 ± 0.07, and the stage's at −159.06 and −160.47 against −156.68 ± 0.13 and −158.57 ± 0.11: the records stand 0.96 and 0.74 dB over the sum for the pair and 2.38 and 1.90 dB for the stage, where the direct path alone stood 2.94 and 3.36, and 4.07 and 4.46 dB under them. In the edges the harmonic path stands 5.0 to 8.6 dB under the pair's records and 9.3 to 13.9 dB under the stage's from 200 kHz up; summed with the direct path it moves the pair's prediction by 0.7 to 1.8 dB and the stage's by 0.2 to 0.6 dB, to within 0.5 dB of the records in every edge and band but the stage's falling edge and half-distance from 200 to 600 kHz (+0.99 and +0.71 dB). The network's sets gain nothing in the mean from either harmonic: the path stands 4.9 to 5.1 dB under their direct path from 200 to 600 kHz and 1.3 to 1.5 dB under it from 600 kHz to 1.8 MHz, and their means read 3.6 to 4.4 dB over the two together, within 3 dB of the source-free deck's own reading there (section 34).
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, with the output buffer and 50 fF load and `pierce_osc_v1.spice` as in section 23, `T/800` with `trtol` 1/16, 800 samples a period and the last 10,050 CLK_OUT periods before EN falls at 0.55 ms. The single card `Idrive <drain> <source> SIN(0 I n f_0 + 30e3)` is inserted before the control block of `sbase_t800`, which composes to `397a9daafe864bc6`. The twenty-one fitted records are in [white-path-20261228.csv](white-path-20261228.csv) and the predictions in [white-levels-20261228.csv](white-levels-20261228.csv). `white_path.py summary` prints the fits, the linearity control and the prediction table. Each sequence is fitted as section 53's, to a line, a sine and a cosine on the uniform period grid. The injected sinusoid's phase relative to the carrier's is not read from CLK_OUT alone, so the amplitude over the current is the transfer's magnitude and the fitted phase is kept in the frame of the window's middle, comparable between decks and not decomposed.
+
+### The decks
+
+| Unit | Port | Current (µA) | Harmonic | Frequency (MHz) | Deck (first 16) | Run (s) | Period (ps) | Half the distance of the edges (ps) | `jit.txt` (first 16) |
+|---|---|---:|---:|---:|---|---:|---:|---:|---|
+| `port_t800_mdp1_f1p30k` | `x1.ndl x1.vtail` | 14.48 | 1 | 24.0299150 | `81fe08f325f0cabb` | 1257.7 | 41666.795580 | 13737.9667 ± 0.6207 | `01c07df55737a1c3` |
+| `port_t800_mdp2_f1p30k` | `xout x1.vtail` | 14.54 | 1 | 24.0299150 | `3eda3db3d13cd647` | 1244.4 | 41666.807467 | 13736.5448 ± 0.5454 | `6ec07591bda299f4` |
+| `port_t800_mtail_f1p30k` | `x1.vtail 0` | 29.02 | 1 | 24.0299150 | `51e4a03580bf6555` | 889.2 | 41666.839373 | 13741.1026 ± 1.1024 | `181a8e26b57fa3f6` |
+| `port_t800_mlm_f1p30k` | `x1.ndl vdd` | 14.48 | 1 | 24.0299150 | `052d72f5bb832331` | 1253.2 | 41666.807950 | 13736.6845 ± 0.0793 | `577279eae6e30784` |
+| `port_t800_mlr_f1p30k` | `xout vdd` | 14.54 | 1 | 24.0299150 | `ff0feb4496fcb84c` | 1254.7 | 41666.819724 | 13736.2189 ± 0.0538 | `66dcf7df80638d35` |
+| `port_t800_mnm_f1p30k` | `x1.pbias x1.nbss` | 2.45 | 1 | 24.0299150 | `d044f0755b5d9371` | 1245.0 | 41666.817147 | 13735.6961 ± 0.2440 | `438f9dfac1bc5857` |
+| `port_t800_mnbd_f1p30k` | `x1.nbias x1.nbss` | 2.42 | 1 | 24.0299150 | `a4acd021beb7c23e` | 902.8 | 41666.789957 | 13738.5629 ± 0.9825 | `3d34dbd6282d93aa` |
+| `port_t800_mpbd_f1p30k` | `x1.pbias vdd` | 2.45 | 1 | 24.0299150 | `82025b00346ff071` | 1252.2 | 41666.815993 | 13735.5775 ± 0.2427 | `1e798e842dd17026` |
+| `port_t800_miref_f1p30k` | `x1.vref vdd` | 2.46 | 1 | 24.0299150 | `4414d4162bcb1f9a` | 902.3 | 41666.812247 | 13737.2306 ± 0.2465 | `cb56ea20aa7be660` |
+| `port_t800_mref_f1p30k` | `x1.vref 0` | 2.46 | 1 | 24.0299150 | `7c1c870eefb36ce7` | 903.6 | 41666.812338 | 13737.2302 ± 0.2465 | `3592dde4cd9ea949` |
+| `port_t800_mdp2_f1p30k_half` | `xout x1.vtail` | 7.27 | 1 | 24.0299150 | `0a24e2b97b6a36d2` | 902.8 | 41666.810510 | 13736.2739 ± 0.2719 | `5fba667bbafc8441` |
+| `port_t800_mdp1_f2p30k` | `x1.ndl x1.vtail` | 14.48 | 2 | 48.0298300 | `2b6917bcb4fcdf95` | 1072.1 | 41666.808705 | 13737.0222 ± 0.2424 | `e02e69624e2b48d8` |
+| `port_t800_mdp2_f2p30k` | `xout x1.vtail` | 14.54 | 2 | 48.0298300 | `218caaf75494698c` | 1067.2 | 41666.814216 | 13736.4712 ± 0.0628 | `61b31912499823b3` |
+| `port_t800_mtail_f2p30k` | `x1.vtail 0` | 29.02 | 2 | 48.0298300 | `91d69e84c7d23663` | 906.5 | 41666.820576 | 13735.2401 ± 0.2441 | `d6b20b65cbff4a13` |
+| `port_t800_mlm_f2p30k` | `x1.ndl vdd` | 14.48 | 2 | 48.0298300 | `32e241f37efc5853` | 906.0 | 41666.812426 | 13736.6961 ± 0.1232 | `0ff8dce3a82c2f55` |
+| `port_t800_mlr_f2p30k` | `xout vdd` | 14.54 | 2 | 48.0298300 | `cc9c482c2a3f8318` | 906.9 | 41666.817497 | 13736.5236 ± 0.1467 | `0cf97b58270b1bf6` |
+| `port_t800_mnm_f2p30k` | `x1.pbias x1.nbss` | 2.45 | 2 | 48.0298300 | `600a8ebfd3cf5030` | 1099.3 | 41666.816875 | 13736.4585 ± 0.0856 | `88955f90d10084dd` |
+| `port_t800_mnbd_f2p30k` | `x1.nbias x1.nbss` | 2.42 | 2 | 48.0298300 | `587fddb87342b3a6` | 1258.1 | 41666.807144 | 13736.0723 ± 0.2611 | `fe30322ef330f82b` |
+| `port_t800_mpbd_f2p30k` | `x1.pbias vdd` | 2.45 | 2 | 48.0298300 | `467df90b7ed9263a` | 1256.8 | 41666.816621 | 13736.4692 ± 0.0748 | `5f18f296a3083da9` |
+| `port_t800_miref_f2p30k` | `x1.vref vdd` | 2.46 | 2 | 48.0298300 | `310fa75b60e3f568` | 906.6 | 41666.810231 | 13736.5119 ± 0.0771 | `761cd504d2f7315c` |
+| `port_t800_mref_f2p30k` | `x1.vref 0` | 2.46 | 2 | 48.0298300 | `6be3ab647f9ea64a` | 1098.6 | 41666.810369 | 13736.4958 ± 0.0771 | `9086bed355dbb97f` |
+
+1. **The decks are the reference's with one card and the response is the current's.** Removing its card gives section 35's `sbase_t800` byte for byte; the period is 41666.789957 to 41666.839373 ps over the twenty-one against the reference's 41666.813893, the mean of half the distance of the edges 13735.24 to 13741.10 ps against the reference's 13736.41, and the standard error of that mean 0.05 to 1.11 ps. The half-current deck reads 0.4973 (rising), 0.4989 (falling), 0.4995 (mean) and 0.4986 (half-distance) of its full one.
+2. **The twenty-one ran in two pools on the `sim` profile with a worker a deck**, 889 to 1258 s a unit on an m6i.4xlarge.
+
+### The harmonics' transfers at 30 kHz
+
+Each cell gives the fitted amplitude in ps and, in brackets, the transfer in ps/µA: the rising edge, the falling edge, their mean and half their distance.
+
+| Instance | Current (µA) | Beside the carrier, `f_0` + 30 kHz | Beside the second harmonic, `2f_0` + 30 kHz | Second over first |
+|---|---:|---|---|---|
+| `mdp1` | 14.48 | 91.69 [6.33] / 83.80 [5.79] / 3.95 [0.27] / 87.75 [6.06] | 35.19 [2.43] / 55.13 [3.81] / 31.06 [2.14] / 34.27 [2.37] | 0.384 / 0.658 / 7.863 / 0.391 |
+| `mdp2` | 14.54 | 32.28 [2.22] / 121.99 [8.39] / 44.88 [3.09] / 77.12 [5.30] | 4.86 [0.33] / 12.87 [0.89] / 4.01 [0.28] / 8.86 [0.61] | 0.151 / 0.106 / 0.089 / 0.115 |
+| `mtail` | 29.02 | 125.52 [4.32] / 187.02 [6.44] / 33.12 [1.14] / 155.78 [5.37] | 42.63 [1.47] / 52.84 [1.82] / 33.37 [1.15] / 34.51 [1.19] | 0.340 / 0.283 / 1.008 / 0.222 |
+| `mlm` | 14.48 | 29.82 [2.06] / 13.30 [0.92] / 20.21 [1.40] / 11.16 [0.77] | 14.90 [1.03] / 30.53 [2.11] / 16.55 [1.14] / 17.41 [1.20] | 0.500 / 2.296 / 0.819 / 1.559 |
+| `mlr` | 14.54 | 31.67 [2.18] / 28.85 [1.98] / 29.33 [2.02] / 7.58 [0.52] | 25.58 [1.76] / 23.58 [1.62] / 13.24 [0.91] / 20.74 [1.43] | 0.808 / 0.817 / 0.451 / 2.736 |
+| `mnm` | 2.45 | 40.27 [16.47] / 29.01 [11.86] / 6.31 [2.58] / 34.52 [14.12] | 17.26 [7.06] / 8.18 [3.34] / 6.01 [2.46] / 12.09 [4.95] | 0.429 / 0.282 / 0.953 / 0.350 |
+| `mnbd` | 2.42 | 118.38 [49.00] / 162.37 [67.21] / 30.14 [12.48] / 138.85 [57.48] | 48.23 [19.96] / 47.71 [19.75] / 30.63 [12.68] / 36.92 [15.28] | 0.407 / 0.294 / 1.016 / 0.266 |
+| `mpbd` | 2.45 | 39.83 [16.29] / 28.85 [11.80] / 5.49 [2.24] / 34.34 [14.04] | 15.62 [6.39] / 5.95 [2.43] / 5.29 [2.16] / 10.57 [4.32] | 0.392 / 0.206 / 0.965 / 0.308 |
+| `miref` | 2.46 | 40.41 [16.45] / 29.34 [11.94] / 5.54 [2.25] / 34.87 [14.19] | 16.11 [6.56] / 6.16 [2.51] / 5.48 [2.23] / 10.89 [4.43] | 0.399 / 0.210 / 0.991 / 0.312 |
+| `mref` | 2.46 | 40.40 [16.44] / 29.35 [11.95] / 5.53 [2.25] / 34.87 [14.19] | 16.11 [6.56] / 6.15 [2.50] / 5.50 [2.24] / 10.89 [4.43] | 0.399 / 0.209 / 0.995 / 0.312 |
+
+1. **Beside the carrier the edges move most through the tail, the mirror's `mdp1` and the network's `mnbd`**, 84 to 187 ps at 14 to 29 µA and 118 to 162 ps at 2.4 µA, and the mean of the edges through the drains at XOUT: `mdp2` 44.88 ps and `mlr` 29.33 against 3.95 in `mdp1`, 20.21 in `mlm` and 5.5 to 6.3 in the network's four others. The network's four ports other than `mnbd` read alike in the mean (5.49 to 6.31 ps) and in the edges (28.9 to 40.3 ps).
+2. **Beside the second harmonic the mean moves through the mirror's side and the tail**: `mtail` 33.37 ps, `mdp1` 31.06, `mnbd` 30.63, `mlm` 16.55, where `mdp2` reads 4.01 and `mlr` 13.24. In the edges the second harmonic's transfer is 0.11 to 0.82 of the first's in every instance but `mlm` (2.30 in the falling edge and 1.56 in the half-distance) and `mlr` (2.74 in the half-distance); in the mean 7.86 in `mdp1`, 0.09 to 0.45 in the pair's drains at XOUT, 0.82 in `mlm`, 1.01 in `mtail` and 0.95 to 1.02 in the network's.
+3. **Beside the carrier the mean stands 4.7 to 26.9 dB under half the distance in every port but `mlm` and `mlr`** (5.1 and 11.7 dB over it), the drains at XOUT's partners on the mirror's side, as the slow current's direct path has the pair (section 53).
+
+### The levels beside the records
+
+The direct path is section 53's: the slow transfers at 10 kHz in the lowest band and for the network above it, the pair's 30 kHz decks above it, and the thermal and 1/f PSDs the decks inject averaged in linear power over each band's FFT bins. The harmonic path takes the thermal PSD and the 1/f fit at the carrier and at its second harmonic through twice each measured transfer's square, the harmonic's two sidebands taken as one and the transfers held at their 30 kHz reading in every band. Levels in dBc/Hz; `record over sum` is the record's level less the two paths' power sum.
+
+| Set | Band | Drives (Hz) | Mean, direct | Mean, harmonic | Mean, together | Mean record | Record over sum | Rising direct / harmonic / record | Falling direct / harmonic / record | Half-distance direct / harmonic / record |
+|---|---|---|---:|---:|---:|---:|---:|---|---|---|
+| `pair` | `7k` | 10000 | −152.95 | −165.43 | −152.72 | −151.85 ± 1.11 | +0.87 | −143.06 / −163.31 / −144.46 | −139.87 / −156.53 / −140.48 | −141.48 / −159.76 / −142.50 |
+| `pair` | `20k` | 30000 | −156.26 | −165.43 | −155.77 | −155.59 ± 0.53 | +0.18 | −147.14 / −163.31 / −147.74 | −143.44 / −156.53 / −143.74 | −145.24 / −159.76 / −145.73 |
+| `pair` | `200k` | 30000 | −163.05 | −165.43 | −161.07 | −160.11 ± 0.18 | +0.96 | −155.91 / −163.31 / −154.74 | −151.32 / −156.53 / −149.72 | −153.49 / −159.76 / −152.20 |
+| `pair` | `600k` | 30000 | −164.62 | −165.43 | −162.00 | −161.26 ± 0.07 | +0.74 | −159.15 / −163.31 / −157.82 | −153.64 / −156.53 / −151.53 | −156.15 / −159.76 / −154.44 |
+| `reference` | `7k` | 10000 | −173.39 | −183.27 | −172.96 | −156.11 ± 1.48 | +16.85 | −142.64 / −168.33 / −143.56 | −142.15 / −171.56 / −143.18 | −142.39 / −169.84 / −143.60 |
+| `reference` | `200k` | 10000 | −183.55 | −183.27 | −180.39 | −168.32 ± 0.18 | +12.07 | −152.80 / −168.33 / −152.18 | −152.31 / −171.56 / −151.00 | −152.55 / −169.84 / −151.65 |
+| `reference` | `600k` | 10000 | −184.54 | −183.27 | −180.85 | −171.63 ± 0.12 | +9.22 | −153.79 / −168.33 / −153.77 | −153.30 / −171.56 / −152.56 | −153.54 / −169.84 / −153.19 |
+| `nmirror` | `7k` | 10000 | −151.18 | −169.79 | −151.12 | −149.09 ± 1.09 | +2.03 | −132.23 / −159.93 / −133.80 | −130.80 / −157.82 / −131.85 | −131.51 / −159.10 / −132.82 |
+| `nmirror` | `200k` | 10000 | −164.70 | −169.79 | −163.52 | −159.35 ± 0.21 | +4.17 | −145.78 / −159.93 / −145.07 | −144.34 / −157.82 / −142.93 | −145.05 / −159.10 / −144.00 |
+| `nmirror` | `600k` | 10000 | −168.33 | −169.79 | −165.99 | −162.42 ± 0.08 | +3.57 | −149.45 / −159.93 / −149.43 | −148.01 / −157.82 / −147.19 | −148.72 / −159.10 / −148.33 |
+| `leads` | `7k` | 10000 | −151.17 | −169.67 | −151.11 | −150.79 ± 0.78 | +0.32 | −132.07 / −159.54 / −133.36 | −130.67 / −157.70 / −132.21 | −131.36 / −158.87 / −132.82 |
+| `leads` | `200k` | 10000 | −164.66 | −169.67 | −163.47 | −159.23 ± 0.19 | +4.24 | −145.33 / −159.54 / −144.69 | −143.98 / −157.70 / −142.63 | −144.64 / −158.87 / −143.66 |
+| `leads` | `600k` | 10000 | −168.26 | −169.67 | −165.90 | −162.10 ± 0.10 | +3.80 | −148.56 / −159.54 / −148.55 | −147.28 / −157.70 / −146.46 | −147.92 / −158.87 / −147.53 |
+| `bias` | `7k` | 10000 | −151.14 | −169.48 | −151.08 | −151.02 ± 1.16 | +0.06 | −131.70 / −159.00 / −134.21 | −130.37 / −157.53 / −132.48 | −131.03 / −158.54 / −133.34 |
+| `bias` | `200k` | 10000 | −164.61 | −169.48 | −163.38 | −158.95 ± 0.21 | +4.43 | −144.61 / −159.00 / −143.66 | −143.38 / −157.53 / −141.74 | −143.99 / −158.54 / −142.70 |
+| `bias` | `600k` | 10000 | −168.16 | −169.48 | −165.76 | −161.69 ± 0.11 | +4.07 | −147.42 / −159.00 / −147.57 | −146.31 / −157.53 / −145.71 | −146.87 / −158.54 / −146.68 |
+| `stage` | `7k` | 10000 | −148.94 | −163.99 | −148.81 | −149.05 ± 0.96 | −0.24 | −131.40 / −157.63 / −133.43 | −129.91 / −153.99 / −131.96 | −130.66 / −156.09 / −132.73 |
+| `stage` | `20k` | 30000/10000 | −152.92 | −163.99 | −152.59 | −150.37 ± 0.82 | +2.22 | −135.83 / −157.63 / −135.58 | −134.28 / −153.99 / −133.53 | −135.06 / −156.09 / −134.55 |
+| `stage` | `200k` | 30000/10000 | −160.75 | −163.99 | −159.06 | −156.68 ± 0.13 | +2.38 | −144.30 / −157.63 / −143.71 | −142.73 / −153.99 / −141.43 | −143.53 / −156.09 / −142.59 |
+| `stage` | `600k` | 30000/10000 | −163.03 | −163.99 | −160.47 | −158.57 ± 0.11 | +1.90 | −147.14 / −157.63 / −147.11 | −145.57 / −153.99 / −144.67 | −146.38 / −156.09 / −145.95 |
+
+The band from 60 to 200 kHz is left out of the table: it is the deck's line's (section 52). The harmonic path alone, by harmonic, in the mean of the edges at every band: the pair −165.96 (first) and −174.89 (second), the bias network −172.42 and −172.56, the stage −165.07 and −170.56; in the half-distance the stage −156.35 and −168.47.
+
+1. **In the edges the harmonic path is 5 to 25 dB under the records** in the three highest bands of the table: 5.0 to 8.6 dB under the pair's, 9.3 to 13.9 dB under the stage's and 11.4 to 15.8 dB under the bias network's. Summed with the direct path it moves the pair's edges' prediction by 0.7 to 1.8 dB and the stage's by 0.2 to 0.6 dB, and leaves the records within 0.5 dB of the sum in every edge and band but the stage's falling edge and half-distance from 200 to 600 kHz (+0.99 and +0.71 dB); the direct path alone stood 0.03 to 2.11 dB under them. The edges' white bands remain the direct path's, the harmonic path a correction of at most 1.8 dB.
+2. **In the mean of the pair and the stage the harmonic path is the direct path's own size at the white bands**: −165.43 against −163.05 and −164.62 for the pair, −163.99 against −160.75 and −163.03 for the stage. Together they bring the pair's mean to within 0.96 and 0.74 dB of its records and the stage's to within 2.38 and 1.90 dB, where the direct path alone stood 2.94 and 3.36, and 4.07 and 4.46 dB under them. In the lowest band the harmonic path is 12.5 to 15 dB under the direct path and changes nothing there.
+3. **The network's sets gain nothing in the mean from either harmonic.** Their harmonic path stands 4.9 to 5.1 dB under their direct path from 200 to 600 kHz and 1.3 to 1.5 dB under it from 600 kHz to 1.8 MHz (−169.48 to −169.79 against −164.61 to −168.33), and their means read 3.57 to 4.43 dB over the two together, where the source-free deck reads −161.7 and −161.5 dBc/Hz from 600 kHz to 1.8 MHz in its two windows (section 34): their means at the white bands are within 3 dB of the deck's own reading and 3.6 to 4.4 dB over both paths' sum. The reference's mean stands 9 to 17 dB over both paths in every band, as it does over the direct path in section 53.
+4. **The first harmonic's path in the mean is XOUT's and the second's the mirror's and the tail's**: alone, `mdp2` gives −166.2 dBc/Hz through the first harmonic in the mean and −187.2 through the second, `mdp1` −194.0 and −176.4, `mtail` −183.2 and −183.4, `mlr` −182.0 and −188.9, `mlm` −185.3 and −187.1; in the network `mnbd` −172.9 and −173.0 and the other four −186.6 to −191.1. In the half-distance `mnbd` leads the network (−159.7 and −171.4) and `mdp2` the pair (−161.5 and −180.3).
+
+### What this makes of section 53's items
+
+1. **Item 1 is answered in its size.** The harmonics of the impulse sensitivity are measured at 30 kHz in the ten ports of the pair and the bias network, beside the carrier and its second harmonic. In the mean of the edges, the row's quantity, the harmonic path holds 37 to 45 % of the pair's predicted power at the white bands and 32 to 45 % of the stage's, and together with the direct path predicts the pair to within 1 dB and the stage to within 2.4 dB, where the direct path alone stood 3 to 4.5 dB under. In the edges it holds 18 to 30 % of the pair's direct-path power from 200 to 600 kHz and 38 to 51 % from 600 kHz to 1.8 MHz, and 5 to 14 % of the stage's, where the direct path alone predicts the records to within 2.1 dB. What remains of the stage's mean at the white bands is 1.9 to 2.4 dB over the two paths.
+2. **The transfers are read at one offset and applied at every band.** A harmonic's transfer that fell as a carrier's shift (1/Δf) would stand 20 times smaller at 600 kHz than at 30 kHz, and the prediction at the white bands with it. That the two paths meet the pair's records within 1 dB with the 30 kHz reading, and the stage's within 2.4 dB, is consistent with a transfer flat in the offset and does not establish it; the lower sidebands (`n f_0` − Δf) are taken as the upper ones.
+3. **Items 2 to 5 of section 53 are unchanged.**
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Admitted (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `white1` (beside the carrier, and the half-current deck) | `klt-sim-25518b566dd0` | `sim` | m6i.4xlarge | 11 | 01:19:41 | 1274 |
+| `white2` (beside the second harmonic) | `klt-sim-d9777ae62b7e` | `sim` | m6i.4xlarge | 10 | 01:34:57 | 1274 |
+
+1. **The two pools ran on the `sim` profile with a worker a deck.** The decks were composed at 01:15 UTC and the pools submitted under `--wait-for-capacity 600`. The first was refused `batch_no_capacity` at three asks (448 to 496 vCPU running with 160 in flight and 64 to 320 held by other launches against the 640 vCPU budget) and admitted at 01:19:41 UTC; the second's first submission was refused at six asks and its wait expired at 01:31:34 UTC with nothing submitted, and its second was refused at one ask and admitted at 01:34:57 UTC. The units ran 889 to 1258 s.
+2. The records were read from the fleet's export (`read`, `collect`). `verify` requires a passing sealed result for all twenty-one archived units and compares each regenerated row apart from wall time. Nothing ran on this host.
+
+### What remains
+
+This list replaces that of section 53.
+
+1. The harmonic path at other offsets: the lower sidebands (`f_0` − Δf and `2f_0` − Δf) and Δf at 100 kHz, 350 kHz and 1 MHz, to read whether each harmonic's transfer is flat in the offset as the direct path is or falls as a carrier's shift, which decides the 1.9 to 2.4 dB the stage's mean stands over the two paths at the white bands and the 0.7 to 1.0 dB the pair's does. About 20 decks at `T/800`, 1100 s a unit.
+2. The network's sets' means at the white bands, 3.6 to 4.4 dB over both paths and within 3 dB of the source-free deck's own reading: a source-free deck at the group decks' window in those bands decides whether the reading is the sources' or the deck's.
+3. Section 53's item 2: section 30's `K` against the quadrature axis at 100 kHz, 350 kHz and 1 MHz, three decks an instance for the pair's five.
+4. Section 53's items 3 and 4: the scatter of a record's mean (2.9 dB over eight realizations) and the instances' source currents on the switching trajectory.
+5. Section 52's items 4 and 5: the PHASE-NOISE row at `T/800` (twelve more records at the row's length, each over the fleet's unit ceiling as one unit); the red departure under 6 kHz; section 41's item 3 as section 46 states it; the amplitude's conversion at the plant's level; corners, supply and load for both rows. Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout, the two recorded jobs are attached and every unit is read again and held to the committed tables; nothing is launched on the fleet.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/white_path.py" compose   # each request dry-runs valid
+python3 "$record/white_path.py" read white1 klt-sim-25518b566dd0 --workers 2 > /tmp/white1.jsonl
+python3 "$record/white_path.py" read white2 klt-sim-d9777ae62b7e --workers 2 > /tmp/white2.jsonl
+python3 "$record/white_path.py" collect
+python3 "$record/white_path.py" verify
+python3 "$record/white_path.py" levels
+python3 "$record/white_path.py" summary
+cd sim/tests
+python3 -m unittest test_noise.WhitePath
+```
+
+To run the pools again instead, from another fresh checkout (a directory takes one run), submit and attach the ids the submissions return:
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/white_path.py" compose
+for job in white1 white2; do
+    id=$(klt sim "$record/_build/fleet/white/$job/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json |
+         python3 -c 'import json, sys; print(json.load(sys.stdin)["job_id"])')
+    echo "$job $id"
+    echo "$id" > "$record/_build/fleet/white/$job/job-id"
+done
+# once the two jobs report done (klt sim --job-status):
+for job in white1 white2; do
+    python3 "$record/white_path.py" read "$job" "$(cat "$record/_build/fleet/white/$job/job-id")" --workers 2 > "/tmp/$job.jsonl"
+done
+python3 "$record/white_path.py" collect
+python3 "$record/white_path.py" verify
+```
