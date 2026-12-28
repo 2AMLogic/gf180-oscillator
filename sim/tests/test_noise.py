@@ -10964,8 +10964,8 @@ class StageEight(unittest.TestCase):
 class PortPath(unittest.TestCase):
     """The slow transfer of each instance's drain-source current to the two edges on section 35's deterministic
     deck (noise record section 53): the decks are the reference with one sinusoidal card across a port, the
-    fitted sinusoid of each sequence is turned onto the injected current's axes, and the direct and the
-    carrier's-shift parts predict each set's levels beside its records."""
+    fitted sinusoid of each sequence is turned onto the injected current's axes, and the in-phase and
+    quadrature parts predict each set's band levels beside its records."""
 
     @classmethod
     def setUpClass(cls):
@@ -11015,7 +11015,7 @@ class PortPath(unittest.TestCase):
         self.assertLessEqual(ports.TIMEOUT_S + noise.KLT_RESERVE_S, ports.base.JOB_S)
         self.assertLessEqual(ports.base.JOB_S, noise.KLT_PROFILE_JOB_S[ports.PROFILE])
 
-    def test_a_fitted_sinusoide_is_turned_onto_the_current_s_axes(self):
+    def test_a_fitted_sinusoid_is_turned_onto_the_current_s_axes(self):
         ports = self.ports
         period, offset, t0, count = 41666.813893e-12, 10e3, 131.3e-6, 4000
         omega = 2.0 * math.pi * offset
@@ -11032,11 +11032,30 @@ class PortPath(unittest.TestCase):
         self.assertAlmostEqual(absolute_cos, shifted, delta=1e-15)
         *_, line_first_cos, line_first_sin = ports.path.fit(values, times, offset)
         self.assertAlmostEqual(math.hypot(line_first_cos, line_first_sin) / math.hypot(direct, shifted), 0.9261, delta=0.0005)
-        # The carrier's shift: a quarter turn behind the current, its amplitude the integral of K over the offset.
+
+    def test_frequency_modulation_moves_fixed_phase_crossings_with_the_predicted_sign(self):
+        ports = self.ports
+        offset, start, count = 10e3, 131.3e-6, 10_000
         k, ampere, carrier = -4.5079e5, 14.5404e-6, ports.CARRIER
+        omega = 2.0 * math.pi * offset
+        deviation_hz = k * ampere
+        times = [cycle / carrier for cycle in range(count)]
+        crossings = []
+        for elapsed in times:
+            nominal = start + elapsed
+            crossing = nominal
+            # Solve for a fixed phase on a clock whose instantaneous frequency
+            # is carrier + deviation_hz * sin(omega*t).
+            for _ in range(3):
+                phase_error = carrier * (crossing - nominal) + deviation_hz * (1.0 - math.cos(omega * crossing)) / omega
+                crossing -= phase_error / (carrier + deviation_hz * math.sin(omega * crossing))
+            crossings.append(crossing - nominal)
+        *_, cosine, sine = ports.fit(crossings, times, offset)
+        shift, direct = ports.turn(cosine, sine, omega * (start + times[-1] / 2.0))
         predicted = ports.shift_ps(k, ampere, carrier, offset)
-        self.assertAlmostEqual(predicted, 1e12 * abs(k) * ampere / (2.0 * math.pi * carrier * offset), delta=1e-9)
-        self.assertGreater(predicted, 0.0)
+        self.assertLess(shift, 0.0)
+        self.assertAlmostEqual(shift * 1e12, predicted, delta=1e-5)
+        self.assertAlmostEqual(direct * 1e12, 0.0, delta=1e-5)
         self.assertAlmostEqual(ports.shift_ps(-k, ampere, carrier, offset), -predicted, delta=1e-9)
         self.assertAlmostEqual(ports.shift_ps(k, ampere, carrier, 3.0 * offset), predicted / 3.0, delta=1e-9)
         # The same path in section 30's units.
@@ -11075,7 +11094,7 @@ class PortPath(unittest.TestCase):
             # and between the two edges' samples (6.5e-4 of the 50 ps of duty).
             for key, expected in (("rising", 3.0), ("falling", 3.0), ("fundamental", 3.0), ("duty", 0.0)):
                 self.assertAlmostEqual(float(found[f"quadrature_{key}"]), expected, delta=0.05, msg=key)
-            # Section 30's K of mdp2 at the deck's current, in the sign of its quadrature axis.
+            # Section 30's signed crossing-time prediction at the deck's current.
             self.assertAlmostEqual(float(found["k_shift_ps"]), ports.shift_ps(-4.5079e5, ports.current("port_t800_mdp2_10k"), ports.CARRIER, offset), delta=0.001)
             self.assertEqual((found["instance"], found["offset_hz"], found["port"]), ("mdp2", "10000", "xout x1.vtail"))
 
@@ -11105,6 +11124,81 @@ class PortPath(unittest.TestCase):
             with patch("builtins.print"):
                 ports.read("klt-sim-a")
 
+    def test_verify_requires_all_passing_sealed_units_before_comparing_rows(self):
+        ports = self.ports
+        archive = ports.base.recorded(ports.RECORD)
+        missing = next(reversed(ports.DECKS))
+        with tempfile.TemporaryDirectory() as directory, patch.object(ports, "BUILD", Path(directory)):
+            run = ports.BUILD / ports.JOB / "run"
+            decks = run.parent / "decks"
+            decks.mkdir(parents=True)
+            sealed = run / noise.KLT_SEALED_REPORT
+            entries = []
+            for name in ports.DECKS:
+                deck = decks / f"{name}.spice"
+                deck.write_text(name)
+                unit_dir = run / name
+                unit_dir.mkdir(parents=True)
+                files = {}
+                for filename in (*noise._UNIT_STREAMS, "jit.txt"):
+                    output = unit_dir / filename
+                    output.write_text(f"{name} {filename}")
+                    files[filename] = noise._sha256(output)
+                entries.append({"id": name, "status": "pass", "deck": deck.name, "outputs": ["jit.txt"],
+                                "deck_sha256": noise._sha256(deck),
+                                "manifest": {"version": noise._MANIFEST_VERSION, "outputs": {"jit.txt": files["jit.txt"]},
+                                             "streams": {stream: files[stream] for stream in noise._UNIT_STREAMS}}})
+            with patch.object(ports, "reading") as reading, patch("builtins.print") as announce:
+                with self.assertRaisesRegex(SystemExit, f"no sealed result for .*{missing}"):
+                    ports.verify()
+                sealed.write_text(json.dumps({"units": entries[:-1]}))
+                with self.assertRaisesRegex(SystemExit, f"no sealed result for {missing}"):
+                    ports.verify()
+                sealed.write_text(json.dumps({"units": [*entries[:-1], {**entries[-1], "status": "timeout"}]}))
+                with self.assertRaisesRegex(SystemExit, f"sealed result did not pass: {missing} \\(timeout\\)"):
+                    ports.verify()
+                reading.assert_not_called()
+                announce.assert_not_called()
+
+                sealed.write_text(json.dumps({"units": entries}))
+                reading.side_effect = lambda name, unit: {**archive[name], "unit_s": "0.1"}
+                ports.verify()
+                self.assertEqual(reading.call_count, len(ports.DECKS))
+                announce.assert_called_once_with(f"verified {len(ports.DECKS)} units against {ports.RECORD.name}")
+
+                first = entries[0]["id"]
+                (run / first / "jit.txt").write_text("changed output")
+                with self.assertRaisesRegex(ValueError, "differs from the sealed manifest"):
+                    ports.verify()
+
+    def test_band_source_model_averages_linear_power_at_each_record_s_fft_bins(self):
+        ports = self.ports
+        carrier = 24e6
+        name = "mdp2"
+        with patch.object(ports.path, "injected", side_effect=lambda _, frequency: (2e-22, 1e-17 / frequency)) as injected:
+            for band, first, last in ((ports.plant.BANDS[0], 5, 13), (ports.plant.BANDS[1], 14, 40)):
+                injected.reset_mock()
+                source_psd, phase_power = ports.band_sources((name,), band, (carrier,))
+                frequencies = [index * carrier / 16384 for index in range(first, last + 1)]
+                self.assertEqual([call.args for call in injected.call_args_list], [(name, frequency) for frequency in frequencies])
+                expected_psd = sum(2e-22 + 1e-17 / frequency for frequency in frequencies) / len(frequencies)
+                self.assertAlmostEqual(source_psd[name] / expected_psd, 1.0, places=13)
+                self.assertAlmostEqual(phase_power[name] / (expected_psd * (2.0 * math.pi * carrier) ** 2 / 2.0),
+                                       1.0, places=13)
+            # A different carrier moves the bins and changes the time-to-phase scale.
+            injected.reset_mock()
+            band = ports.plant.BANDS[0]
+            second_carrier = 20e6
+            source_psd, phase_power = ports.band_sources((name,), band, (carrier, second_carrier))
+            expected_means = []
+            expected_phase = []
+            for clock, indices in ((carrier, range(5, 14)), (second_carrier, range(6, 17))):
+                powers = [2e-22 + 1e-17 / (index * clock / 16384) for index in indices]
+                expected_means.append(sum(powers) / len(powers))
+                expected_phase.append(expected_means[-1] * (2.0 * math.pi * clock) ** 2 / 2.0)
+            self.assertAlmostEqual(source_psd[name] / (sum(expected_means) / 2.0), 1.0, places=13)
+            self.assertAlmostEqual(phase_power[name] / (sum(expected_phase) / 2.0), 1.0, places=13)
+
     def test_the_committed_tables_predict_the_records(self):
         ports = self.ports
         held = base = ports.base.recorded(ports.RECORD)
@@ -11118,7 +11212,7 @@ class PortPath(unittest.TestCase):
         # The pair's direct parts in the mean at 10 kHz, in ps, and their quadrature parts beside section 30's K.
         close([float(base[f"port_t800_{name}_10k"]["inphase_fundamental"]) for name in ports.PAIR], [16.245, -59.679, 37.167, 34.893, -40.972], 0.002)
         close([float(base[f"port_t800_{name}_10k"]["quadrature_fundamental"]) for name in ports.PAIR], [8.459, -9.214, 0.097, 8.504, -9.194], 0.002)
-        close([float(base[f"port_t800_{name}_10k"]["k_shift_ps"]) for name in ports.PAIR], [0.313, 4.347, -2.203, -3.055, 2.067], 0.002)
+        close([float(base[f"port_t800_{name}_10k"]["k_shift_ps"]) for name in ports.PAIR], [-0.313, -4.347, 2.203, 3.055, -2.067], 0.002)
         close([float(base[f"port_t800_{name}_10k"]["inphase_rising"]) for name in ("mnm", "mnbd", "mpbd", "miref", "mref")], [-299.208, 197.706, -305.381, 306.972, 306.961], 0.002)
         close([float(base[f"port_t800_{name}_10k"]["inphase_falling"]) for name in ("mnm", "mnbd", "mpbd", "miref", "mref")], [321.058, -277.553, 323.657, -324.829, -324.849], 0.002)
         # The slow transfer is flat in the offset: the mean's whole amplitude from 10 to 30 kHz, the quadrature part falling to half.
@@ -11141,23 +11235,28 @@ class PortPath(unittest.TestCase):
             table = list(csv.DictReader(handle))
         self.assertEqual(ports.levels(), table)
         mine = {(row["set"], row["band"]): row for row in table}
-        self.assertEqual(tuple(mine), (("pair", "7k"), ("pair", "20k"), ("reference", "7k"), ("leads", "7k"), ("bias", "7k"), ("stage", "7k")))
-        # In the mean of the edges the direct path predicts four sets to within a decibel, and the reference reads the deck.
-        for set_name, band, direct, record, error in (("pair", "7k", -152.21, -151.85, 1.11), ("pair", "20k", -155.57, -155.59, 0.53), ("reference", "7k", -172.62, -156.11, 1.48),
-                                                      ("leads", "7k", -150.40, -150.79, 0.78), ("bias", "7k", -150.38, -151.02, 1.16), ("stage", "7k", -148.19, -149.05, 0.96)):
+        self.assertEqual(tuple(mine), (("pair", "7k"), ("pair", "20k"), ("reference", "7k"), ("nmirror", "7k"),
+                                      ("leads", "7k"), ("bias", "7k"), ("stage", "7k")))
+        for set_name, band, predicted, record, error in (
+            ("pair", "7k", -152.95, -151.85, 1.11), ("pair", "20k", -156.26, -155.59, 0.53),
+            ("reference", "7k", -173.39, -156.11, 1.48), ("nmirror", "7k", -151.18, -149.09, 1.09),
+            ("leads", "7k", -151.17, -150.79, 0.78), ("bias", "7k", -151.14, -151.02, 1.16),
+            ("stage", "7k", -148.94, -149.05, 0.96),
+        ):
             row = mine[(set_name, band)]
-            close([float(row["fundamental_direct_dbc_hz"]), float(row["fundamental_record_dbc_hz"]), float(row["fundamental_record_se"])], [direct, record, error], 0.005, (set_name, band))
-            if set_name != "reference":
-                self.assertLess(abs(record - direct), 1.0, (set_name, band))
-        self.assertGreater(-156.11 - (-172.62), 16.0)
-        # In each edge the direct path stands 1.4 to 3.3 dB over every set's records.
-        for set_name, rising, falling in (("pair", 2.16, 1.36), ("leads", 2.06, 2.30), ("bias", 3.27, 2.87), ("stage", 2.80, 2.81), ("reference", 1.68, 1.79)):
-            row = mine[(set_name, "7k")]
-            close([float(row["rising_direct_dbc_hz"]) - float(row["rising_record_dbc_hz"]), float(row["falling_direct_dbc_hz"]) - float(row["falling_record_dbc_hz"])], [rising, falling], 0.011, set_name)
+            close([float(row["fundamental_direct_dbc_hz"]), float(row["fundamental_record_dbc_hz"]), float(row["fundamental_record_se"])],
+                  [predicted, record, error], 0.005, (set_name, band))
+        for (set_name, band), row in mine.items():
+            for key in ("rising", "falling"):
+                residual = float(row[f"{key}_direct_dbc_hz"]) - float(row[f"{key}_record_dbc_hz"])
+                self.assertTrue(0.29 <= residual <= 2.52, (set_name, band, key, residual))
         # The records the predictions are held against are the tables of sections 48 to 52.
         close(ports.records("pair", "7k")["fundamental"], (-151.85, 1.11), 0.005)
         close(ports.records("stage", "7k")["fundamental"], (-149.05, 0.96), 0.005)
         close(ports.records("bias", "7k")["fundamental"], (-151.02, 1.16), 0.005)
+        nmirror = ports.record_rows(ports.eight.tables()[2], "nmirror")
+        self.assertEqual([row["unit"] for row in nmirror], [ports.eight.unit("nmirror", r) for r in range(1, 9)])
+        close(ports.records("nmirror", "7k")["fundamental"], (-149.09, 1.09), 0.005)
 
     def test_the_section_states_the_reading(self):
         text = (Path(noise.__file__).resolve().parents[1] / "README.md").read_text().replace("−", "-")
@@ -11177,24 +11276,21 @@ class PortPath(unittest.TestCase):
 LEVELS = Path(noise.__file__).resolve().parents[1] / "noise-qualification" / "port-levels-20261228.csv"
 
 SECTION_53_PHRASES: tuple[str, ...] = (
-    "every instance of the pair and of the bias network moves the edges directly and flat in the offset, and the direct path predicts the mean of the edges, the row's quantity, "
-    "to within 0.02 to 0.86 dB where a set's sources hold it",
-    "one pool with a worker a deck on the `sim` profile (`klt-sim-7b2235208ced`, 1101 to 1130 s a unit on a c7i.4xlarge), all seventeen passed",
-    "the pair -152.21 dBc/Hz against its records' -151.85 ± 1.11, the leads -150.40 against -150.79 ± 0.78, the bias network -150.38 against -151.02 ± 1.16 and the stage's ten "
-    "instances -148.19 against the stage's -149.05 ± 0.96; at 30 kHz the pair -155.57 against -155.59 ± 0.53",
-    "the mean's whole slow transfer ×0.96 to ×1.23 from 10 to 30 kHz where a carrier's shift would fall to a third",
-    "the 1/f noise of the stage reaches the mean of the edges by the direct path, and section 31's bench under-read it by 23 dB because it computes the carrier's shift alone",
+    "All seventeen units passed on fleet job `klt-sim-7b2235208ced`.",
+    "the five pair ports were also driven at 30 kHz",
+    "the in-phase prediction differs from the pair, leads, bias network and stage means by 0.11–1.10 dB",
+    "The NMOS bias branch gives -151.18 against -149.09 ± 1.09 dBc/Hz from its eight records.",
+    "the DC model predicts -4.35 ps of crossing-time shift",
 )
 
 SECTION_53_RECORD: tuple[str, ...] = (
-    "**Every instance moves the edges directly, and flat in the offset.**",
-    "**The direct path is the mean's.**",
-    "**the pair -152.21 dBc/Hz against its records' -151.85 ± 1.11, the leads -150.40 against -150.79 ± 0.78, the bias network -150.38 against -151.02 ± 1.16 and the stage's ten "
-    "instances -148.19 against the stage's -149.05 ± 0.96: within 0.02 to 0.86 dB**",
-    "**the pair -155.57 against -155.59 ± 0.53 from 20 to 60 kHz**",
-    "**The carrier's shift is not what the quadrature axis reads.**",
-    "**The reference's mean is the deck's own reading:**",
-    "**Item 2 is answered at the row's band.**",
+    "All ten ports were measured at 10 kHz and the five pair ports were also measured at 30 kHz.",
+    "The transfer of each port is held fixed within each band at the drive shown.",
+    "the pair prediction is -156.26 dBc/Hz against -155.59 ± 0.53",
+    "leaving a 2.09 dB deficit.",
+    "section 30's `K` predicts -4.35 ps for `mdp2`",
+    "**Item 2 is partly resolved.**",
+    "**Item 3 remains open.**",
     "Both DUT rows remain `incomplete` against the draft at `e51a57f`.",
     "[port-path-20261228.csv](port-path-20261228.csv)",
     "[port-levels-20261228.csv](port-levels-20261228.csv)",

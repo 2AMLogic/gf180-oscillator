@@ -2,15 +2,11 @@
 """The slow transfer of each instance's drain-source current to the two edges
 of CLK_OUT on the switching trajectory (README section 53).
 
-Section 30 read the DC term of each instance's impulse sensitivity: the
-carrier's shift ``K`` in hertz per ampere under a constant current in the
-drain-source port, the port the decks inject the instance's noise current
-across. Through it the 1/f sources of the stage give the mean of the edges
--172.7 dBc/Hz at +10 kHz, where the pair's records read -151.85 +- 1.11
-(section 52), and the part of a set's mean above its white floor falls as
-1/f, the shape of a displacement that reaches the edges directly and not
-through the carrier's shift, which falls as 1/f^3. Section 49 found such a
-direct path for the bias network, ``vref``'s, and none for the pair. Here
+Section 30 measured the DC sensitivity ``K`` in hertz per ampere at each
+drain-source port. Section 31 used it to estimate carrier-shift noise.
+Section 52 found a 1/f excess above the white floor in the mean of the
+edges, consistent with a direct transfer of flicker current. Section 49
+measured a direct path through ``vref`` for the bias network. Here
 section 35's ``T/800`` reference deck ``sbase_t800`` (no source, the settled
 seed, ``trtol`` 1/16, 800 samples a period, the deterministic twin of the
 group records') carries a sinusoidal current across the drain-source port of
@@ -22,16 +18,14 @@ five, and at 30 kHz for the pair's, with the pair's ``mdp2`` and the network's
 (:func:`vref_path.sequences`, :func:`vref_path.fit`), and the fitted sinusoid
 of each sequence, the rising and the falling edge, their mean and half their
 distance, is turned about the first edge's own time onto the axes of the
-injected sinusoid: its sine axis, in phase with the current, is the direct
-part, flat in the offset; its cosine axis, a quarter turn behind, is the
-carrier's shift, which the ``K`` of section 30 predicts in size and sign at
-the offset and the current (:func:`driver_noise.sensitivity`).
+injected sinusoid. The sine coefficient is the in-phase transfer. The cosine
+coefficient is compared with the crossing-time shift predicted by section
+30's ``K`` (:func:`driver_noise.sensitivity`).
 
-With the direct part, ``levels`` predicts each set's four sequences from what
-the decks inject, the period-average thermal and the 1/f PSDs of
-``switching-sources.json`` at the offset, in the row's own units
-(:func:`vref_path.edge_level`), beside the levels the records of sections 48
-to 52 read in the band about the offset.
+``levels`` predicts each set's four sequences from the injected thermal and
+1/f PSDs of ``switching-sources.json``, averaged over the same FFT bins as the
+records of sections 48 to 52. Each band's calculation holds the transfer
+fixed at the drive frequency measured for that band.
 
     PDK_ROOT=$HOME/.ciel python3 sim/noise-qualification/port_path.py compose
     ... port_path.py read <job-id> [--workers N]
@@ -52,6 +46,7 @@ import csv
 import json
 import math
 from pathlib import Path
+from statistics import fmean
 
 import driver_noise as driver
 import plant_noise as plant
@@ -71,18 +66,18 @@ PAIR = ("mdp1", "mdp2", "mtail", "mlm", "mlr")
 NETWORK = ("mnm", "mnbd", "mpbd", "miref", "mref")
 INSTANCES = (*PAIR, *NETWORK)
 OFFSETS = (10e3, 30e3)
-BOTH = PAIR
 HALF = ("mdp2", "mnm")
 SHARE = driver.CURRENT_SHARE
 CURRENT_A = {name: driver.current(name) for name in INSTANCES}
 SEQUENCES = path.SEQUENCES
-BANDS = {"7k": 10e3, "20k": 30e3}
-SETS = {"pair": PAIR, "reference": ("miref", "mref"), "leads": ("mnm", "mnbd", "mpbd"), "bias": NETWORK,
+BAND_DRIVES = {"7k": 10e3, "20k": 30e3}
+NMIRROR = ("mnm", "mnbd")
+SETS = {"pair": PAIR, "reference": ("miref", "mref"), "nmirror": NMIRROR, "leads": (*NMIRROR, "mpbd"), "bias": NETWORK,
         "stage": INSTANCES}
 FIELDS = ("unit", "status", "unit_s", "deck_sha256", "jit_sha256", "periods", "period_ps", "duty_mean_ps", "duty_se_ps",
           "duty_rms_ps", "t0_s", "instance", "current_a", "offset_hz", "port", *(f"{key}_{name}" for key in ("amplitude", "phase", "inphase", "quadrature") for name in SEQUENCES),
           "k_shift_ps")
-LEVEL_FIELDS = ("set", "band", "offset_hz", "s_a2_hz", "instances", "shift_agreement_db",
+LEVEL_FIELDS = ("set", "band", "offset_hz", "s_a2_hz", "instances",
                  *(f"{key}_transfer_s_per_a" for key in SEQUENCES),
                  *(f"{key}_direct_dbc_hz" for key in SEQUENCES), *(f"{key}_shift_dbc_hz" for key in SEQUENCES),
                  *(f"{key}_sum_dbc_hz" for key in SEQUENCES), *(f"{key}_record_dbc_hz" for key in SEQUENCES),
@@ -95,7 +90,7 @@ def unit_id(instance: str, offset: float, scale: float = 1.0) -> str:
 
 
 # (unit id, the instance, the offset, the share of the instance's current)
-DECKS = {unit_id(name, offset): (name, offset, 1.0) for offset in OFFSETS for name in (INSTANCES if offset == OFFSETS[0] else BOTH)}
+DECKS = {unit_id(name, offset): (name, offset, 1.0) for offset in OFFSETS for name in (INSTANCES if offset == OFFSETS[0] else PAIR)}
 DECKS.update({unit_id(name, OFFSETS[0], 0.5): (name, OFFSETS[0], 0.5) for name in HALF})
 FREQUENCIES = {name: found[1] for name, found in DECKS.items()}
 JOB = "port"
@@ -207,11 +202,11 @@ def collected() -> list[tuple[str, Path]]:
 
 def exports(found: list[tuple[str, Path]]) -> dict[str, dict]:
     """The verified units of the sealed runs ``found`` names, by id, each file held to its report's manifest."""
-    wanted = dict(found)
+    wanted = {name: record.parent.parent for name, record in found}
     out = {}
-    for run in dict.fromkeys(record.parent.parent for _, record in found):
+    for run in dict.fromkeys(wanted.values()):
         units = noise.collected_units(json.loads((run / noise.KLT_SEALED_REPORT).read_text()), run, run.parent / "decks")
-        out.update((name, unit) for name, unit in units.items() if name in wanted)
+        out.update((name, unit) for name, unit in units.items() if wanted.get(name) == run)
     return out
 
 
@@ -245,10 +240,12 @@ def turn(cosine: float, sine: float, theta: float) -> tuple[float, float]:
 
 
 def shift_ps(k_hz_per_a: float, ampere: float, carrier_hz: float, offset: float) -> float:
-    """The quadrature amplitude in ps of the mean of the edges that the carrier's shift gives a sinusoid of
-    ``ampere`` at ``offset``: the quarter turn behind the current of ``K`` hertz per ampere integrated over the
-    offset, in time at ``carrier_hz``, with the sign of ``K``."""
-    return -1e12 * k_hz_per_a * ampere / (2.0 * math.pi * carrier_hz * offset)
+    """The cosine coefficient in ps of a fixed-phase crossing for a sine current.
+
+    The frequency perturbation integrates to a phase term of -K A cos(ωt)/ω
+    in cycles. The crossing moves by minus that phase divided by the carrier.
+    """
+    return 1e12 * k_hz_per_a * ampere / (2.0 * math.pi * carrier_hz * offset)
 
 
 def sensitivity(instance: str) -> float:
@@ -279,7 +276,7 @@ def reading(unit: str, found: dict) -> dict:
     """One record's row, as section 49's (:func:`vref_path.reading`): the period, the mean of half the distance
     of the two edges with its standard error, and the fitted sinusoid of each sequence against its own times,
     turned onto the injected sinusoid's axes at the sequence's own first time: the in-phase (direct) and the
-    quadrature (the carrier's shift) amplitude in ps, the latter beside what section 30's ``K`` predicts."""
+    quadrature amplitude in ps, the latter beside the crossing-time shift predicted by section 30's ``K``."""
     if found["status"] != "pass":
         raise ValueError(f"unit {unit!r} did not pass: {found['status']}")
     record = found["directory"] / "jit.txt"
@@ -332,17 +329,34 @@ def collect() -> None:
 
 def verify() -> None:
     """Hold the committed table to the sealed records, every column but the unit's wall time."""
-    held = base.recorded(RECORD) if RECORD.is_file() else {}
+    held = {}
+    if RECORD.is_file():
+        with RECORD.open(newline="") as handle:
+            for row in csv.DictReader(handle):
+                name = row["unit"]
+                if name in held:
+                    raise SystemExit(f"{RECORD.name}: duplicate archive row for {name}")
+                held[name] = row
+    expected = set(DECKS)
+    if held.keys() != expected:
+        missing = " ".join(sorted(expected - held.keys())) or "none"
+        extra = " ".join(sorted(held.keys() - expected)) or "none"
+        raise SystemExit(f"{RECORD.name}: missing archive rows: {missing}; unexpected archive rows: {extra}")
+
+    units = exports(collected())
+    if missing := expected - units.keys():
+        raise SystemExit("no sealed result for " + " ".join(sorted(missing)))
+    if failed := [f"{name} ({units[name]['status']})" for name in DECKS if units[name]["status"] != "pass"]:
+        raise SystemExit("sealed result did not pass: " + " ".join(failed))
+
     differing = []
-    for row in rows():
-        old = held.get(row["unit"])
-        if old is None or {**old, "unit_s": ""} != {**row, "unit_s": ""}:
-            differing.append(row["unit"])
+    for name in DECKS:
+        row = reading(name, units[name])
+        if {**held[name], "unit_s": ""} != {**row, "unit_s": ""}:
+            differing.append(name)
     if differing:
         raise SystemExit("differs from the archive: " + " ".join(differing))
-    if missing := [unit for unit in DECKS if unit not in held]:
-        raise SystemExit(f"no record of {' '.join(missing)}")
-    print(f"verified {len(held)} units against {RECORD.name}")
+    print(f"verified {len(DECKS)} units against {RECORD.name}")
 
 
 def direct(instance: str, offset: float, key: str) -> float | None:
@@ -356,7 +370,7 @@ def direct(instance: str, offset: float, key: str) -> float | None:
 
 
 def shifted(instance: str, offset: float, key: str) -> float | None:
-    """The carrier's-shift part of an instance's transfer at ``offset`` in s/A, read in the same deck; None where
+    """The quadrature part of an instance's transfer at ``offset`` in s/A, read in the same deck; None where
     the deck has not run."""
     unit = unit_id(instance, offset)
     held = base.recorded(RECORD).get(unit) if RECORD.is_file() else None
@@ -365,64 +379,77 @@ def shifted(instance: str, offset: float, key: str) -> float | None:
     return 1e-12 * float(held[f"quadrature_{key}"]) / float(held["current_a"])
 
 
-def agreement(instance: str, offset: float) -> float | None:
-    """The deck's quadrature amplitude of the mean beside section 30's ``K`` predicted for the same deck, in dB
-    with the sign of their agreement; None where the deck has not run."""
-    unit = unit_id(instance, offset)
-    held = base.recorded(RECORD).get(unit) if RECORD.is_file() else None
-    if held is None:
-        return None
-    read, predicted = float(held["quadrature_fundamental"]), float(held["k_shift_ps"])
-    if predicted == 0.0 or read == 0.0:
-        return float("nan")
-    return (1.0 if read * predicted > 0.0 else -1.0) * 20.0 * math.log10(abs(read) / abs(predicted))
-
-
 def level(transfer_s_per_a: float, s_a2_hz: float) -> float:
     """The level a clock edge of transfer ``transfer_s_per_a`` reads for a current noise of PSD ``s_a2_hz``, in
     dBc/Hz at ``CARRIER``, in the row's own units (:func:`vref_path.edge_level`)."""
     return path.edge_level(transfer_s_per_a, s_a2_hz)
 
 
-def records(set_name: str, band: str) -> dict[str, tuple[float, float]]:
-    """The levels a set's records read in ``band``, each sequence's power mean over the set's records and the
-    standard error of their mean, in dBc/Hz: the pair's, the reference's, the leads' and the stage's eight
-    (sections 47 to 52) from the merged two-edge table of section 52, the bias network's two (section 48)."""
-    table = eight.tables()[2]
-    if set_name == "bias":
-        mine = [table[stage.unit("bias", r)] for r in stage.REALIZATIONS if stage.unit("bias", r) in table]
-    else:
-        mine = list(eight.set_of(table, set_name).values())
-    if not mine:
+def record_rows(table: dict[str, dict], set_name: str) -> list[dict]:
+    """The merged two-edge records of a set. The bias network used two realizations."""
+    if set_name != "bias":
+        return list(eight.set_of(table, set_name).values())
+    return [table[unit] for realization in stage.REALIZATIONS
+            if (unit := stage.unit("bias", realization)) in table and table[unit].get("status", "pass") == "pass"]
+
+
+def record_levels(rows_: list[dict], band: str) -> dict[str, tuple[float, float]]:
+    """Each sequence's level and standard error from the power mean across realizations."""
+    if not rows_:
         return {}
-    return {key: plant.power_mean([float(row[f"band_{key}_{band}_dbc_hz"]) for row in mine]) for key in SEQUENCES}
+    return {key: plant.power_mean([float(row[f"band_{key}_{band}_dbc_hz"]) for row in rows_]) for key in SEQUENCES}
+
+
+def records(set_name: str, band: str) -> dict[str, tuple[float, float]]:
+    return record_levels(record_rows(eight.tables()[2], set_name), band)
+
+
+def band_sources(names: tuple[str, ...], band: tuple[str, float, float],
+                 carriers: tuple[float, ...]) -> tuple[dict[str, float], dict[str, float]]:
+    """Mean source PSD and phase conversion per unit of squared time transfer.
+
+    Average linear power over the FFT bins of each record, then over records,
+    as in ``plant.band_level`` and ``plant.power_mean``.
+    """
+    source_psd = {name: [] for name in names}
+    phase_power = {name: [] for name in names}
+    for carrier in carriers:
+        spacing = carrier / plant.PAD
+        bins = plant.bins_of(band, spacing)
+        phase_scale = (2.0 * math.pi * carrier) ** 2 / 2.0
+        for name in names:
+            mean_psd = fmean(sum(path.injected(name, index * spacing)) for index in range(bins.start, bins.stop))
+            source_psd[name].append(mean_psd)
+            phase_power[name].append(mean_psd * phase_scale)
+    return ({name: fmean(source_psd[name]) for name in names},
+            {name: fmean(phase_power[name]) for name in names})
 
 
 def levels() -> list[dict]:
-    """The prediction table: for each set and the band about an offset its instances' decks have run at, the
-    PSDs the decks inject summed over the set, the direct and the carrier's-shift transfer of each sequence
-    (the set's transfer over its instances' power sum, in s per root A^2/Hz), the level each part gives each
-    sequence and their power sum, beside what the set's records read in the band. The direct and shift
-    transfers are the root of the set's power sum over its instances, each instance's transfer squared over
-    its own PSD; the quadrature amplitude of the mean beside section 30's ``K`` is averaged over the set."""
+    """Compare predicted and recorded band powers, using each band's measured drive transfer."""
     out = []
+    edge_table = eight.tables()[2]
+    bands = {band[0]: band for band in plant.BANDS}
     for set_name, names in SETS.items():
-        for band, offset in BANDS.items():
+        edge_rows = record_rows(edge_table, set_name)
+        carriers = tuple(float(record["carrier_hz"]) for record in edge_rows) or (CARRIER,)
+        for tag, offset in BAND_DRIVES.items():
             if any(direct(name, offset, "fundamental") is None for name in names):
                 continue
-            row = {"set": set_name, "band": band, "offset_hz": f"{offset:.0f}", "instances": " ".join(names)}
-            s = sum(sum(path.injected(name, offset)) for name in names)
-            row["s_a2_hz"] = f"{s:.6e}"
-            found = [agreement(name, offset) for name in names]
-            row["shift_agreement_db"] = f"{sum(found) / len(found):.2f}"
+            row = {"set": set_name, "band": tag, "offset_hz": f"{offset:.0f}", "instances": " ".join(names)}
+            source_psd, phase_power = band_sources(names, bands[tag], carriers)
+            total_psd = sum(source_psd.values())
+            row["s_a2_hz"] = f"{total_psd:.6e}"
             for key in SEQUENCES:
-                direct_power = sum(direct(name, offset, key) ** 2 * sum(path.injected(name, offset)) for name in names)
-                shift_power = sum(shifted(name, offset, key) ** 2 * sum(path.injected(name, offset)) for name in names)
-                row[f"{key}_transfer_s_per_a"] = f"{math.sqrt(direct_power / s):.6e}"
-                row[f"{key}_direct_dbc_hz"] = f"{10.0 * math.log10((2.0 * math.pi * CARRIER) ** 2 / 2.0 * direct_power):.2f}"
-                row[f"{key}_shift_dbc_hz"] = f"{10.0 * math.log10((2.0 * math.pi * CARRIER) ** 2 / 2.0 * shift_power):.2f}"
-                row[f"{key}_sum_dbc_hz"] = f"{eight.power_sum([float(row[f'{key}_direct_dbc_hz']), float(row[f'{key}_shift_dbc_hz'])]):.2f}"
-            for key, (mean, error) in records(set_name, band).items():
+                direct_sq = {name: direct(name, offset, key) ** 2 for name in names}
+                direct_power = sum(direct_sq[name] * phase_power[name] for name in names)
+                shift_power = sum(shifted(name, offset, key) ** 2 * phase_power[name] for name in names)
+                time_psd = sum(direct_sq[name] * source_psd[name] for name in names)
+                row[f"{key}_transfer_s_per_a"] = f"{math.sqrt(time_psd / total_psd):.6e}"
+                row[f"{key}_direct_dbc_hz"] = f"{10.0 * math.log10(direct_power):.2f}"
+                row[f"{key}_shift_dbc_hz"] = f"{10.0 * math.log10(shift_power):.2f}"
+                row[f"{key}_sum_dbc_hz"] = f"{10.0 * math.log10(direct_power + shift_power):.2f}"
+            for key, (mean, error) in record_levels(edge_rows, tag).items():
                 row[f"{key}_record_dbc_hz"] = f"{mean:.2f}"
                 row[f"{key}_record_se"] = f"{error:.2f}"
             out.append(row)
