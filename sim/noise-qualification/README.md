@@ -6051,3 +6051,146 @@ done
 python3 "$record/stage_eight.py" collect --workers 2
 python3 "$record/stage_eight.py" verify --workers 2   # the new exports against the untouched archive
 ```
+
+## 53. Drain-source current transfer to the clock edges at `T/800` — 2026-12-28
+
+Sections 47 to 52 found more noise in the mean of the two clock edges than the available models predicted. The excess above the white floor falls approximately as 1/f between the two lowest offset bands, consistent with flicker current moving the edges through a direct, nearly flat transfer. Section 49 measured such a path through `vref` for the bias network. Here section 35's deterministic `T/800` reference deck `sbase_t800` adds a sinusoidal current across one drain-source port at a time. All ten ports were measured at 10 kHz and the five pair ports were also measured at 30 kHz. Two half-current runs test linearity for `mdp2` and `mnm`.
+
+**The measured port currents move both clock edges.** The in-phase edge shifts from the network's ports are mostly in antiphase, as in the `vref` measurements of section 49. The reference devices produce about +307 and −325 ps on the two edges for 2.46 µA. The pair's mean-edge amplitudes range from 1.5 to 17.9 dB below their half-distance amplitudes. Across the pair's 10 and 30 kHz measurements, the magnitudes of the mean-edge transfers change by factors of 0.96 to 1.23 (up to 1.8 dB). The bias-network ports have only the 10 kHz measurements. Halving the current on the two control decks gives 0.4948–0.5003 times the full-current amplitudes across the four sequences, with phase differences within 0.002 rad.
+
+**The in-phase path gives a band-matched estimate of mean-edge noise.** It is within 0.11–1.10 dB of the pair, leads, full bias network and stage records. At 20–60 kHz the pair prediction is −156.26 dBc/Hz against −155.59 ± 0.53. At the lower band the NMOS bias branch gives −151.18 against its eight-record mean of −149.09 ± 1.09 dBc/Hz, leaving a 2.09 dB deficit. Across the two bands the direct predictions for the individual edges are 0.30–2.51 dB above their records. The reference's mean-edge prediction is 17.28 dB below its record, which lies within the range measured on the source-free deck in section 37.
+
+**The quadrature contains more than the DC sensitivity predicts.** For a sine current of amplitude `A`, the frequency perturbation `K A sin(ωt)` integrates to a cosine phase term of `−K A / ω` in cycles. A fixed-phase crossing moves by minus that phase divided by the carrier frequency, so its cosine coefficient is `+K A / (ω f₀)`. At 10 kHz, section 30's `K` predicts −4.35 ps for `mdp2`, −2.07 ps for `mlr` and −0.31 ps for `mdp1`. Their measured mean-edge values are −9.21, −9.19 and +8.46 ps. The first two agree in sign. These three measured magnitudes fall to 0.48, 0.52 and 0.55 of their 10 kHz values at 30 kHz, where the DC prediction falls to one third. The measured quadrature can include phase lag in the direct path. Its decomposition remains open.
+
+Both DUT rows remain `incomplete` against the draft at `e51a57f`. Every deck is nominal N, tt, 25 °C, 3.30 V, with the output buffer and 50 fF load and `pierce_osc_v1.spice` as in section 23. The single card `Idrive <drain> <source> SIN(0 I f)` is inserted before the control block of `sbase_t800`. The reference deck composes to `397a9daafe864bc6`. The seventeen fitted records are in [port-path-20261228.csv](port-path-20261228.csv) and the predictions in [port-levels-20261228.csv](port-levels-20261228.csv). `port_path.py summary` prints the fits, linearity controls and prediction table. Each sequence is jointly fitted to a line, a sine and a cosine on a uniform period grid. The fitted coefficients are rotated from the sequence's own first time onto the drive's sine and cosine axes. In a planted 1.67-cycle test, the line-first fit used in section 49 takes about 7% of the sinusoid into the line.
+
+### The decks
+
+| Unit | Port | Current (µA) | Deck (first 16) | Run (s) | Period (ps) | Half the distance of the edges (ps) | `jit.txt` (first 16) |
+|---|---|---:|---|---:|---:|---:|---|
+| `port_t800_mdp1_10k` | `x1.ndl x1.vtail` | 14.48 | `4f474638d43195ca` | 1108.2 | 41666.825577 | 13743.9820 ± 1.0068 | `0625128a14421cf3` |
+| `port_t800_mdp2_10k` | `xout x1.vtail` | 14.54 | `23f8378250f10db1` | 1116.8 | 41666.810137 | 13735.9445 ± 0.8193 | `a4e6d834754d50e3` |
+| `port_t800_mtail_10k` | `x1.vtail 0` | 29.02 | `35d2e850b75a1c46` | 1113.7 | 41666.807053 | 13736.2526 ± 0.3093 | `8e82c4c5c5ab6aea` |
+| `port_t800_mlm_10k` | `x1.ndl vdd` | 14.48 | `50bee5cbf77885a9` | 1114.9 | 41666.821348 | 13741.2269 ± 0.8453 | `4f1afb0738917353` |
+| `port_t800_mlr_10k` | `xout vdd` | 14.54 | `3c89f768a84bf9bc` | 1130.4 | 41666.806859 | 13737.9823 ± 0.9778 | `2004c20a32f48524` |
+| `port_t800_mnm_10k` | `x1.pbias x1.nbss` | 2.45 | `a90102b1447c4188` | 1116.3 | 41666.837687 | 13739.5641 ± 2.1873 | `07debdb4cf3c8f31` |
+| `port_t800_mnbd_10k` | `x1.nbias x1.nbss` | 2.42 | `afb80c22c59fd321` | 1117.9 | 41666.797207 | 13729.7002 ± 1.6757 | `b637ed73f6da7d9a` |
+| `port_t800_mpbd_10k` | `x1.pbias vdd` | 2.45 | `976c63848baa502b` | 1121.0 | 41666.838250 | 13739.6195 ± 2.2183 | `d450783c1b16c086` |
+| `port_t800_miref_10k` | `x1.vref vdd` | 2.46 | `f1d525f1f879a862` | 1119.0 | 41666.788055 | 13728.1047 ± 2.2286 | `1b8a67f87c395ebf` |
+| `port_t800_mref_10k` | `x1.vref 0` | 2.46 | `d384fa8fc8092b87` | 1116.3 | 41666.788047 | 13728.1084 ± 2.2286 | `754bfdd0484ae4e8` |
+| `port_t800_mdp1_30k` | `x1.ndl x1.vtail` | 14.48 | `16d3e36551311e74` | 1117.8 | 41666.804813 | 13746.1879 ± 1.0898 | `59fedbf757713892` |
+| `port_t800_mdp2_30k` | `xout x1.vtail` | 14.54 | `b0b15456b8f97f1b` | 1115.1 | 41666.818220 | 13735.6950 ± 0.8845 | `2c61c806cae1ea5a` |
+| `port_t800_mtail_30k` | `x1.vtail 0` | 29.02 | `9198b3fb48b858b0` | 1120.0 | 41666.819220 | 13735.3668 ± 0.3351 | `48ce33b8a1bd2d62` |
+| `port_t800_mlm_30k` | `x1.ndl vdd` | 14.48 | `05649f6937d278cc` | 1116.3 | 41666.807490 | 13742.9158 ± 0.9144 | `87c0ae0828b6d8db` |
+| `port_t800_mlr_30k` | `xout vdd` | 14.54 | `64c38c83856bbecb` | 1115.5 | 41666.821025 | 13737.4102 ± 1.0592 | `afff0f6371976aab` |
+| `port_t800_mdp2_10k_half` | `xout x1.vtail` | 7.27 | `837d7e44f66cd96e` | 1118.4 | 41666.811629 | 13735.8076 ± 0.4081 | `df8f597f064d4b84` |
+| `port_t800_mnm_10k_half` | `x1.pbias x1.nbss` | 1.22 | `8f87e085c4f620aa` | 1101.5 | 41666.826069 | 13738.6185 ± 1.0918 | `004489919a3df37f` |
+
+1. **The decks are the reference's with one card and the response is linear.** Removing its card gives section 35's `sbase_t800` byte for byte; the period is 41666.788 to 41666.838 ps over the seventeen against the reference's 41666.813893, the mean of half the distance of the edges 13728.10 to 13746.19 ps against the reference's 13736.41, and the standard error of that mean 0.31 to 2.23 ps, the export's interpolation of the crossing on a 52 ps grid. The half-current decks read 0.4959 to 0.5003 (`mdp2`) and 0.4948 to 0.4993 (`mnm`) of their full ones in the four sequences.
+2. **The two pools' `mlr` decks read the same edges.** The first pool put its card inside the subcircuit with the top level's node names, and fifteen of its seventeen decks drove a dangling node: their edges read the reference's own 0.016 and 0.077 ps and the pool (`klt-sim-e5c1004cfd12`) is not a record. Its two live decks drew the current from XOUT into VDD (`mlr`) and into a dangling node (`mdp2`) and read the same four sequences to 0.01 ps; the second pool's `mlr` decks, the card at the top level, read +97.647 and −179.614 ps in phase at 10 kHz and +103.112 and −196.082 at 30 kHz: the first pool's own to three decimals.
+
+### The two parts of each sequence's transfer at 10 kHz
+
+The signed sine and cosine coefficients of each sequence are shown in ps. The final column gives the crossing-time cosine coefficient predicted by section 30's `K` at the same current and offset.
+
+| Instance | Port | Current (µA) | Rising | Falling | Mean | Half-distance | `K`'s shift of the mean |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `mdp1` | `x1.ndl x1.vtail` | 14.48 | −126.22 / −6.86 | +158.74 / +23.53 | +16.25 / +8.46 | +142.47 / +15.21 | −0.31 |
+| `mdp2` | `xout x1.vtail` | 14.54 | +56.57 / +1.02 | −175.94 / −19.25 | −59.68 / −9.21 | −116.25 / −10.18 | −4.35 |
+| `mtail` | `x1.vtail 0` | 29.02 | +80.86 / +6.03 | −6.54 / −5.76 | +37.17 / +0.10 | −43.70 / −5.87 | +2.20 |
+| `mlm` | `x1.ndl vdd` | 14.48 | −84.88 / −3.62 | +154.69 / +20.42 | +34.89 / +8.50 | +119.78 / +12.05 | +3.05 |
+| `mlr` | `xout vdd` | 14.54 | +97.65 / +4.05 | −179.61 / −22.20 | −40.97 / −9.19 | −138.62 / −13.16 | −2.07 |
+| `mnm` | `x1.pbias x1.nbss` | 2.45 | −299.21 / −15.66 | +321.06 / +48.55 | +10.90 / +16.72 | +310.12 / +32.11 | +0.58 |
+| `mnbd` | `x1.nbias x1.nbss` | 2.42 | +197.71 / +8.89 | −277.55 / −38.20 | −39.90 / −14.86 | −237.62 / −23.58 | −2.22 |
+| `mpbd` | `x1.pbias vdd` | 2.45 | −305.38 / −16.10 | +323.66 / +49.16 | +9.11 / +16.81 | +314.50 / +32.64 | +0.58 |
+| `miref` | `x1.vref vdd` | 2.46 | +306.97 / +16.15 | −324.83 / −49.53 | −8.90 / −16.95 | −315.89 / −32.85 | −0.72 |
+| `mref` | `x1.vref 0` | 2.46 | +306.96 / +16.16 | −324.85 / −49.52 | −8.92 / −16.95 | −315.89 / −32.85 | −0.78 |
+
+The pair's five at 30 kHz, the mean's in-phase and quadrature parts beside their 10 kHz values and the ratio of the whole slow transfer of each sequence between the offsets:
+
+| Instance | Mean, in phase | Mean, quadrature | Rising × | Falling × | Mean × | Half-distance × |
+|---|---:|---:|---:|---:|---:|---:|
+| `mdp1` | +16.25 → +21.98 | +8.46 → +4.69 | 1.04 | 1.10 | 1.23 | 1.07 |
+| `mdp2` | −59.68 → −64.29 | −9.21 → −4.44 | 1.07 | 1.07 | 1.07 | 1.07 |
+| `mtail` | +37.17 → +35.53 | +0.10 → −0.61 | 1.02 | 1.41 | 0.96 | 1.08 |
+| `mlm` | +34.89 → +39.72 | +8.50 → +4.38 | 1.05 | 1.08 | 1.11 | 1.07 |
+| `mlr` | −40.97 → −46.47 | −9.19 → −4.78 | 1.06 | 1.09 | 1.11 | 1.08 |
+
+1. **The network's instances drive the edges in antiphase.** Four ports produce in-phase edge magnitudes near 300–325 ps. The `mnbd` port gives +197.71 and −277.55 ps. The mean is 15.5–31.0 dB below the half-distance in this table. The rising and falling edges have quadrature-to-in-phase angles of about 3° and 8–9°, respectively. `miref` and `mref` read alike to 0.03 ps, as the bench has their ports at `vref` within 1.0 dB of 1:1.
+2. **The pair's instances carry to the mean as well as to the duty.** `mdp2` and `mlr`, whose drains are XOUT, move the falling edge most (−175.94 and −179.61 ps), their means −59.68 and −40.97 ps, 5.7 and 10.4 dB under half the distance of their edges; `mtail` the rising edge +80.86 ps and the falling −6.54 with its mean +37.17 (1.5 dB under); `mdp1` and `mlm`, the mirror's side, −126.22 / +158.74 and −84.88 / +154.69 ps with their means +16.25 and +34.89 (17.9 and 10.5 dB under).
+3. **The pair was swept at two offsets.** From 10 to 30 kHz the mean-edge transfer magnitude changes by factors of 0.96 to 1.23. The mean-edge quadrature magnitudes of `mdp1`, `mdp2`, `mlm` and `mlr` fall to 0.48–0.55 of their 10 kHz values. The small `mtail` quadrature changes from +0.10 to −0.61 ps.
+
+### The levels beside the records
+
+The calculation sums independent port powers using the injected period-average thermal and flicker current PSDs. For each archived realization it evaluates the PSDs at the FFT bins that section 33's estimator selects using the record's carrier and `plant_noise.bins_of`. It averages linear power over the 9 bins in `7k` (6.7–20 kHz) or the 27 bins in `20k` (20–60 kHz), then over the same realizations as the archive. The transfer of each port is held fixed within each band at the drive shown. The two pair measurements constrain its change between 10 and 30 kHz. The full within-band response, including the network above 10 kHz, remains unmeasured. “Together” sums the in-phase and quadrature powers before converting to dBc/Hz.
+
+| Set | Band | Drive | Mean in phase | Mean quadrature | Mean together | Mean record | Rising in phase / record | Falling in phase / record | Half-distance in phase / record |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `pair` | `7k` | 10 kHz | −152.95 | −165.39 | −152.71 | −151.85 ± 1.11 | −143.06 / −144.46 | −139.87 / −140.48 | −141.48 / −142.50 |
+| `pair` | `20k` | 30 kHz | −156.26 | −175.26 | −156.21 | −155.59 ± 0.53 | −147.14 / −147.74 | −143.44 / −143.74 | −145.24 / −145.73 |
+| `reference` | `7k` | 10 kHz | −173.39 | −167.80 | −166.74 | −156.11 ± 1.48 | −142.64 / −143.56 | −142.15 / −143.18 | −142.39 / −143.60 |
+| `nmirror` | `7k` | 10 kHz | −151.18 | −156.37 | −150.03 | −149.09 ± 1.09 | −132.23 / −133.80 | −130.80 / −131.85 | −131.51 / −132.82 |
+| `leads` | `7k` | 10 kHz | −151.17 | −156.24 | −149.99 | −150.79 ± 0.78 | −132.07 / −133.36 | −130.67 / −132.21 | −131.36 / −132.82 |
+| `bias` | `7k` | 10 kHz | −151.14 | −155.95 | −149.90 | −151.02 ± 1.16 | −131.70 / −134.21 | −130.37 / −132.48 | −131.03 / −133.34 |
+| `stage` | `7k` | 10 kHz | −148.94 | −155.48 | −148.07 | −149.05 ± 0.96 | −131.40 / −133.43 | −129.91 / −131.96 | −130.66 / −132.73 |
+
+### What this makes of section 52's items
+
+1. **Item 2 is partly resolved.** The port measurements support a direct path to the mean of the edges through `vref` for the network and through the pair's drains. The in-phase prediction differs from the measured lower-band means by −1.10 dB for the pair, −0.38 dB for the leads, −0.12 dB for the bias network and +0.11 dB for the stage. Adding quadrature brings the NMOS bias branch within 0.94 dB of its record. The branch's in-phase deficit and the source-free contribution to the reference's mean remain open.
+2. **Item 3 remains open.** The in-phase model overpredicts the individual edges by 0.61–2.51 dB in the lower band and 0.30–0.60 dB in the pair's upper band. The projected source PSDs and the fixed transfer within each band are both possible contributors to the residuals.
+3. **The direct path supports the observed flicker shape.** The 1/f source PSDs pass through the measured slow transfer and produce more mean-edge noise than the carrier-shift path in section 31. The quadrature fits still need more offsets to distinguish the direct transfer's phase response from the carrier shift. The harmonics of the impulse sensitivity remain a candidate for the white path.
+4. **Source coverage remains necessary.** The stage's three sets hold 78% of the every-source power in the mean at the row's band (section 52), and each of the ten measured instances has an in-phase response of its own.
+
+### Where the records came from
+
+| Job | Id | Profile | Instance | Decks | Started (UTC) | Wall (s) |
+|---|---|---|---|---:|---|---:|
+| `port` | `klt-sim-7b2235208ced` | `sim` | c7i.4xlarge | 17 | 23:22:17 | 1150 |
+| `port` (inside the subcircuit, not a record) | `klt-sim-e5c1004cfd12` | `sim` | c7i.4xlarge | 17 | 22:46:10 | 1140 |
+
+1. **The pool ran on the `sim` profile with a worker a deck.** The decks were composed at 23:12 UTC and the pool submitted under `--wait-for-capacity 600`, refused `batch_no_capacity` at three asks (320 to 368 vCPU running with 32 to 320 in flight and 160 to 736 held by other launches against the 640 vCPU budget) and admitted at 23:22:11 UTC; the units ran 1101 to 1130 s. The first pool was submitted at 22:34 UTC, refused at four asks (144 to 208 vCPU running, 384 to 512 in flight and 32 to 480 held) and admitted at 22:46:10 UTC, its units 1109 to 1122 s.
+2. The original waveform records came from the fleet export (`read`, `collect`). `verify` requires a passing sealed result for all seventeen archived units and compares each regenerated row apart from wall time.
+
+### What remains
+
+This list replaces that of section 52.
+
+1. The white path: the harmonics of the impulse sensitivity on the switching trajectory, the current at `f_0` + Δf and `2f_0` + Δf in each port read as the slow current is here, to hold against the stage's white floor (−158.57 ± 0.11 dBc/Hz from 600 kHz to 1.8 MHz) and section 31's bench of the motional branch. About 20 decks at `T/800`, 1100 s a unit on the `sim` profile.
+2. Section 30's `K` against the quadrature axis at more offsets (100 kHz, 350 kHz and 1 MHz, where the direct transfer has saturated and a carrier's shift would be a tenth or less of its 10 kHz size): three decks an instance for the pair's five, about 1100 s a unit.
+3. Section 52's item 1 remains open. The record-to-record scatter in the mean is 2.9 dB over eight realizations. More realizations can separate estimator scatter from repeatable differences between the sets.
+4. Measure the instances' source currents on the switching trajectory and the transfer across both bands to test the individual-edge residuals and the NMOS bias branch's mean-edge deficit.
+5. Section 52's items 4 and 5: the PHASE-NOISE row at `T/800` (twelve more records at the row's length, each over the fleet's unit ceiling as one unit); the red departure under 6 kHz; section 41's item 3 as section 46 states it; the amplitude's conversion at the plant's level; corners, supply and load for both rows. Both rows remain `incomplete`.
+
+### Reproduce
+
+Set `KLT_BATCH_PROVISION_SCRIPT` to your fleet's `batch-fleet-provision.sh`. From the root of a fresh checkout, the recorded job is attached and every unit is read again and held to the committed tables; nothing is launched on the fleet.
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/port_path.py" compose   # the request dry-runs valid
+python3 "$record/port_path.py" read klt-sim-7b2235208ced > /tmp/port.jsonl
+python3 "$record/port_path.py" collect
+python3 "$record/port_path.py" verify
+python3 "$record/port_path.py" levels
+python3 "$record/port_path.py" summary
+cd sim/tests
+python3 -m unittest test_noise.PortPath
+```
+
+To run the pool again instead, from another fresh checkout (a directory takes one run), submit and attach the id the submission returns:
+
+```bash
+set -euo pipefail
+export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
+record=sim/noise-qualification
+python3 "$record/port_path.py" compose
+id=$(klt sim "$record/_build/fleet/port/port/decks/batch.json" --backend batch --submit-only --wait-for-capacity 600 --format json | \
+     python3 -c 'import json, sys; print(json.load(sys.stdin)["job_id"])')
+echo "$id" > "$record/_build/fleet/port/port/job-id"
+# once the job reports done (klt sim --job-status):
+python3 "$record/port_path.py" read "$(cat "$record/_build/fleet/port/port/job-id")" > /tmp/port.jsonl
+python3 "$record/port_path.py" collect
+python3 "$record/port_path.py" verify
+```
