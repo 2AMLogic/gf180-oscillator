@@ -503,6 +503,42 @@ class ReplayCommandTests(unittest.TestCase):
                 edit(build)
             return dut.main(["analyze", str(root / "out"), "--decks", str(build), "--report", str(path), *flags])
 
+    def test_analyze_merges_the_reports_of_one_grid(self):
+        def shard(unit: str, job: str, engine: str = "47", deck: str | None = "d") -> dict:
+            return {"backend": "batch", "units": [{"id": unit, "deck_sha256": deck}],
+                    "environment": {"engine_version": engine, "klt_version": job, "remote": {
+                        "job_id": job, "worker_environment": {"pdk": {"version": "rev"}}}}}
+
+        first, second = shard("ac_N", "a"), shard("tran_N", "b")
+        merged = dut.merge_reports([first, second])
+        self.assertEqual([u["id"] for u in merged["units"]], ["ac_N", "tran_N"])
+        self.assertEqual(merged["environment"]["klt_version"], "a, b")
+        self.assertEqual(dut.reported_toolchain(merged, "batch"), ("rev", "47"))
+        second["environment"]["remote"]["worker_environment"]["pdk"]["version"] = "other"
+        self.assertEqual(dut.reported_toolchain(dut.merge_reports([first, second]), "batch")[0], "unknown")
+        # A unit that never ran gives way, and its empty worker is not counted.
+        never = shard("ac_N", "c", deck=None)
+        never["environment"]["remote"] = {}
+        for order in ([never, first], [first, never]):
+            merged = dut.merge_reports(order)
+            self.assertEqual([u["deck_sha256"] for u in merged["units"]], ["d"])
+            self.assertEqual(dut.reported_toolchain(merged, "batch"), ("rev", "47"))
+        with self.assertRaisesRegex(ValueError, "more than one report: ac_N"):
+            dut.merge_reports([first, shard("ac_N", "c")])
+        with self.assertRaisesRegex(ValueError, "differ in engine_version"):
+            dut.merge_reports([first, shard("tran_N", "b", "46")])
+
+    def test_analyze_archives_each_report_of_a_merged_grid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            other = root / "other.json"
+            other.write_text(json.dumps({"units": [], "backend": "batch", "environment": {"engine_version": "47"}}))
+            self.assertEqual(self.analyze(root, "batch", flags=("--report", str(other))), 0)
+            (bundle,) = (root / "experiment" / "corners").iterdir()
+            self.assertEqual((bundle / "klt-report-2.json").read_bytes(), other.read_bytes())
+            self.assertTrue((bundle / "klt-report-1.json").is_file())
+            self.assertFalse((bundle / "klt-report.json").exists())
+
     def record(self, root: Path, backend: str, profile: str = "", **given) -> tuple[str, Path]:
         """Record a report of a composed request without simulating. Every
         point of the record is an error; its provenance and its rerun text

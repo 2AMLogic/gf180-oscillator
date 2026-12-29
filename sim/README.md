@@ -104,6 +104,13 @@ workers run them all in one wave and the job's wall time stays within one
 6800 s deck timeout, under the 7200 s bound. Recheck this if the grid size,
 job size or worker count changes.
 
+A grid collected across several submissions of one composed request (for
+example, finished jobs re-attached and the rest submitted later) is analyzed as
+one record: give `harness.dut analyze` every `-o` directory and repeat
+`--report`. The reports must agree on the backend and simulator, and no unit
+may have run in two of them (an entry for a unit that did not run gives way to
+one that did). Each report is archived in the record's bundle.
+
 `python3 -m harness.compare` writes the schematic, extracted and change table
 of two records per mode to `dut-feasibility/comparisons/`.
 
