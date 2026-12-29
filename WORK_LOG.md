@@ -10,8 +10,14 @@ _None yet._
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #126**: feat(noise): measure T/800 port currents and compare band-matched edge noise
+
 ### 2026-12-27
 
+- **PR #125**: feat(noise): read the stage's own deck and the NMOS bias branch's at T/800 in six more realizations: the three sets' edges and period jitter add in power to the stage's own records over eight, their means stand +1.94 ± 1.03 dB over them at the row's band with a record's scatter of 2.9 dB, and the branch's record scatters 3.07 dB in the mean, the estimator's own
+- **PR #123**: feat(noise): read the pair's, the leads' and the reference's decks in eight realizations on the T/800 deck on the fleet: the period jitter and each edge add in power across the three sets, the mean of the edges adds in power to the stage's own records where the bands resolve it, and a record's mean scatters 2 to 4 dB at +10 kHz
 - **PR #122**: feat(noise): read the three leads in two sets on the T/800 deck and the transfer of vref at four more offsets on the fleet: the pulse-width modulation of CLK_OUT is the NMOS bias branch's, the PMOS diode's sources 2.5 % of its power in each edge, and the transfer saturates by 60 kHz, the path predicting the edges to within 1 dB from 200 kHz to 1.8 MHz
 - **PR #121**: feat(noise): read the bias and reference network in two sets on the T/800 deck and compute the modulation's path: the three leads' sources are the pulse-width modulation of CLK_OUT, the reference's a seventh of it, and a displacement of vref moves the two edges against each other by 5 ns/V, which predicts the records to within 0.1 to 4 dB
 - **PR #120**: feat(noise): read the sustaining stage in three sets on the T/800 deck: the bias and reference network's sources are the pulse-width modulation of CLK_OUT and four fifths of the stage's period jitter, and the pair's sources are the rest
