@@ -1,0 +1,12 @@
+{
+ "message": "KLT unit status: error: batch_no_capacity: batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 352 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \u2014 diagnostic only, still counted (2am#10251) + 352 vCPU held by 11 other lau",
+ "simulation": {
+  "deck_sha256": null,
+  "duration_s": null,
+  "engine_version": null,
+  "exit_code": null,
+  "status": "error"
+ },
+ "status": "error",
+ "unit": "tran_H_fs_125c_2.97v"
+}

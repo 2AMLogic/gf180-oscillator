@@ -1,0 +1,12 @@
+{
+ "message": "KLT unit status: error: batch_client_interrupted: client interrupted; shard abandoned (its job, if launched, keeps running; see klt sim --cancel)",
+ "simulation": {
+  "deck_sha256": null,
+  "duration_s": null,
+  "engine_version": null,
+  "exit_code": null,
+  "status": "error"
+ },
+ "status": "error",
+ "unit": "tran_H_ss_25c_3.63v"
+}
