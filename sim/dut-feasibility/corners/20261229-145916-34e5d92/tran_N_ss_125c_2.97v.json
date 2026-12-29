@@ -1,0 +1,12 @@
+{
+ "message": "KLT unit status: error: batch_job_status_unreadable: Cannot confirm batch job klt-sim-c59ee37dacba is queued without an instance. Keeping the submission for --resume.",
+ "simulation": {
+  "deck_sha256": null,
+  "duration_s": null,
+  "engine_version": null,
+  "exit_code": null,
+  "status": "error"
+ },
+ "status": "error",
+ "unit": "tran_N_ss_125c_2.97v"
+}

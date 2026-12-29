@@ -1966,9 +1966,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--full-grid", action="store_true",
                    help="N and H at every condition (default: N at every condition, H at nominal only)")
     a = sub.add_parser("analyze", help="collect a klt sim outdir into an append-only record")
-    a.add_argument("outdir")
+    a.add_argument("outdir", nargs="+", help="klt sim -o directory; one per --report when the grid was "
+                                             "collected across several submissions")
     a.add_argument("--decks", required=True, help="the compose --out directory holding the request")
-    a.add_argument("--report", required=True, help="KLT execution report with per-deck SHA-256 and toolchain")
+    a.add_argument("--report", required=True, action="append",
+                   help="KLT execution report with per-deck SHA-256 and toolchain; repeat for a grid "
+                        "collected across several submissions")
     a.add_argument("--backend", choices=KLT_BACKENDS,
                    help="the backend the run used, read only when the report names none "
                         "(default: the backend field of the request under --decks)")
@@ -2037,8 +2040,13 @@ def main(argv: list[str] | None = None) -> int:
     fixtures = {n: FIXTURES[n] for n in names}
     if bool(args.supersedes) != bool(args.supersession_reason):
         parser.error("--supersedes and --supersession-reason must be provided together")
-    report_bytes = Path(args.report).read_bytes()
-    report = json.loads(report_bytes)
+    report_bytes = [Path(path).read_bytes() for path in args.report]
+    try:
+        reports = [json.loads(data) for data in report_bytes]
+        report = reports[0] if len(reports) == 1 else merge_reports(reports)
+    except ValueError as exc:
+        print(f"record refused: {exc}", file=sys.stderr)
+        return 2
     request_bytes = (build / "request.json").read_bytes() if (build / "request.json").is_file() else None
     try:
         backend, backend_source = recorded_backend(report, args.backend, request_bytes)
@@ -2062,7 +2070,10 @@ def main(argv: list[str] | None = None) -> int:
     tc = toolchain.summary(drifts, pins, allowed=args.allow_toolchain_drift)
     results = []
     sim_units = {u["id"]: u for u in report.get("units", [])}
-    decks = {"units.json": manifest_bytes, "klt-report.json": report_bytes}
+    # Each report is archived as collected; the merged view is not evidence.
+    names = (["klt-report.json"] if len(report_bytes) == 1
+             else [f"klt-report-{n}.json" for n in range(1, len(report_bytes) + 1)])
+    decks = {"units.json": manifest_bytes, **dict(zip(names, report_bytes))}
     if request_bytes is not None:
         decks["request.json"] = request_bytes
     candidate = ("\n".join(load_dut(dut, source.get("dut_netlist"))) + "\n").encode()
@@ -2072,7 +2083,8 @@ def main(argv: list[str] | None = None) -> int:
         refused = {u["id"]: u for u in json.loads(decks["klt-report-refused.json"]).get("units", [])}
     for unit in units:
         sim = sim_units.get(unit["id"])
-        udir = Path(args.outdir) / unit["id"]
+        outdir = next((Path(o) for o in args.outdir if (Path(o) / unit["id"]).is_dir()), Path(args.outdir[0]))
+        udir = outdir / unit["id"]
         log = _read(udir / "stdout.bin") + "\n" + _read(udir / "stderr.bin")
         try:
             deck = (Path(args.decks) / unit["deck"]).read_bytes()
@@ -2091,7 +2103,7 @@ def main(argv: list[str] | None = None) -> int:
             keep = []
         else:
             try:
-                result, keep = collect_unit(unit, Path(args.outdir), fixtures, log)
+                result, keep = collect_unit(unit, outdir, fixtures, log)
                 result["observed_condition"] = observed
             except (OSError, ValueError) as exc:
                 result = {"unit": unit["id"], "status": "error", "message": str(exc)}
@@ -2136,6 +2148,42 @@ def worker_pdk_stamp(pdk: dict) -> str:
         return ""
     lines = str(pdk.get("stamp_text") or "").splitlines()
     return lines[0].strip() if lines else ""
+
+
+def merge_reports(reports: list[dict]) -> dict:
+    """One report view over several KLT submissions of one composed request
+    (a grid collected across more than one run).
+
+    A unit ran when its report names the SHA-256 of the deck it executed. An
+    entry for a unit that did not run gives way to one for a unit that did; two
+    runs of one unit are refused. The submissions must agree on the backend and
+    the simulator. KLT version and worker count may differ between jobs, and
+    every value is kept. The worker of every job that ran a unit is kept, so
+    the toolchain check needs all of them to establish one PDK revision."""
+    units: dict[str, dict] = {}
+    for report in reports:
+        for unit in report.get("units", []):
+            held = units.get(unit["id"])
+            if held is not None and held.get("deck_sha256") and unit.get("deck_sha256"):
+                raise ValueError(f"unit ran in more than one report: {unit['id']}")
+            if held is None or unit.get("deck_sha256"):
+                units[unit["id"]] = unit
+    envs = [report.get("environment", {}) for report in reports]
+    for name, values in [("backend", [r.get("backend") for r in reports]),
+                         *((key, [env.get(key) for env in envs]) for key in ("engine", "engine_version"))]:
+        if any(value != values[0] for value in values):
+            raise ValueError(f"reports differ in {name}: {values}")
+    shards = []
+    for report, env in zip(reports, envs):
+        ran = {unit["id"] for unit in report.get("units", []) if unit.get("deck_sha256")}
+        remote = env.get("remote") or {}
+        shards += [shard for shard in remote.get("shards") or [{"remote": remote}]
+                   if ran.intersection(shard.get("unit_ids", ran))]
+    environment = {**envs[0], "remote": {"shards": shards}}
+    for key in ("klt_version", "max_workers"):
+        values = sorted({env[key] for env in envs if env.get(key) is not None}, key=str)
+        environment[key] = values[0] if len(values) == 1 else ", ".join(map(str, values)) or None
+    return {**reports[0], "units": list(units.values()), "environment": environment}
 
 
 def reported_toolchain(report: dict, backend: str) -> tuple[str, str]:
