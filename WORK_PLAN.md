@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T01:28:59Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T09:26:25Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -25,7 +25,7 @@ _None._
 `loom:important`; taken before unlabelled work.
 
 - **#8**: Publish full extracted oscillator qualification across MIM corners and paired mismatch draws *(held)*
-- **#97**: Run the mode N and H feasibility grids on the extracted pierce_osc_v3 netlist and compare with the schematic *(held)*
+- **#97**: Run the mode N and H feasibility grids on the extracted pierce_osc_v3 netlist and compare with the schematic
 
 ## Ready
 
@@ -63,7 +63,8 @@ Issues carrying `loom:curated`.
 
 - **#1**: Draft evidence-backed Pierce crystal oscillator target specification and BVD testbench boundary (spec/target-spec.md + DR-0001) *(curated)*
 - **#6**: Validate a GF180 oscillator phase-noise and period-jitter measurement flow *(curated)*
-- **#97**: Run the mode N and H feasibility grids on the extracted pierce_osc_v3 netlist and compare with the schematic *(curated)* *(held)*
+- **#8**: Publish full extracted oscillator qualification across MIM corners and paired mismatch draws *(curated)* *(held)*
+- **#97**: Run the mode N and H feasibility grids on the extracted pierce_osc_v3 netlist and compare with the schematic *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -82,10 +83,10 @@ _None._
 | Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
-| Held, no other bucket | 2 |
+| Held, no other bucket | 1 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 3 |
+| Curated | 4 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
