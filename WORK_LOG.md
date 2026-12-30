@@ -10,6 +10,12 @@ _None yet._
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #130**: sim: extracted-netlist feasibility records for pierce_osc_v3 (all margins, 32/50 transients)
+- **Issue #112** (closed): Arrange a batch-capable Builder for the extracted oscillator grids
+- **Issue #129** (closed): noise: check held current sources for trapezoidal ringing (seen at +10 to +15 dB on a fixed-bias device bench)
+
 ### 2026-12-28
 
 - **PR #126**: feat(noise): measure T/800 port currents and compare band-matched edge noise
