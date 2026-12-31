@@ -10,6 +10,14 @@ _None yet._
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #135**: sim: share the sealed batch attachment guard across eight noise readers
+- **PR #133**: sim: complete the extracted pierce_osc_v3 feasibility grids (50/50 transients)
+- **PR #132**: fix: report confirmed simulator runs in the extracted comparison
+- **Issue #134** (closed): Share the sealed batch attachment guard across eight noise readers
+- **Issue #97** (closed): Run the mode N and H feasibility grids on the extracted pierce_osc_v3 netlist and compare with the schematic
+
 ### 2026-12-29
 
 - **PR #130**: sim: extracted-netlist feasibility records for pierce_osc_v3 (all margins, 32/50 transients)
