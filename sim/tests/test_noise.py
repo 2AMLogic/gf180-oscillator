@@ -3669,6 +3669,47 @@ class KltDeckList(unittest.TestCase):
                     RuntimeError, f"exited {returncode}: klt sim: error: refused.*batch_job_ceiling_exceeded"):
                 noise.klt_sim(request, self.root / "failed")
 
+    def test_attached_units_reads_one_job_and_refuses_any_other_before_collecting(self):
+        units = noise.compose(self.root / "decks",
+                              {name: ("".join(self.DECK), 600.0) for name in ("done", "killed")})
+        request = self.root / "decks" / "batch.json"
+        passed, killed = self.report(units)["units"]
+        killed.update(status="timeout", exit_code=None, timed_out=True, outputs=[],
+                      missing_outputs=["out.txt", "raw.txt"])
+        unnamed = {"mode": "decks", "status": "error", "units": [passed, killed]}
+        document = {**unnamed, "environment": {"remote": {"job_id": "klt-sim-a"}}}
+
+        def leave(run):
+            return lambda: [self.leave(unit, run / unit["id"], run_id) for unit, run_id in
+                            ((passed, "first"), (killed, "second"))]
+
+        run = self.root / "run"
+        attach = ["klt", "sim", str(request), "-o", str(run), "--format", "json",
+                  "--backend", "batch", "--attach", "klt-sim-a"]
+        started, klt = self.klt(document, returncode=4, leave=leave(run))
+        with klt:
+            attached = noise.attached_units(request, run, "klt-sim-a")
+            self.assertEqual(started, [attach])
+            self.assertEqual({k: u["status"] for k, u in attached.items()}, {"done": "pass", "killed": "timeout"})
+            self.assertEqual(sorted(attached["done"]["files"]), ["out.txt", "raw.txt"])
+            self.assertEqual(attached["killed"]["files"], {})
+            # The sealed report is read back: nothing is invoked again.
+            self.assertEqual(noise.attached_units(request, run, "klt-sim-a"), attached)
+            with patch.object(noise, "collected_units") as collect, \
+                    self.assertRaisesRegex(ValueError, "klt-sim-a, not of klt-sim-b: move it aside"):
+                noise.attached_units(request, run, "klt-sim-b")
+            collect.assert_not_called()
+            self.assertEqual(started, [attach])
+        # A report that names no job, attached now and then read back sealed.
+        run = self.root / "unnamed"
+        started, klt = self.klt(unnamed, returncode=4, leave=leave(run))
+        with klt, patch.object(noise, "collected_units") as collect:
+            for _ in range(2):
+                with self.assertRaisesRegex(ValueError, "job None, not of klt-sim-a"):
+                    noise.attached_units(request, run, "klt-sim-a")
+            self.assertEqual(len(started), 1)
+            collect.assert_not_called()
+
 
 class SustainingNoise(unittest.TestCase):
     """What the +10 kHz reading of the candidate is made of: the white floor

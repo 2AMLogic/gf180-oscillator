@@ -152,13 +152,7 @@ def read(job: str, job_id: str, workers: int = 2) -> None:
     PERIOD-JITTER reading. Nothing is launched, and a run already sealed here under
     another job id is refused."""
     request, run = BUILD / job / "decks" / "batch.json", BUILD / job / "run"
-    sealed = run / noise.KLT_SEALED_REPORT
-    report = (json.loads(sealed.read_text()) if sealed.is_file()
-              else noise.klt_sim(request, run, "--backend", "batch", "--attach", job_id))
-    held = report.get("environment", {}).get("remote", {}).get("job_id")
-    if held != job_id:
-        raise ValueError(f"{run} holds the run of job {held}, not of {job_id}: move it aside to attach another")
-    units = noise.collected_units(report, run, request.parent)
+    units = noise.attached_units(request, run, job_id)
     base.table(base.reading, [(name, unit, 0.5 * dut.NOMINAL.vdd) for name, unit in units.items()],
                (*base.FIELDS, "accepted", "rejected"), workers)
 

@@ -3425,3 +3425,19 @@ def collected_units(report: dict, outdir: Path, decks: Path) -> dict[str, dict]:
         log = "".join((udir / stream).read_text(errors="replace") + "\n" for stream in _UNIT_STREAMS if stream in streams)
         units[unit["id"]] = {**unit, "deck_text": deck.decode(), "log": log, "directory": udir, "files": files}
     return units
+
+
+def attached_units(request: Path, run: Path, job_id: str) -> dict[str, dict]:
+    """The verified units (:func:`collected_units`) of the finished batch job
+    ``job_id`` of the deck-list ``request``, whose decks are beside it. A
+    report already sealed in ``run`` is read back and nothing is invoked;
+    otherwise the job is attached and sealed there (:func:`klt_sim`). A
+    report of another job, or one that names none, is refused before any unit
+    is collected."""
+    sealed = run / KLT_SEALED_REPORT
+    report = (json.loads(sealed.read_text()) if sealed.is_file()
+              else klt_sim(request, run, "--backend", "batch", "--attach", job_id))
+    held = report.get("environment", {}).get("remote", {}).get("job_id")
+    if held != job_id:
+        raise ValueError(f"{run} holds the run of job {held}, not of {job_id}: move it aside to attach another")
+    return collected_units(report, run, request.parent)
