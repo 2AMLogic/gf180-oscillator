@@ -5,8 +5,8 @@ MIM capacitor corners, mismatch and noise are not covered. No specification row 
 
 | Mode | Schematic record | Extracted record | Extracted netlist sha256 | GDS sha256 |
 |---|---|---|---|---|
-| N | [`20261222-172041-6ddc170`](../../records/20261222-172041-6ddc170.md) | [`20261229-145916-34e5d92`](../../records/20261229-145916-34e5d92.md) | `7dfe8b7b7df6e93a5f5baced5861161323886c142affbf164ccdbd768c3d74c6` | `988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859` |
-| H | [`20261222-173309-759d4e2`](../../records/20261222-173309-759d4e2.md) | [`20261229-151348-57b4185`](../../records/20261229-151348-57b4185.md) | `7dfe8b7b7df6e93a5f5baced5861161323886c142affbf164ccdbd768c3d74c6` | `988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859` |
+| N | [`20261222-172041-6ddc170`](../../records/20261222-172041-6ddc170.md) | [`20261231-043453-55ab863`](../../records/20261231-043453-55ab863.md) | `7dfe8b7b7df6e93a5f5baced5861161323886c142affbf164ccdbd768c3d74c6` | `988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859` |
+| H | [`20261222-173309-759d4e2`](../../records/20261222-173309-759d4e2.md) | [`20261231-050547-995b539`](../../records/20261231-050547-995b539.md) | `7dfe8b7b7df6e93a5f5baced5861161323886c142affbf164ccdbd768c3d74c6` | `988f94da82b338d37919221c53fe4a32e69b8f83c332f2c4ca59393e76c54859` |
 
 ## Margin against the feasibility limit of 3
 
@@ -30,17 +30,17 @@ AC decks composed with `--dut-netlist design/netlist/pierce_osc_v3.spice` and ru
 
 ## Completion
 
-- N has confirmed transient runs at 19 of 25 conditions.
-- H has confirmed transient runs at 13 of 25 conditions.
+- N has confirmed transient runs at 25 of 25 conditions.
+- H has confirmed transient runs at 25 of 25 conditions.
 
 | Condition | N extracted | H extracted |
 |---|---|---|
-| tt_25c_3.30v | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_job_status_unreadable: Cannot confirm batch job klt-sim-c59ee37dacba is queued without an instance. Keeping the submission for --resume.) | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_client_interrupted: client interrupted; shard abandoned (its job, if launched, keeps running; see klt sim --cancel)) |
-| ss_-40c_2.97v | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_job_status_unreadable: Cannot confirm batch job klt-sim-c59ee37dacba is queued without an instance. Keeping the submission for --resume.) | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_client_interrupted: client interrupted; shard abandoned (its job, if launched, keeps running; see klt sim --cancel)) |
-| ss_-40c_3.63v | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_job_status_unreadable: Cannot confirm batch job klt-sim-c59ee37dacba is queued without an instance. Keeping the submission for --resume.) | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_client_interrupted: client interrupted; shard abandoned (its job, if launched, keeps running; see klt sim --cancel)) |
-| ss_25c_2.97v | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_job_status_unreadable: Cannot confirm batch job klt-sim-c59ee37dacba is queued without an instance. Keeping the submission for --resume.) | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_client_interrupted: client interrupted; shard abandoned (its job, if launched, keeps running; see klt sim --cancel)) |
-| ss_25c_3.63v | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_job_status_unreadable: Cannot confirm batch job klt-sim-c59ee37dacba is queued without an instance. Keeping the submission for --resume.) | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_client_interrupted: client interrupted; shard abandoned (its job, if launched, keeps running; see klt sim --cancel)) |
-| ss_125c_2.97v | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_job_status_unreadable: Cannot confirm batch job klt-sim-c59ee37dacba is queued without an instance. Keeping the submission for --resume.) | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_client_interrupted: client interrupted; shard abandoned (its job, if launched, keeps running; see klt sim --cancel)) |
+| tt_25c_3.30v | AC done, transient done | AC done, transient done |
+| ss_-40c_2.97v | AC done, transient done | AC done, transient done |
+| ss_-40c_3.63v | AC done, transient done | AC done, transient done |
+| ss_25c_2.97v | AC done, transient done | AC done, transient done |
+| ss_25c_3.63v | AC done, transient done | AC done, transient done |
+| ss_125c_2.97v | AC done, transient done | AC done, transient done |
 | ss_125c_3.63v | AC done, transient done | AC done, transient done |
 | ff_-40c_2.97v | AC done, transient done | AC done, transient done |
 | ff_-40c_3.63v | AC done, transient done | AC done, transient done |
@@ -54,12 +54,12 @@ AC decks composed with `--dut-netlist design/netlist/pierce_osc_v3.spice` and ru
 | sf_25c_3.63v | AC done, transient done | AC done, transient done |
 | sf_125c_2.97v | AC done, transient done | AC done, transient done |
 | sf_125c_3.63v | AC done, transient done | AC done, transient done |
-| fs_-40c_2.97v | AC done, transient done | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_no_capacity: batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 352 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) — diagnostic only, still counted (2am#10251) + 352 vCPU held by 11 other lau) |
-| fs_-40c_3.63v | AC done, transient done | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_no_capacity: batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 352 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) — diagnostic only, still counted (2am#10251) + 352 vCPU held by 11 other lau) |
-| fs_25c_2.97v | AC done, transient done | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_no_capacity: batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 352 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) — diagnostic only, still counted (2am#10251) + 352 vCPU held by 11 other lau) |
-| fs_25c_3.63v | AC done, transient done | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_no_capacity: batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 352 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) — diagnostic only, still counted (2am#10251) + 352 vCPU held by 11 other lau) |
-| fs_125c_2.97v | AC done, transient done | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_no_capacity: batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 352 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) — diagnostic only, still counted (2am#10251) + 352 vCPU held by 11 other lau) |
-| fs_125c_3.63v | AC done, transient done | AC done, **transient execution unconfirmed** (KLT unit status: error: batch_no_capacity: batch-fleet-provision.sh launch failed (exit 75): error: 432 vCPU already running + 352 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) — diagnostic only, still counted (2am#10251) + 352 vCPU held by 11 other lau) |
+| fs_-40c_2.97v | AC done, transient done | AC done, transient done |
+| fs_-40c_3.63v | AC done, transient done | AC done, transient done |
+| fs_25c_2.97v | AC done, transient done | AC done, transient done |
+| fs_25c_3.63v | AC done, transient done | AC done, transient done |
+| fs_125c_2.97v | AC done, transient done | AC done, transient done |
+| fs_125c_3.63v | AC done, transient done | AC done, transient done |
 
 ## Every quantity at every condition
 
@@ -159,16 +159,16 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | -2050 | n/a | n/a | -2052 | n/a | n/a |
-| ss_-40c_2.97v | -2050 | n/a | n/a | -1989 | n/a | n/a |
-| ss_-40c_3.63v | -2044 | n/a | n/a | -1925 | n/a | n/a |
-| ss_25c_2.97v | -2050 | n/a | n/a | -2055 | n/a | n/a |
-| ss_25c_3.63v | -2049 | n/a | n/a | -2050 | n/a | n/a |
-| ss_125c_2.97v | -1998 | n/a | n/a | -2051 | n/a | n/a |
+| tt_25c_3.30v | -2050 | -1817 | +233 | -2052 | -1860 | +192 |
+| ss_-40c_2.97v | -2050 | -1828 | +222 | -1989 | -1851 | +138 |
+| ss_-40c_3.63v | -2044 | -1820 | +225 | -1925 | -1852 | +73 |
+| ss_25c_2.97v | -2050 | **-1936** | +113 | -2055 | -1873 | +182 |
+| ss_25c_3.63v | -2049 | -1834 | +216 | -2050 | -1882 | +168 |
+| ss_125c_2.97v | -1998 | -1845 | +152 | -2051 | -1877 | +174 |
 | ss_125c_3.63v | -2007 | -1850 | +157 | -2049 | -1858 | +191 |
 | ff_-40c_2.97v | -2024 | -1794 | +230 | -1907 | -1819 | +88 |
 | ff_-40c_3.63v | -2043 | -1819 | +224 | -1943 | -1831 | +112 |
-| ff_25c_2.97v | -2059 | **-1932** | +127 | -2053 | -1804 | +249 |
+| ff_25c_2.97v | -2059 | -1932 | +127 | -2053 | -1804 | +249 |
 | ff_25c_3.63v | **-2073** | -1803 | +271 | -2051 | -1856 | +196 |
 | ff_125c_2.97v | -1972 | -1805 | +166 | -2047 | -1853 | +194 |
 | ff_125c_3.63v | -1943 | -1809 | +134 | -1991 | -1843 | +148 |
@@ -178,26 +178,26 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | -1986 | -1789 | +197 | -1986 | -1919 | +67 |
 | sf_125c_2.97v | -2062 | -1856 | +206 | -2006 | -1874 | +132 |
 | sf_125c_3.63v | -2049 | -1845 | +205 | -2022 | -1855 | +167 |
-| fs_-40c_2.97v | -2054 | -1819 | +235 | -2038 | n/a | n/a |
-| fs_-40c_3.63v | -1936 | -1814 | +122 | -2041 | n/a | n/a |
-| fs_25c_2.97v | -2060 | -1809 | +251 | -2060 | n/a | n/a |
-| fs_25c_3.63v | -2048 | -1814 | +234 | -2050 | n/a | n/a |
-| fs_125c_2.97v | -2011 | -1816 | +196 | -1987 | n/a | n/a |
-| fs_125c_3.63v | -2020 | -1815 | +205 | -2050 | n/a | n/a |
+| fs_-40c_2.97v | -2054 | -1819 | +235 | -2038 | -1849 | +189 |
+| fs_-40c_3.63v | -1936 | -1814 | +122 | -2041 | -1840 | +202 |
+| fs_25c_2.97v | -2060 | -1809 | +251 | -2060 | -1849 | +211 |
+| fs_25c_3.63v | -2048 | -1814 | +234 | -2050 | -1814 | +235 |
+| fs_125c_2.97v | -2011 | -1816 | +196 | -1987 | -1882 | +104 |
+| fs_125c_3.63v | -2020 | -1815 | +205 | -2050 | -1857 | +193 |
 
 ### Swing Vpp (V), worst = smallest
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 1.0286 | n/a | n/a | 0.8702 | n/a | n/a |
-| ss_-40c_2.97v | 0.8547 | n/a | n/a | 0.7020 | n/a | n/a |
-| ss_-40c_3.63v | 0.8463 | n/a | n/a | 0.7199 | n/a | n/a |
-| ss_25c_2.97v | 1.0631 | n/a | n/a | 0.8734 | n/a | n/a |
-| ss_25c_3.63v | 1.0619 | n/a | n/a | 0.8973 | n/a | n/a |
-| ss_125c_2.97v | 1.3638 | n/a | n/a | 1.1555 | n/a | n/a |
+| tt_25c_3.30v | 1.0286 | 1.0703 | +0.0417 | 0.8702 | 0.8095 | -0.0607 |
+| ss_-40c_2.97v | 0.8547 | 0.8476 | -0.0071 | 0.7020 | **0.5989** | -0.1031 |
+| ss_-40c_3.63v | 0.8463 | 0.8143 | -0.0320 | 0.7199 | 0.6077 | -0.1122 |
+| ss_25c_2.97v | 1.0631 | 1.1150 | +0.0519 | 0.8734 | 0.8029 | -0.0706 |
+| ss_25c_3.63v | 1.0619 | 1.0831 | +0.0212 | 0.8973 | 0.8120 | -0.0853 |
+| ss_125c_2.97v | 1.3638 | 1.4576 | +0.0938 | 1.1555 | 1.1363 | -0.0192 |
 | ss_125c_3.63v | 1.3737 | 1.4423 | +0.0686 | 1.1857 | 1.1500 | -0.0357 |
 | ff_-40c_2.97v | 0.7987 | 0.8120 | +0.0133 | **0.6815** | 0.6098 | -0.0717 |
-| ff_-40c_3.63v | **0.7895** | **0.7748** | -0.0146 | 0.6875 | **0.6025** | -0.0850 |
+| ff_-40c_3.63v | **0.7895** | **0.7748** | -0.0146 | 0.6875 | 0.6025 | -0.0850 |
 | ff_25c_2.97v | 0.9936 | 1.0426 | +0.0491 | 0.8465 | 0.8112 | -0.0354 |
 | ff_25c_3.63v | 1.0016 | 1.0149 | +0.0134 | 0.8588 | 0.8054 | -0.0535 |
 | ff_125c_2.97v | 1.1757 | 1.1996 | +0.0239 | 1.0711 | 1.0508 | -0.0202 |
@@ -208,24 +208,24 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | 1.0367 | 1.0661 | +0.0294 | 0.8862 | 0.8143 | -0.0719 |
 | sf_125c_2.97v | 1.3336 | 1.4272 | +0.0936 | 1.1484 | 1.1467 | -0.0018 |
 | sf_125c_3.63v | 1.3459 | 1.4108 | +0.0649 | 1.1732 | 1.1527 | -0.0205 |
-| fs_-40c_2.97v | 0.8190 | 0.8245 | +0.0055 | 0.6894 | n/a | n/a |
-| fs_-40c_3.63v | 0.8124 | 0.7907 | -0.0217 | 0.7015 | n/a | n/a |
-| fs_25c_2.97v | 1.0144 | 1.0634 | +0.0489 | 0.8552 | n/a | n/a |
-| fs_25c_3.63v | 1.0187 | 1.0368 | +0.0181 | 0.8712 | n/a | n/a |
-| fs_125c_2.97v | 1.2072 | 1.2384 | +0.0312 | 1.0883 | n/a | n/a |
-| fs_125c_3.63v | 1.2214 | 1.2375 | +0.0161 | 1.1189 | n/a | n/a |
+| fs_-40c_2.97v | 0.8190 | 0.8245 | +0.0055 | 0.6894 | 0.6030 | -0.0865 |
+| fs_-40c_3.63v | 0.8124 | 0.7907 | -0.0217 | 0.7015 | 0.6041 | -0.0974 |
+| fs_25c_2.97v | 1.0144 | 1.0634 | +0.0489 | 0.8552 | 0.8031 | -0.0521 |
+| fs_25c_3.63v | 1.0187 | 1.0368 | +0.0181 | 0.8712 | 0.8048 | -0.0664 |
+| fs_125c_2.97v | 1.2072 | 1.2384 | +0.0312 | 1.0883 | 1.0645 | -0.0238 |
+| fs_125c_3.63v | 1.2214 | 1.2375 | +0.0161 | 1.1189 | 1.0803 | -0.0386 |
 
 ### Motional current I_m,rms (mA), worst = largest
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 0.6406 | n/a | n/a | 0.7969 | n/a | n/a |
-| ss_-40c_2.97v | 0.5328 | n/a | n/a | 0.6441 | n/a | n/a |
-| ss_-40c_3.63v | 0.5275 | n/a | n/a | 0.6603 | n/a | n/a |
-| ss_25c_2.97v | 0.6642 | n/a | n/a | 0.8018 | n/a | n/a |
-| ss_25c_3.63v | 0.6635 | n/a | n/a | 0.8232 | n/a | n/a |
-| ss_125c_2.97v | 0.8470 | n/a | n/a | 1.0599 | n/a | n/a |
-| ss_125c_3.63v | **0.8524** | **0.8834** | +0.0310 | **1.0864** | **1.0473** | -0.0392 |
+| tt_25c_3.30v | 0.6406 | 0.6647 | +0.0241 | 0.7969 | 0.7371 | -0.0598 |
+| ss_-40c_2.97v | 0.5328 | 0.5272 | -0.0055 | 0.6441 | 0.5474 | -0.0967 |
+| ss_-40c_3.63v | 0.5275 | 0.5064 | -0.0211 | 0.6603 | 0.5550 | -0.1053 |
+| ss_25c_2.97v | 0.6642 | 0.6948 | +0.0306 | 0.8018 | 0.7331 | -0.0686 |
+| ss_25c_3.63v | 0.6635 | 0.6749 | +0.0114 | 0.8232 | 0.7412 | -0.0820 |
+| ss_125c_2.97v | 0.8470 | **0.8911** | +0.0441 | 1.0599 | 1.0353 | -0.0246 |
+| ss_125c_3.63v | **0.8524** | 0.8834 | +0.0310 | **1.0864** | **1.0473** | -0.0392 |
 | ff_-40c_2.97v | 0.4947 | 0.5020 | +0.0073 | 0.6226 | 0.5546 | -0.0680 |
 | ff_-40c_3.63v | 0.4890 | 0.4790 | -0.0100 | 0.6280 | 0.5479 | -0.0801 |
 | ff_25c_2.97v | 0.6154 | 0.6419 | +0.0265 | 0.7734 | 0.7366 | -0.0368 |
@@ -238,24 +238,24 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | 0.6467 | 0.6632 | +0.0165 | 0.8124 | 0.7425 | -0.0699 |
 | sf_125c_2.97v | 0.8245 | 0.8668 | +0.0423 | 1.0513 | 1.0418 | -0.0095 |
 | sf_125c_3.63v | 0.8312 | 0.8588 | +0.0276 | 1.0726 | 1.0470 | -0.0256 |
-| fs_-40c_2.97v | 0.5081 | 0.5105 | +0.0024 | 0.6303 | n/a | n/a |
-| fs_-40c_3.63v | 0.5041 | 0.4895 | -0.0146 | 0.6411 | n/a | n/a |
-| fs_25c_2.97v | 0.6300 | 0.6574 | +0.0273 | 0.7820 | n/a | n/a |
-| fs_25c_3.63v | 0.6326 | 0.6416 | +0.0090 | 0.7964 | n/a | n/a |
-| fs_125c_2.97v | 0.7140 | 0.7189 | +0.0050 | 0.9608 | n/a | n/a |
-| fs_125c_3.63v | 0.7194 | 0.7187 | -0.0007 | 0.9798 | n/a | n/a |
+| fs_-40c_2.97v | 0.5081 | 0.5105 | +0.0024 | 0.6303 | 0.5491 | -0.0812 |
+| fs_-40c_3.63v | 0.5041 | 0.4895 | -0.0146 | 0.6411 | 0.5498 | -0.0912 |
+| fs_25c_2.97v | 0.6300 | 0.6574 | +0.0273 | 0.7820 | 0.7303 | -0.0517 |
+| fs_25c_3.63v | 0.6326 | 0.6416 | +0.0090 | 0.7964 | 0.7318 | -0.0646 |
+| fs_125c_2.97v | 0.7140 | 0.7189 | +0.0050 | 0.9608 | 0.9382 | -0.0226 |
+| fs_125c_3.63v | 0.7194 | 0.7187 | -0.0007 | 0.9798 | 0.9486 | -0.0311 |
 
 ### P_xtal (uW), worst = largest
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 8.21 | n/a | n/a | 38.10 | n/a | n/a |
-| ss_-40c_2.97v | 5.68 | n/a | n/a | 24.89 | n/a | n/a |
-| ss_-40c_3.63v | 5.57 | n/a | n/a | 26.16 | n/a | n/a |
-| ss_25c_2.97v | 8.82 | n/a | n/a | 38.57 | n/a | n/a |
-| ss_25c_3.63v | 8.80 | n/a | n/a | 40.66 | n/a | n/a |
-| ss_125c_2.97v | 14.35 | n/a | n/a | 67.40 | n/a | n/a |
-| ss_125c_3.63v | **14.53** | **15.61** | +1.08 | **70.82** | **65.81** | -5.02 |
+| tt_25c_3.30v | 8.21 | 8.84 | +0.63 | 38.10 | 32.60 | -5.50 |
+| ss_-40c_2.97v | 5.68 | 5.56 | -0.12 | 24.89 | 17.98 | -6.91 |
+| ss_-40c_3.63v | 5.57 | 5.13 | -0.44 | 26.16 | 18.48 | -7.68 |
+| ss_25c_2.97v | 8.82 | 9.65 | +0.83 | 38.57 | 32.25 | -6.32 |
+| ss_25c_3.63v | 8.80 | 9.11 | +0.31 | 40.66 | 32.96 | -7.70 |
+| ss_125c_2.97v | 14.35 | **15.88** | +1.53 | 67.40 | 64.31 | -3.09 |
+| ss_125c_3.63v | **14.53** | 15.61 | +1.08 | **70.82** | **65.81** | -5.02 |
 | ff_-40c_2.97v | 4.90 | 5.04 | +0.15 | 23.26 | 18.46 | -4.80 |
 | ff_-40c_3.63v | 4.78 | 4.59 | -0.19 | 23.66 | 18.01 | -5.65 |
 | ff_25c_2.97v | 7.57 | 8.24 | +0.67 | 35.88 | 32.55 | -3.33 |
@@ -268,12 +268,12 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | 8.37 | 8.80 | +0.43 | 39.60 | 33.08 | -6.52 |
 | sf_125c_2.97v | 13.60 | 15.03 | +1.43 | 66.31 | 65.12 | -1.20 |
 | sf_125c_3.63v | 13.82 | 14.75 | +0.93 | 69.03 | 65.77 | -3.26 |
-| fs_-40c_2.97v | 5.16 | 5.21 | +0.05 | 23.84 | n/a | n/a |
-| fs_-40c_3.63v | 5.08 | 4.79 | -0.29 | 24.66 | n/a | n/a |
-| fs_25c_2.97v | 7.94 | 8.64 | +0.70 | 36.69 | n/a | n/a |
-| fs_25c_3.63v | 8.00 | 8.23 | +0.23 | 38.05 | n/a | n/a |
-| fs_125c_2.97v | 10.19 | 10.34 | +0.14 | 55.39 | n/a | n/a |
-| fs_125c_3.63v | 10.35 | 10.33 | -0.02 | 57.60 | n/a | n/a |
+| fs_-40c_2.97v | 5.16 | 5.21 | +0.05 | 23.84 | 18.09 | -5.74 |
+| fs_-40c_3.63v | 5.08 | 4.79 | -0.29 | 24.66 | 18.14 | -6.52 |
+| fs_25c_2.97v | 7.94 | 8.64 | +0.70 | 36.69 | 32.00 | -4.69 |
+| fs_25c_3.63v | 8.00 | 8.23 | +0.23 | 38.05 | 32.13 | -5.92 |
+| fs_125c_2.97v | 10.19 | 10.34 | +0.14 | 55.39 | 52.81 | -2.58 |
+| fs_125c_3.63v | 10.35 | 10.33 | -0.02 | 57.60 | 54.00 | -3.60 |
 
 ### t90 (ms), worst = latest
 
@@ -339,12 +339,12 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 0.4786 | n/a | n/a | **2.0378** | n/a | n/a |
-| ss_-40c_2.97v | 0.5487 | n/a | n/a | 2.0168 | n/a | n/a |
-| ss_-40c_3.63v | 0.4503 | n/a | n/a | 1.7461 | n/a | n/a |
-| ss_25c_2.97v | 0.5412 | n/a | n/a | 2.0131 | n/a | n/a |
-| ss_25c_3.63v | 0.4746 | n/a | n/a | 1.8285 | n/a | n/a |
-| ss_125c_2.97v | **0.5547** | n/a | n/a | 2.0164 | n/a | n/a |
+| tt_25c_3.30v | 0.4786 | 0.5359 | +0.0573 | **2.0378** | 2.0910 | +0.0532 |
+| ss_-40c_2.97v | 0.5487 | **0.6483** | +0.0995 | 2.0168 | **2.4971** | +0.4802 |
+| ss_-40c_3.63v | 0.4503 | 0.5485 | +0.0983 | 1.7461 | 2.1253 | +0.3791 |
+| ss_25c_2.97v | 0.5412 | 0.6197 | +0.0785 | 2.0131 | 2.3723 | +0.3591 |
+| ss_25c_3.63v | 0.4746 | 0.5465 | +0.0719 | 1.8285 | 2.1070 | +0.2785 |
+| ss_125c_2.97v | **0.5547** | 0.6354 | +0.0807 | 2.0164 | 2.3954 | +0.3790 |
 | ss_125c_3.63v | 0.4905 | 0.5626 | +0.0721 | 1.7506 | 2.0985 | +0.3479 |
 | ff_-40c_2.97v | 0.4560 | 0.5263 | +0.0704 | 1.7866 | 2.0561 | +0.2696 |
 | ff_-40c_3.63v | 0.3879 | 0.4580 | +0.0701 | 1.3987 | 1.7902 | +0.3915 |
@@ -356,31 +356,31 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_-40c_3.63v | 0.4217 | 0.5024 | +0.0807 | 1.6159 | 2.0562 | +0.4403 |
 | sf_25c_2.97v | 0.5032 | 0.5707 | +0.0675 | 1.9874 | 2.1570 | +0.1696 |
 | sf_25c_3.63v | 0.4516 | 0.5046 | +0.0530 | 1.6337 | 1.9040 | +0.2703 |
-| sf_125c_2.97v | 0.5255 | **0.6050** | +0.0795 | 1.9091 | **2.3157** | +0.4066 |
+| sf_125c_2.97v | 0.5255 | 0.6050 | +0.0795 | 1.9091 | 2.3157 | +0.4066 |
 | sf_125c_3.63v | 0.4713 | 0.5234 | +0.0521 | 1.6929 | 1.8975 | +0.2045 |
-| fs_-40c_2.97v | 0.4897 | 0.5748 | +0.0851 | 1.9457 | n/a | n/a |
-| fs_-40c_3.63v | 0.4179 | 0.4895 | +0.0716 | 1.6204 | n/a | n/a |
-| fs_25c_2.97v | 0.5032 | 0.5718 | +0.0686 | 1.9290 | n/a | n/a |
-| fs_25c_3.63v | 0.4318 | 0.4952 | +0.0634 | 1.5993 | n/a | n/a |
-| fs_125c_2.97v | 0.5190 | 0.5966 | +0.0775 | 1.9272 | n/a | n/a |
-| fs_125c_3.63v | 0.4617 | 0.5208 | +0.0591 | 1.6083 | n/a | n/a |
+| fs_-40c_2.97v | 0.4897 | 0.5748 | +0.0851 | 1.9457 | 2.2408 | +0.2951 |
+| fs_-40c_3.63v | 0.4179 | 0.4895 | +0.0716 | 1.6204 | 1.8676 | +0.2472 |
+| fs_25c_2.97v | 0.5032 | 0.5718 | +0.0686 | 1.9290 | 2.1275 | +0.1986 |
+| fs_25c_3.63v | 0.4318 | 0.4952 | +0.0634 | 1.5993 | 1.8278 | +0.2285 |
+| fs_125c_2.97v | 0.5190 | 0.5966 | +0.0775 | 1.9272 | 2.2327 | +0.3055 |
+| fs_125c_3.63v | 0.4617 | 0.5208 | +0.0591 | 1.6083 | 1.9254 | +0.3171 |
 
 ### Duty (%), worst = furthest from 50
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 49.08 | n/a | n/a | 48.93 | n/a | n/a |
-| ss_-40c_2.97v | 49.96 | n/a | n/a | 49.73 | n/a | n/a |
-| ss_-40c_3.63v | 50.15 | n/a | n/a | 50.47 | n/a | n/a |
-| ss_25c_2.97v | 49.09 | n/a | n/a | 48.90 | n/a | n/a |
-| ss_25c_3.63v | 49.30 | n/a | n/a | 49.24 | n/a | n/a |
-| ss_125c_2.97v | 47.45 | n/a | n/a | 47.82 | n/a | n/a |
+| tt_25c_3.30v | 49.08 | 49.12 | +0.04 | 48.93 | 48.70 | -0.24 |
+| ss_-40c_2.97v | 49.96 | 50.52 | +0.55 | 49.73 | 50.24 | +0.51 |
+| ss_-40c_3.63v | 50.15 | 50.96 | +0.81 | 50.47 | 50.96 | +0.50 |
+| ss_25c_2.97v | 49.09 | 49.10 | +0.01 | 48.90 | 48.44 | -0.46 |
+| ss_25c_3.63v | 49.30 | 49.41 | +0.11 | 49.24 | 49.08 | -0.16 |
+| ss_125c_2.97v | 47.45 | 47.98 | +0.54 | 47.82 | 47.36 | -0.46 |
 | ss_125c_3.63v | 48.32 | 48.20 | -0.11 | 48.15 | 47.71 | -0.44 |
 | ff_-40c_2.97v | 49.79 | 50.26 | +0.48 | 49.86 | 50.12 | +0.26 |
 | ff_-40c_3.63v | 50.07 | 50.72 | +0.65 | 50.18 | 50.81 | +0.62 |
 | ff_25c_2.97v | 48.86 | 48.89 | +0.04 | 48.72 | 48.58 | -0.15 |
 | ff_25c_3.63v | 49.13 | 49.20 | +0.07 | 49.02 | 48.90 | -0.11 |
-| ff_125c_2.97v | 47.91 | 47.15 | -0.76 | 47.47 | **46.77** | -0.70 |
+| ff_125c_2.97v | 47.91 | 47.15 | -0.76 | 47.47 | 46.77 | -0.70 |
 | ff_125c_3.63v | 47.92 | 47.51 | -0.41 | **47.45** | 47.22 | -0.22 |
 | sf_-40c_2.97v | 50.32 | 51.26 | +0.94 | 50.47 | 51.30 | +0.84 |
 | sf_-40c_3.63v | 50.58 | 51.71 | +1.13 | 50.59 | 51.90 | +1.31 |
@@ -388,23 +388,23 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | 49.67 | 50.09 | +0.43 | 49.37 | 49.92 | +0.55 |
 | sf_125c_2.97v | 48.35 | 48.68 | +0.33 | 48.04 | 48.27 | +0.24 |
 | sf_125c_3.63v | 48.56 | 48.80 | +0.24 | 48.31 | 48.50 | +0.19 |
-| fs_-40c_2.97v | 49.53 | 49.51 | -0.02 | 49.45 | n/a | n/a |
-| fs_-40c_3.63v | 50.15 | 49.95 | -0.21 | 49.92 | n/a | n/a |
-| fs_25c_2.97v | 48.59 | 48.29 | -0.30 | 48.42 | n/a | n/a |
-| fs_25c_3.63v | 48.42 | 48.51 | +0.09 | 48.73 | n/a | n/a |
-| fs_125c_2.97v | **47.38** | **46.53** | -0.85 | 47.66 | n/a | n/a |
-| fs_125c_3.63v | 47.66 | 46.78 | -0.88 | 47.57 | n/a | n/a |
+| fs_-40c_2.97v | 49.53 | 49.51 | -0.02 | 49.45 | 49.09 | -0.35 |
+| fs_-40c_3.63v | 50.15 | 49.95 | -0.21 | 49.92 | 49.82 | -0.10 |
+| fs_25c_2.97v | 48.59 | 48.29 | -0.30 | 48.42 | 47.48 | -0.93 |
+| fs_25c_3.63v | 48.42 | 48.51 | +0.09 | 48.73 | 48.04 | -0.69 |
+| fs_125c_2.97v | **47.38** | **46.53** | -0.85 | 47.66 | **46.00** | -1.66 |
+| fs_125c_3.63v | 47.66 | 46.78 | -0.88 | 47.57 | 46.40 | -1.17 |
 
 ### CLK low, maximum (V), worst = highest
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | -0.001 | n/a | n/a | -0.001 | n/a | n/a |
-| ss_-40c_2.97v | -0.001 | n/a | n/a | -0.001 | n/a | n/a |
-| ss_-40c_3.63v | -0.001 | n/a | n/a | -0.001 | n/a | n/a |
-| ss_25c_2.97v | -0.001 | n/a | n/a | -0.001 | n/a | n/a |
-| ss_25c_3.63v | -0.001 | n/a | n/a | -0.002 | n/a | n/a |
-| ss_125c_2.97v | -0.011 | n/a | n/a | -0.002 | n/a | n/a |
+| tt_25c_3.30v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | +0.000 |
+| ss_-40c_2.97v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | +0.000 |
+| ss_-40c_3.63v | -0.001 | -0.001 | +0.001 | -0.001 | -0.001 | +0.000 |
+| ss_25c_2.97v | -0.001 | -0.004 | -0.002 | -0.001 | -0.001 | +0.000 |
+| ss_25c_3.63v | -0.001 | -0.001 | +0.000 | -0.002 | -0.001 | +0.001 |
+| ss_125c_2.97v | -0.011 | -0.002 | +0.009 | -0.002 | -0.001 | +0.001 |
 | ss_125c_3.63v | -0.001 | -0.001 | -0.000 | -0.002 | -0.001 | +0.001 |
 | ff_-40c_2.97v | -0.001 | -0.001 | +0.000 | -0.000 | -0.001 | -0.000 |
 | ff_-40c_3.63v | -0.001 | -0.001 | -0.000 | **-0.000** | **-0.000** | -0.000 |
@@ -418,23 +418,23 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | -0.011 | -0.001 | +0.010 | -0.001 | -0.001 | -0.000 |
 | sf_125c_2.97v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | +0.000 |
 | sf_125c_3.63v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | +0.000 |
-| fs_-40c_2.97v | -0.001 | -0.001 | +0.000 | -0.001 | n/a | n/a |
-| fs_-40c_3.63v | -0.004 | -0.001 | +0.003 | -0.001 | n/a | n/a |
-| fs_25c_2.97v | -0.001 | -0.001 | +0.000 | -0.001 | n/a | n/a |
-| fs_25c_3.63v | -0.001 | -0.001 | +0.000 | -0.001 | n/a | n/a |
-| fs_125c_2.97v | -0.001 | -0.001 | +0.000 | -0.003 | n/a | n/a |
-| fs_125c_3.63v | -0.001 | -0.001 | +0.000 | -0.001 | n/a | n/a |
+| fs_-40c_2.97v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | -0.000 |
+| fs_-40c_3.63v | -0.004 | -0.001 | +0.003 | -0.001 | -0.001 | +0.000 |
+| fs_25c_2.97v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | +0.000 |
+| fs_25c_3.63v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | +0.000 |
+| fs_125c_2.97v | -0.001 | -0.001 | +0.000 | -0.003 | -0.001 | +0.002 |
+| fs_125c_3.63v | -0.001 | -0.001 | +0.000 | -0.001 | -0.001 | +0.000 |
 
 ### CLK high, minimum (V), worst = lowest fraction of VDD
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 3.302 | n/a | n/a | 3.302 | n/a | n/a |
-| ss_-40c_2.97v | 2.973 | n/a | n/a | 2.973 | n/a | n/a |
-| ss_-40c_3.63v | 3.632 | n/a | n/a | 3.632 | n/a | n/a |
-| ss_25c_2.97v | 2.973 | n/a | n/a | 2.973 | n/a | n/a |
-| ss_25c_3.63v | 3.633 | n/a | n/a | 3.633 | n/a | n/a |
-| ss_125c_2.97v | 2.975 | n/a | n/a | 2.975 | n/a | n/a |
+| tt_25c_3.30v | 3.302 | 3.302 | -0.000 | 3.302 | 3.301 | -0.001 |
+| ss_-40c_2.97v | 2.973 | 2.972 | -0.001 | 2.973 | 2.972 | -0.002 |
+| ss_-40c_3.63v | 3.632 | 3.632 | -0.000 | 3.632 | 3.632 | -0.000 |
+| ss_25c_2.97v | 2.973 | 2.973 | +0.000 | 2.973 | 2.972 | -0.000 |
+| ss_25c_3.63v | 3.633 | 3.632 | -0.001 | 3.633 | 3.632 | -0.001 |
+| ss_125c_2.97v | 2.975 | 2.972 | -0.002 | 2.975 | 2.973 | -0.002 |
 | ss_125c_3.63v | 3.632 | 3.632 | -0.000 | 3.632 | 3.632 | -0.000 |
 | ff_-40c_2.97v | 2.972 | 2.971 | -0.000 | 2.971 | 2.971 | -0.000 |
 | ff_-40c_3.63v | 3.631 | 3.631 | +0.000 | 3.631 | 3.631 | -0.000 |
@@ -448,23 +448,23 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | 3.632 | 3.632 | -0.001 | 3.632 | 3.632 | -0.000 |
 | sf_125c_2.97v | 2.973 | 2.972 | -0.001 | 2.972 | 2.972 | -0.000 |
 | sf_125c_3.63v | 3.633 | 3.631 | -0.002 | 3.631 | 3.631 | +0.000 |
-| fs_-40c_2.97v | 2.973 | 2.972 | -0.001 | 2.972 | n/a | n/a |
-| fs_-40c_3.63v | 3.637 | 3.631 | -0.005 | 3.631 | n/a | n/a |
-| fs_25c_2.97v | 2.971 | 2.972 | +0.001 | 2.972 | n/a | n/a |
-| fs_25c_3.63v | 3.631 | 3.631 | -0.000 | 3.631 | n/a | n/a |
-| fs_125c_2.97v | 2.971 | 2.971 | -0.000 | 2.973 | n/a | n/a |
-| fs_125c_3.63v | 3.631 | 3.631 | -0.000 | **3.631** | n/a | n/a |
+| fs_-40c_2.97v | 2.973 | 2.972 | -0.001 | 2.972 | 2.972 | -0.000 |
+| fs_-40c_3.63v | 3.637 | 3.631 | -0.005 | 3.631 | 3.631 | -0.000 |
+| fs_25c_2.97v | 2.971 | 2.972 | +0.001 | 2.972 | 2.972 | +0.000 |
+| fs_25c_3.63v | 3.631 | 3.631 | -0.000 | 3.631 | 3.631 | +0.000 |
+| fs_125c_2.97v | 2.971 | 2.971 | -0.000 | 2.973 | 2.971 | -0.001 |
+| fs_125c_3.63v | 3.631 | 3.631 | -0.000 | **3.631** | 3.631 | -0.000 |
 
 ### I-ACT (uA), worst = largest
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 128 | n/a | n/a | 320 | n/a | n/a |
-| ss_-40c_2.97v | 91 | n/a | n/a | 246 | n/a | n/a |
-| ss_-40c_3.63v | 120 | n/a | n/a | 272 | n/a | n/a |
-| ss_25c_2.97v | 110 | n/a | n/a | 302 | n/a | n/a |
-| ss_25c_3.63v | 131 | n/a | n/a | 330 | n/a | n/a |
-| ss_125c_2.97v | 180 | n/a | n/a | 399 | n/a | n/a |
+| tt_25c_3.30v | 128 | 182 | +54 | 320 | 359 | +39 |
+| ss_-40c_2.97v | 91 | 130 | +39 | 246 | 260 | +14 |
+| ss_-40c_3.63v | 120 | 167 | +46 | 272 | 310 | +38 |
+| ss_25c_2.97v | 110 | 156 | +46 | 302 | 326 | +24 |
+| ss_25c_3.63v | 131 | 187 | +56 | 330 | 367 | +37 |
+| ss_125c_2.97v | 180 | 262 | +82 | 399 | 440 | +41 |
 | ss_125c_3.63v | 203 | 284 | +80 | 427 | 476 | +49 |
 | ff_-40c_2.97v | 181 | 154 | -26 | 256 | 293 | +37 |
 | ff_-40c_3.63v | -9 | 214 | +223 | 298 | 364 | +66 |
@@ -478,23 +478,23 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | 141 | 205 | +63 | 340 | 389 | +48 |
 | sf_125c_2.97v | 195 | 286 | +91 | 407 | 456 | +49 |
 | sf_125c_3.63v | 221 | 311 | +90 | 438 | 496 | +58 |
-| fs_-40c_2.97v | 96 | 138 | +42 | 262 | n/a | n/a |
-| fs_-40c_3.63v | 129 | 186 | +57 | 278 | n/a | n/a |
-| fs_25c_2.97v | 120 | 171 | +51 | 302 | n/a | n/a |
-| fs_25c_3.63v | 104 | 207 | +103 | 333 | n/a | n/a |
-| fs_125c_2.97v | 327 | 405 | +78 | 460 | n/a | n/a |
-| fs_125c_3.63v | 365 | 440 | +75 | 512 | n/a | n/a |
+| fs_-40c_2.97v | 96 | 138 | +42 | 262 | 271 | +9 |
+| fs_-40c_3.63v | 129 | 186 | +57 | 278 | 331 | +53 |
+| fs_25c_2.97v | 120 | 171 | +51 | 302 | 334 | +32 |
+| fs_25c_3.63v | 104 | 207 | +103 | 333 | 382 | +49 |
+| fs_125c_2.97v | 327 | 405 | +78 | 460 | 490 | +30 |
+| fs_125c_3.63v | 365 | 440 | +75 | 512 | 542 | +30 |
 
 ### I-OFF (nA), worst = largest magnitude
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 8.60 | n/a | n/a | 7.86 | n/a | n/a |
-| ss_-40c_2.97v | 4.88 | n/a | n/a | 4.71 | n/a | n/a |
-| ss_-40c_3.63v | 5.60 | n/a | n/a | 5.53 | n/a | n/a |
-| ss_25c_2.97v | 7.62 | n/a | n/a | 6.09 | n/a | n/a |
-| ss_25c_3.63v | 8.72 | n/a | n/a | 7.02 | n/a | n/a |
-| ss_125c_2.97v | 9.69 | n/a | n/a | 9.77 | n/a | n/a |
+| tt_25c_3.30v | 8.60 | 12.07 | +3.47 | 7.86 | 11.87 | +4.01 |
+| ss_-40c_2.97v | 4.88 | 6.63 | +1.75 | 4.71 | 5.73 | +1.02 |
+| ss_-40c_3.63v | 5.60 | 7.97 | +2.37 | 5.53 | 6.71 | +1.19 |
+| ss_25c_2.97v | 7.62 | 11.54 | +3.92 | 6.09 | 10.38 | +4.29 |
+| ss_25c_3.63v | 8.72 | 12.71 | +3.99 | 7.02 | 11.84 | +4.82 |
+| ss_125c_2.97v | 9.69 | 14.32 | +4.63 | 9.77 | 14.53 | +4.76 |
 | ss_125c_3.63v | 10.96 | 15.52 | +4.56 | 10.90 | 16.02 | +5.12 |
 | ff_-40c_2.97v | 6.30 | 9.71 | +3.42 | 5.19 | 8.69 | +3.50 |
 | ff_-40c_3.63v | 7.71 | 11.15 | +3.44 | 6.11 | 10.30 | +4.20 |
@@ -508,23 +508,23 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_25c_3.63v | 8.74 | 12.60 | +3.86 | 7.21 | 12.24 | +5.03 |
 | sf_125c_2.97v | 9.86 | 14.14 | +4.28 | 9.87 | 14.67 | +4.80 |
 | sf_125c_3.63v | 10.95 | 15.33 | +4.38 | 11.12 | 16.05 | +4.93 |
-| fs_-40c_2.97v | 5.67 | 9.74 | +4.07 | 5.03 | n/a | n/a |
-| fs_-40c_3.63v | 7.21 | 11.13 | +3.92 | 5.95 | n/a | n/a |
-| fs_25c_2.97v | 8.25 | 11.42 | +3.18 | 8.05 | n/a | n/a |
-| fs_25c_3.63v | 9.45 | 12.80 | +3.35 | 9.19 | n/a | n/a |
-| fs_125c_2.97v | 11.41 | 14.64 | +3.23 | 11.33 | n/a | n/a |
-| fs_125c_3.63v | 12.72 | 16.20 | +3.48 | 12.72 | n/a | n/a |
+| fs_-40c_2.97v | 5.67 | 9.74 | +4.07 | 5.03 | 8.16 | +3.12 |
+| fs_-40c_3.63v | 7.21 | 11.13 | +3.92 | 5.95 | 10.12 | +4.17 |
+| fs_25c_2.97v | 8.25 | 11.42 | +3.18 | 8.05 | 11.57 | +3.52 |
+| fs_25c_3.63v | 9.45 | 12.80 | +3.35 | 9.19 | 13.08 | +3.89 |
+| fs_125c_2.97v | 11.41 | 14.64 | +3.23 | 11.33 | 15.21 | +3.87 |
+| fs_125c_3.63v | 12.72 | 16.20 | +3.48 | 12.72 | 16.88 | +4.15 |
 
 ### CLK_OFF maximum (V), worst = largest magnitude
 
 | Condition | N schematic | N extracted | N change | H schematic | H extracted | H change |
 |---|---:|---:|---:|---:|---:|---:|
-| tt_25c_3.30v | 0.0000 | n/a | n/a | 0.0000 | n/a | n/a |
-| ss_-40c_2.97v | 0.0000 | n/a | n/a | 0.0000 | n/a | n/a |
-| ss_-40c_3.63v | 0.0000 | n/a | n/a | 0.0000 | n/a | n/a |
-| ss_25c_2.97v | 0.0000 | n/a | n/a | 0.0000 | n/a | n/a |
-| ss_25c_3.63v | 0.0000 | n/a | n/a | 0.0000 | n/a | n/a |
-| ss_125c_2.97v | 0.0000 | n/a | n/a | 0.0000 | n/a | n/a |
+| tt_25c_3.30v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| ss_-40c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| ss_-40c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| ss_25c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| ss_25c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| ss_125c_2.97v | 0.0000 | **0.0000** | +0.0000 | 0.0000 | **0.0000** | +0.0000 |
 | ss_125c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
 | ff_-40c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
 | ff_-40c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
@@ -536,11 +536,11 @@ Bold marks the worst condition of each column. `n/a` is a value the run did not 
 | sf_-40c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
 | sf_25c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
 | sf_25c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
-| sf_125c_2.97v | **0.0000** | **0.0000** | +0.0000 | **0.0000** | **0.0000** | +0.0000 |
+| sf_125c_2.97v | **0.0000** | 0.0000 | +0.0000 | **0.0000** | 0.0000 | +0.0000 |
 | sf_125c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
-| fs_-40c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | n/a | n/a |
-| fs_-40c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | n/a | n/a |
-| fs_25c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | n/a | n/a |
-| fs_25c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | n/a | n/a |
-| fs_125c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | n/a | n/a |
-| fs_125c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | n/a | n/a |
+| fs_-40c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| fs_-40c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| fs_25c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| fs_25c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| fs_125c_2.97v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
+| fs_125c_3.63v | 0.0000 | 0.0000 | +0.0000 | 0.0000 | 0.0000 | +0.0000 |
