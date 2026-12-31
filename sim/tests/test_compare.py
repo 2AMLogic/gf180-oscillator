@@ -99,6 +99,37 @@ class NegativeControlTests(unittest.TestCase):
 
 
 class TableTests(unittest.TestCase):
+    def test_missing_worker_result_and_simulator_timeout(self):
+        refused = "KLT unit status: error: batch_no_capacity"
+        timeout = "KLT unit status: timeout: ngspice exceeded the deck timeout"
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "ext"
+            bundle.mkdir()
+            points = [
+                point(NOMINAL, tran_status="error", tran_message=refused),
+                point(COLD, tran_status="error", tran_message=timeout),
+            ]
+            (bundle / "record.json").write_text(json.dumps({"points": points}))
+            for cid, sim in (
+                (NOMINAL, {"status": "error", "exit_code": None}),
+                (COLD, {"status": "timeout", "deck_sha256": "a" * 64, "exit_code": None}),
+            ):
+                (bundle / f"tran_N_{cid}.json").write_text(json.dumps({"simulation": sim}))
+            with patch.object(compare, "CORNERS", bundle.parent):
+                _, recorded = compare.load("ext", "N")
+        self.assertIn("transient execution unconfirmed", compare.status(recorded[NOMINAL]))
+        self.assertIn(refused, compare.status(recorded[NOMINAL]))
+        self.assertIn("transient ran with error", compare.status(recorded[COLD]))
+        self.assertIn(timeout, compare.status(recorded[COLD]))
+
+    def test_error_evidence_must_bind_a_deck_and_confirm_execution(self):
+        deck = {"deck_sha256": "a" * 64}
+        self.assertTrue(compare.confirmed_run("error", {**deck, "exit_code": 1}))
+        self.assertFalse(compare.confirmed_run("error", {"status": "timeout"}))
+        self.assertFalse(compare.confirmed_run("error", {**deck, "status": "error", "exit_code": None}))
+        self.assertFalse(compare.confirmed_run(None, {}))
+        self.assertTrue(compare.confirmed_run("no_oscillation", {}))
+
     def test_worst_is_bolded_and_change_is_na_when_a_side_is_missing(self):
         quantities = {label: (value, spec, badness) for label, value, spec, badness in compare.QUANTITIES}
         sch = {NOMINAL: point(NOMINAL, 600.0, irms_a=1e-3), COLD: point(COLD, 300.0, irms_a=2e-3),
@@ -124,9 +155,15 @@ class TableTests(unittest.TestCase):
             "sch": {NOMINAL: point(NOMINAL, 600.0), COLD: point(COLD, 0.0)},
             "ext": {NOMINAL: point(NOMINAL, 550.0), COLD: point(COLD, 100.0)},
         }
+        experiment = dut.EXPERIMENT_DIR
+        control = experiment / "comparisons" / "control"
+        output_dir = experiment / "comparisons" / "grid"
         with patch.object(compare, "load", lambda rid, fixture: ({"dut_sha256": "abc"}, records[rid])), \
                 patch.object(compare, "negative_control", return_value=[]):
-            text = compare.render({"N": ("sch", "ext")}, Path("control"))
+            text = compare.render({"N": ("sch", "ext")}, control, output_dir)
+        self.assertIn("[`ext`](../../records/ext.md)", text)
+        self.assertIn("[evidence](../control/negative-control/)", text)
+        self.assertIn("N has confirmed transient runs at 2 of 25 conditions", text)
         self.assertIn("| `abc` | `not recorded` |", text)
         self.assertIn("-8.33 to -8.33", text)
 

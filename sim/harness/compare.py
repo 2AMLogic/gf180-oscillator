@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 
 from . import dut
@@ -24,6 +25,7 @@ from . import dut
 CORNERS = dut.EXPERIMENT_DIR / "corners"
 #: The single extracted observation that preceded these grids (layout record).
 OBSERVATION = dut.REPO_ROOT / "layout" / "reports-r3" / f"pex-ac_N_tt_25c_3.30v.{dut.OUT_NAME}"
+ANALYZED_STATES = ("ok", "no_oscillation", "no_root")
 
 
 def _finite(value) -> float | None:
@@ -70,9 +72,24 @@ def worst(points: dict[str, dict], value, badness) -> str | None:
 
 def load(record_id: str, fixture: str) -> tuple[dict, dict[str, dict]]:
     """A bundle's record and its points by condition id, for one fixture."""
-    record = json.loads((CORNERS / record_id / "record.json").read_text())
+    bundle = CORNERS / record_id
+    record = json.loads((bundle / "record.json").read_text())
     points = {p["condition"]["id"]: p for p in record["points"] if p["fixture"] == fixture}
+    # The flat point keeps the AC execution evidence. For a transient error
+    # the simulator's exit/timeout is only in the per-unit archive.
+    for cid, point in points.items():
+        unit = bundle / f"tran_{fixture}_{cid}.json"
+        if point["tran_status"] == "error" and unit.is_file():
+            point["tran_simulation"] = json.loads(unit.read_text()).get("simulation", {})
     return record, points
+
+
+def confirmed_run(state: str | None, simulation: dict) -> bool:
+    """An analyzed waveform/sweep, or a deck-bound simulator exit or timeout."""
+    return state in ANALYZED_STATES or (
+        bool(simulation.get("deck_sha256"))
+        and (simulation.get("exit_code") is not None or simulation.get("status") == "timeout")
+    )
 
 
 def status(point: dict | None) -> str:
@@ -80,12 +97,16 @@ def status(point: dict | None) -> str:
     if point is None:
         return "**missing from the record**"
     parts = []
-    for kind, state, message in (("AC", point["ac"].get("status"), point["ac"].get("message")),
-                                 ("transient", point["tran_status"], point["tran_message"])):
-        if state in (None, "error"):
-            parts.append(f"**{kind} failed: {message or 'no result'}**")
-        else:
+    ac = point["ac"]
+    for kind, state, message, sim in (
+        ("AC", ac.get("status"), ac.get("message"), ac.get("simulation", {})),
+        ("transient", point["tran_status"], point["tran_message"], point.get("tran_simulation", {})),
+    ):
+        if state in ANALYZED_STATES:
             parts.append(f"{kind} done")
+        else:
+            label = "ran with error" if confirmed_run(state, sim) else "execution unconfirmed"
+            parts.append(f"**{kind} {label}** ({message or state or 'no result'})")
     return ", ".join(parts)
 
 
@@ -118,8 +139,8 @@ def negative_control(directory: Path, pairs: dict, ids: dict) -> list[str]:
     """Check the schematic-netlist AC decks against the baseline bundles."""
     manifest = json.loads((directory / "units.json").read_text())
     report = {u["id"]: u for u in json.loads((directory / "report.json").read_text())["units"]}
-    lines = ["| Unit | Deck identical to the baseline's | R_neg, control (ohm) | R_neg, schematic record (ohm) "
-             "| R_neg, extracted (ohm) |", "|---|---|---:|---:|---:|"]
+    lines = [("| Unit | Deck identical to the baseline's | R_neg, control (ohm) | R_neg, schematic record (ohm) "
+              "| R_neg, extracted (ohm) |"), "|---|---|---:|---:|---:|"]
     for unit in manifest["units"]:
         deck = (directory / unit["deck"]).read_bytes()
         baseline = (CORNERS / ids[unit["fixture"]][0] / unit["deck"]).read_bytes()
@@ -134,7 +155,10 @@ def negative_control(directory: Path, pairs: dict, ids: dict) -> list[str]:
     return lines
 
 
-def render(ids: dict[str, tuple[str, str]], control: Path) -> str:
+def render(ids: dict[str, tuple[str, str]], control: Path, output_dir: Path | None = None) -> str:
+    output_dir = control if output_dir is None else output_dir
+    records_dir = os.path.relpath(dut.EXPERIMENT_DIR / "records", output_dir)
+    control_link = os.path.relpath(control / "negative-control", output_dir)
     records, pairs = {}, {}
     for fixture, (sch, ext) in ids.items():
         (rs, ps), (re_, pe) = load(sch, fixture), load(ext, fixture)
@@ -152,11 +176,11 @@ def render(ids: dict[str, tuple[str, str]], control: Path) -> str:
     ]
     for fixture, (sch, ext) in ids.items():
         record = records[fixture][1]
-        lines.append(f"| {fixture} | [`{sch}`](../records/{sch}.md) | [`{ext}`](../records/{ext}.md) | "
+        lines.append(f"| {fixture} | [`{sch}`]({records_dir}/{sch}.md) | [`{ext}`]({records_dir}/{ext}.md) | "
                      f"`{record['dut_sha256']}` | `{record.get('gds_sha256', 'not recorded')}` |")
     lines += ["", "## Margin against the feasibility limit of 3", "",
-              "| Mode | Smallest, schematic | Smallest, extracted | Extracted conditions below 3 | "
-              "Change in margin over the grid (%) |", "|---|---|---|---|---|"]
+              ("| Mode | Smallest, schematic | Smallest, extracted | Extracted conditions below 3 | "
+               "Change in margin over the grid (%) |"), "|---|---|---|---|---|"]
     for fixture, (ps, pe) in pairs.items():
         cells = [fixture]
         for points in (ps, pe):
@@ -176,18 +200,24 @@ def render(ids: dict[str, tuple[str, str]], control: Path) -> str:
               f"{'n/a' if nominal is None else format(nominal, '.2f')} ohm"
               + ("." if nominal is None else f", a difference of {nominal - observed:+.4f} ohm."),
               "", "## Negative control: DUT switched back to the schematic netlist", "",
-              "AC decks composed with `--dut-netlist design/netlist/pierce_osc_v3.spice` and run locally "
-              f"([evidence]({control.name}/negative-control/)). Each equals the baseline's deck byte for byte "
-              "and reproduces its R_neg, so the netlist selection takes effect.", ""]
+              ("AC decks composed with `--dut-netlist design/netlist/pierce_osc_v3.spice` and run locally "
+               f"([evidence]({control_link}/)). Each equals the baseline's deck byte for byte "
+               "and reproduces its R_neg, so the netlist selection takes effect."), ""]
     lines += negative_control(control / "negative-control", pairs, ids)
-    lines += ["", "## Completion", "", "| Condition | " + " | ".join(f"{f} extracted" for f in pairs) + " |",
+    lines += ["", "## Completion", ""]
+    expected = {c.id for c in dut.CONDITIONS}
+    for fixture, (_, points) in pairs.items():
+        count = sum(confirmed_run(p["tran_status"], p.get("tran_simulation", {}))
+                    for cid, p in points.items() if cid in expected)
+        lines.append(f"- {fixture} has confirmed transient runs at {count} of {len(expected)} conditions.")
+    lines += ["", "| Condition | " + " | ".join(f"{f} extracted" for f in pairs) + " |",
               "|---|" + "---|" * len(pairs)]
     for condition in dut.CONDITIONS:
         lines.append(f"| {condition.id} | " + " | ".join(status(pe.get(condition.id)) for _, pe in pairs.values()) + " |")
     lines += ["", "## Every quantity at every condition", "",
-              "Bold marks the worst condition of each column. `n/a` is a value the run did not yield. Change is "
-              "extracted minus schematic. The transient row verdicts of both baselines are `incomplete`, so these "
-              "are measured values, not verdicts.", ""]
+              ("Bold marks the worst condition of each column. `n/a` is a value the run did not yield. Change is "
+               "extracted minus schematic. The transient row verdicts of both baselines are `incomplete`, so these "
+               "are measured values, not verdicts."), ""]
     for label, value, spec, badness in QUANTITIES:
         lines += quantity_table(label, value, spec, badness, pairs)
     return "\n".join(lines)
@@ -198,10 +228,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pair", nargs=3, action="append", required=True,
                         metavar=("FIXTURE", "SCHEMATIC_ID", "EXTRACTED_ID"))
     parser.add_argument("--negative-control", type=Path, required=True,
-                        help="directory holding negative-control/, next to the output file")
+                        help="directory holding negative-control/")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    text = render({f: (sch, ext) for f, sch, ext in args.pair}, args.negative_control.resolve())
+    text = render({f: (sch, ext) for f, sch, ext in args.pair}, args.negative_control.resolve(),
+                  args.out.resolve().parent)
     with open(args.out, "x", encoding="utf-8") as fh:
         fh.write(text)
     print(f"wrote {args.out}")
