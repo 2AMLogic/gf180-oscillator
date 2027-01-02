@@ -173,10 +173,6 @@ def recorded(path: Path = RECORD) -> dict[int, dict[float, dict[str, dict[str, f
     return found
 
 
-def deck_digest(carrier: int) -> str:
-    return noise.hashlib.sha256(bench(carrier).encode()).hexdigest()[:16]
-
-
 def table(path: Path = RECORD) -> list[dict]:
     """One row per group of records and offset: the records and their raw
     period RMS, the white floor that RMS sets, the chain's own jitter and
